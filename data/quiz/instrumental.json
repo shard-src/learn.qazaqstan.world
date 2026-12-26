@@ -1,0 +1,9 @@
+{
+  "id": "instrumental",
+  "items": [
+    {"options": {"kk": ["-мен/-бен/-пен", "-да/-де, -та/-те", "-дан/-ден, -тан/-тен", "-ның/-нің, -дың/-дің"]}, "correct": 0, "ru": {"q": "Какое окончание у совместного падежа?", "why": "Көмектес септік: доспен, қаламмен, анамен."}, "en": {"q": "What is the ending of the instrumental case?", "why": "Instrumental case: доспен, қаламмен, анамен."}},
+    {"options": {"kk": ["Мен қаламмен жазамын.", "Мен қаламда жазамын.", "Мен қаламды жазамын.", "Мен қаламнан жазамын."]}, "correct": 0, "ru": {"q": "«Я пишу ручкой» — это...", "why": "қалам + -мен."}, "en": {"q": "“I write with a pen” is...", "why": "қалам + -мен."}},
+    {"options": {"ru": ["после глухого «с» — п", "после гласной — п", "это исключение", "после звонкого — п"], "en": ["after the voiceless “с” — п", "after a vowel — п", "it is an exception", "after a voiced consonant — п"]}, "correct": 0, "ru": {"q": "Почему «доспен», а не «досмен»?", "why": "Ассимиляция: после глухих — п."}, "en": {"q": "Why is it “доспен” and not “досмен”?", "why": "Consonant assimilation: after voiceless consonants — п."}},
+    {"options": {"ru": ["чай с молоком", "чай без молока", "молоко для чая", "чай для молока"], "en": ["tea with milk", "tea without milk", "milk for tea", "tea for milk"]}, "correct": 0, "ru": {"q": "Что означает «сүтті шай»?", "why": "сүт + -ті (винительный) + шай."}, "en": {"q": "What does “сүтті шай” mean?", "why": "сүт + -ті (accusative) + шай."}}
+  ]
+}

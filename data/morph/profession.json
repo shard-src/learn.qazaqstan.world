@@ -1,0 +1,15 @@
+{
+  "id": "profession",
+  "items": [
+    {"blocks": ["балық", "-шы"], "wrong": ["-ші", "-кер"], "ru": {"prompt": "Рыбак.", "hint": "балық + суффикс профессии"}, "en": {"prompt": "A fisherman.", "hint": "балық + profession suffix"}},
+    {"blocks": ["сату", "-шы"], "wrong": ["-ші", "-кер"], "ru": {"prompt": "Продавец.", "hint": "сату + суффикс профессии"}, "en": {"prompt": "A seller.", "hint": "сату + profession suffix"}},
+    {"blocks": ["құрылыс", "-шы"], "wrong": ["-ші", "-кер"], "ru": {"prompt": "Строитель.", "hint": "құрылыс + суффикс профессии"}, "en": {"prompt": "A builder.", "hint": "құрылыс + profession suffix"}},
+    {"blocks": ["кәсіп", "-кер"], "wrong": ["-шы", "-ші"], "ru": {"prompt": "Предприниматель.", "hint": "кәсіп + суффикс профессии"}, "en": {"prompt": "An entrepreneur.", "hint": "кәсіп + profession suffix"}},
+    {"blocks": ["жұмыс", "-шы"], "wrong": ["-ші", "-кер"], "ru": {"prompt": "Рабочий.", "hint": "жұмыс + суффикс профессии"}, "en": {"prompt": "A worker.", "hint": "жұмыс + profession suffix"}},
+    {"blocks": ["ән", "-ші"], "wrong": ["-шы", "-кер"], "ru": {"prompt": "Певец.", "hint": "ән + суффикс профессии"}, "en": {"prompt": "A singer.", "hint": "ән + profession suffix"}},
+    {"blocks": ["жазу", "-шы"], "wrong": ["-ші", "-кер"], "ru": {"prompt": "Писатель.", "hint": "жазу + суффикс профессии"}, "en": {"prompt": "A writer.", "hint": "жазу + profession suffix"}},
+    {"blocks": ["ас", "-паз"], "wrong": ["-шы", "-ші"], "ru": {"prompt": "Повар.", "hint": "ас + суффикс профессии"}, "en": {"prompt": "A cook.", "hint": "ас + profession suffix"}},
+    {"blocks": ["Ол", "мұғалім", "бол", "-ып", "жұмыс істе", "-йді"], "wrong": ["-іп", "-ді"], "ru": {"prompt": "Он работает учителем.", "hint": "бол + көсемше; істе + 3-е лицо"}, "en": {"prompt": "He works as a teacher.", "hint": "бол + converb; істе + 3rd person"}},
+    {"blocks": ["Мен", "дәрігер", "бол", "-ып", "жұмыс істе", "-ймін"], "wrong": ["-іп", "-мін"], "ru": {"prompt": "Я работаю врачом.", "hint": "бол + көсемше; істе + 1-е лицо"}, "en": {"prompt": "I work as a doctor.", "hint": "бол + converb; істе + 1st person"}}
+  ]
+}

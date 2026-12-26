@@ -1,0 +1,9 @@
+{
+  "id": "phraseology",
+  "items": [
+    {"options": {"ru": ["пожать руку при встрече", "помахать рукой на прощание", "протянуть руку помощи", "сидеть сложа руки"], "en": ["to shake hands at a meeting", "to wave goodbye", "to lend a helping hand", "to sit idly"]}, "correct": 2, "ru": {"q": "Что означает фразеологизм «қол ұшын беру»?", "why": "«Қол ұшын беру» — помочь, поддержать в трудную минуту."}, "en": {"q": "What does the idiom “қол ұшын беру” mean?", "why": "“Қол ұшын беру” means to help, to support someone in need."}},
+    {"options": {"kk": ["Туған жер — алтын бесік.", "Жүз теңгең болғанша, жүз досың болсын.", "Еңбек етсең ерінбей, тояды қарның тіленбей.", "Ана сүті бой өсіреді, ана тілі ой өсіреді."]}, "correct": 1, "ru": {"q": "Какая пословица говорит о ценности дружбы?", "why": "«Жүз теңгең болғанша, жүз досың болсын» — «Пусть у тебя будет сто друзей, а не сто тенге»."}, "en": {"q": "Which proverb speaks about the value of friendship?", "why": "“Жүз теңгең болғанша, жүз досың болсын” means “May you have a hundred friends rather than a hundred tenge.”"}},
+    {"options": {"ru": ["потерять зрение", "посмотреть кому-то в глаза", "стать незаметным", "привлечь внимание, стать заметным"], "en": ["to lose one’s sight", "to look someone in the eye", "to become invisible", "to attract attention, to stand out"]}, "correct": 3, "ru": {"q": "Что означает фразеологизм «көзге түсу»?", "why": "«Көзге түсу» — выделиться, привлечь внимание."}, "en": {"q": "What does the idiom “көзге түсу” mean?", "why": "“Көзге түсу” means to stand out, to attract attention."}},
+    {"options": {"kk": ["қолы ашық", "қолы бос", "көзі ашық", "аузы ашық"]}, "correct": 0, "ru": {"q": "Какой фразеологизм означает «щедрый, не скупой»?", "why": "«Қолы ашық» — щедрый; «қолы бос» — свободный, не занятый."}, "en": {"q": "Which idiom means “generous, not stingy”?", "why": "“Қолы ашық” means generous; “қолы бос” means free, not busy."}}
+  ]
+}

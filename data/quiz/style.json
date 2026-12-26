@@ -1,0 +1,9 @@
+{
+  "id": "style",
+  "items": [
+    {"options":{"kk":["хаттама","есеп","өтініш","анықтама"]},"correct":2,"ru":{"q":"Как называется письменная просьба (например, о приёме на работу или отпуске)?","why":"өтініш — заявление, письменная просьба."},"en":{"q":"What is a written request (for example, for a job or leave) called?","why":"өтініш is an application, a written request."}},
+    {"options":{"ru":["доверенность","справка","приказ","протокол"],"en":["power of attorney","certificate","order","minutes"]},"correct":0,"ru":{"q":"Что означает слово «сенімхат»?","why":"сенімхат — документ, дающий право действовать от имени другого человека."},"en":{"q":"What does the word “сенімхат” mean?","why":"сенімхат is a document authorising someone to act on another person’s behalf."}},
+    {"options":{"kk":["Сәлеметсіз бе!","Сау болыңыз!","Рахмет!","Құрметпен,"]},"correct":3,"ru":{"q":"Какой формулой вежливо завершают деловое письмо?","why":"Құрметпен — «С уважением», стандартное завершение письма."},"en":{"q":"Which formula politely closes a business letter?","why":"Құрметпен means “Respectfully” and is the standard closing."}},
+    {"options":{"kk":["бұйрық","хаттама","кепілхат","баянат"]},"correct":1,"ru":{"q":"Какой документ фиксирует ход собрания?","why":"хаттама — протокол собрания или заседания."},"en":{"q":"Which document records the proceedings of a meeting?","why":"хаттама is the minutes or protocol of a meeting."}}
+  ]
+}

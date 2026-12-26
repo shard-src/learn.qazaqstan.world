@@ -1,0 +1,15 @@
+{
+  "id": "plural",
+  "items": [
+    {"blocks": ["тау", "-лар"], "wrong": ["-лер", "-дар"], "ru": {"prompt": "Горы.", "hint": "тау + множественное число"}, "en": {"prompt": "Mountains.", "hint": "тау + plural"}},
+    {"blocks": ["өзен", "-дер"], "wrong": ["-лар", "-тер"], "ru": {"prompt": "Реки.", "hint": "өзен + множественное число"}, "en": {"prompt": "Rivers.", "hint": "өзен + plural"}},
+    {"blocks": ["көл", "-дер"], "wrong": ["-лар", "-тар"], "ru": {"prompt": "Озёра.", "hint": "көл + множественное число"}, "en": {"prompt": "Lakes.", "hint": "көл + plural"}},
+    {"blocks": ["ағаш", "-тар"], "wrong": ["-дар", "-лер"], "ru": {"prompt": "Деревья.", "hint": "ағаш + множественное число"}, "en": {"prompt": "Trees.", "hint": "ағаш + plural"}},
+    {"blocks": ["гүл", "-дер"], "wrong": ["-лер", "-тар"], "ru": {"prompt": "Цветы.", "hint": "гүл + множественное число"}, "en": {"prompt": "Flowers.", "hint": "гүл + plural"}},
+    {"blocks": ["жаңбыр", "-лар"], "wrong": ["-дар", "-лер"], "ru": {"prompt": "Дожди.", "hint": "жаңбыр + множественное число"}, "en": {"prompt": "Rains.", "hint": "жаңбыр + plural"}},
+    {"blocks": ["жұлдыз", "-дар"], "wrong": ["-лар", "-тер"], "ru": {"prompt": "Звёзды.", "hint": "жұлдыз + множественное число"}, "en": {"prompt": "Stars.", "hint": "жұлдыз + plural"}},
+    {"blocks": ["бұлт", "-тар"], "wrong": ["-лар", "-дар"], "ru": {"prompt": "Облака.", "hint": "бұлт + множественное число"}, "en": {"prompt": "Clouds.", "hint": "бұлт + plural"}},
+    {"blocks": ["қар", "-лар"], "wrong": ["-дар", "-лер"], "ru": {"prompt": "Снега.", "hint": "қар + множественное число"}, "en": {"prompt": "Snows.", "hint": "қар + plural"}},
+    {"blocks": ["орман", "-дар", "-да"], "wrong": ["-лар", "-де"], "ru": {"prompt": "В лесах.", "hint": "орман + мн. ч. + жатыс"}, "en": {"prompt": "In the forests.", "hint": "орман + plural + locative"}}
+  ]
+}

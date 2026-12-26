@@ -1,0 +1,13 @@
+{
+  "id": "phraseology",
+  "items": [
+    {"blocks": ["Оның", "төбесі", "көкке", "жет", "-ті."], "wrong": ["-ды.", "жүрегі"], "ru": {"prompt": "Он был на седьмом небе от счастья.", "hint": "фразеологизм: төбесі көкке жету — очень радоваться"}, "en": {"prompt": "He was over the moon with joy.", "hint": "idiom: төбесі көкке жету — to be overjoyed"}},
+    {"blocks": ["Ол", "маған", "қол", "ұш", "-ын", "бер", "-ді."], "wrong": ["-ін", "-ды."], "ru": {"prompt": "Он протянул мне руку помощи.", "hint": "фразеологизм: қол ұшын беру — помочь"}, "en": {"prompt": "He lent me a helping hand.", "hint": "idiom: қол ұшын беру — to help"}},
+    {"blocks": ["Олар", "тез", "тіл", "табыс", "-ты."], "wrong": ["-ды.", "жолықты."], "ru": {"prompt": "Они быстро нашли общий язык.", "hint": "фразеологизм: тіл табысу — найти взаимопонимание"}, "en": {"prompt": "They quickly found a common language.", "hint": "idiom: тіл табысу — to find common ground"}},
+    {"blocks": ["Бірлік", "бол", "-май,", "тірлік", "бол", "-мас."], "wrong": ["-бай,", "-мады."], "ru": {"prompt": "Без единства нет жизни.", "hint": "пословица: бірлік — единство, тірлік — жизнь"}, "en": {"prompt": "Without unity there is no life.", "hint": "proverb: бірлік — unity, тірлік — life"}},
+    {"blocks": ["Жеті", "рет", "өлше", "-п,", "бір", "рет", "кес."], "wrong": ["-ып,", "-ті."], "ru": {"prompt": "Семь раз отмерь, один раз отрежь.", "hint": "пословица: өлше — отмерь, кес — отрежь"}, "en": {"prompt": "Measure seven times, cut once.", "hint": "proverb: өлше — measure, кес — cut"}},
+    {"blocks": ["Ат", "—", "ер", "-дің", "қанат", "-ы."], "wrong": ["-нің", "-і."], "ru": {"prompt": "Конь — крылья джигита.", "hint": "пословица; тире между подлежащим и сказуемым"}, "en": {"prompt": "A horse is a man’s wings.", "hint": "proverb; a dash between subject and predicate"}},
+    {"blocks": ["Ер", "жігіт", "-ке", "жеті", "өнер", "де", "аз."], "wrong": ["-ге", "көп."], "ru": {"prompt": "Настоящему джигиту и семи искусств мало.", "hint": "пословица: жігіт + -ке"}, "en": {"prompt": "Seven crafts are too few for a true man.", "hint": "proverb: жігіт + -ке"}},
+    {"blocks": ["Ол", "хабар", "-ға", "көңіл", "-і", "қал", "-ды."], "wrong": ["-де", "-сі"], "ru": {"prompt": "Он расстроился из-за этой новости.", "hint": "фразеологизм: көңілі қалу — расстроиться, обидеться"}, "en": {"prompt": "He was upset by the news.", "hint": "idiom: көңілі қалу — to be upset, to take offence"}}
+  ]
+}

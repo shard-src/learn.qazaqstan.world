@@ -1,0 +1,13 @@
+{
+  "id": "instrumental",
+  "items": [
+    {"blocks": ["Мен", "қалам", "-мен", "жаз", "-амын"], "wrong": ["-бен", "-мын"], "ru": {"prompt": "Я пишу ручкой.", "hint": "қалам + көмектес; жаз + 1-е лицо"}, "en": {"prompt": "I write with a pen.", "hint": "қалам + instrumental; жаз + 1st person"}},
+    {"blocks": ["Ол", "дос", "-пен", "сөйле", "-седі"], "wrong": ["-мен", "-ді"], "ru": {"prompt": "Он говорит с другом.", "hint": "дос + көмектес; сөйле + 3-е лицо"}, "en": {"prompt": "He talks with a friend.", "hint": "дос + instrumental; сөйле + 3rd person"}},
+    {"blocks": ["Мен", "су", "-мен", "қол", "жу", "-амын"], "wrong": ["-бен", "-мын"], "ru": {"prompt": "Я мою руки водой.", "hint": "су + көмектес; жу + 1-е лицо"}, "en": {"prompt": "I wash my hands with water.", "hint": "су + instrumental; жу + 1st person"}},
+    {"blocks": ["Біз", "ана", "-мен", "бар", "-амыз"], "wrong": ["-бен", "-мыз"], "ru": {"prompt": "Мы идём с мамой.", "hint": "ана + көмектес; бар + 1-е лицо мн. ч."}, "en": {"prompt": "We are going with Mom.", "hint": "ана + instrumental; бар + 1st person plural"}},
+    {"blocks": ["Ол", "қол", "-мен", "жұмыс істе", "-йді"], "wrong": ["-бен", "-ді"], "ru": {"prompt": "Он работает руками.", "hint": "қол + көмектес; істе + 3-е лицо"}, "en": {"prompt": "He works with his hands.", "hint": "қол + instrumental; істе + 3rd person"}},
+    {"blocks": ["сүт", "-ті", "шай"], "wrong": ["-ды", "-мен"], "ru": {"prompt": "Чай с молоком.", "hint": "сүт + винительный (определённый)"}, "en": {"prompt": "Tea with milk.", "hint": "сүт + accusative (definite)"}},
+    {"blocks": ["сары май", "-мен", "нан"], "wrong": ["-бен", "-ды"], "ru": {"prompt": "Хлеб с маслом.", "hint": "сары май + көмектес"}, "en": {"prompt": "Bread with butter.", "hint": "сары май + instrumental"}},
+    {"blocks": ["Мен", "дос", "-пен", "ән сал", "-амын"], "wrong": ["-мен", "-мын"], "ru": {"prompt": "Я пою с другом.", "hint": "дос + көмектес; ән сал + 1-е лицо"}, "en": {"prompt": "I sing with a friend.", "hint": "дос + instrumental; ән сал + 1st person"}}
+  ]
+}

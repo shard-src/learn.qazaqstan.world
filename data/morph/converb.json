@@ -1,0 +1,13 @@
+{
+  "id": "converb",
+  "items": [
+    {"blocks": ["кел", "-іп", "амандас", "-ты"], "wrong": ["-ып", "-ды"], "ru": {"prompt": "Пришёл и поздоровался.", "hint": "кел + көсемше"}, "en": {"prompt": "He came and greeted.", "hint": "кел + converb"}},
+    {"blocks": ["оқы", "-п", "түсін", "-ді"], "wrong": ["-ып", "-ды"], "ru": {"prompt": "Прочитал и понял.", "hint": "оқы + көсемше"}, "en": {"prompt": "He read and understood.", "hint": "оқы + converb"}},
+    {"blocks": ["Ол", "ән сал", "-ып", "биле", "-йді"], "wrong": ["-іп", "-ді"], "ru": {"prompt": "Он поёт и танцует.", "hint": "ән сал + көсемше"}, "en": {"prompt": "He sings and dances.", "hint": "ән сал + converb"}},
+    {"blocks": ["тамақ іш", "-іп", "шық", "-ты"], "wrong": ["-ып", "-ды"], "ru": {"prompt": "Поел и вышел.", "hint": "іш + көсемше"}, "en": {"prompt": "He ate and went out.", "hint": "іш + converb"}},
+    {"blocks": ["кітап", "ал", "-ып", "оқы", "-ды"], "wrong": ["-іп", "-йды"], "ru": {"prompt": "Взяв книгу, он читает.", "hint": "ал + көсемше; оқы + 3-е лицо"}, "en": {"prompt": "Taking the book, he reads.", "hint": "ал + converb; оқы + 3rd person"}},
+    {"blocks": ["серуенде", "-п", "қара", "-ды"], "wrong": ["-ып", "-ді"], "ru": {"prompt": "Гуляя, он смотрел.", "hint": "серуенде + көсемше"}, "en": {"prompt": "While strolling, he looked.", "hint": "серуенде + converb"}},
+    {"blocks": ["Мен", "құттықта", "-у", "үшін", "кел", "-дім"], "wrong": ["-ып", "-дым"], "ru": {"prompt": "Я пришёл поздравить.", "hint": "құттықта + тұйық етістік + үшін"}, "en": {"prompt": "I came to congratulate.", "hint": "құттықта + infinitive + үшін"}},
+    {"blocks": ["Адамдар", "мейрамда", "-п", "қуан", "-ады"], "wrong": ["-ып", "-ды"], "ru": {"prompt": "Люди празднуют и радуются.", "hint": "мейрамда + көсемше"}, "en": {"prompt": "People celebrate and rejoice.", "hint": "мейрамда + converb"}}
+  ]
+}

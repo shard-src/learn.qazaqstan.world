@@ -1,0 +1,13 @@
+{
+  "id": "accusative",
+  "items": [
+    {"blocks": ["Мен", "нан", "же", "-ймін"], "wrong": ["-мын", "-ді"], "ru": {"prompt": "Я ем хлеб.", "hint": "нан — прямой объект; же + 1-е лицо"}, "en": {"prompt": "I eat bread.", "hint": "нан — direct object; же + 1st person"}},
+    {"blocks": ["Мен", "су", "іш", "-емін"], "wrong": ["-мын", "-ды"], "ru": {"prompt": "Я пью воду.", "hint": "су + винительный; іш + 1-е лицо"}, "en": {"prompt": "I drink water.", "hint": "су + accusative; іш + 1st person"}},
+    {"blocks": ["Сен", "алма", "же", "-йсің"], "wrong": ["-сың", "-ны"], "ru": {"prompt": "Ты ешь яблоко.", "hint": "алма + винительный; же + 2-е лицо"}, "en": {"prompt": "You eat an apple.", "hint": "алма + accusative; же + 2nd person"}},
+    {"blocks": ["Ол", "шай", "іш", "-еді"], "wrong": ["-ді", "-ты"], "ru": {"prompt": "Он пьёт чай.", "hint": "шай + винительный; іш + 3-е лицо"}, "en": {"prompt": "He drinks tea.", "hint": "шай + accusative; іш + 3rd person"}},
+    {"blocks": ["Анам", "ет", "пісір", "-еді"], "wrong": ["-ді", "-ты"], "ru": {"prompt": "Мама готовит мясо.", "hint": "ет + винительный; пісір + 3-е лицо"}, "en": {"prompt": "Mom cooks meat.", "hint": "ет + accusative; пісір + 3rd person"}},
+    {"blocks": ["Мен", "сүт", "сатып ал", "-дым"], "wrong": ["-дім", "-ты"], "ru": {"prompt": "Я купил молоко.", "hint": "сүт + винительный; сатып ал + прош. 1-е лицо"}, "en": {"prompt": "I bought milk.", "hint": "сүт + accusative; сатып ал + past 1st person"}},
+    {"blocks": ["Біз", "сорпа", "іш", "-еміз"], "wrong": ["-мыз", "-ны"], "ru": {"prompt": "Мы едим суп.", "hint": "сорпа + винительный; іш + 1-е лицо мн. ч."}, "en": {"prompt": "We eat soup.", "hint": "сорпа + accusative; іш + 1st person plural"}},
+    {"blocks": ["Нан", "бер", "-іңіз"], "wrong": ["-ың", "-ыңыз"], "ru": {"prompt": "Дайте хлеб.", "hint": "нан — объект; бер + вежливое повелительное"}, "en": {"prompt": "Give me bread.", "hint": "нан — object; бер + polite imperative"}}
+  ]
+}

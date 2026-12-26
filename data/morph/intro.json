@@ -1,0 +1,13 @@
+{
+  "id": "intro",
+  "items": [
+    {"blocks": ["Менің", "ат", "-ым", "Әлия"], "wrong": ["-ың", "-ы"], "ru": {"prompt": "Меня зовут Алия.", "hint": "ат — имя; притяжательное окончание 1-го лица"}, "en": {"prompt": "My name is Aliya.", "hint": "ат — name; 1st person possessive ending"}},
+    {"blocks": ["Сенің", "атың", "қандай"], "wrong": ["-ыңыз", "неше"], "ru": {"prompt": "Как тебя зовут?", "hint": "ат — имя; 2-е лицо"}, "en": {"prompt": "What is your name?", "hint": "ат — name; 2nd person"}},
+    {"blocks": ["Сіздің", "атыңыз", "қандай"], "wrong": ["-ың", "неше"], "ru": {"prompt": "Как вас зовут?", "hint": "ат — имя; вежливое 2-е лицо"}, "en": {"prompt": "What is your name?", "hint": "ат — name; polite 2nd person"}},
+    {"blocks": ["Мен", "Алматы", "-да", "тұр", "-амын"], "wrong": ["-де", "-мын"], "ru": {"prompt": "Я живу в Алматы.", "hint": "Алматы + жатыс; тұр + 1-е лицо"}, "en": {"prompt": "I live in Almaty.", "hint": "Алматы + locative; тұр + 1st person"}},
+    {"blocks": ["Сен", "қайда", "тұр", "-асың"], "wrong": ["-сың", "неге"], "ru": {"prompt": "Где ты живёшь?", "hint": "тұр + 2-е лицо"}, "en": {"prompt": "Where do you live?", "hint": "тұр + 2nd person"}},
+    {"blocks": ["Қалың", "қалай"], "wrong": ["жақсы", "не"], "ru": {"prompt": "Как дела?", "hint": "қалың — состояние"}, "en": {"prompt": "How are you?", "hint": "қалың — state"}},
+    {"blocks": ["Сен", "студент", "емессің"], "wrong": ["емес", "студентсіз"], "ru": {"prompt": "Ты не студент.", "hint": "емес + личное окончание"}, "en": {"prompt": "You are not a student.", "hint": "емес + personal ending"}},
+    {"blocks": ["Біз", "студент", "-тер"], "wrong": ["-лар", "-дар"], "ru": {"prompt": "Мы студенты.", "hint": "студент + множественное число"}, "en": {"prompt": "We are students.", "hint": "студент + plural"}}
+  ]
+}

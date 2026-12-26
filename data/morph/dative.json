@@ -1,0 +1,13 @@
+{
+  "id": "dative",
+  "items": [
+    {"blocks": ["Мен", "жылқы", "-ға", "су", "бер", "-емін"], "wrong": ["-ге", "-мын"], "ru": {"prompt": "Я даю воду лошади.", "hint": "жылқы + барыс; бер + 1-е лицо"}, "en": {"prompt": "I give water to the horse.", "hint": "жылқы + dative; бер + 1st person"}},
+    {"blocks": ["Бала", "ит", "-ке", "нан", "бер", "-еді"], "wrong": ["-ге", "-ді"], "ru": {"prompt": "Мальчик даёт хлеб собаке.", "hint": "ит + барыс; бер + 3-е лицо"}, "en": {"prompt": "The boy gives bread to the dog.", "hint": "ит + dative; бер + 3rd person"}},
+    {"blocks": ["Мен", "өзен", "-ге", "бар", "-амын"], "wrong": ["-ға", "-мын"], "ru": {"prompt": "Я иду к реке.", "hint": "өзен + барыс; бар + 1-е лицо"}, "en": {"prompt": "I am going to the river.", "hint": "өзен + dative; бар + 1st person"}},
+    {"blocks": ["Біз", "тау", "-ға", "бар", "-амыз"], "wrong": ["-ге", "-мыз"], "ru": {"prompt": "Мы идём в горы.", "hint": "тау + барыс; бар + 1-е лицо мн. ч."}, "en": {"prompt": "We are going to the mountains.", "hint": "тау + dative; бар + 1st person plural"}},
+    {"blocks": ["Құс", "орман", "-ға", "ұш", "-ады"], "wrong": ["-ге", "-ды"], "ru": {"prompt": "Птица летит к лесу.", "hint": "орман + барыс; ұш + 3-е лицо"}, "en": {"prompt": "The bird flies to the forest.", "hint": "орман + dative; ұш + 3rd person"}},
+    {"blocks": ["Мысық", "үй", "-ге", "кел", "-еді"], "wrong": ["-ға", "-ді"], "ru": {"prompt": "Кот идёт к дому.", "hint": "үй + барыс; кел + 3-е лицо"}, "en": {"prompt": "The cat is going to the house.", "hint": "үй + dative; кел + 3rd person"}},
+    {"blocks": ["Мен", "дос", "-қа", "қоңырау шал", "-амын"], "wrong": ["-ға", "-мын"], "ru": {"prompt": "Я звоню другу.", "hint": "дос + барыс; қоңырау шал + 1-е лицо"}, "en": {"prompt": "I am calling my friend.", "hint": "дос + dative; қоңырау шал + 1st person"}},
+    {"blocks": ["Ол", "құс", "-қа", "көмектес", "-еді"], "wrong": ["-ға", "-ді"], "ru": {"prompt": "Он помогает птице.", "hint": "құс + барыс; көмектес + 3-е лицо"}, "en": {"prompt": "He helps the bird.", "hint": "құс + dative; көмектес + 3rd person"}}
+  ]
+}

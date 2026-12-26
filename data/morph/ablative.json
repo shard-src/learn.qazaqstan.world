@@ -1,0 +1,13 @@
+{
+  "id": "ablative",
+  "items": [
+    {"blocks": ["Мен", "Алматы", "-дан", "кел", "-дім"], "wrong": ["-ден", "-дым"], "ru": {"prompt": "Я приехал из Алматы.", "hint": "Алматы + шығыс; кел + прош. 1-е лицо"}, "en": {"prompt": "I came from Almaty.", "hint": "Алматы + ablative; кел + past 1st person"}},
+    {"blocks": ["Автобус", "қала", "-дан", "шық", "-ты"], "wrong": ["-ден", "-ды"], "ru": {"prompt": "Автобус выехал из города.", "hint": "қала + шығыс; шық + прош. 3-е лицо"}, "en": {"prompt": "The bus left the city.", "hint": "қала + ablative; шық + past 3rd person"}},
+    {"blocks": ["Біз", "метро", "-дан", "шық", "-тық"], "wrong": ["-ден", "-дік"], "ru": {"prompt": "Мы вышли из метро.", "hint": "метро + шығыс; шық + прош. 1-е лицо мн. ч."}, "en": {"prompt": "We got out of the subway.", "hint": "метро + ablative; шық + past 1st person plural"}},
+    {"blocks": ["Ол", "көше", "-ден", "кел", "-еді"], "wrong": ["-дан", "-ді"], "ru": {"prompt": "Он идёт с улицы.", "hint": "көше + шығыс; кел + 3-е лицо"}, "en": {"prompt": "He is coming from the street.", "hint": "көше + ablative; кел + 3rd person"}},
+    {"blocks": ["Такси", "вокзал", "-дан", "шық", "-ты"], "wrong": ["-ден", "-ды"], "ru": {"prompt": "Такси отъехало от вокзала.", "hint": "вокзал + шығыс; шық + прош. 3-е лицо"}, "en": {"prompt": "The taxi left the train station.", "hint": "вокзал + ablative; шық + past 3rd person"}},
+    {"blocks": ["Мен", "жұмыс", "-тан", "кел", "-дім"], "wrong": ["-дан", "-дым"], "ru": {"prompt": "Я пришёл с работы.", "hint": "жұмыс + шығыс; кел + прош. 1-е лицо"}, "en": {"prompt": "I came from work.", "hint": "жұмыс + ablative; кел + past 1st person"}},
+    {"blocks": ["Ол", "ұшақ", "-тан", "түс", "-ті"], "wrong": ["-дан", "-ді"], "ru": {"prompt": "Он вышел из самолёта.", "hint": "ұшақ + шығыс; түс + прош. 3-е лицо"}, "en": {"prompt": "He got off the plane.", "hint": "ұшақ + ablative; түс + past 3rd person"}},
+    {"blocks": ["Біз", "Қазақстан", "-нан", "кел", "-дік"], "wrong": ["-дан", "-дық"], "ru": {"prompt": "Мы приехали из Казахстана.", "hint": "Қазақстан + шығыс; кел + прош. 1-е лицо мн. ч."}, "en": {"prompt": "We came from Kazakhstan.", "hint": "Қазақстан + ablative; кел + past 1st person plural"}}
+  ]
+}

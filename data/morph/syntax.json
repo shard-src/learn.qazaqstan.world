@@ -1,0 +1,13 @@
+{
+  "id": "syntax",
+  "items": [
+    {"blocks": ["Менің", "ойымша,", "бұл", "кітап", "өте", "қызық."], "wrong": ["ойыңша,", "қызықсыз."], "ru": {"prompt": "По-моему, эта книга очень интересная.", "hint": "вводное слово менің ойымша выделяется запятой"}, "en": {"prompt": "In my opinion, this book is very interesting.", "hint": "the parenthetical word менің ойымша is set off by a comma"}},
+    {"blocks": ["Қалада", "театр,", "музей,", "кітапхана", "—", "бәрі", "бар."], "wrong": ["ешкім", "бірақ"], "ru": {"prompt": "В городе есть театр, музей, библиотека — всё есть.", "hint": "обобщающее слово бәрі стоит после тире"}, "en": {"prompt": "In the city there are a theatre, a museum and a library — everything is there.", "hint": "the generalizing word бәрі follows a dash"}},
+    {"blocks": ["Алматы", "—", "Қазақстанның", "ірі", "қаласы."], "wrong": ["Қазақстанда", "кіші"], "ru": {"prompt": "Алматы — крупный город Казахстана.", "hint": "тире между подлежащим и сказуемым-существительным"}, "en": {"prompt": "Almaty is a major city of Kazakhstan.", "hint": "a dash between a noun subject and a noun predicate"}},
+    {"blocks": ["Ол", "«Абай", "жолы»", "романын", "оқы", "-ды."], "wrong": ["романды", "-ді."], "ru": {"prompt": "Он прочитал роман «Путь Абая».", "hint": "название книги в кавычках; романын при названии"}, "en": {"prompt": "He read the novel “Abay’s Path”.", "hint": "a book title in quotation marks; романын after a title"}},
+    {"blocks": ["Ол", "«Қайда", "барасың?»", "деп", "сұра", "-ды."], "wrong": ["-ді.", "айтты."], "ru": {"prompt": "Он спросил: «Куда ты идёшь?»", "hint": "вопрос в кавычках и деп сұрады"}, "en": {"prompt": "He asked: “Where are you going?”", "hint": "a question in quotation marks and деп сұрады"}},
+    {"blocks": ["Ата-анам", "ауылда", "тұр", "-ады."], "wrong": ["ата анам", "-еді."], "ru": {"prompt": "Мои родители живут в ауле.", "hint": "парные слова пишутся через дефис: ата-ана"}, "en": {"prompt": "My parents live in the village.", "hint": "paired words are hyphenated: ата-ана"}},
+    {"blocks": ["Балалар,", "мына", "кітап", "-ты", "оқы", "-ңдар!"], "wrong": ["-ні", "-ыңдар!"], "ru": {"prompt": "Дети, прочитайте эту книгу!", "hint": "обращение выделяется запятой; повелительное -ңдар"}, "en": {"prompt": "Children, read this book!", "hint": "the address is set off by a comma; imperative -ңдар"}},
+    {"blocks": ["Күн", "шық", "-ты,", "бірақ", "әлі", "суық."], "wrong": ["-ді,", "өйткені"], "ru": {"prompt": "Солнце взошло, но ещё холодно.", "hint": "запятая перед противительным союзом бірақ"}, "en": {"prompt": "The sun came out, but it is still cold.", "hint": "a comma before the adversative conjunction бірақ"}}
+  ]
+}

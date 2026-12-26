@@ -1,0 +1,14 @@
+{
+  "id": "numbers",
+  "items": [
+    {"blocks": ["бір", "-інші", "сабақ"], "wrong": ["-ыншы", "-ші"], "ru": {"prompt": "Первый урок.", "hint": "бір + порядковое числительное"}, "en": {"prompt": "First lesson.", "hint": "бір + ordinal numeral"}},
+    {"blocks": ["екі", "-нші", "күн"], "wrong": ["-інші", "-ші"], "ru": {"prompt": "Второй день.", "hint": "екі + порядковое числительное"}, "en": {"prompt": "Second day.", "hint": "екі + ordinal numeral"}},
+    {"blocks": ["үш", "-інші", "ай"], "wrong": ["-ыншы", "-нші"], "ru": {"prompt": "Третий месяц.", "hint": "үш + порядковое числительное"}, "en": {"prompt": "Third month.", "hint": "үш + ordinal numeral"}},
+    {"blocks": ["Қазір", "сағат", "үш", "-те"], "wrong": ["-де", "-тен"], "ru": {"prompt": "Сейчас три часа.", "hint": "сағат үш + жатыс"}, "en": {"prompt": "It is three o'clock now.", "hint": "сағат үш + locative"}},
+    {"blocks": ["сағат", "бес"], "wrong": ["-те", "-де"], "ru": {"prompt": "Пять часов.", "hint": "сағат бес"}, "en": {"prompt": "Five o'clock.", "hint": "сағат бес"}},
+    {"blocks": ["жиырма", "бес"], "wrong": ["он", "алты"], "ru": {"prompt": "Двадцать пять.", "hint": "жиырма + бес"}, "en": {"prompt": "Twenty-five.", "hint": "жиырма + бес"}},
+    {"blocks": ["дүйсенбі", "-де"], "wrong": ["-да", "-ден"], "ru": {"prompt": "В понедельник.", "hint": "дүйсенбі + жатыс"}, "en": {"prompt": "On Monday.", "hint": "дүйсенбі + locative"}},
+    {"blocks": ["осы", "ай", "-да"], "wrong": ["-де", "-дан"], "ru": {"prompt": "В этом месяце.", "hint": "ай + жатыс"}, "en": {"prompt": "This month.", "hint": "ай + locative"}},
+    {"blocks": ["бір", "қаңтар", "-да"], "wrong": ["-де", "-дан"], "ru": {"prompt": "Первого января.", "hint": "бір қаңтар + жатыс"}, "en": {"prompt": "On January 1st.", "hint": "бір қаңтар + locative"}}
+  ]
+}

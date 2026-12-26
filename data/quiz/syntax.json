@@ -1,0 +1,9 @@
+{
+  "id": "syntax",
+  "items": [
+    {"options": {"kk": ["бастауыш", "баяндауыш", "толықтауыш", "пысықтауыш"]}, "correct": 0, "ru": {"q": "Каким членом предложения является слово «кітап» в предложении «Кітап сөреде жатыр»?", "why": "кітап — бастауыш (подлежащее), сөреде — пысықтауыш (обстоятельство), жатыр — баяндауыш (сказуемое)."}, "en": {"q": "What part of the sentence is the word “кітап” in “Кітап сөреде жатыр”?", "why": "кітап is the subject (бастауыш), сөреде is the adverbial (пысықтауыш), жатыр is the predicate (баяндауыш)."}},
+    {"options": {"kk": ["өйткені", "бәлкім", "бірақ", "сондықтан"]}, "correct": 1, "ru": {"q": "Какое из слов является вводным и выделяется запятой?", "why": "бәлкім — «возможно»; остальные слова — союзы."}, "en": {"q": "Which of these words is parenthetical and set off by a comma?", "why": "бәлкім means “perhaps”; the other words are conjunctions."}},
+    {"options": {"kk": ["қос нүкте", "үтір", "тире", "сұрақ белгісі"]}, "correct": 2, "ru": {"q": "Какой знак ставится между подлежащим и сказуемым-существительным?", "why": "Например: Ағам — дәрігер. — «Мой брат — врач»."}, "en": {"q": "Which mark is placed between a noun subject and a noun predicate?", "why": "For example: Ағам — дәрігер. — “My brother is a doctor.”"}},
+    {"options": {"kk": ["әркім", "ешкім", "біреу", "бәрі"]}, "correct": 3, "ru": {"q": "Какое слово обобщает однородные члены нан, сүт, жеміс?", "why": "бәрі — «всё»: Дүкенде нан, сүт, жеміс — бәрі бар. Остальные: әркім — каждый, ешкім — никто, біреу — кто-то."}, "en": {"q": "Which word generalizes the homogeneous members нан, сүт, жеміс?", "why": "бәрі means “everything”: Дүкенде нан, сүт, жеміс — бәрі бар. The others: әркім — everyone, ешкім — nobody, біреу — someone."}}
+  ]
+}

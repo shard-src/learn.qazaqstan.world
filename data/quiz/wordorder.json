@@ -1,0 +1,9 @@
+{
+  "id": "wordorder",
+  "items": [
+    {"options": {"ru": ["подлежащее — дополнение — сказуемое", "сказуемое — подлежащее — дополнение", "дополнение — сказуемое — подлежащее", "сказуемое в начале"], "en": ["subject — object — predicate", "predicate — subject — object", "object — predicate — subject", "predicate at the beginning"]}, "correct": 0, "ru": {"q": "Каков обычный порядок слов в казахском предложении?", "why": "Пример: Мен кітап оқимын."}, "en": {"q": "What is the usual word order in a Kazakh sentence?", "why": "Example: Мен кітап оқимын."}},
+    {"options": {"kk": ["Мен компьютер қосамын.", "Мен қосамын компьютер.", "Компьютер мен қосамын.", "Мен компьютерге қосамын."]}, "correct": 0, "ru": {"q": "«Я включаю компьютер» — это...", "why": "Сказуемое стоит в конце."}, "en": {"q": "“I turn on the computer” is...", "why": "The predicate stands at the end."}},
+    {"options": {"kk": ["Менің телефоным", "Менің телефоны", "Менің телефон", "Мен телефон"]}, "correct": 0, "ru": {"q": "Как сказать «мой телефон»?", "why": "телефон + -ым → телефоным."}, "en": {"q": "How do you say “my phone”?", "why": "телефон + -ым → телефоным."}},
+    {"options": {"ru": ["после слова, к которому относится вопрос", "в начале предложения", "в самом конце всегда", "перед подлежащим"], "en": ["after the word the question refers to", "at the beginning of the sentence", "always at the very end", "before the subject"]}, "correct": 0, "ru": {"q": "Где стоит вопросительная частица «ма/ме»?", "why": "Оқимын ба? Кітап па?"}, "en": {"q": "Where does the question particle “ма/ме” stand?", "why": "Оқимын ба? Кітап па?"}}
+  ]
+}

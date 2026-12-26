@@ -1,0 +1,13 @@
+{
+  "id": "participle",
+  "items": [
+    {"blocks": ["жең", "-ген", "ойыншы"], "wrong": ["-ған", "-кен"], "ru": {"prompt": "Игрок, который выиграл.", "hint": "жең + есімше"}, "en": {"prompt": "The player who won.", "hint": "жең + participle"}},
+    {"blocks": ["жеңіл", "-ген", "команда"], "wrong": ["-ған", "-кен"], "ru": {"prompt": "Команда, которая проиграла.", "hint": "жеңіл + есімше"}, "en": {"prompt": "The team that lost.", "hint": "жеңіл + participle"}},
+    {"blocks": ["кел", "-ген", "жаттықтырушы"], "wrong": ["-ған", "-кен"], "ru": {"prompt": "Тренер, который пришёл.", "hint": "кел + есімше"}, "en": {"prompt": "The coach who came.", "hint": "кел + participle"}},
+    {"blocks": ["түс", "-кен", "доп"], "wrong": ["-қан", "-ген"], "ru": {"prompt": "Мяч, который упал.", "hint": "түс + есімше"}, "en": {"prompt": "The ball that fell.", "hint": "түс + participle"}},
+    {"blocks": ["жең", "-ер", "ойыншы"], "wrong": ["-ар", "-ған"], "ru": {"prompt": "Игрок, который победит.", "hint": "жең + есімше будущего времени"}, "en": {"prompt": "The player who will win.", "hint": "жең + future participle"}},
+    {"blocks": ["кел", "-ер", "команда"], "wrong": ["-ар", "-ген"], "ru": {"prompt": "Команда, которая приедет.", "hint": "кел + есімше будущего времени"}, "en": {"prompt": "The team that will arrive.", "hint": "кел + future participle"}},
+    {"blocks": ["жүгір", "-ген", "спортшы"], "wrong": ["-ған", "-кен"], "ru": {"prompt": "Бегущий спортсмен.", "hint": "жүгір + есімше"}, "en": {"prompt": "The running athlete.", "hint": "жүгір + participle"}},
+    {"blocks": ["жеңіл", "-ген", "команда", "кет", "-ті"], "wrong": ["-ған", "-ды"], "ru": {"prompt": "Проигравшая команда ушла.", "hint": "жеңіл + есімше; кет + прош. 3-е лицо"}, "en": {"prompt": "The losing team left.", "hint": "жеңіл + participle; кет + past 3rd person"}}
+  ]
+}

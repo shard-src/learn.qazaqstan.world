@@ -1,0 +1,9 @@
+{
+  "id": "intro",
+  "items": [
+    {"options": {"kk": ["Менің атым Әлия.", "Менің аты Әлия.", "Менің атың Әлия.", "Мен атым Әлия."]}, "correct": 0, "ru": {"q": "Как сказать «Меня зовут Алия»?", "why": "Притяжательное окончание 1-го лица: ат + -ым → атым."}, "en": {"q": "How do you say “My name is Aliya”?", "why": "1st person possessive ending: ат + -ым → атым."}},
+    {"options": {"kk": ["-ды/-ді", "-мын/-мін", "-сың/-сің", "-мыз/-міз"]}, "correct": 0, "ru": {"q": "Какое личное окончание у глагола в 3-м лице настоящего времени?", "why": "3-е лицо: оқиды, келеді, жазады."}, "en": {"q": "What is the personal ending of a verb in the 3rd person present tense?", "why": "3rd person: оқиды, келеді, жазады."}},
+    {"options": {"kk": ["сіз", "сен", "ол", "біз"]}, "correct": 0, "ru": {"q": "Какое местоимение используют, обращаясь к старшему или незнакомому человеку?", "why": "Сіз — вежливое «вы»."}, "en": {"q": "Which pronoun is used when addressing an older or unfamiliar person?", "why": "Сіз — the polite “you”."}},
+    {"options": {"ru": ["Как ваши дела?", "Как тебя зовут?", "Где вы живёте?", "Который час?"], "en": ["How are you doing?", "What is your name?", "Where do you live?", "What time is it?"]}, "correct": 0, "ru": {"q": "Что означает «Қалыңыз қалай?»", "why": "Вежливая форма: қалыңыз."}, "en": {"q": "What does “Қалыңыз қалай?” mean?", "why": "Polite form: қалыңыз."}}
+  ]
+}

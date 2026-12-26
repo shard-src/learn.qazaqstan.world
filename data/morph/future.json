@@ -1,0 +1,13 @@
+{
+  "id": "future",
+  "items": [
+    {"blocks": ["Мен", "Астана", "-ға", "бар", "-амын"], "wrong": ["-ге", "-мын"], "ru": {"prompt": "Я поеду в Астану.", "hint": "Астана + барыс; бар + 1-е лицо"}, "en": {"prompt": "I will go to Astana.", "hint": "Астана + dative; бар + 1st person"}},
+    {"blocks": ["Ертең", "мен", "Алматы", "-ға", "бар", "-амын"], "wrong": ["-ге", "-мын"], "ru": {"prompt": "Завтра я поеду в Алматы.", "hint": "Алматы + барыс"}, "en": {"prompt": "Tomorrow I will go to Almaty.", "hint": "Алматы + dative"}},
+    {"blocks": ["Мен", "бар", "-мақшымын"], "wrong": ["-мақ", "-пын"], "ru": {"prompt": "Я собираюсь поехать.", "hint": "бар + -мақшы + 1-е лицо"}, "en": {"prompt": "I am going to go.", "hint": "бар + -мақшы + 1st person"}},
+    {"blocks": ["Менің", "бар", "-ғым", "кел", "-еді"], "wrong": ["-ғы", "-ді"], "ru": {"prompt": "Я хочу поехать.", "hint": "бар + -ғы + кел — желание"}, "en": {"prompt": "I want to go.", "hint": "бар + -ғы + кел — wish"}},
+    {"blocks": ["Сен", "бар", "-асың", "ба"], "wrong": ["-сың", "ма"], "ru": {"prompt": "Ты поедешь?", "hint": "бар + 2-е лицо + вопросительная частица"}, "en": {"prompt": "Will you go?", "hint": "бар + 2nd person + question particle"}},
+    {"blocks": ["Ол", "ертең", "бар", "-ады"], "wrong": ["-ды", "-амын"], "ru": {"prompt": "Он поедет завтра.", "hint": "бар + 3-е лицо"}, "en": {"prompt": "He will go tomorrow.", "hint": "бар + 3rd person"}},
+    {"blocks": ["Біз", "ұшақ", "-пен", "ұш", "-амыз"], "wrong": ["-бен", "-мыз"], "ru": {"prompt": "Мы полетим на самолёте.", "hint": "ұшақ + көмектес; ұш + 1-е лицо мн. ч."}, "en": {"prompt": "We will fly by plane.", "hint": "ұшақ + instrumental; ұш + 1st person plural"}},
+    {"blocks": ["Мен", "саяхат жаса", "-ймын"], "wrong": ["-мын", "-амын"], "ru": {"prompt": "Я буду путешествовать.", "hint": "саяхат жаса + 1-е лицо"}, "en": {"prompt": "I will travel.", "hint": "саяхат жаса + 1st person"}}
+  ]
+}

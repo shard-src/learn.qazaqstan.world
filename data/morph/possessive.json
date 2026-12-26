@@ -1,0 +1,13 @@
+{
+  "id": "possessive",
+  "items": [
+    {"blocks": ["Менің", "анам"], "wrong": ["-ың", "-сы"], "ru": {"prompt": "Моя мама.", "hint": "ана + притяжательное 1-го лица"}, "en": {"prompt": "My mother.", "hint": "ана + 1st person possessive ending"}},
+    {"blocks": ["Сенің", "ағаң"], "wrong": ["-ыңыз", "-ы"], "ru": {"prompt": "Твой брат.", "hint": "аға + притяжательное 2-го лица"}, "en": {"prompt": "Your brother.", "hint": "аға + 2nd person possessive ending"}},
+    {"blocks": ["Оның", "әкесі"], "wrong": ["-сі", "-і"], "ru": {"prompt": "Его отец.", "hint": "әке + притяжательное 3-го лица"}, "en": {"prompt": "His father.", "hint": "әке + 3rd person possessive ending"}},
+    {"blocks": ["Біздің", "отбасымыз"], "wrong": ["-ыңыз", "-мыз"], "ru": {"prompt": "Наша семья.", "hint": "отбасы + притяжательное 1-го лица мн. ч."}, "en": {"prompt": "Our family.", "hint": "отбасы + 1st person plural possessive ending"}},
+    {"blocks": ["Сіздің", "ұлыңыз"], "wrong": ["-ың", "-ымыз"], "ru": {"prompt": "Ваш сын.", "hint": "ұл + притяжательное 2-е лицо вежл."}, "en": {"prompt": "Your son.", "hint": "ұл + polite 2nd person possessive ending"}},
+    {"blocks": ["Олардың", "қызы"], "wrong": ["-сы", "-ымыз"], "ru": {"prompt": "Их дочь.", "hint": "қыз + притяжательное 3-го лица"}, "en": {"prompt": "Their daughter.", "hint": "қыз + 3rd person possessive ending"}},
+    {"blocks": ["Менің", "досым", "мұғалім"], "wrong": ["-ым", "-ы"], "ru": {"prompt": "Мой друг — учитель.", "hint": "дос + притяжательное 1-го лица"}, "en": {"prompt": "My friend is a teacher.", "hint": "дос + 1st person possessive ending"}},
+    {"blocks": ["Менің", "ағам", "бар"], "wrong": ["-ам", "-ы"], "ru": {"prompt": "У меня есть брат.", "hint": "аға + притяжательное 1-го лица; бар — есть"}, "en": {"prompt": "I have a brother.", "hint": "аға + 1st person possessive ending; бар — there is"}}
+  ]
+}

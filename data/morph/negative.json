@@ -1,0 +1,14 @@
+{
+  "id": "negative",
+  "items": [
+    {"blocks": ["Мен", "бар", "-маймын"], "wrong": ["-меймін", "-мын"], "ru": {"prompt": "Я не иду.", "hint": "бар + отрицание + 1-е лицо"}, "en": {"prompt": "I am not going.", "hint": "бар + negation + 1st person"}},
+    {"blocks": ["Сен", "кел", "-медің"], "wrong": ["-мадың", "-дің"], "ru": {"prompt": "Ты не пришёл.", "hint": "кел + отрицание + прош. 2-е лицо"}, "en": {"prompt": "You did not come.", "hint": "кел + negation + past 2nd person"}},
+    {"blocks": ["Ол", "оқы", "-майды"], "wrong": ["-мейді", "-ды"], "ru": {"prompt": "Он не читает.", "hint": "оқы + отрицание + 3-е лицо"}, "en": {"prompt": "He does not read.", "hint": "оқы + negation + 3rd person"}},
+    {"blocks": ["Біз", "біл", "-мейміз"], "wrong": ["-маймыз", "-міз"], "ru": {"prompt": "Мы не знаем.", "hint": "біл + отрицание + 1-е лицо мн. ч."}, "en": {"prompt": "We do not know.", "hint": "біл + negation + 1st person plural"}},
+    {"blocks": ["Мен", "жұмыс істе", "-медім"], "wrong": ["-мадым", "-дім"], "ru": {"prompt": "Я не работал.", "hint": "істе + отрицание + прош. 1-е лицо"}, "en": {"prompt": "I did not work.", "hint": "істе + negation + past 1st person"}},
+    {"blocks": ["Сен", "бар", "-асың", "ба"], "wrong": ["-сың", "ма"], "ru": {"prompt": "Ты идёшь?", "hint": "бар + 2-е лицо + вопросительная частица"}, "en": {"prompt": "Are you going?", "hint": "бар + 2nd person + question particle"}},
+    {"blocks": ["Ол", "студент", "емес", "пе"], "wrong": ["ме", "ба"], "ru": {"prompt": "Он не студент?", "hint": "емес + вопросительная частица"}, "en": {"prompt": "Is he not a student?", "hint": "емес + question particle"}},
+    {"blocks": ["бар", "-ма"], "wrong": ["-ме", "-ып"], "ru": {"prompt": "Не ходи!", "hint": "бар + отрицание в повелительном наклонении"}, "en": {"prompt": "Do not go!", "hint": "бар + negation in the imperative"}},
+    {"blocks": ["Мен", "қала", "-маймын"], "wrong": ["-меймін", "-мын"], "ru": {"prompt": "Я не хочу.", "hint": "қала + отрицание + 1-е лицо"}, "en": {"prompt": "I do not want to.", "hint": "қала + negation + 1st person"}}
+  ]
+}

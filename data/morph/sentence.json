@@ -1,0 +1,13 @@
+{
+  "id": "sentence",
+  "items": [
+    {"blocks": ["Ол", "сабаққа", "келмеді,", "себебі", "ауырып", "қалды"], "wrong": ["сондықтан", "бірақ"], "ru": {"prompt": "Он не пришёл на урок, потому что заболел.", "hint": "себебі — «потому что»; причина"}, "en": {"prompt": "He did not come to the lesson because he got sick.", "hint": "себебі — “because”; cause"}},
+    {"blocks": ["Мен", "жұмысқа", "кешіктім,", "өйткені", "автобус", "келмеді"], "wrong": ["сондықтан", "алайда"], "ru": {"prompt": "Я опоздал на работу, потому что автобус не пришёл.", "hint": "өйткені — «потому что»; причина"}, "en": {"prompt": "I was late for work because the bus did not come.", "hint": "өйткені — “because”; cause"}},
+    {"blocks": ["Жаңбыр", "жауып", "тұр,", "сондықтан", "қолшатыр", "аламын"], "wrong": ["себебі", "бірақ"], "ru": {"prompt": "Идёт дождь, поэтому я возьму зонт.", "hint": "сондықтан — «поэтому»; следствие"}, "en": {"prompt": "It is raining, so I will take an umbrella.", "hint": "сондықтан — “so, therefore”; result"}},
+    {"blocks": ["Егер", "ауа", "райы", "жақсы", "болса,", "серуендейміз"], "wrong": ["болмаса", "сондықтан"], "ru": {"prompt": "Если погода будет хорошей, мы погуляем.", "hint": "шартты сөйлем: егер … болса"}, "en": {"prompt": "If the weather is good, we will go for a walk.", "hint": "conditional clause: егер … болса"}},
+    {"blocks": ["Ауа", "райы", "суық,", "бірақ", "біз", "сыртқа", "шықтық"], "wrong": ["сондықтан", "болса"], "ru": {"prompt": "Погода холодная, но мы вышли на улицу.", "hint": "бірақ — «но»; противопоставление"}, "en": {"prompt": "The weather is cold, but we went outside.", "hint": "бірақ — “but”; contrast"}},
+    {"blocks": ["Ол", "көп", "оқиды,", "әрі", "спортпен", "айналысады"], "wrong": ["бірақ", "себебі"], "ru": {"prompt": "Он много читает и занимается спортом.", "hint": "әрі — «и, а также»; добавление"}, "en": {"prompt": "He reads a lot and also does sports.", "hint": "әрі — “and, also”; addition"}},
+    {"blocks": ["Ол", "ағылшын тілін", "біледі,", "сондай-ақ", "неміс тілін", "үйренеді"], "wrong": ["себебі", "әйтсе де"], "ru": {"prompt": "Он знает английский и также учит немецкий.", "hint": "сондай-ақ — «а также»; добавление"}, "en": {"prompt": "He knows English and also learns German.", "hint": "сондай-ақ — “as well as”; addition"}},
+    {"blocks": ["Ол", "шаршады,", "алайда", "жұмысын", "тоқтатпады"], "wrong": ["сондықтан", "себебі"], "ru": {"prompt": "Он устал, однако не прекратил работу.", "hint": "алайда — «однако»; уступка"}, "en": {"prompt": "He got tired; however, he did not stop working.", "hint": "алайда — “however”; concession"}}
+  ]
+}

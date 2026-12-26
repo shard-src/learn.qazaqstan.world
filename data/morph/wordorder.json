@@ -1,0 +1,14 @@
+{
+  "id": "wordorder",
+  "items": [
+    {"blocks": ["Мен", "компьютер", "қос", "-амын"], "wrong": ["-мын", "-ды"], "ru": {"prompt": "Я включаю компьютер.", "hint": "қос + 1-е лицо"}, "en": {"prompt": "I turn on the computer.", "hint": "қос + 1st person"}},
+    {"blocks": ["Сен", "файл", "жүкте", "-йсің"], "wrong": ["-сың", "-ді"], "ru": {"prompt": "Ты скачиваешь файл.", "hint": "жүкте + 2-е лицо"}, "en": {"prompt": "You download the file.", "hint": "жүкте + 2nd person"}},
+    {"blocks": ["Ол", "хабарлама", "жібер", "-еді"], "wrong": ["-ді", "-емін"], "ru": {"prompt": "Он отправляет сообщение.", "hint": "жібер + 3-е лицо"}, "en": {"prompt": "He sends a message.", "hint": "жібер + 3rd person"}},
+    {"blocks": ["Менің", "телефон", "-ым"], "wrong": ["-ы", "-ың"], "ru": {"prompt": "Мой телефон.", "hint": "телефон + притяжательное 1-го лица"}, "en": {"prompt": "My phone.", "hint": "телефон + 1st person possessive"}},
+    {"blocks": ["телефон", "нөмірі"], "wrong": ["-ы", "-ім"], "ru": {"prompt": "Номер телефона.", "hint": "телефон + притяжательное 3-го лица"}, "en": {"prompt": "Phone number.", "hint": "телефон + 3rd person possessive"}},
+    {"blocks": ["Мен", "мәтін", "тер", "-емін"], "wrong": ["-мын", "-ді"], "ru": {"prompt": "Я набираю текст.", "hint": "тер + 1-е лицо"}, "en": {"prompt": "I type the text.", "hint": "тер + 1st person"}},
+    {"blocks": ["Біз", "ақпарат", "ізде", "-йміз"], "wrong": ["-мыз", "-ді"], "ru": {"prompt": "Мы ищем информацию.", "hint": "ізде + 1-е лицо мн. ч."}, "en": {"prompt": "We look for information.", "hint": "ізде + 1st person plural"}},
+    {"blocks": ["Интернет", "жақсы", "жұмыс істе", "-йді"], "wrong": ["-ды", "-ймін"], "ru": {"prompt": "Интернет работает хорошо.", "hint": "істе + 3-е лицо"}, "en": {"prompt": "The internet works well.", "hint": "істе + 3rd person"}},
+    {"blocks": ["Мен", "құпиясөз", "біл", "-меймін"], "wrong": ["-мейміз", "-мын"], "ru": {"prompt": "Я не знаю пароль.", "hint": "біл + отрицание + 1-е лицо"}, "en": {"prompt": "I do not know the password.", "hint": "біл + negation + 1st person"}}
+  ]
+}

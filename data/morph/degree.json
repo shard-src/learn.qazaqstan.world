@@ -1,0 +1,13 @@
+{
+  "id": "degree",
+  "items": [
+    {"blocks": ["әдемі", "-рек", "көйлек"], "wrong": ["-ырақ", "-леу"], "ru": {"prompt": "Более красивое платье.", "hint": "әдемі + сравнительная степень"}, "en": {"prompt": "A more beautiful dress.", "hint": "әдемі + comparative degree"}},
+    {"blocks": ["ең", "әдемі", "көйлек"], "wrong": ["өте", "әдемірек"], "ru": {"prompt": "Самое красивое платье.", "hint": "ең + прилагательное — превосходная степень"}, "en": {"prompt": "The most beautiful dress.", "hint": "ең + adjective — superlative degree"}},
+    {"blocks": ["жылы", "-рақ", "күрте"], "wrong": ["-рек", "-лау"], "ru": {"prompt": "Более тёплая куртка.", "hint": "жылы + сравнительная степень"}, "en": {"prompt": "A warmer jacket.", "hint": "жылы + comparative degree"}},
+    {"blocks": ["ең", "жылы", "күрте"], "wrong": ["өте", "жылырақ"], "ru": {"prompt": "Самая тёплая куртка.", "hint": "ең + прилагательное — превосходная степень"}, "en": {"prompt": "The warmest jacket.", "hint": "ең + adjective — superlative degree"}},
+    {"blocks": ["ұзын", "-ырақ", "шалбар"], "wrong": ["-рақ", "-рек"], "ru": {"prompt": "Более длинные брюки.", "hint": "ұзын + сравнительная степень"}, "en": {"prompt": "Longer trousers.", "hint": "ұзын + comparative degree"}},
+    {"blocks": ["қымбат", "-ырақ"], "wrong": ["-лау", "-рек"], "ru": {"prompt": "Немного дороже.", "hint": "қымбат + сравнительная степень"}, "en": {"prompt": "A little more expensive.", "hint": "қымбат + comparative degree"}},
+    {"blocks": ["үлкен", "-деу"], "wrong": ["-ырақ", "-рек"], "ru": {"prompt": "Немного больше.", "hint": "үлкен + уменьшительно-сравнительная степень"}, "en": {"prompt": "A little bigger.", "hint": "үлкен + diminutive-comparative degree"}},
+    {"blocks": ["ең", "жақсы", "кітап"], "wrong": ["өте", "жақсырақ"], "ru": {"prompt": "Самая хорошая книга.", "hint": "ең + прилагательное — превосходная степень"}, "en": {"prompt": "The best book.", "hint": "ең + adjective — superlative degree"}}
+  ]
+}
