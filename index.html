@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Қазақ тілі — тренажёр казахского языка</title>
+    <meta
+      name="description"
+      content="Интерактивный курс-тренажёр казахского языка: 2000 слов с примерами, сборка предложений и морфем, грамматика. Прогресс хранится в браузере."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f4f7f9" />
+    <meta property="og:title" content="Қазақ тілі — тренажёр казахского языка" />
+    <meta
+      property="og:description"
+      content="2000 слов с примерами, сборка предложений и морфем, грамматика. Бесплатно, без регистрации, прогресс хранится в браузере."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script>
+      // Тема и язык до первой отрисовки, чтобы страница не мигала.
+      (function () {
+        var saved = null;
+        try {
+          saved = JSON.parse(localStorage.getItem('kazakh-trainer-v1') || 'null');
+        } catch (e) {
+          saved = null;
+        }
+        var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme =
+          saved && (saved.theme === 'dark' || saved.theme === 'light') ? saved.theme : dark ? 'dark' : 'light';
+        var lang =
+          saved && (saved.lang === 'ru' || saved.lang === 'en')
+            ? saved.lang
+            : /^(ru|kk)\b/i.test(navigator.language || 'ru')
+              ? 'ru'
+              : 'en';
+        var root = document.documentElement;
+        root.classList.toggle('dark', theme === 'dark');
+        root.setAttribute('data-theme', theme);
+        root.setAttribute('lang', lang);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Для работы тренажёра нужен JavaScript. / This trainer needs JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
