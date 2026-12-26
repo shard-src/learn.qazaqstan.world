@@ -26,14 +26,14 @@ const SECTIONS: GrammarRef[] = [
 const CATS: Category[] = [
   {
     id: 'greetings',
-    icon: '👋',
+    icon: 'hand',
     grammar: 'intro',
     kk: 'Танысу',
     name: { ru: 'Знакомство', en: 'Introductions' },
     level: 'a1',
   },
-  { id: 'home', icon: '🏠', grammar: 'locative', kk: 'Үй', name: { ru: 'Дом', en: 'Home' }, level: 'a2' },
-  { id: 'family', icon: '👨‍👩‍👧', grammar: 'intro', kk: 'Отбасы', name: { ru: 'Семья', en: 'Family' }, level: 'a1' },
+  { id: 'home', icon: 'house', grammar: 'locative', kk: 'Үй', name: { ru: 'Дом', en: 'Home' }, level: 'a2' },
+  { id: 'family', icon: 'users', grammar: 'intro', kk: 'Отбасы', name: { ru: 'Семья', en: 'Family' }, level: 'a1' },
 ]
 
 describe('фильтр разделов грамматики', () => {

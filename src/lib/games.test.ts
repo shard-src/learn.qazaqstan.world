@@ -13,6 +13,7 @@ import {
   scramble,
   sortRound,
 } from './games'
+import { wordKeys } from './tasks'
 import type { Category, Course, Word } from './types'
 
 /** Детерминированный генератор случайных чисел для тестов. */
@@ -94,6 +95,31 @@ describe('pickWords', () => {
   it('отдаёт меньше, если слов не хватает', () => {
     expect(pickWords(list, 10, mulberry32(3))).toHaveLength(4)
     expect(pickWords([], 5)).toEqual([])
+  })
+
+  it('не берёт омонимы и слова с одинаковым переводом', () => {
+    const dup: Word[] = [
+      word('a', 'Бір', 'один', 'one'),
+      word('b', 'Бір', 'первый', 'first'), // омоним: то же казахское слово
+      word('a', 'Екі', 'два', 'two'),
+      word('b', 'Екі', 'два', 'two'), // то же слово и оба перевода
+      word('a', 'Үш', 'три', 'three'),
+      word('a', 'Төрт', 'четыре', 'four'),
+      word('b', 'Төрт', 'четыре', 'four'), // тот же перевод
+      word('a', 'Бес', 'пять', 'five'),
+      word('a', 'Алты', 'шесть', 'six'),
+      word('a', 'Жеті', 'семь', 'seven'),
+    ]
+    const picked = pickWords(dup, 10, mulberry32(5))
+    expect(picked).toHaveLength(7)
+    const keys = new Set<string>()
+    for (const w of picked) {
+      for (const key of wordKeys(w)) {
+        expect(keys.has(key)).toBe(false)
+        keys.add(key)
+      }
+    }
+    expect(dup).toHaveLength(10)
   })
 })
 
@@ -260,5 +286,17 @@ describe('sortRound', () => {
     expect(sortRound('harmony', [], CATS)).toBeNull()
     expect(sortRound('level', [], CATS)).toBeNull()
     expect(sortRound('topic', [word('a', 'Бала', 'ребёнок', 'child')], CATS)).toBeNull()
+  })
+
+  it('не кладёт омоним в раунд дважды ни в одном режиме', () => {
+    const withTwin = [...list, word('a', 'Бала', 'дитя', 'kid')]
+    for (const mode of ['harmony', 'level', 'topic'] as const) {
+      const round = sortRound(mode, withTwin, CATS, 12, mulberry32(6))
+      expect(round).not.toBeNull()
+      if (!round) continue
+      expect(round.items).toHaveLength(6)
+      const kk = round.items.map((item) => item.word.kk.toLowerCase())
+      expect(new Set(kk).size).toBe(kk.length)
+    }
   })
 })

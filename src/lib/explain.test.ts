@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createDataClient } from './data'
-import { createExplainer } from './explain.js'
+import { assemble, createExplainer } from './explain.js'
 import { blankState } from './store'
 import { checkSentence, practiceTasks, sentenceItem } from './tasks'
 import type { SentenceTask } from './tasks'
@@ -136,5 +136,114 @@ describe('связка tasks + explain.js на реальных данных', (
       }
     }
     expect(orderIssuesRu).toBeGreaterThanOrEqual(tasks.length)
+  })
+})
+
+describe('assemble', () => {
+  it('склеивает окончание с основой и озвончает п, к, қ перед гласной', () => {
+    expect(assemble(['кітап', '-ым'])).toBe('кітабым')
+    expect(assemble(['мектеп', '-і'])).toBe('мектебі')
+    expect(assemble(['бақ', '-ы'])).toBe('бағы')
+    expect(assemble(['Мен', 'кітап', '-ым', 'оқимын'])).toBe('Мен кітабым оқимын')
+  })
+
+  it('не озвончает перед согласной и у других согласных', () => {
+    expect(assemble(['кітап', '-ты'])).toBe('кітапты')
+    expect(assemble(['кітап', '-қа'])).toBe('кітапқа')
+    expect(assemble(['бала', '-ға'])).toBe('балаға')
+    expect(assemble(['сөз', '-ім'])).toBe('сөзім')
+    expect(assemble(['-ым'])).toBe('-ым')
+  })
+})
+
+describe('решение и разбор ошибок', () => {
+  it('решение морфемы — фраза без дефиса, с одним знаком в конце', () => {
+    const allMorph = allCategories.flatMap((c) => c.morph)
+    expect(allMorph.length).toBeGreaterThan(200)
+    for (const item of allMorph) {
+      for (const lang of ['ru', 'en'] as const) {
+        const res = explainer.explain(item, item.blocks, lang)
+        expect(res.ok).toBe(true)
+        expect(res.solution).not.toContain(' -')
+        expect(res.solution).toMatch(/[.!?]$/)
+        expect(res.solution).not.toMatch(/[.!?][.!?]/)
+      }
+    }
+  })
+
+  it('кітап + -ым → кітабым: решение собирается с озвончением', () => {
+    const clothes = allCategories.find((c) => course.categories.find((cat) => cat.id === c.id)?.grammar === 'harmony')
+    expect(clothes).toBeDefined()
+    if (!clothes) return
+    const item = clothes.morph[1]
+    expect(item.blocks).toEqual(['Бұл', 'менің', 'жаңа', 'кітап', '-ым'])
+    const res = explainer.explain(item, item.blocks, 'ru')
+    expect(res.ok).toBe(true)
+    expect(res.solution).toBe('Бұл менің жаңа кітабым.')
+  })
+
+  it('решение предложения — пример из словаря со знаками препинания', () => {
+    const pool: Pool = { words: greetings.words, morph: greetings.morph, quiz: greetings.quiz }
+    const tasks = sentenceTasks(pool, 7)
+    expect(tasks).toHaveLength(10)
+    for (const task of tasks) {
+      const item = sentenceItem(task)
+      for (const lang of ['ru', 'en'] as const) {
+        const res = explainer.explain(item, item.blocks, lang)
+        expect(res.ok).toBe(true)
+        expect(res.solution).toBe(task.word.ex)
+      }
+    }
+  })
+
+  it('гармония гласных: причина называет последнюю гласную основы', () => {
+    const item = { blocks: ['кітап', '-ты'], ru: { prompt: 'Книга.' }, en: { prompt: 'A book.' } }
+    const res = explainer.explain(item, ['кітап', '-ті'], 'ru')
+    expect(res.ok).toBe(false)
+    expect(res.issues).toHaveLength(1)
+    expect(res.issues[0].type).toBe('ending')
+    expect(res.issues[0].rule).toBe('Гармония гласных')
+    expect(res.issues[0].reason).toContain('Последняя гласная основы «кітап»')
+    expect(res.issues[0].wrong).toBe('-ті')
+    expect(res.issues[0].right).toBe('-ты')
+    const en = explainer.explain(item, ['кітап', '-ті'], 'en')
+    expect(en.issues[0].rule).toBe('Vowel harmony')
+  })
+
+  it('недостающий повторяющийся блок указывает на позицию последнего вхождения', () => {
+    const item = {
+      blocks: ['мен', 'алма', 'жеймін', 'мен'],
+      ru: { prompt: 'Я ем яблоко.' },
+      en: { prompt: 'I eat an apple.' },
+    }
+    const res = explainer.explain(item, ['мен', 'алма', 'жеймін'], 'ru')
+    expect(res.ok).toBe(false)
+    expect(res.issues).toHaveLength(1)
+    expect(res.issues[0].type).toBe('missing')
+    expect(res.issues[0].pos).toBe(3)
+    expect(res.issues[0].right).toBe('мен')
+  })
+
+  it('окончание, оторванное от своей основы, и общий случай перестановки', () => {
+    const item = {
+      blocks: ['Сен', 'сабақ', '-қа', 'кел'],
+      ru: { prompt: 'Ты идёшь на урок.' },
+      en: { prompt: 'You are going to the lesson.' },
+    }
+    const lost = explainer.explain(item, ['Сен', 'сабақ', 'кел', '-қа'], 'ru')
+    expect(lost.ok).toBe(false)
+    expect(lost.issues).toHaveLength(1)
+    expect(lost.issues[0].type).toBe('order')
+    expect(lost.issues[0].wrong).toBeNull()
+    expect(lost.issues[0].right).toBe('-қа')
+    expect(lost.issues[0].reason).toContain('сразу после неё')
+    expect(lost.issues[0].reason).toContain('сабақ')
+
+    const general = explainer.explain(item, ['кел', 'Сен', 'сабақ', '-қа'], 'ru')
+    expect(general.ok).toBe(false)
+    expect(general.issues).toHaveLength(1)
+    expect(general.issues[0].type).toBe('order')
+    expect(general.issues[0].reason).toContain('Несколько блоков')
+    expect(general.issues[0].reason).not.toContain('Окончание')
   })
 })

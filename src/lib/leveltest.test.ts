@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { VOCAB_SHARE, buildLevelTest, questionOptions, scoreByTopic, shuffleOptions, testPercent } from './leveltest'
+import { wordKeys } from './tasks'
 import type { TestQuestion } from './leveltest'
 import type { Lang, LevelTest, LevelTestItem, Word } from './types'
 
@@ -152,6 +153,51 @@ describe('buildLevelTest', () => {
     // исходные данные не меняются
     expect(test.items[0].correct).toBe(1)
     expect(words[0].ru.w).toBe('слово0')
+  })
+
+  it('отвлекающие словарного вопроса уникальны по казахскому слову и обоим переводам', () => {
+    const w = (kk: string, ru: string, en: string): Word => ({
+      id: 'a:' + kk + ':' + ru,
+      catId: 'a',
+      kk,
+      ex: 'Бұл ' + kk + '.',
+      ru: { w: ru, ex: 'Это ' + ru + '.' },
+      en: { w: en, ex: 'This is ' + en + '.' },
+    })
+    const tricky: Word[] = [
+      w('Ай', 'луна', 'moon'),
+      w('Ай', 'месяц', 'month'), // омоним
+      w('Бір', 'один', 'one'),
+      w('Екі', 'два', 'one'), // тот же английский перевод
+      w('Үш', 'три', 'three'),
+      w('Төрт', 'четыре', 'four'),
+      w('Бес', 'пять', 'five'),
+      w('Алты', 'шесть', 'six'),
+    ]
+    const small: LevelTest = { ...bank(), size: 4 }
+    let checked = 0
+    for (let seed = 1; seed <= 40; seed++) {
+      const qs = buildLevelTest(small, tricky, [], mulberry32(seed)).filter((q) => q.kind === 'vocab')
+      expect(qs).toHaveLength(2)
+      for (const q of qs) {
+        const toKk = 'kk' in q.options
+        const options = questionOptions(q, 'ru')
+        expect(options).toHaveLength(4)
+        expect(new Set(options).size).toBe(4)
+        const keys = new Set<string>()
+        for (const text of options) {
+          const picked = tricky.find((x) => (toKk ? x.kk : x.ru.w) === text)
+          expect(picked).toBeDefined()
+          if (!picked) continue
+          for (const key of wordKeys(picked)) {
+            expect(keys.has(key)).toBe(false)
+            keys.add(key)
+          }
+        }
+        checked += 1
+      }
+    }
+    expect(checked).toBe(80)
   })
 })
 

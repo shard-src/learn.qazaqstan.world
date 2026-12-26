@@ -16,6 +16,7 @@ import {
   finishGame,
   gradeNoWord,
   gradeWord,
+  hasSavedState,
   isLearned,
   lessonId,
   loadState,
@@ -392,6 +393,13 @@ describe('уроки', () => {
     expect(nextLesson(s4, COURSE)).toBeNull()
     expect(nextLesson(s3, COURSE)).toEqual({ catId: 'b', lessonIndex: 1, number: 4 })
   })
+
+  it('nextLesson: запись без done не считается пройденной', () => {
+    const s = blankState({ lessons: { 'a-1': { done: false, best: 0 } } })
+    expect(nextLesson(s, COURSE)).toEqual({ catId: 'a', lessonIndex: 0, number: 1 })
+    const s2 = blankState({ lessons: { 'a-1': { done: false, best: 40 }, 'a-2': { done: true, best: 70 } } })
+    expect(nextLesson(s2, COURSE)).toEqual({ catId: 'a', lessonIndex: 0, number: 1 })
+  })
 })
 
 describe('normalizeState', () => {
@@ -524,6 +532,27 @@ describe('уровень, тесты и игры', () => {
     expect(s.tests.a1.seen).toHaveLength(40)
     expect(s.tests.a1.seen[0]).toBe('a1-20')
     expect(s.tests.a1.seen[39]).toBe('a1-59')
+  })
+
+  it('completeLevelTest: сданный тест не понижает текущий уровень', () => {
+    const b1 = blankState({ level: 'b1' })
+    const lower = completeLevelTest(b1, 'a1', 90, [], T0)
+    expect(lower.level).toBe('b1')
+    expect(lower.tests.a1.passed).toBe(true)
+    expect(lower.xp).toBe(TEST_BONUS)
+
+    const higher = completeLevelTest(b1, 'b2', 80, [], T0)
+    expect(higher.level).toBe('b2')
+
+    const same = completeLevelTest(b1, 'b1', 75, [], T0)
+    expect(same.level).toBe('b1')
+
+    const manual = completeLevelTest(blankState({ level: 'c1' }), 'a2', 95, [], T0)
+    expect(manual.level).toBe('c1')
+
+    const failed = completeLevelTest(b1, 'a1', 40, [], T0)
+    expect(failed.level).toBe('b1')
+    expect(failed.tests.a1.passed).toBe(false)
   })
 
   it('setLevel меняет уровень вручную и не трогает остальное', () => {
@@ -668,5 +697,22 @@ describe('loadState и saveState', () => {
     // без localStorage (Node) функции тоже работают
     expect(loadState().v).toBe(1)
     expect(() => saveState(blankState())).not.toThrow()
+  })
+})
+
+describe('hasSavedState', () => {
+  it('true, если в хранилище есть сохранение, иначе false', () => {
+    expect(hasSavedState(memoryStorage())).toBe(false)
+    expect(hasSavedState(memoryStorage({ other: 'x' }))).toBe(false)
+    expect(hasSavedState(memoryStorage({ [STORE_KEY]: '{}' }))).toBe(true)
+  })
+
+  it('ошибка хранилища даёт false', () => {
+    const broken = {
+      getItem: (): string | null => {
+        throw new Error('denied')
+      },
+    }
+    expect(hasSavedState(broken)).toBe(false)
   })
 })
