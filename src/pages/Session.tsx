@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
@@ -9,7 +9,8 @@ import { Blocks, type BlockItem } from '@/components/Blocks'
 import { ExplainPanel, FeedbackPanel, type Explanation } from '@/components/ExplainPanel'
 import { GrammarSheet } from '@/components/GrammarSheet'
 import { Ring } from '@/components/Ring'
-import { SpeakButton } from '@/components/SpeakButton'
+import { LessonIntro } from '@/components/LessonIntro'
+import { SpeakButton, speak, useKazakhVoice } from '@/components/SpeakButton'
 import { StatTile } from '@/components/StatTile'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,7 @@ import { completeLesson, gradeNoWord, gradeWord } from '@/lib/store'
 import {
   lessonTasks,
   normalizeAnswer,
+  planOf,
   practiceTasks,
   quizOptions,
   sentenceItem,
@@ -27,12 +29,12 @@ import {
   type PracticeMode,
   type Task,
 } from '@/lib/tasks'
-import type { CategoryData, Course, Pool } from '@/lib/types'
+import type { CategoryData, Course, Lang, Pool } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 type Explainer = ReturnType<typeof createExplainer>
 
-const MODE_IDS: PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'mix']
+const MODE_IDS: PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix']
 
 interface Spec {
   kind: 'lesson' | 'practice'
@@ -49,10 +51,14 @@ interface Session {
   ok: number
   bad: number
   mistakes: Task[]
+  /** Ответы по ключу задания: нужны для разбивки итога по этапам. */
+  results: Record<string, boolean>
   startedAt: number
   xp0: number
   /** Идёт повтор ошибок: запись урока при этом не обновляется. */
   retry: boolean
+  /** Показывается вступление к уроку: план, слова и теория. */
+  intro: boolean
   finished: boolean
   pct: number
 }
@@ -63,6 +69,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const course = useCourse()
   const { state, update } = useStore()
   const { lang, t } = useI18n()
+  const voice = useKazakhVoice()
   const [session, setSession] = useState<Session | null>(null)
   const [grammarId, setGrammarId] = useState<string | null>(null)
 
@@ -103,15 +110,15 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     return t(`practice.mode.${spec.mode}`)
   }, [spec, course, lang, t])
 
-  // Свежие значения читаем из ref, чтобы смена языка или прогресса не пересоздавала занятие.
-  const latest = useRef({ state, title })
+  // Свежие значения читаем из ref, чтобы смена языка, прогресса или голоса не пересоздавала занятие.
+  const latest = useRef({ state, title, listen: !!voice })
   useEffect(() => {
-    latest.current = { state, title }
+    latest.current = { state, title, listen: !!voice }
   })
 
   const start = useCallback(() => {
     if (!data || !spec) return
-    const { state: now, title: currentTitle } = latest.current
+    const { state: now, title: currentTitle, listen } = latest.current
     const content = data.content
     const pool: Pool = Array.isArray(content)
       ? {
@@ -122,8 +129,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       : { words: content.words, morph: content.morph, quiz: content.quiz }
     const tasks =
       spec.kind === 'lesson'
-        ? lessonTasks(course, content as CategoryData, spec.lessonIndex)
-        : practiceTasks(spec.mode as PracticeMode, pool, now)
+        ? lessonTasks(course, content as CategoryData, spec.lessonIndex, Math.random, { listen })
+        : practiceTasks(spec.mode as PracticeMode, pool, now, Math.random, { listen })
     setSession({
       title: currentTitle,
       tasks,
@@ -131,9 +138,11 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       ok: 0,
       bad: 0,
       mistakes: [],
+      results: {},
       startedAt: Date.now(),
       xp0: now.xp,
       retry: false,
+      intro: spec.kind === 'lesson' && tasks.length > 0,
       finished: tasks.length === 0,
       pct: 0,
     })
@@ -157,6 +166,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       ok: session.ok + (ok ? 1 : 0),
       bad: session.bad + (ok ? 0 : 1),
       mistakes: ok || !task ? session.mistakes : [...session.mistakes, task],
+      results: task ? { ...session.results, [task.key]: ok } : session.results,
     })
   }
 
@@ -184,6 +194,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       startedAt: Date.now(),
       xp0: state.xp,
       retry: true,
+      intro: false,
       finished: false,
       pct: 0,
     })
@@ -201,10 +212,22 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   }
 
   const busy = loading || (!error && (!data || !session || !explainer))
+  const category = course.categories.find((c) => c.id === spec.catId)
+  const size = course.lessonSize
+  const lessonWords =
+    spec.kind === 'lesson' && data && !Array.isArray(data.content)
+      ? data.content.words.slice(spec.lessonIndex * size, (spec.lessonIndex + 1) * size)
+      : []
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <SessionHeader title={title} done={session && !session.finished ? session.index : 0} total={session?.tasks.length ?? 0} onExit={exit} />
+      <SessionHeader
+        title={title}
+        done={session && !session.finished ? session.index : 0}
+        total={session?.tasks.length ?? 0}
+        onExit={exit}
+        onGrammar={spec.kind === 'lesson' && category ? () => setGrammarId(category.grammar) : undefined}
+      />
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
         {error ? (
@@ -223,11 +246,21 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             onAgain={start}
             onExit={exit}
           />
+        ) : session.intro && category ? (
+          <LessonIntro
+            category={category}
+            number={spec.number}
+            words={lessonWords}
+            tasks={session.tasks}
+            onStart={() => setSession({ ...session, intro: false })}
+            onExit={exit}
+          />
         ) : (
           <Stage
             session={session}
             course={course}
             explainer={explainer}
+            showStages={spec.kind === 'lesson'}
             onResult={record}
             onNext={next}
             onExit={exit}
@@ -246,11 +279,14 @@ function SessionHeader({
   done,
   total,
   onExit,
+  onGrammar,
 }: {
   title: string
   done: number
   total: number
   onExit: () => void
+  /** Открыть грамматику темы; у тренировки кнопки нет. */
+  onGrammar?: () => void
 }) {
   const { t } = useI18n()
   return (
@@ -261,6 +297,12 @@ function SessionHeader({
           {t('lesson.exit')}
         </Button>
         <span className="min-w-0 text-sm font-medium leading-snug">{title}</span>
+        {onGrammar ? (
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={onGrammar}>
+            <BookOpen className="size-4" aria-hidden="true" />
+            {t('lesson.grammar')}
+          </Button>
+        ) : null}
       </div>
       <SessionBar value={done} max={total} />
     </header>
@@ -304,6 +346,7 @@ function Stage({
   session,
   course,
   explainer,
+  showStages,
   onResult,
   onNext,
   onExit,
@@ -312,6 +355,8 @@ function Stage({
   session: Session
   course: Course
   explainer: Explainer
+  /** Показывать этап урока рядом с типом задания. */
+  showStages: boolean
   onResult: (ok: boolean) => void
   onNext: () => void
   onExit: () => void
@@ -324,6 +369,8 @@ function Stage({
   const task = session.tasks[session.index] as Task
   const total = session.tasks.length
   const isLast = session.index + 1 >= total
+  const plan = planOf(session.tasks)
+  const stageIndex = plan.findIndex((item) => item.stage === task.stage)
 
   // Клавиши: Ctrl+Enter — главное действие, 1–4 — вариант, ←/→ — оценка карточки, Esc — выход.
 // В режиме «на казахском» озвучка не показывается: иначе она выдавала бы ответ.
@@ -364,8 +411,15 @@ function Stage({
         aria-label={t('lesson.stage')}
         className="clay flex flex-col gap-6 p-5 outline-none sm:p-8"
       >
-        <div className="flex items-center justify-between gap-3">
-          <Badge variant="secondary">{t(`lesson.kind.${task.kind}`)}</Badge>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">{t(`lesson.kind.${task.kind}`)}</Badge>
+            {showStages && stageIndex >= 0 ? (
+              <span className="text-caption text-muted-foreground">
+                {t('lesson.stageOf', { i: stageIndex + 1, n: plan.length })} · {t('lesson.stageName.' + task.stage)}
+              </span>
+            ) : null}
+          </div>
           <span className="num text-caption text-muted-foreground">
             {t('lesson.count', { i: session.index + 1, n: total })}
           </span>
@@ -490,6 +544,14 @@ function TaskView({
       )
     case 'quiz':
       return <QuizView task={task} {...view} />
+    case 'cloze':
+      return <ClozeView task={task} {...view} />
+    case 'translate':
+      return <TranslateView task={task} {...view} />
+    case 'listen':
+      return <ListenView task={task} {...view} />
+    case 'match':
+      return <MatchView task={task} {...view} />
   }
 }
 
@@ -580,15 +642,19 @@ function Options({
   prompt,
   promptKk,
   options,
+  optionKk,
   correct,
   picked,
   checked,
   onPick,
   speak,
 }: {
-  prompt: string
+  /** Вопрос над вариантами; без него остаются только варианты. */
+  prompt?: string
   promptKk?: boolean
   options: string[]
+  /** Варианты на казахском. */
+  optionKk?: boolean
   correct: number
   picked: number | null
   checked: boolean
@@ -597,10 +663,12 @@ function Options({
 }) {
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-start gap-2">
-        <p className={cn('min-w-0 break-words text-title', promptKk && 'kk')}>{prompt}</p>
-        {speak ? <SpeakButton text={speak} /> : null}
-      </div>
+      {prompt ? (
+        <div className="flex items-start gap-2">
+          <p className={cn('min-w-0 break-words text-title', promptKk && 'kk')}>{prompt}</p>
+          {speak ? <SpeakButton text={speak} /> : null}
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {options.map((option, i) => {
           const state = !checked ? undefined : i === correct ? 'right' : i === picked ? 'wrong' : undefined
@@ -608,7 +676,7 @@ function Options({
             <button
               key={i}
               type="button"
-              className="option"
+              className={cn('option', optionKk && 'kk')}
               data-option={i + 1}
               data-state={state}
               data-autofocus={i === 0 ? true : undefined}
@@ -877,6 +945,322 @@ function BlocksView({
   )
 }
 
+function ClozeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'cloze' }> } & ViewProps) {
+  const { lang, t } = useI18n()
+  const [picked, setPicked] = useState<number | null>(null)
+  const word = task.word
+
+  const pick = (i: number) => {
+    if (checked) return
+    setPicked(i)
+    grade(word.id, i === task.correct)
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-caption text-muted-foreground">{t('lesson.cloze.prompt')}</p>
+      <div>
+        <p className="kk break-words text-title">
+          {task.before ? task.before + ' ' : ''}
+          <span
+            className={cn(
+              'inline-block min-w-20 border-b-2 border-dashed px-2 text-center',
+              !checked && 'border-primary',
+              checked && (ok ? 'border-success text-success' : 'border-destructive text-destructive'),
+            )}
+          >
+            {checked ? task.form : '\u00A0'}
+          </span>
+          {task.after ? ' ' + task.after : ''}
+        </p>
+        <p className="mt-1 text-muted-foreground">{word[lang].ex}</p>
+      </div>
+      <Options
+        options={task.options.map((w) => w.kk)}
+        optionKk
+        correct={task.correct}
+        picked={picked}
+        checked={checked}
+        onPick={pick}
+      />
+      {checked ? (
+        <>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            <p className="mt-1">
+              <span className="kk">{word.ex}</span> — {word[lang].ex}
+            </p>
+            <p className="text-muted-foreground">
+              <span className="kk">{word.kk}</span> — {word[lang].w}
+            </p>
+          </FeedbackPanel>
+          <div>
+            <Button ref={primaryRef} onClick={onNext}>
+              {nextLabel}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function TranslateView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'translate' }> } & ViewProps) {
+  const { lang, t } = useI18n()
+  const [picked, setPicked] = useState<number | null>(null)
+  const word = task.word
+
+  const pick = (i: number) => {
+    if (checked) return
+    setPicked(i)
+    grade(word.id, i === task.correct)
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-caption text-muted-foreground">{t('lesson.translate.prompt')}</p>
+      <div className="flex items-start gap-2">
+        <p className="kk min-w-0 break-words text-title">{word.ex}</p>
+        <SpeakButton text={word.ex} />
+      </div>
+      <Options
+        options={task.options.map((w) => w[lang].ex)}
+        correct={task.correct}
+        picked={picked}
+        checked={checked}
+        onPick={pick}
+      />
+      {checked ? (
+        <>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            <p className="mt-1">
+              <span className="kk">{word.ex}</span> — {word[lang].ex}
+            </p>
+          </FeedbackPanel>
+          <div>
+            <Button ref={primaryRef} onClick={onNext}>
+              {nextLabel}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function ListenView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'listen' }> } & ViewProps) {
+  const { lang, t } = useI18n()
+  const voice = useKazakhVoice()
+  const [picked, setPicked] = useState<number | null>(null)
+  const word = task.word
+
+  // Произносим слово при появлении задания; если браузер ждёт жеста, рядом есть кнопка.
+  useEffect(() => {
+    if (voice) speak(word.kk, voice)
+  }, [voice, word.kk])
+
+  const pick = (i: number) => {
+    if (checked) return
+    setPicked(i)
+    grade(word.id, i === task.correct)
+  }
+
+  const play = () => {
+    if (voice) speak(word.kk, voice)
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-caption text-muted-foreground">{t('lesson.listen.prompt')}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="outline" data-autofocus disabled={!voice} onClick={play}>
+          <Volume2 className="size-4" aria-hidden="true" />
+          {checked ? t('lesson.listen.again') : t('lesson.listen.play')}
+        </Button>
+        {voice ? null : (
+          <>
+            <span className="kk text-title">{word.kk}</span>
+            <span className="text-caption text-muted-foreground">{t('lesson.listen.noVoice')}</span>
+          </>
+        )}
+      </div>
+      <Options
+        options={task.options.map((w) => w[lang].w)}
+        correct={task.correct}
+        picked={picked}
+        checked={checked}
+        onPick={pick}
+      />
+      {checked ? (
+        <>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            <p className="mt-1">
+              <span className="kk">{word.kk}</span> — {word[lang].w}
+            </p>
+            <p className="text-muted-foreground">
+              <span className="kk">{word.ex}</span> — {word[lang].ex}
+            </p>
+          </FeedbackPanel>
+          <div>
+            <Button ref={primaryRef} onClick={onNext}>
+              {nextLabel}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function MatchView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'match' }> } & ViewProps) {
+  const { lang, t } = useI18n()
+  // Переводы перемешиваем один раз на экземпляр задания; порядок должен отличаться от порядка слов.
+  const [order] = useState(() => {
+    const ids = task.words.map((w) => w.id)
+    for (let i = 0; i < 8; i++) {
+      const next = shuffle(ids)
+      if (next.join('|') !== ids.join('|')) return next
+    }
+    return ids.slice().reverse()
+  })
+  const [left, setLeft] = useState<string | null>(null)
+  const [right, setRight] = useState<string | null>(null)
+  const [solved, setSolved] = useState<ReadonlySet<string>>(new Set())
+  const [wrong, setWrong] = useState<readonly [string, string] | null>(null)
+  const [mistakes, setMistakes] = useState(0)
+  const byId = new Map(task.words.map((w) => [w.id, w] as const))
+
+  // Неверная пара показывается полсекунды и снимается.
+  useEffect(() => {
+    if (!wrong) return
+    const timer = window.setTimeout(() => setWrong(null), 600)
+    return () => window.clearTimeout(timer)
+  }, [wrong])
+
+  const choose = (side: 'kk' | 'tr', id: string) => {
+    if (checked || wrong || solved.has(id)) return
+    const nextLeft = side === 'kk' ? (left === id ? null : id) : left
+    const nextRight = side === 'tr' ? (right === id ? null : id) : right
+    if (nextLeft === null || nextRight === null) {
+      setLeft(nextLeft)
+      setRight(nextRight)
+      return
+    }
+    setLeft(null)
+    setRight(null)
+    if (nextLeft === nextRight) {
+      const next = new Set(solved)
+      next.add(nextLeft)
+      setSolved(next)
+      if (next.size >= task.words.length) grade(null, mistakes === 0)
+      return
+    }
+    setMistakes((n) => n + 1)
+    setWrong([nextLeft, nextRight])
+  }
+
+  const state = (side: 'kk' | 'tr', id: string): 'right' | 'wrong' | undefined => {
+    if (solved.has(id)) return 'right'
+    return wrong && (side === 'kk' ? wrong[0] : wrong[1]) === id ? 'wrong' : undefined
+  }
+
+  const mark = (side: 'kk' | 'tr', id: string) => {
+    const value = state(side, id)
+    if (value === 'right') return <Check className="size-4 shrink-0 text-success" aria-hidden="true" />
+    if (value === 'wrong') return <X className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+    return null
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-caption text-muted-foreground">{t('lesson.match.prompt')}</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div role="group" aria-label={t('lesson.match.left')} className="flex flex-col gap-2">
+          {task.words.map((w, i) => (
+            <button
+              key={w.id}
+              type="button"
+              className="option kk"
+              data-state={state('kk', w.id)}
+              data-autofocus={i === 0 ? true : undefined}
+              disabled={checked || solved.has(w.id)}
+              aria-pressed={left === w.id}
+              onClick={() => choose('kk', w.id)}
+            >
+              <span className="min-w-0 flex-1">{w.kk}</span>
+              {mark('kk', w.id)}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label={t('lesson.match.right')} className="flex flex-col gap-2">
+          {order.map((id) => {
+            const w = byId.get(id)
+            if (!w) return null
+            return (
+              <button
+                key={id}
+                type="button"
+                className="option"
+                data-state={state('tr', id)}
+                disabled={checked || solved.has(id)}
+                aria-pressed={right === id}
+                onClick={() => choose('tr', id)}
+              >
+                <span className="min-w-0 flex-1">{w[lang].w}</span>
+                {mark('tr', id)}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {mistakes > 0 ? (
+        <p className="num text-caption text-muted-foreground">{t('lesson.match.mistakes', { n: mistakes })}</p>
+      ) : null}
+      {checked ? (
+        <>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            <ul className="mt-1 flex flex-col gap-1">
+              {task.words.map((w) => (
+                <li key={w.id}>
+                  <span className="kk">{w.kk}</span> — {w[lang].w}
+                </li>
+              ))}
+            </ul>
+          </FeedbackPanel>
+          <div>
+            <Button ref={primaryRef} onClick={onNext}>
+              {nextLabel}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+/** Сколько строк со словами для повторения показываем в итоге. */
+const REVIEW_LIMIT = 8
+
+/** Что показывать в итоге по ошибочному заданию: казахский текст и перевод. */
+function mistakeLine(task: Task, lang: Lang): { kk: string; text: string } | null {
+  switch (task.kind) {
+    case 'card':
+    case 'choice':
+    case 'type':
+    case 'cloze':
+    case 'translate':
+    case 'listen':
+      return { kk: task.word.kk, text: task.word[lang].w }
+    case 'sentence':
+      return { kk: task.word.ex, text: task.word[lang].ex }
+    case 'morph':
+      return { kk: task.item.blocks.join(' '), text: task.item[lang].prompt }
+    case 'match':
+      return { kk: task.words.map((w) => w.kk).join(', '), text: task.words.map((w) => w[lang].w).join(', ') }
+    case 'quiz':
+      return null
+  }
+}
+
 function Summary({
   session,
   course,
@@ -892,7 +1276,7 @@ function Summary({
   onAgain: () => void
   onExit: () => void
 }) {
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const { state } = useStore()
   const [now] = useState(() => Date.now())
   const total = session.tasks.length
@@ -900,6 +1284,13 @@ function Summary({
   const seconds = Math.max(0, Math.round((now - session.startedAt) / 1000))
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   const hasNextLesson = spec.kind === 'lesson' && spec.number < course.lessonsPerCategory
+  const stages = planOf(session.tasks).map((item) => {
+    const list = session.tasks.filter((task) => task.stage === item.stage)
+    const good = list.filter((task) => session.results[task.key] === true).length
+    return { stage: item.stage, total: list.length, ok: good }
+  })
+  const review = session.mistakes.map((task) => mistakeLine(task, lang)).filter((line) => line !== null)
+  const shownReview = review.slice(0, REVIEW_LIMIT)
 
   return (
     <section className="clay clay-raised my-auto flex flex-col items-center gap-6 p-6 text-center sm:p-10">
@@ -929,6 +1320,49 @@ function Summary({
         <StatTile className="items-center text-center" value={`+${xp}`} label={t('lesson.summary.xp')} />
         <StatTile className="items-center text-center" value={time} label={t('lesson.summary.time')} />
       </div>
+
+      {stages.length > 1 ? (
+        <div className="w-full max-w-md text-left">
+          <h2 className="text-heading">{t('lesson.summary.stages')}</h2>
+          <ul className="mt-2 flex flex-col gap-2">
+            {stages.map((item) => (
+              <li key={item.stage} className="flex items-center gap-3 text-sm">
+                <span className="min-w-0 flex-1 truncate">{t('lesson.stageName.' + item.stage)}</span>
+                <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <i
+                    className="block h-full origin-left rounded-full bg-primary"
+                    style={{ transform: `scaleX(${item.ok / item.total})` }}
+                  />
+                </span>
+                <span className="num w-14 shrink-0 text-right text-caption text-muted-foreground">
+                  {item.ok} / {item.total}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {shownReview.length > 0 ? (
+        <div className="w-full max-w-md text-left">
+          <h2 className="text-heading">{t('lesson.summary.review')}</h2>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {shownReview.map((line, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <SpeakButton text={line.kk} />
+                <span className="min-w-0 break-words">
+                  <span className="kk">{line.kk}</span> — {line.text}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {review.length > shownReview.length ? (
+            <p className="mt-1 text-caption text-muted-foreground">
+              {t('lesson.summary.more', { n: review.length - shownReview.length })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-center gap-3">
         {session.mistakes.length > 0 ? (

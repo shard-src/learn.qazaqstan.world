@@ -2,22 +2,22 @@ import { useEffect, useMemo, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
-import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { Button } from '@/components/ui/button'
 import { sortRound, type SortBucket, type SortMode } from '@/lib/games'
 import { cn } from '@/lib/utils'
 
 const MODES: readonly SortMode[] = ['harmony', 'level', 'topic']
-const ROUND = 12
 
 /** Игра «Сортировка»: разложить слова по группам. */
-export function SortGame({ words, lang, onFinish }: GameProps) {
+export function SortGame({ words, lang, rounds, onFinish, onScore }: GameProps) {
   const { t } = useI18n()
   const course = useCourse()
   const finish = useFinish(onFinish)
+  const report = useScore(onScore)
   const [mode, setMode] = useState<SortMode>('harmony')
   const [seed, setSeed] = useState(0)
-  const round = useMemo(() => sortRound(mode, words, course.categories, ROUND), [mode, words, course, seed])
+  const round = useMemo(() => sortRound(mode, words, course.categories, rounds), [mode, words, course, seed, rounds])
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
   const [ok, setOk] = useState(0)
@@ -34,7 +34,9 @@ export function SortGame({ words, lang, onFinish }: GameProps) {
     // Клавиши 1–3 нажимаются и при двух корзинах: несуществующую корзину не засчитываем.
     if (!item || picked !== null || bucket < 0 || bucket >= (round?.buckets.length ?? 0)) return
     setPicked(bucket)
-    if (bucket === item.bucket) setOk((n) => n + 1)
+    const nextOk = ok + (bucket === item.bucket ? 1 : 0)
+    setOk(nextOk)
+    report(nextOk)
   }
 
   const next = () => {
@@ -44,7 +46,7 @@ export function SortGame({ words, lang, onFinish }: GameProps) {
       setPicked(null)
       return
     }
-    finish(ok, ok * 4)
+    finish(ok, ok * 4, ok)
   }
 
   const switchMode = (nextMode: SortMode) => {
@@ -53,6 +55,7 @@ export function SortGame({ words, lang, onFinish }: GameProps) {
     setIndex(0)
     setPicked(null)
     setOk(0)
+    report(0)
   }
 
   useEffect(() => {

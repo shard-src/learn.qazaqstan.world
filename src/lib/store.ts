@@ -1,6 +1,7 @@
 // Состояние ученика и интервальное повторение. Чистые функции без DOM:
 // хранилище и текущее время передаются параметрами.
 
+import { roundsConfig } from './game-config'
 import { isLevelId, levelIndex } from './levels'
 import type { AppState, Course, GameState, Lang, LessonState, LevelId, LevelTestState, ThemeMode, WordState } from './types'
 
@@ -43,6 +44,7 @@ export function blankState(overrides: Partial<AppState> = {}): AppState {
     level: null,
     tests: {},
     games: {},
+    gameRounds: {},
   }
   return { ...base, ...overrides }
 }
@@ -134,15 +136,49 @@ function readTests(value: unknown): Record<string, LevelTestState> {
   return out
 }
 
+/**
+ * Рекорды игры по числу раундов. Старый формат хранил одно число без длины партии:
+ * такой рекорд относим к партии по умолчанию (для неизвестной игры — к ключу 0).
+ */
+function readBest(value: unknown, id: string): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (isDict(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      if (!/^\d+$/.test(key)) continue
+      const n = finite(item)
+      if (n !== null && n >= 0) out[key] = Math.round(n)
+    }
+    return out
+  }
+  const n = finite(value)
+  if (n !== null && n >= 0) out[String(roundsConfig(id)?.defaultRounds ?? 0)] = Math.round(n)
+  return out
+}
+
 function readGames(value: unknown): Record<string, GameState> {
   const out: Record<string, GameState> = {}
   if (!isDict(value)) return out
   for (const [id, item] of Object.entries(value)) {
     if (!isDict(item)) continue
-    const best = finite(item.best)
     const plays = finite(item.plays)
-    if (best === null || plays === null) continue
-    out[id] = { best: Math.max(0, Math.round(best)), plays: Math.max(0, Math.trunc(plays)) }
+    if (plays === null) continue
+    out[id] = {
+      best: readBest(item.best, id),
+      plays: Math.max(0, Math.trunc(plays)),
+      endless: Math.round(nonNegative(item.endless)),
+    }
+  }
+  return out
+}
+
+/** Выбранное число раундов: только известные игры и только допустимые значения. */
+function readGameRounds(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!isDict(value)) return out
+  for (const [id, item] of Object.entries(value)) {
+    const config = roundsConfig(id)
+    const n = finite(item)
+    if (config && n !== null && config.rounds.includes(n)) out[id] = n
   }
   return out
 }
@@ -173,6 +209,7 @@ export function normalizeState(raw: unknown): AppState | null {
     level: isLevelId(raw.level) ? raw.level : null,
     tests: readTests(raw.tests),
     games: readGames(raw.games),
+    gameRounds: readGameRounds(raw.gameRounds),
   }
 }
 
@@ -432,9 +469,20 @@ export function setLevel(state: AppState, level: LevelId | null): AppState {
   return { ...state, level }
 }
 
+export interface GameFinish {
+  /** Сколько раундов было в партии: рекорды разной длины не сравнимы. */
+  rounds: number
+  /** Меньше — лучше (ходы, секунды). */
+  lowerIsBetter: boolean
+}
+
+/** Рекорд игры для указанного числа раундов; undefined — такого рекорда ещё нет. */
+export function gameBest(state: AppState, id: string, rounds: number): number | undefined {
+  return state.games[id]?.best[String(rounds)]
+}
+
 /**
- * Игра завершена: лучший результат, число игр и опыт.
- * lowerIsBetter — для игр, где меньше значит лучше (например, число ходов).
+ * Партия завершена: рекорд для этого числа раундов, число партий и опыт.
  */
 export function finishGame(
   state: AppState,
@@ -442,14 +490,41 @@ export function finishGame(
   score: number,
   xp: number,
   now: number = Date.now(),
-  lowerIsBetter = false,
+  opts: GameFinish,
 ): AppState {
   const prev = state.games[id]
-  const best = prev ? (lowerIsBetter ? Math.min(prev.best, score) : Math.max(prev.best, score)) : score
+  const key = String(opts.rounds)
+  const old = prev?.best[key]
+  const value = Math.max(0, Math.round(score))
+  const best = old === undefined ? value : opts.lowerIsBetter ? Math.min(old, value) : Math.max(old, value)
   const next: AppState = {
     ...state,
     xp: state.xp + Math.max(0, Math.round(xp)),
-    games: { ...state.games, [id]: { best, plays: (prev?.plays ?? 0) + 1 } },
+    games: {
+      ...state.games,
+      [id]: { best: { ...prev?.best, [key]: best }, plays: (prev?.plays ?? 0) + 1, endless: prev?.endless ?? 0 },
+    },
   }
   return stamped(next, now)
+}
+
+/**
+ * Итог бесконечного режима: рекорд объёма. Опыт и счётчик партий не трогает —
+ * они начисляются по каждой партии отдельно.
+ */
+export function saveEndless(state: AppState, id: string, score: number): AppState {
+  const prev = state.games[id]
+  const value = Math.max(0, Math.round(score))
+  if (prev && prev.endless >= value) return state
+  return {
+    ...state,
+    games: { ...state.games, [id]: { best: prev?.best ?? {}, plays: prev?.plays ?? 0, endless: value } },
+  }
+}
+
+/** Выбранное число раундов для игры; недопустимое значение игнорируется. */
+export function setGameRounds(state: AppState, id: string, rounds: number): AppState {
+  const config = roundsConfig(id)
+  if (!config || !config.rounds.includes(rounds) || state.gameRounds[id] === rounds) return state
+  return { ...state, gameRounds: { ...state.gameRounds, [id]: rounds } }
 }

@@ -1,7 +1,10 @@
-// Чистые функции игр: выбор слов, гармония, сборка слова и сетка для поиска.
+// Чистые функции игр: гармония, сборка слова, сетка для поиска и раунд сортировки.
 
-import { shuffle, wordKeys } from './tasks'
+import { GAME_ROUNDS } from './game-config'
+import { shuffle } from './tasks'
 import type { Category, Course, LevelId, Word } from './types'
+
+export { pickWords } from './tasks'
 
 export type GameId = 'pairs' | 'speed' | 'assemble' | 'endings' | 'sort' | 'find' | 'reveal'
 
@@ -13,16 +16,35 @@ export interface GameMeta {
   lowerIsBetter: boolean
   /** Ключ строки с единицей счёта. */
   unit: string
+  /** Ключ строки с единицей счёта в бесконечном режиме. */
+  endlessUnit: string
+  /** Варианты числа раундов в партии. */
+  rounds: readonly number[]
+  /** Число раундов по умолчанию. */
+  defaultRounds: number
+  /** Ключ строки с единицей раундов. */
+  roundUnit: string
+}
+
+function meta(
+  id: GameId,
+  words: boolean,
+  lowerIsBetter: boolean,
+  unit: string,
+  endlessUnit: string = unit,
+): GameMeta {
+  return { id, words, lowerIsBetter, unit, endlessUnit, ...GAME_ROUNDS[id] }
 }
 
 export const GAMES: readonly GameMeta[] = [
-  { id: 'pairs', words: true, lowerIsBetter: true, unit: 'games.unit.moves' },
-  { id: 'speed', words: true, lowerIsBetter: false, unit: 'games.unit.points' },
-  { id: 'assemble', words: true, lowerIsBetter: false, unit: 'games.unit.words' },
-  { id: 'endings', words: false, lowerIsBetter: false, unit: 'games.unit.words' },
-  { id: 'sort', words: true, lowerIsBetter: false, unit: 'games.unit.words' },
-  { id: 'find', words: true, lowerIsBetter: true, unit: 'games.unit.seconds' },
-  { id: 'reveal', words: true, lowerIsBetter: false, unit: 'games.unit.words' },
+  // В бесконечном режиме «Пары» и «Найди слова» считают объём: пары и найденные слова.
+  meta('pairs', true, true, 'games.unit.moves', 'games.unit.pairs'),
+  meta('speed', true, false, 'games.unit.points'),
+  meta('assemble', true, false, 'games.unit.words'),
+  meta('endings', false, false, 'games.unit.words'),
+  meta('sort', true, false, 'games.unit.words'),
+  meta('find', true, true, 'games.unit.seconds', 'games.unit.words'),
+  meta('reveal', true, false, 'games.unit.words'),
 ]
 
 export function isGameId(value: unknown): value is GameId {
@@ -36,23 +58,6 @@ export function gameMeta(id: GameId): GameMeta | undefined {
 /** id тем уровня или всех тем курса. */
 export function categoryIds(course: Course, level: LevelId | 'all'): string[] {
   return course.categories.filter((c) => level === 'all' || c.level === level).map((c) => c.id)
-}
-
-/**
- * Случайные слова без повторов: в одном раунде не встречаются одинаковые казахские слова
- * (омонимы из разных тем) и одинаковые переводы на русском и английском.
- */
-export function pickWords(words: readonly Word[], n: number, rng: () => number = Math.random): Word[] {
-  const out: Word[] = []
-  const used = new Set<string>()
-  for (const w of shuffle(words, rng)) {
-    if (out.length >= n) break
-    const keys = wordKeys(w)
-    if (keys.some((key) => used.has(key))) continue
-    keys.forEach((key) => used.add(key))
-    out.push(w)
-  }
-  return out
 }
 
 export type Harmony = 'hard' | 'soft'

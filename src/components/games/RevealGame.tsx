@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
-import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { Button } from '@/components/ui/button'
 import { pickWords } from '@/lib/games'
 import type { Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-const ROUND = 6
 const MAX_MISTAKES = 6
 const ALPHABET = Array.from('АӘБВГҒДЕЁЖЗИЙКҚЛМНҢОӨПРСТУҰҮФХҺЦЧШЩЪЫІЬЭЮЯ')
 const WORD_RE = /^[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]{4,9}$/
 
 /** Игра «Открой слово»: отгадать слово по буквам, зная перевод. */
-export function RevealGame({ words, lang, onFinish }: GameProps) {
+export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps) {
   const { t } = useI18n()
   const finish = useFinish(onFinish)
-  const list = useMemo(() => pickWords(words.filter((w) => WORD_RE.test(w.kk)), ROUND), [words])
+  const report = useScore(onScore)
+  const list = useMemo(() => pickWords(words.filter((w) => WORD_RE.test(w.kk)), rounds), [words, rounds])
   const [index, setIndex] = useState(0)
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   const [tried, setTried] = useState<ReadonlySet<string>>(new Set())
@@ -43,7 +43,9 @@ export function RevealGame({ words, lang, onFinish }: GameProps) {
       setMessage(t('games.reveal.hit', { l: letter }))
       if (next.size >= letters.length) {
         setState('won')
-        setOk((n) => n + 1)
+        const nextOk = ok + 1
+        setOk(nextOk)
+        report(nextOk)
         setMessage(t('games.reveal.won'))
       }
       return
@@ -66,7 +68,7 @@ export function RevealGame({ words, lang, onFinish }: GameProps) {
   const next = () => {
     if (state === 'play') return
     if (last) {
-      finish(ok, ok * 6)
+      finish(ok, ok * 6, ok)
       return
     }
     setIndex(index + 1)

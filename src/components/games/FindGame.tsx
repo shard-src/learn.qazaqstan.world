@@ -1,21 +1,26 @@
 import { Check } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '@/app/i18n'
-import { useFinish, type GameProps } from '@/components/games/shared'
+import { useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { buildGrid, lineCells, pickWords, placementAt, type Cell, type Grid } from '@/lib/games'
 import type { Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-const SIZE = 8
 const WORD_RE = /^[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]{3,7}$/
 
+/** Сторона сетки: чем больше слов в партии, тем больше поле. */
+function gridSize(rounds: number): number {
+  return rounds >= 6 ? 9 : 8
+}
+
 /** Подбирает слова и сетку; если слова не помещаются, берёт меньше. */
-function makeRound(words: readonly Word[]): { grid: Grid | null; list: Word[] } {
+function makeRound(words: readonly Word[], rounds: number): { grid: Grid | null; list: Word[] } {
   const pool = words.filter((w) => WORD_RE.test(w.kk))
-  for (const count of [5, 4, 3]) {
+  const size = gridSize(rounds)
+  for (let count = rounds; count >= 3; count--) {
     for (let attempt = 0; attempt < 12; attempt++) {
       const list = pickWords(pool, count)
-      const grid = list.length >= 3 ? buildGrid(list.map((w) => w.kk), SIZE) : null
+      const grid = list.length >= 3 ? buildGrid(list.map((w) => w.kk), size) : null
       if (grid) return { grid, list }
     }
   }
@@ -23,21 +28,23 @@ function makeRound(words: readonly Word[]): { grid: Grid | null; list: Word[] } 
 }
 
 /** Игра «Найди слова»: найти казахские слова в сетке букв. */
-export function FindGame({ words, lang, onFinish }: GameProps) {
+export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) {
   const { t, plural } = useI18n()
   const finish = useFinish(onFinish)
-  const { grid, list } = useMemo(() => makeRound(words), [words])
+  const report = useScore(onScore)
+  const { grid, list } = useMemo(() => makeRound(words, rounds), [words, rounds])
+  const size = grid?.size ?? gridSize(rounds)
   const [found, setFound] = useState<ReadonlySet<string>>(new Set())
   const [start, setStart] = useState<Cell | null>(null)
   const [seconds, setSeconds] = useState(0)
   const [focus, setFocus] = useState(0)
   const startedAt = useRef(Date.now())
-  const done = useRef(false)
+  const over = useRef(false)
   const gridRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      if (!done.current) setSeconds(Math.floor((Date.now() - startedAt.current) / 1000))
+      if (!over.current) setSeconds(Math.floor((Date.now() - startedAt.current) / 1000))
     }, 1000)
     return () => window.clearInterval(timer)
   }, [])
@@ -53,7 +60,7 @@ export function FindGame({ words, lang, onFinish }: GameProps) {
   }, [grid, found])
 
   const pick = (cell: Cell) => {
-    if (done.current || !grid) return
+    if (over.current || !grid) return
     if (!start) {
       setStart(cell)
       return
@@ -70,23 +77,24 @@ export function FindGame({ words, lang, onFinish }: GameProps) {
     const next = new Set(found)
     next.add(hit.word)
     setFound(next)
+    report(next.size)
     if (next.size >= grid.placements.length) {
-      done.current = true
+      over.current = true
       const sec = Math.max(1, Math.floor((Date.now() - startedAt.current) / 1000))
       setSeconds(sec)
-      finish(sec, Math.max(10, 70 - Math.floor(sec / 2)))
+      finish(sec, Math.max(10, 70 - Math.floor(sec / 2)), next.size)
     }
   }
 
   // Стрелки двигают фокус по сетке, Enter и пробел выбирают клетку.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const r = Math.floor(focus / SIZE)
-    const c = focus % SIZE
+    const r = Math.floor(focus / size)
+    const c = focus % size
     let next = -1
-    if (e.key === 'ArrowRight') next = r * SIZE + Math.min(SIZE - 1, c + 1)
-    else if (e.key === 'ArrowLeft') next = r * SIZE + Math.max(0, c - 1)
-    else if (e.key === 'ArrowDown') next = Math.min(SIZE - 1, r + 1) * SIZE + c
-    else if (e.key === 'ArrowUp') next = Math.max(0, r - 1) * SIZE + c
+    if (e.key === 'ArrowRight') next = r * size + Math.min(size - 1, c + 1)
+    else if (e.key === 'ArrowLeft') next = r * size + Math.max(0, c - 1)
+    else if (e.key === 'ArrowDown') next = Math.min(size - 1, r + 1) * size + c
+    else if (e.key === 'ArrowUp') next = Math.max(0, r - 1) * size + c
     if (next < 0) return
     e.preventDefault()
     setFocus(next)
@@ -110,11 +118,15 @@ export function FindGame({ words, lang, onFinish }: GameProps) {
           onKeyDown={onKeyDown}
           role="group"
           aria-label={t('games.name.find')}
-          className="mx-auto grid w-full max-w-[26rem] grid-cols-8 gap-1"
+          className="mx-auto grid w-full gap-1"
+          style={{
+            gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`,
+            maxWidth: `${size * 3.2}rem`,
+          }}
         >
-          {Array.from({ length: SIZE * SIZE }, (_, i) => {
-            const r = Math.floor(i / SIZE)
-            const c = i % SIZE
+          {Array.from({ length: size * size }, (_, i) => {
+            const r = Math.floor(i / size)
+            const c = i % size
             const letter = grid.cells[r]?.[c] ?? ''
             const isStart = start?.r === r && start?.c === c
             const isFound = foundCells.has(r + ':' + c)
@@ -129,7 +141,7 @@ export function FindGame({ words, lang, onFinish }: GameProps) {
                 aria-pressed={isStart}
                 onClick={() => pick({ r, c })}
                 className={cn(
-                  'kk aspect-square min-h-11 rounded-md border text-sm font-medium sm:text-base',
+                  'kk aspect-square rounded-md border text-sm font-medium sm:text-base',
                   isFound
                     ? 'border-success bg-success-soft'
                     : isStart

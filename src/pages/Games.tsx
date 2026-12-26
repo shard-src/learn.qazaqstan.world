@@ -3,6 +3,7 @@ import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Button } from '@/components/ui/button'
+import { resolveRounds } from '@/lib/game-config'
 import { GAMES, type GameId } from '@/lib/games'
 
 const ICONS: Record<GameId, LucideIcon> = {
@@ -31,6 +32,9 @@ export function GamesPage() {
         {GAMES.map((game) => {
           const Icon = ICONS[game.id]
           const record = state.games[game.id]
+          const rounds = resolveRounds(game.id, state.gameRounds[game.id])
+          const best = record?.best[String(rounds)]
+          const endless = record?.endless ?? 0
           return (
             <li key={game.id}>
               <article className="clay flex h-full flex-col gap-4 p-4">
@@ -46,10 +50,19 @@ export function GamesPage() {
                     <p className="mt-1 text-caption text-muted-foreground">{t('games.desc.' + game.id)}</p>
                   </div>
                 </div>
-                <div className="mt-auto flex items-center justify-between gap-3">
-                  <span className="num text-caption text-muted-foreground">
-                    {t('games.best')}: {record ? record.best + ' ' + plural(record.best, game.unit) : '—'}
-                  </span>
+                <div className="mt-auto flex items-end justify-between gap-3">
+                  <dl className="flex min-w-0 flex-col gap-1 text-caption text-muted-foreground">
+                    <div className="flex flex-wrap gap-x-2">
+                      <dt>{t('games.bestFor', { n: rounds, unit: plural(rounds, game.roundUnit) })}</dt>
+                      <dd className="num text-foreground">
+                        {best === undefined ? '—' : best + ' ' + plural(best, game.unit)}
+                      </dd>
+                    </div>
+                    <div className="flex flex-wrap gap-x-2">
+                      <dt>{t('games.endlessBest')}</dt>
+                      <dd className="num text-foreground">{endless > 0 ? endless + ' ' + plural(endless, game.endlessUnit) : '—'}</dd>
+                    </div>
+                  </dl>
                   <Button size="sm" asChild>
                     <Link to={'/games/' + game.id}>{t('games.play')}</Link>
                   </Button>

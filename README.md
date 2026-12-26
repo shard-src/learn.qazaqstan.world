@@ -7,10 +7,10 @@
 ## Что внутри
 
 - **Курс:** 27 тем × 4 урока × 25 слов — 108 уроков, 2700 слов с примерами.
-- **Задания урока (49 в каждом):** карточки, выбор ответа, ввод слова, сборка предложения из блоков, сборка слова из морфем, вопросы по грамматике.
+- **Уроки (59–68 заданий в каждом):** вступление с планом, словами и теорией, затем шесть этапов — карточки, слова в контексте (пропуск в предложении, перевод предложения, аудирование, пары), сборка предложения из блоков, сборка слова из морфем, вопросы по грамматике, проверка (выбор ответа и ввод слова). В шапке — кнопка «Грамматика», в итоге — точность по этапам и список слов для повторения. В тренажёре есть отдельный режим «Слова в контексте».
 - **Уровни:** пять уровней КАЗТЕСТ (A1–C1) и C2 как справочный — что умеет ученик, сколько слов нужно, как изучать, темы и грамматика уровня.
 - **Тест уровня:** 20 вопросов, порог 70 %. Банк из 40–45 вопросов на уровень плюс словарные вопросы по темам уровня; варианты и порядок вопросов перемешиваются, показанные вопросы запоминаются, чтобы не повторяться.
-- **Игры:** «Пары», «Скорость», «Собери слово», «Окончания», «Сортировка», «Найди слова», «Открой слово».
+- **Игры:** «Пары», «Скорость», «Собери слово», «Окончания», «Сортировка», «Найди слова», «Открой слово». Число раундов выбирается прямо в игре (например, 4–10 пар или 30–120 секунд), рекорд хранится отдельно для каждого варианта. Когда лимит достигнут, игра спрашивает, покинуть её или продолжить в бесконечном режиме: счёт растёт без ограничений, а рекорд бесконечного режима сохраняется отдельно.
 - **Шпаргалки:** 20 листов по уровням — таблицы, списки и тренажёр «вставь пропуск».
 - **Скрытые знаки препинания:** в сборке предложений точки и запятые не показаны среди блоков, их не нужно выбирать; после проверки они появляются в ответе. Переключается в настройках.
 - **Подробные объяснения ошибок:** что не так, как правильно и почему, со ссылкой на раздел грамматики.
@@ -30,7 +30,7 @@
 ```bash
 npm install
 npm run dev      # режим разработки
-npm test         # 128 тестов
+npm test         # 157 тестов
 npm run build    # проверка типов и сборка в dist/
 npm run preview  # посмотреть собранную версию
 ```
@@ -70,10 +70,10 @@ React 19, TypeScript 7, Vite 8, Tailwind CSS 4, shadcn/ui (Radix), шрифт On
 Kazakh language trainer as a single-page app: 2700 words with examples, sentence and morpheme building, a grammar reference, КАЗТЕСТ levels, level tests, games and cheat sheets. Russian and English interface. Frontend only — your progress is stored in the browser.
 
 - Course: 27 topics × 4 lessons × 25 words (108 lessons, 2700 words).
-- Lesson tasks: flashcards, multiple choice, typing, sentence building from blocks, word building from morphemes, grammar questions.
+- Lessons (59–68 tasks each): an intro with the plan, the words and the theory, then six stages — flashcards, words in context (fill the gap, sentence translation, listening, matching), sentence building from blocks, word building from morphemes, grammar questions, check (multiple choice and typing). A “Grammar” button in the header; the summary shows accuracy by stage and a list of words to review. Practice also has a separate “Words in context” mode.
 - Levels: five КАЗТЕСТ levels (A1–C1) plus C2 for reference — what a learner can do, how many words are needed, how to study, topics and grammar of the level.
 - Level test: 20 questions, 70 % pass mark, a bank of 40–45 questions per level plus vocabulary questions from the level's topics; options and question order are shuffled, shown questions are remembered so they do not repeat.
-- Games: Pairs, Speed, Assemble the word, Endings, Sorting, Word search, Reveal the word.
+- Games: Pairs, Speed, Assemble the word, Endings, Sorting, Word search, Reveal the word. You pick the number of rounds in the game itself (for example, 4–10 pairs or 30–120 seconds), and the best score is stored separately for each option. When the limit is reached, the game asks whether to leave or continue in endless mode: the score keeps growing and the endless best is stored separately.
 - Cheat sheets: 20 sheets by level — tables, lists and a fill-in-the-gap drill.
 - Punctuation is hidden among the blocks until you check your answer (can be switched off in Settings).
 - Detailed explanations for mistakes with a link to the relevant grammar section.

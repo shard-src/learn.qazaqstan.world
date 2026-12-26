@@ -4,13 +4,16 @@ import { DAY, blankState } from './store'
 import {
   checkMorph,
   checkSentence,
+  clozeGap,
   isSentenceOk,
   lessonTasks,
   normalizeAnswer,
+  planOf,
   practiceTasks,
   quizOptions,
   searchWords,
   sentenceItem,
+  sentenceKeys,
   shuffle,
   uniquelyTranslated,
   wordKeys,
@@ -163,6 +166,46 @@ function expectMorphValid(task: MorphTask): void {
   }
 }
 
+const CONTEXT_KINDS: readonly string[] = ['cloze', 'translate', 'listen', 'match']
+
+/** Задания в контексте: слова из выборки, уникальные варианты, предложение собирается обратно. */
+function expectContextValid(tasks: readonly Task[], pool: readonly Word[]): void {
+  const used = new Set<string>()
+  const unique = (options: readonly Word[], keysOf: (w: Word) => string[]): void => {
+    const keys = new Set<string>()
+    for (const option of options) {
+      for (const key of keysOf(option)) {
+        expect(keys.has(key)).toBe(false)
+        keys.add(key)
+      }
+    }
+  }
+  for (const t of tasks) {
+    expect(CONTEXT_KINDS).toContain(t.kind)
+    expect(t.stage).toBe('context')
+    if (t.kind === 'cloze' || t.kind === 'translate' || t.kind === 'listen') {
+      expect(pool).toContain(t.word)
+      expect(used.has(t.word.id)).toBe(false)
+      used.add(t.word.id)
+      expect(t.options[t.correct].id).toBe(t.word.id)
+      expect(t.options.length).toBeGreaterThanOrEqual(2)
+      expect(t.options.length).toBeLessThanOrEqual(4)
+    }
+    if (t.kind === 'cloze') {
+      expect([t.before, t.form, t.after].filter(Boolean).join(' ')).toBe(t.word.ex)
+      unique(t.options, wordKeys)
+    } else if (t.kind === 'translate') {
+      expect(isSentenceOk(t.word)).toBe(true)
+      unique(t.options, sentenceKeys)
+    } else if (t.kind === 'listen') {
+      unique(t.options, wordKeys)
+    } else if (t.kind === 'match') {
+      expect(t.words).toHaveLength(4)
+      unique(t.words, wordKeys)
+    }
+  }
+}
+
 describe('shuffle и normalizeAnswer', () => {
   it('shuffle возвращает перемешанную копию и зависит от rng', () => {
     const src = [1, 2, 3, 4, 5]
@@ -261,25 +304,51 @@ describe('searchWords', () => {
   })
 })
 
+describe('clozeGap', () => {
+  const entry = (kk: string, ex: string): WordEntry => ({ kk, ex, ru: { w: 'слово', ex: '' }, en: { w: 'word', ex: '' } })
+
+  it('находит слово в примере и сохраняет знаки препинания', () => {
+    expect(clozeGap(entry('кітап', 'Мен кітап оқыдым.'))).toEqual({ before: 'Мен', form: 'кітап', after: 'оқыдым.' })
+    expect(clozeGap(entry('кітап', 'Кітап — жақсы.'))).toEqual({ before: '', form: 'Кітап', after: '— жақсы.' })
+    expect(clozeGap(entry('сөз', 'Бұл сөз, сөз емес.'))).toEqual({ before: 'Бұл', form: 'сөз,', after: 'сөз емес.' })
+  })
+
+  it('находит форму, начинающуюся с основы, только для длинных слов', () => {
+    expect(clozeGap(entry('кітап', 'Мен кітапты оқыдым.'))).toEqual({ before: 'Мен', form: 'кітапты', after: 'оқыдым.' })
+    expect(clozeGap(entry('бал', 'Балтаны алдым.'))).toBeNull()
+  })
+
+  it('возвращает null, если слова нет в примере', () => {
+    expect(clozeGap(entry('кітап', 'Мен дәптер оқыдым.'))).toBeNull()
+    expect(clozeGap(entry('а', 'а'))).toBeNull()
+  })
+})
+
 describe('lessonTasks', () => {
-  it('урок 0: карточки всех 25 слов, 8 предложений, 6 морфем, 6+2 выбора, 2 ввода', () => {
+  it('урок 0: карточки всех 25 слов, контекст, 8 предложений, 6 морфем, 4 вопроса, 6+2 выбора, 2 ввода', () => {
     const tasks = lessonTasks(COURSE, dataA, 0, mulberry32(42))
     const kinds = tasks.map((t) => t.kind)
-    expect(kinds.slice(0, 25)).toEqual(Array(25).fill('card'))
-    expect(kinds.slice(25, 33)).toEqual(Array(8).fill('sentence'))
-    expect(kinds.slice(33, 39)).toEqual(Array(6).fill('morph'))
-    expect(kinds.slice(39, 45)).toEqual(Array(6).fill('choice'))
-    expect(kinds.slice(45, 47)).toEqual(Array(2).fill('choice'))
-    expect(kinds.slice(47, 49)).toEqual(Array(2).fill('type'))
-    expect(tasks).toHaveLength(49)
-
     const lesson = wordsA.slice(0, 25)
+
+    expect(kinds.slice(0, 25)).toEqual(Array(25).fill('card'))
     tasks.slice(0, 25).forEach((t, i) => {
       expect(t.kind).toBe('card')
       if (t.kind === 'card') expect(t.word).toBe(lesson[i])
     })
 
-    const sentences = tasks.slice(25, 33)
+    // Задания в контексте идут сразу после карточек; их число зависит от выборки слов.
+    const start = kinds.indexOf('sentence')
+    expect(start).toBeGreaterThan(25)
+    expectContextValid(tasks.slice(25, start), lesson)
+    expect(kinds.slice(start, start + 8)).toEqual(Array(8).fill('sentence'))
+    expect(kinds.slice(start + 8, start + 14)).toEqual(Array(6).fill('morph'))
+    expect(kinds.slice(start + 14, start + 18)).toEqual(Array(4).fill('quiz'))
+    expect(kinds.slice(start + 18, start + 24)).toEqual(Array(6).fill('choice'))
+    expect(kinds.slice(start + 24, start + 26)).toEqual(Array(2).fill('choice'))
+    expect(kinds.slice(start + 26, start + 28)).toEqual(Array(2).fill('type'))
+    expect(tasks).toHaveLength(start + 28)
+
+    const sentences = tasks.slice(start, start + 8)
     expect(new Set(sentences.map((t) => (t.kind === 'sentence' ? t.word.id : ''))).size).toBe(8)
     for (const t of sentences) {
       expect(t.kind).toBe('sentence')
@@ -288,7 +357,7 @@ describe('lessonTasks', () => {
       expectSentenceValid(t)
     }
 
-    const morphs = tasks.slice(33, 39)
+    const morphs = tasks.slice(start + 8, start + 14)
     expect(new Set(morphs.map((t) => (t.kind === 'morph' ? t.item : null))).size).toBe(6)
     for (const t of morphs) {
       expect(t.kind).toBe('morph')
@@ -297,8 +366,15 @@ describe('lessonTasks', () => {
       expectMorphValid(t)
     }
 
-    const toKk = tasks.slice(39, 45)
-    const fromKk = tasks.slice(45, 47)
+    const quizzes = tasks.slice(start + 14, start + 18)
+    expect(new Set(quizzes.map((t) => (t.kind === 'quiz' ? t.item : null))).size).toBe(4)
+    for (const t of quizzes) {
+      expect(t.kind).toBe('quiz')
+      if (t.kind === 'quiz') expect(dataA.quiz).toContain(t.item)
+    }
+
+    const toKk = tasks.slice(start + 18, start + 24)
+    const fromKk = tasks.slice(start + 24, start + 26)
     for (const t of toKk) {
       expect(t.kind).toBe('choice')
       if (t.kind !== 'choice') continue
@@ -316,7 +392,7 @@ describe('lessonTasks', () => {
     expect(new Set(toKk.map((t) => (t.kind === 'choice' ? t.word.id : ''))).size).toBe(6)
     expect(new Set(fromKk.map((t) => (t.kind === 'choice' ? t.word.id : ''))).size).toBe(2)
 
-    const types = tasks.slice(47, 49)
+    const types = tasks.slice(start + 26, start + 28)
     for (const t of types) {
       expect(t.kind).toBe('type')
       if (t.kind === 'type') expect(lesson).toContain(t.word)
@@ -324,43 +400,70 @@ describe('lessonTasks', () => {
     expect(new Set(types.map((t) => (t.kind === 'type' ? t.word.id : ''))).size).toBe(2)
   })
 
-  it('урок 1: 5 слов — 5 карточек, 4 предложения, выбор не больше числа слов', () => {
+  it('урок 1: 5 слов — 5 карточек, 5 пропусков, 4 предложения, 6 морфем, 4 вопроса, выбор не больше числа слов', () => {
     const tasks = lessonTasks(COURSE, dataA, 1, mulberry32(7))
     const kinds = tasks.map((t) => t.kind)
-    expect(kinds.slice(0, 5)).toEqual(Array(5).fill('card'))
-    expect(kinds.slice(5, 9)).toEqual(Array(4).fill('sentence'))
-    expect(kinds.slice(9, 15)).toEqual(Array(6).fill('morph'))
-    expect(kinds.slice(15, 20)).toEqual(Array(5).fill('choice'))
-    expect(kinds.slice(20, 22)).toEqual(Array(2).fill('choice'))
-    expect(kinds.slice(22, 24)).toEqual(Array(2).fill('type'))
-    expect(tasks).toHaveLength(24)
-
     const lesson = wordsA.slice(25, 30)
+
+    expect(kinds).toEqual([
+      ...Array(5).fill('card'),
+      ...Array(5).fill('cloze'),
+      ...Array(4).fill('sentence'),
+      ...Array(6).fill('morph'),
+      ...Array(4).fill('quiz'),
+      ...Array(5).fill('choice'),
+      ...Array(2).fill('choice'),
+      ...Array(2).fill('type'),
+    ])
+
     tasks.slice(0, 5).forEach((t, i) => {
       expect(t.kind).toBe('card')
       if (t.kind === 'card') expect(t.word).toBe(lesson[i])
     })
-    tasks.slice(5, 9).forEach((t) => {
+    expectContextValid(tasks.slice(5, 10), lesson)
+    for (const t of tasks.slice(10, 14)) {
       expect(t.kind).toBe('sentence')
       if (t.kind === 'sentence') {
         expect(lesson).toContain(t.word)
         expectSentenceValid(t)
       }
-    })
-    for (const t of tasks.slice(15, 20)) {
+    }
+    for (const t of tasks.slice(24, 29)) {
       expect(t.kind).toBe('choice')
       if (t.kind === 'choice') {
         expect(t.dir).toBe('toKk')
         expectChoiceValid(t)
       }
     }
-    for (const t of tasks.slice(20, 22)) {
+    for (const t of tasks.slice(29, 31)) {
       expect(t.kind).toBe('choice')
       if (t.kind === 'choice') {
         expect(t.dir).toBe('fromKk')
         expectChoiceValid(t)
       }
     }
+  })
+
+  it('аудирование появляется только при наличии казахского голоса', () => {
+    const silent = lessonTasks(COURSE, dataA, 0, mulberry32(42))
+    expect(silent.some((t) => t.kind === 'listen')).toBe(false)
+
+    const voiced = lessonTasks(COURSE, dataA, 0, mulberry32(42), { listen: true })
+    expect(voiced.filter((t) => t.kind === 'listen')).toHaveLength(3)
+    expect(voiced.filter((t) => t.kind === 'cloze')).toHaveLength(6)
+    expectContextValid(voiced.slice(25, voiced.map((t) => t.kind).indexOf('sentence')), wordsA.slice(0, 25))
+  })
+})
+
+describe('planOf', () => {
+  it('считает задания по этапам и пропускает пустые', () => {
+    const tasks = lessonTasks(COURSE, dataA, 0, mulberry32(42))
+    const plan = planOf(tasks)
+    expect(plan.map((p) => p.stage)).toEqual(['words', 'context', 'sentences', 'morph', 'grammar', 'check'])
+    expect(plan.reduce((sum, p) => sum + p.count, 0)).toBe(tasks.length)
+    for (const item of plan) expect(tasks.filter((t) => t.stage === item.stage)).toHaveLength(item.count)
+    expect(planOf([])).toEqual([])
+    expect(planOf(practiceTasks('cards', poolA, blankState(), mulberry32(1)))).toEqual([{ stage: 'words', count: 20 }])
   })
 })
 
@@ -544,7 +647,19 @@ describe('practiceTasks', () => {
     }
   })
 
-  it('mix: 4 карточки, 3 выбора toKk, до 2 ввода, подходящие предложения, 3 морфемы, 2 квиза', () => {
+  it('context: пропуски, переводы и пары из 14 слов; аудирование только при наличии голоса', () => {
+    const tasks = practiceTasks('context', poolA, blankState(), mulberry32(61))
+    expect(tasks.some((t) => t.kind === 'listen')).toBe(false)
+    expect(tasks.filter((t) => t.kind === 'cloze')).toHaveLength(6)
+    expect(tasks.filter((t) => t.kind === 'translate')).toHaveLength(4)
+    expectContextValid(tasks, poolA.words)
+
+    const voiced = practiceTasks('context', poolA, blankState(), mulberry32(61), { listen: true })
+    expect(voiced.filter((t) => t.kind === 'listen')).toHaveLength(3)
+    expectContextValid(voiced, poolA.words)
+  })
+
+  it('mix: 4 карточки, 3 выбора toKk, до 2 ввода, подходящие предложения, 3 морфемы, 2 квиза и до 2 заданий в контексте', () => {
     const typable = uniquelyTranslated(poolA.words)
     const expected = (seed: number) => {
       // pick(12) — первый потребитель rng, поэтому выборку можно восстановить
@@ -572,6 +687,7 @@ describe('practiceTasks', () => {
     const sentences = tasks.filter((t) => t.kind === 'sentence')
     const morphs = tasks.filter((t) => t.kind === 'morph')
     const quizzes = tasks.filter((t) => t.kind === 'quiz')
+    const context = tasks.filter((t) => CONTEXT_KINDS.includes(t.kind))
 
     expect(cards).toHaveLength(4)
     expect(choices).toHaveLength(3)
@@ -579,7 +695,10 @@ describe('practiceTasks', () => {
     expect(morphs).toHaveLength(3)
     expect(quizzes).toHaveLength(2)
     expect(sentences.map((t) => (t.kind === 'sentence' ? t.word.id : '')).sort()).toEqual([...expectedSentences].sort())
-    expect(tasks).toHaveLength(4 + 3 + expectedTypes.length + expectedSentences.length + 3 + 2)
+    expect(context.length).toBeGreaterThan(0)
+    expect(context.length).toBeLessThanOrEqual(2)
+    for (const t of context) expect(t.stage).toBe('context')
+    expect(tasks).toHaveLength(4 + 3 + expectedTypes.length + expectedSentences.length + 3 + 2 + context.length)
 
     const cardIds = cards.map((t) => (t.kind === 'card' ? t.word.id : ''))
     expect(new Set(cardIds)).toEqual(new Set(picked.slice(0, 4).map((w) => w.id)))
@@ -652,7 +771,7 @@ describe('проверка ответов', () => {
 
 describe('уникальность key', () => {
   it('задания разных сессий имеют разные key', () => {
-    const modes: PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'mix']
+    const modes: PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix']
     const tasks: Task[] = [
       ...lessonTasks(COURSE, dataA, 0, mulberry32(1)),
       ...lessonTasks(COURSE, dataA, 1, mulberry32(2)),

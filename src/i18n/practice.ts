@@ -37,6 +37,11 @@ export const practice = {
     ru: 'Короткие вопросы на правила.',
     en: 'Short questions on the rules.',
   },
+  'practice.mode.context': { ru: 'Слова в контексте', en: 'Words in context' },
+  'practice.mode.context.desc': {
+    ru: 'Пропуски в предложениях, переводы, аудирование и пары.',
+    en: 'Gaps in sentences, translations, listening and matching.',
+  },
   'practice.mode.mix': { ru: 'Микс', en: 'Mix' },
   'practice.mode.mix.desc': {
     ru: 'Все типы заданий понемногу.',

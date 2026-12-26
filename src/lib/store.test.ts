@@ -14,6 +14,7 @@ import {
   dueIds,
   exportState,
   finishGame,
+  gameBest,
   gradeNoWord,
   gradeWord,
   hasSavedState,
@@ -23,7 +24,9 @@ import {
   nextLesson,
   normalizeState,
   parseImport,
+  saveEndless,
   saveState,
+  setGameRounds,
   setLevel,
   todayCount,
   todayKey,
@@ -90,6 +93,7 @@ describe('константы и blankState', () => {
       level: null,
       tests: {},
       games: {},
+      gameRounds: {},
     })
     const empty = blankState()
     expect(s.days).not.toBe(empty.days)
@@ -425,7 +429,7 @@ describe('normalizeState', () => {
     }
     const snapshot = JSON.stringify(old)
     const s = normalizeState(old)
-    expect(s).toEqual({ ...old, lang: 'ru', hidePunct: true, level: null, tests: {}, games: {} })
+    expect(s).toEqual({ ...old, lang: 'ru', hidePunct: true, level: null, tests: {}, games: {}, gameRounds: {} })
     expect(s).not.toBe(old)
     expect(s?.words).not.toBe(old.words)
     expect(s?.words['greetings:Сәлем']).not.toBe(old.words['greetings:Сәлем'])
@@ -464,7 +468,15 @@ describe('normalizeState', () => {
         zz: { best: 50, last: 50, attempts: 1, passed: false, at: 6, seen: [] },
         b2: { best: 150, last: -5, attempts: 2.7, passed: 'yes', at: 7, seen: 'no' },
       },
-      games: { 'pairs:a1': { best: 12, plays: 3 }, bad: { best: 'x', plays: 1 }, zero: { best: -4, plays: 2.9 } },
+      games: {
+        pairs: { best: 12, plays: 3 },
+        speed: { best: { '30': 5, '60': 9, bad: 3, '90': 'x' }, plays: 2, endless: 40 },
+        legacy: { best: 7, plays: 1 },
+        bad: { best: 'x', plays: 1 },
+        noplay: { best: { '6': 3 } },
+        zero: { best: -4, plays: 2.9 },
+      },
+      gameRounds: { pairs: 8, speed: 45, nope: 5 },
     }
     const snapshot = JSON.stringify(dirty)
     const s = normalizeState(dirty)
@@ -487,7 +499,14 @@ describe('normalizeState', () => {
         a1: { best: 80, last: 70, attempts: 2, passed: true, at: 5, seen: ['a1-01', 'a1-02'] },
         b2: { best: 100, last: 0, attempts: 2, passed: false, at: 7, seen: [] },
       },
-      games: { 'pairs:a1': { best: 12, plays: 3 }, zero: { best: 0, plays: 2 } },
+      games: {
+        pairs: { best: { '6': 12 }, plays: 3, endless: 0 },
+        speed: { best: { '30': 5, '60': 9 }, plays: 2, endless: 40 },
+        legacy: { best: { '0': 7 }, plays: 1, endless: 0 },
+        bad: { best: {}, plays: 1, endless: 0 },
+        zero: { best: {}, plays: 2, endless: 0 },
+      },
+      gameRounds: { pairs: 8 },
     })
     expect(JSON.stringify(dirty)).toBe(snapshot)
   })
@@ -562,29 +581,71 @@ describe('уровень, тесты и игры', () => {
     expect(s.level).toBeNull()
   })
 
-  it('finishGame: лучший результат, число игр и опыт', () => {
+  it('finishGame: рекорд по числу раундов, число партий и опыт', () => {
     const s = blankState()
-    const first = finishGame(s, 'pairs:a1', 12, 40, T0)
+    const first = finishGame(s, 'pairs', 12, 40, T0, { rounds: 6, lowerIsBetter: false })
     expect(first.xp).toBe(40)
-    expect(first.games['pairs:a1']).toEqual({ best: 12, plays: 1 })
+    expect(first.games.pairs).toEqual({ best: { '6': 12 }, plays: 1, endless: 0 })
     expect(first.days).toEqual({ [D1]: 1 })
     expect(s.games).toEqual({})
 
-    const worse = finishGame(first, 'pairs:a1', 9, 30, T0 + 1000)
-    expect(worse.games['pairs:a1']).toEqual({ best: 12, plays: 2 })
-    const better = finishGame(worse, 'pairs:a1', 15, 30, T0 + 2000)
-    expect(better.games['pairs:a1']).toEqual({ best: 15, plays: 3 })
+    const worse = finishGame(first, 'pairs', 9, 30, T0 + 1000, { rounds: 6, lowerIsBetter: false })
+    expect(worse.games.pairs).toEqual({ best: { '6': 12 }, plays: 2, endless: 0 })
+    const better = finishGame(worse, 'pairs', 15, 30, T0 + 2000, { rounds: 6, lowerIsBetter: false })
+    expect(better.games.pairs).toEqual({ best: { '6': 15 }, plays: 3, endless: 0 })
     expect(better.xp).toBe(100)
 
-    // для игр «меньше — лучше» лучший результат — минимальный
-    const fast = finishGame(blankState(), 'find:a1', 50, 20, T0, true)
-    const slower = finishGame(fast, 'find:a1', 70, 20, T0 + 1000, true)
-    expect(slower.games['find:a1']).toEqual({ best: 50, plays: 2 })
-    const quicker = finishGame(slower, 'find:a1', 30, 20, T0 + 2000, true)
-    expect(quicker.games['find:a1']).toEqual({ best: 30, plays: 3 })
+    // Рекорд другой длины партии хранится отдельно и с прежним не сравнивается.
+    const longer = finishGame(better, 'pairs', 20, 10, T0 + 3000, { rounds: 10, lowerIsBetter: false })
+    expect(longer.games.pairs).toEqual({ best: { '6': 15, '10': 20 }, plays: 4, endless: 0 })
+    expect(gameBest(longer, 'pairs', 6)).toBe(15)
+    expect(gameBest(longer, 'pairs', 10)).toBe(20)
+    expect(gameBest(longer, 'pairs', 8)).toBeUndefined()
+    expect(gameBest(longer, 'missing', 6)).toBeUndefined()
 
-    // отрицательный опыт не начисляется
-    expect(finishGame(blankState(), 'x', 1, -5, T0).xp).toBe(0)
+    // для игр «меньше — лучше» лучший результат — минимальный
+    const fast = finishGame(blankState(), 'find', 50, 20, T0, { rounds: 5, lowerIsBetter: true })
+    const slower = finishGame(fast, 'find', 70, 20, T0 + 1000, { rounds: 5, lowerIsBetter: true })
+    expect(slower.games.find).toEqual({ best: { '5': 50 }, plays: 2, endless: 0 })
+    const quicker = finishGame(slower, 'find', 30, 20, T0 + 2000, { rounds: 5, lowerIsBetter: true })
+    expect(quicker.games.find).toEqual({ best: { '5': 30 }, plays: 3, endless: 0 })
+
+    // отрицательный опыт не начисляется, отрицательный счёт не хранится
+    expect(finishGame(blankState(), 'x', 1, -5, T0, { rounds: 6, lowerIsBetter: false }).xp).toBe(0)
+    expect(finishGame(blankState(), 'x', -4, 0, T0, { rounds: 6, lowerIsBetter: false }).games.x).toEqual({
+      best: { '6': 0 },
+      plays: 1,
+      endless: 0,
+    })
+  })
+
+  it('saveEndless: рекорд объёма без опыта и без счётчика партий', () => {
+    const s = finishGame(blankState(), 'pairs', 12, 40, T0, { rounds: 6, lowerIsBetter: true })
+    const first = saveEndless(s, 'pairs', 18)
+    expect(first.games.pairs).toEqual({ best: { '6': 12 }, plays: 1, endless: 18 })
+    expect(first.xp).toBe(s.xp)
+    expect(first.days).toBe(s.days)
+
+    // меньший счёт рекорд не затирает
+    expect(saveEndless(first, 'pairs', 10)).toBe(first)
+    const next = saveEndless(first, 'pairs', 25)
+    expect(next.games.pairs).toEqual({ best: { '6': 12 }, plays: 1, endless: 25 })
+    expect(next.xp).toBe(s.xp)
+
+    // игра без партий: запись создаётся с нулевым числом партий
+    expect(saveEndless(blankState(), 'speed', 30).games.speed).toEqual({ best: {}, plays: 0, endless: 30 })
+    expect(saveEndless(blankState(), 'speed', -5).games.speed).toEqual({ best: {}, plays: 0, endless: 0 })
+  })
+
+  it('setGameRounds: только допустимые значения и без лишних записей', () => {
+    const s = blankState()
+    const next = setGameRounds(s, 'pairs', 8)
+    expect(next).toEqual({ ...s, gameRounds: { pairs: 8 } })
+    expect(setGameRounds(s, 'pairs', 7)).toBe(s)
+    expect(setGameRounds(s, 'nope', 8)).toBe(s)
+    expect(setGameRounds(next, 'pairs', 8)).toBe(next)
+    expect(setGameRounds(next, 'speed', 30)).toEqual({ ...next, gameRounds: { pairs: 8, speed: 30 } })
+    expect(s.gameRounds).toEqual({})
   })
 })
 

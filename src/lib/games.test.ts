@@ -13,6 +13,7 @@ import {
   scramble,
   sortRound,
 } from './games'
+import { resolveRounds, roundsConfig } from './game-config'
 import { wordKeys } from './tasks'
 import type { Category, Course, Word } from './types'
 
@@ -298,5 +299,28 @@ describe('sortRound', () => {
       const kk = round.items.map((item) => item.word.kk.toLowerCase())
       expect(new Set(kk).size).toBe(kk.length)
     }
+  })
+})
+
+describe('число раундов', () => {
+  it('у каждой игры есть варианты и значение по умолчанию', () => {
+    for (const game of GAMES) {
+      expect(game.rounds.length).toBeGreaterThan(1)
+      expect(game.rounds).toContain(game.defaultRounds)
+      expect(new Set(game.rounds).size).toBe(game.rounds.length)
+      expect(game.roundUnit).toMatch(/^games\.unit\./)
+      expect(game.endlessUnit).toMatch(/^games\.unit\./)
+    }
+  })
+
+  it('resolveRounds берёт сохранённый выбор или значение по умолчанию', () => {
+    expect(resolveRounds('pairs', 8)).toBe(8)
+    expect(resolveRounds('pairs', 7)).toBe(6)
+    expect(resolveRounds('pairs', undefined)).toBe(6)
+    expect(resolveRounds('speed', 90)).toBe(90)
+    expect(resolveRounds('nope', 8)).toBe(0)
+    expect(roundsConfig('pairs')).toEqual({ rounds: [4, 6, 8, 10], defaultRounds: 6, roundUnit: 'games.unit.pairs' })
+    expect(roundsConfig('nope')).toBeUndefined()
+    expect(roundsConfig('constructor')).toBeUndefined()
   })
 })

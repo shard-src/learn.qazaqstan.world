@@ -2,14 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
-import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { shuffle } from '@/lib/tasks'
 import type { EndingItem } from '@/lib/types'
-
-const ROUND = 10
 
 /** Какая буква основы меняется в готовом слове: кітап + -ым → кітабым (п → б). */
 function stemShift(item: EndingItem): { from: string; to: string } | null {
@@ -23,12 +21,13 @@ function stemShift(item: EndingItem): { from: string; to: string } | null {
 }
 
 /** Игра «Окончания»: подобрать окончание к основе слова. */
-export function EndingsGame({ onFinish }: GameProps) {
+export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
   const { lang, t } = useI18n()
   const course = useCourse()
   const finish = useFinish(onFinish)
+  const report = useScore(onScore)
   const { data, loading, error, retry } = useAsync(() => dataClient.endingsDrill(), [])
-  const items = useMemo(() => shuffle(data?.items ?? []).slice(0, ROUND), [data])
+  const items = useMemo(() => shuffle(data?.items ?? []).slice(0, rounds), [data, rounds])
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
   const [ok, setOk] = useState(0)
@@ -40,7 +39,9 @@ export function EndingsGame({ onFinish }: GameProps) {
   const answer = (i: number) => {
     if (!item || picked !== null || i < 0 || i >= options.length) return
     setPicked(i)
-    if (options[i] === item.ending) setOk((n) => n + 1)
+    const nextOk = ok + (options[i] === item.ending ? 1 : 0)
+    setOk(nextOk)
+    report(nextOk)
   }
 
   const next = () => {
@@ -50,7 +51,7 @@ export function EndingsGame({ onFinish }: GameProps) {
       setPicked(null)
       return
     }
-    finish(ok, ok * 5)
+    finish(ok, ok * 5, ok)
   }
 
   useEffect(() => {

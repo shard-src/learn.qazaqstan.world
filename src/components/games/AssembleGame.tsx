@@ -3,21 +3,20 @@ import { useI18n } from '@/app/i18n'
 import { useStore } from '@/app/store'
 import { Blocks } from '@/components/Blocks'
 import { FeedbackPanel } from '@/components/ExplainPanel'
-import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { isAssemblable, pickWords, scramble } from '@/lib/games'
 import { gradeWord } from '@/lib/store'
 import type { Word } from '@/lib/types'
 
-const ROUND = 8
-
 /** Игра «Собери слово»: собрать казахское слово из букв по переводу. */
-export function AssembleGame({ words, lang, onFinish }: GameProps) {
+export function AssembleGame({ words, lang, rounds, onFinish, onScore }: GameProps) {
   const { t } = useI18n()
   const { update } = useStore()
   const finish = useFinish(onFinish)
-  const list = useMemo(() => pickWords(words.filter((w) => isAssemblable(w.kk)), ROUND), [words])
+  const report = useScore(onScore)
+  const list = useMemo(() => pickWords(words.filter((w) => isAssemblable(w.kk)), rounds), [words, rounds])
   const [index, setIndex] = useState(0)
   const [answer, setAnswer] = useState<number[]>([])
   const [checked, setChecked] = useState<boolean | null>(null)
@@ -36,7 +35,11 @@ export function AssembleGame({ words, lang, onFinish }: GameProps) {
     answered.current = true
     const good = next.map((i) => bank[i]?.text ?? '').join('') === word.kk
     setChecked(good)
-    if (good) setOk((n) => n + 1)
+    if (good) {
+      const nextOk = ok + 1
+      setOk(nextOk)
+      report(nextOk)
+    }
     update((s) => gradeWord(s, word.id, good))
   }
 
@@ -56,7 +59,7 @@ export function AssembleGame({ words, lang, onFinish }: GameProps) {
       answered.current = false
       return
     }
-    finish(ok, ok * 5)
+    finish(ok, ok * 5, ok)
   }
 
   useEffect(() => {

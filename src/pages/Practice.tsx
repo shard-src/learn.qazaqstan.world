@@ -1,4 +1,4 @@
-import { Blocks, GraduationCap, Keyboard, Layers, ListChecks, Puzzle, Shuffle, type LucideIcon } from 'lucide-react'
+import { Blocks, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -16,6 +16,7 @@ export const MODES: { id: PracticeMode; icon: LucideIcon }[] = [
   { id: 'sentence', icon: Puzzle },
   { id: 'morph', icon: Blocks },
   { id: 'quiz', icon: GraduationCap },
+  { id: 'context', icon: Languages },
   { id: 'mix', icon: Shuffle },
 ]
 

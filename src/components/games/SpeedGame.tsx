@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/app/i18n'
-import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { pickWords } from '@/lib/games'
 import { shuffle, wordKeys } from '@/lib/tasks'
 import type { Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-const SECONDS = 60
 const POOL = 200
 
 interface Question {
@@ -26,19 +25,20 @@ function makeQuestion(pool: readonly Word[], rng: () => number = Math.random): Q
 }
 
 /** Игра «Скорость»: 60 секунд на выбор верного перевода. */
-export function SpeedGame({ words, lang, onFinish }: GameProps) {
+export function SpeedGame({ words, lang, rounds, onFinish, onScore }: GameProps) {
   const { t, plural } = useI18n()
   const finish = useFinish(onFinish)
+  const report = useScore(onScore)
   const pool = useMemo(() => pickWords(words, POOL), [words])
   const [question, setQuestion] = useState(() => makeQuestion(pool))
   const [score, setScore] = useState(0)
   const [streak, setStreak] = useState(0)
-  const [left, setLeft] = useState(SECONDS)
+  const [left, setLeft] = useState(rounds)
   const scoreRef = useRef(0)
   const over = useRef(false)
 
   useEffect(() => {
-    const end = Date.now() + SECONDS * 1000
+    const end = Date.now() + rounds * 1000
     const timer = window.setInterval(() => {
       const rest = Math.max(0, Math.ceil((end - Date.now()) / 1000))
       setLeft(rest)
@@ -46,12 +46,12 @@ export function SpeedGame({ words, lang, onFinish }: GameProps) {
         window.clearInterval(timer)
         if (!over.current) {
           over.current = true
-          finish(scoreRef.current, scoreRef.current * 4)
+          finish(scoreRef.current, scoreRef.current * 4, scoreRef.current)
         }
       }
     }, 250)
     return () => window.clearInterval(timer)
-  }, [finish])
+  }, [finish, rounds])
 
   const answer = (i: number) => {
     // Клавиши 1–4 нажимаются и при меньшем числе вариантов: несуществующий вариант не засчитываем.
@@ -60,6 +60,7 @@ export function SpeedGame({ words, lang, onFinish }: GameProps) {
     const next = scoreRef.current + (ok ? 1 : 0)
     scoreRef.current = next
     setScore(next)
+    report(next)
     setStreak((s) => (ok ? s + 1 : 0))
     setQuestion(makeQuestion(pool))
   }
@@ -90,13 +91,13 @@ export function SpeedGame({ words, lang, onFinish }: GameProps) {
         role="progressbar"
         aria-label={t('games.speed.time')}
         aria-valuemin={0}
-        aria-valuemax={SECONDS}
+        aria-valuemax={rounds}
         aria-valuenow={left}
         className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
       >
         <i
           className="block h-full origin-left rounded-full bg-primary transition-transform duration-300 ease-linear"
-          style={{ transform: `scaleX(${left / SECONDS})` }}
+          style={{ transform: `scaleX(${left / rounds})` }}
         />
       </div>
 

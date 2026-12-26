@@ -96,8 +96,11 @@ export interface LevelTestState {
 }
 
 export interface GameState {
-  best: number
+  /** Рекорды по числу раундов в партии: ключ — количество раундов. */
+  best: Record<string, number>
   plays: number
+  /** Лучший счёт в бесконечном режиме; 0 — в таком режиме ещё не играли. */
+  endless: number
 }
 
 export interface AppState {
@@ -118,6 +121,8 @@ export interface AppState {
   level: LevelId | null
   tests: Record<string, LevelTestState>
   games: Record<string, GameState>
+  /** Выбранное число раундов для каждой игры. */
+  gameRounds: Record<string, number>
 }
 
 export interface EndingGroup {
