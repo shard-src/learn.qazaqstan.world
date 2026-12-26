@@ -3,7 +3,7 @@
   "items": [
     {"blocks": ["Мен", "кітап", "оқи", "-мын"], "wrong": ["-сың", "-ды"], "ru": {"prompt": "Я читаю книгу.", "hint": "оқы + 1-е лицо наст. вр."}, "en": {"prompt": "I am reading a book.", "hint": "оқы + 1st person present tense"}},
     {"blocks": ["Сен", "сөз", "жаз", "-асың"], "wrong": ["-сың", "-ды"], "ru": {"prompt": "Ты пишешь слово.", "hint": "жаз + 2-е лицо наст. вр."}, "en": {"prompt": "You are writing a word.", "hint": "жаз + 2nd person present tense"}},
-    {"blocks": ["Ол", "мектеп", "-те", "оқы", "-ды"], "wrong": ["-де", "-ы"], "ru": {"prompt": "Он учится в школе.", "hint": "мектеп + жатыс; оқы + 3-е лицо"}, "en": {"prompt": "He studies at school.", "hint": "мектеп + locative; оқы + 3rd person"}},
+    {"blocks": ["Ол", "мектеп", "-те", "оқи", "-ды"], "wrong": ["-де", "-йды"], "ru": {"prompt": "Он учится в школе.", "hint": "мектеп + жатыс; оқи + 3-е лицо наст. вр."}, "en": {"prompt": "He studies at school.", "hint": "мектеп + locative; оқи + 3rd person present tense"}},
     {"blocks": ["Мен", "кітап", "оқы", "-дым"], "wrong": ["-ды", "-мын"], "ru": {"prompt": "Я прочитал книгу.", "hint": "оқы + прош. 1-е лицо"}, "en": {"prompt": "I read a book.", "hint": "оқы + past 1st person"}},
     {"blocks": ["Сен", "сөз", "жаз", "-дың"], "wrong": ["-дыңыз", "-ды"], "ru": {"prompt": "Ты написал слово.", "hint": "жаз + прош. 2-е лицо"}, "en": {"prompt": "You wrote a word.", "hint": "жаз + past 2nd person"}},
     {"blocks": ["Біз", "сабақ", "оқы", "-дық"], "wrong": ["-ды", "-мыз"], "ru": {"prompt": "Мы прочитали урок.", "hint": "оқы + прош. 1-е лицо мн. ч."}, "en": {"prompt": "We read the lesson.", "hint": "оқы + past 1st person plural"}},

@@ -4,11 +4,11 @@
     {"blocks": ["сен", "үшін"], "wrong": ["сенің", "туралы"], "ru": {"prompt": "Для тебя.", "hint": "сен + үшін"}, "en": {"prompt": "For you.", "hint": "сен + үшін"}},
     {"blocks": ["кітап", "туралы"], "wrong": ["кітаптың", "үшін"], "ru": {"prompt": "О книге.", "hint": "кітап + туралы"}, "en": {"prompt": "About a book.", "hint": "кітап + туралы"}},
     {"blocks": ["сабақ", "-тан", "кейін"], "wrong": ["-дан", "бұрын"], "ru": {"prompt": "После урока.", "hint": "сабақ + шығыс + кейін"}, "en": {"prompt": "After the lesson.", "hint": "сабақ + ablative + кейін"}},
-    {"blocks": ["кеш", "-ке", "дейін"], "wrong": ["-ге", "шейін"], "ru": {"prompt": "До вечера.", "hint": "кеш + барыс + дейін"}, "en": {"prompt": "Until evening.", "hint": "кеш + dative + дейін"}},
+    {"blocks": ["кеш", "-ке", "дейін"], "wrong": ["-ге", "-да"], "ru": {"prompt": "До вечера.", "hint": "кеш + барыс + дейін"}, "en": {"prompt": "Until evening.", "hint": "кеш + dative + дейін"}},
     {"blocks": ["жоспар", "бойынша"], "wrong": ["жоспардың", "туралы"], "ru": {"prompt": "Согласно плану.", "hint": "жоспар + бойынша"}, "en": {"prompt": "According to the plan.", "hint": "жоспар + бойынша"}},
     {"blocks": ["жол", "арқылы"], "wrong": ["жолмен", "бойынша"], "ru": {"prompt": "Через дорогу.", "hint": "жол + арқылы"}, "en": {"prompt": "Across the road.", "hint": "жол + арқылы"}},
-    {"blocks": ["бала", "сияқты"], "wrong": ["баладай", "тәрізді"], "ru": {"prompt": "Словно ребёнок.", "hint": "бала + сияқты"}, "en": {"prompt": "Like a child.", "hint": "бала + сияқты"}},
-    {"blocks": ["дос", "-пен", "бірге"], "wrong": ["-бен", "қатар"], "ru": {"prompt": "Вместе с другом.", "hint": "дос + көмектес + бірге"}, "en": {"prompt": "Together with a friend.", "hint": "дос + instrumental + бірге"}},
+    {"blocks": ["бала", "сияқты"], "wrong": ["-ның", "үшін"], "ru": {"prompt": "Словно ребёнок.", "hint": "бала + сияқты"}, "en": {"prompt": "Like a child.", "hint": "бала + сияқты"}},
+    {"blocks": ["дос", "-пен", "бірге"], "wrong": ["-бен", "кейін"], "ru": {"prompt": "Вместе с другом.", "hint": "дос + көмектес + бірге"}, "en": {"prompt": "Together with a friend.", "hint": "дос + instrumental + бірге"}},
     {"blocks": ["отбасы", "үшін"], "wrong": ["отбасының", "туралы"], "ru": {"prompt": "Ради семьи.", "hint": "отбасы + үшін"}, "en": {"prompt": "For the sake of the family.", "hint": "отбасы + үшін"}},
     {"blocks": ["дүйсенбі", "сайын"], "wrong": ["дүйсенбіде", "бойынша"], "ru": {"prompt": "По понедельникам.", "hint": "дүйсенбі + сайын"}, "en": {"prompt": "On Mondays.", "hint": "дүйсенбі + сайын"}}
   ]
