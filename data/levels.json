@@ -1,0 +1,595 @@
+{
+  "version": 1,
+  "note": {
+    "ru": "Официальные описания КАЗТЕСТ задают сферы общения, объём словаря и виды речевой деятельности. Распределение тем и правил курса по уровням и порог 70 % в тесте — методическое решение этого тренажёра.",
+    "en": "The official KAZTEST descriptions define the spheres of communication, vocabulary size and language activities. The mapping of course topics and rules to levels, and the 70% pass mark, are this trainer's own methodological choices."
+  },
+  "kaztest": {
+    "ru": "КАЗТЕСТ состоит из четырёх частей: аудирование (30 заданий), лексико-грамматический блок (70), чтение (50) и письмо — диктант, изложение или эссе по теме. В Казахстане официально оценивают пять уровней: от A1 до C1.",
+    "en": "KAZTEST has four parts: listening (30 items), a lexical and grammatical block (70), reading (50) and writing — a dictation, an exposition or an essay on a set topic. Five levels are officially assessed in Kazakhstan: A1 to C1."
+  },
+  "sources": [
+    {
+      "id": "testcenter",
+      "title": {
+        "ru": "ҚАЗТЕСТ деңгейлерінің сипаттамасы — Национальный центр тестирования",
+        "en": "KAZTEST level descriptions — National Testing Center"
+      },
+      "url": "https://testcenter.kz/?page_id=23654"
+    },
+    {
+      "id": "gov",
+      "title": {
+        "ru": "Соответствие уровней КАЗТЕСТ и CEFR — gov.kz",
+        "en": "KAZTEST and CEFR level correspondence — gov.kz"
+      },
+      "url": "https://www.gov.kz/org/kostanai-madeniet/press/article/details/96193?lang=en"
+    },
+    {
+      "id": "coe",
+      "title": {
+        "ru": "CEFR: таблица самооценки — Совет Европы",
+        "en": "CEFR self-assessment grid — Council of Europe"
+      },
+      "url": "https://rm.coe.int/168045bb52/"
+    },
+    {
+      "id": "kaztest",
+      "title": {
+        "ru": "Структура КАЗТЕСТ — til-lis.kz",
+        "en": "KAZTEST structure — til-lis.kz"
+      },
+      "url": "https://til-lis.kz/en/kaztest.html"
+    }
+  ],
+  "levels": [
+    {
+      "id": "a1",
+      "kk": "Қарапайым деңгей",
+      "name": {
+        "ru": "Начальный",
+        "en": "Beginner"
+      },
+      "cefr": "A1",
+      "cefrName": {
+        "ru": "Breakthrough — первый шаг",
+        "en": "Breakthrough"
+      },
+      "kaztest": true,
+      "vocab": null,
+      "spheres": {
+        "kk": [
+          "күнделікті-тұрмыстық",
+          "әлеуметтік-тұрмыстық",
+          "мәдени-әлеуметтік"
+        ],
+        "ru": [
+          "бытовая",
+          "социально-бытовая",
+          "социально-культурная"
+        ],
+        "en": [
+          "everyday life",
+          "social and domestic",
+          "social and cultural"
+        ]
+      },
+      "official": {
+        "ru": "Участвует в диалогах на бытовые, социально-бытовые и социально-культурные темы, используя языковые средства начального уровня. Понимает медленную и чёткую речь, заполняет документы по образцу, понимает числа и цены, читает короткие тексты, участвует в опросах. Сертификат A1 приближает к базовому уровню.",
+        "en": "Takes part in dialogues on everyday, social-domestic and socio-cultural topics using the language means of the elementary level. Understands slow, clear speech, fills in documents following a model, understands numbers and prices, reads short texts and takes part in surveys. The A1 certificate brings the learner closer to the basic level."
+      },
+      "can": {
+        "ru": [
+          "Понимает медленно и чётко произнесённую информацию.",
+          "Заполняет документы по образцу и выполняет простые письменные работы.",
+          "Понимает простые слова и словосочетания с большими паузами, числа и цены.",
+          "Читает небольшие тексты начального уровня и понимает их содержание.",
+          "Участвует в беседах для получения и передачи информации, в опросах."
+        ],
+        "en": [
+          "Understands information spoken slowly and clearly.",
+          "Fills in documents following a model and does simple written work.",
+          "Understands simple words and phrases with long pauses, numbers and prices.",
+          "Reads short elementary texts and understands their content.",
+          "Takes part in conversations to get and give information, and in surveys."
+        ]
+      },
+      "cefrCan": {
+        "ru": [
+          "Слушание: узнаю знакомые слова и самые простые фразы о себе, семье и ближайшем окружении, когда говорят медленно и чётко.",
+          "Чтение: понимаю знакомые имена, слова и очень простые предложения — на объявлениях, плакатах, в каталогах.",
+          "Диалог: общаюсь просто, если собеседник готов повторять и помогать формулировать мысли; задаю и отвечаю на простые вопросы.",
+          "Монолог: простыми фразами рассказываю, где живу и кто меня окружает.",
+          "Письмо: пишу короткую открытку с поздравлением, заполняю анкету личными данными."
+        ],
+        "en": [
+          "Listening: I can recognise familiar words and very basic phrases about myself, my family and my surroundings when people speak slowly and clearly.",
+          "Reading: I can understand familiar names, words and very simple sentences, for example on notices and posters or in catalogues.",
+          "Interaction: I can interact simply if the other person repeats or rephrases and helps me formulate what I want to say; I can ask and answer simple questions.",
+          "Production: I can use simple phrases and sentences to describe where I live and people I know.",
+          "Writing: I can write a short simple postcard, for example sending holiday greetings, and fill in forms with personal details."
+        ]
+      },
+      "study": {
+        "ru": [
+          "Начните с сингармонизма: он объясняет, почему у каждого слова свои окончания.",
+          "Учите слова темами по 25 и сразу проговаривайте примеры — фраза запоминается лучше отдельного слова.",
+          "Держите темп 10–20 ответов в день: важнее регулярность, чем длинные занятия.",
+          "Собирайте короткие предложения из блоков: так закрепляются порядок слов и окончания.",
+          "Не бойтесь ошибок в устной речи: на этом уровне главное — понимать и быть понятым."
+        ],
+        "en": [
+          "Start with vowel harmony: it explains why every word has its own endings.",
+          "Learn words in topics of 25 and say the examples aloud — a phrase sticks better than a lone word.",
+          "Keep a pace of 10–20 answers a day: regularity matters more than long sessions.",
+          "Build short sentences from blocks: this fixes word order and endings.",
+          "Do not fear mistakes when speaking: at this level the goal is to understand and be understood."
+        ]
+      },
+      "focus": {
+        "ru": "Звуки и сингармонизм, местоимения, множественное число, притяжательность, три падежа, настоящее и прошедшее время, отрицание.",
+        "en": "Sounds and vowel harmony, pronouns, the plural, possessives, three cases, present and past tense, negation."
+      }
+    },
+    {
+      "id": "a2",
+      "kk": "Базалық деңгей",
+      "name": {
+        "ru": "Базовый",
+        "en": "Elementary"
+      },
+      "cefr": "A2",
+      "cefrName": {
+        "ru": "Waystage — базовый",
+        "en": "Waystage"
+      },
+      "kaztest": true,
+      "vocab": {
+        "min": 1600,
+        "max": 1800
+      },
+      "spheres": {
+        "kk": [
+          "күнделікті-тұрмыстық",
+          "әлеуметтік-тұрмыстық",
+          "мәдени-әлеуметтік",
+          "кәсіби"
+        ],
+        "ru": [
+          "бытовая",
+          "социально-бытовая",
+          "социально-культурная",
+          "профессиональная"
+        ],
+        "en": [
+          "everyday life",
+          "social and domestic",
+          "social and cultural",
+          "professional"
+        ]
+      },
+      "official": {
+        "ru": "Участвует в диалогах на бытовые, социально-бытовые, социально-культурные и профессиональные темы, полностью используя виды речевой деятельности базового уровня: понимание, объяснение, ответ, выражение мнения. Правильно использует грамматические формы уровня, читает небольшие тексты, задаёт вопросы и отвечает. Словарь — 1600–1800 единиц. Сертификат A2 приближает к среднему уровню.",
+        "en": "Takes part in dialogues on everyday, social-domestic, socio-cultural and professional topics, fully using the language activities of the basic level: understanding, explaining, answering, expressing an opinion. Uses the grammar of the level correctly, reads short texts, asks and answers questions. Vocabulary: 1600–1800 units. The A2 certificate brings the learner closer to the intermediate level."
+      },
+      "can": {
+        "ru": [
+          "Точно понимает сказанную информацию.",
+          "Заполняет документы базового уровня по образцу, пишет короткий логически завершённый текст или небольшое эссе.",
+          "Правильно использует грамматические формы базового уровня и участвует в диалогах.",
+          "Читает небольшие тексты базового уровня и понимает их смысл.",
+          "Участвует в повседневном общении в типичных профессиональных ситуациях.",
+          "Задаёт вопросы и отвечает на них."
+        ],
+        "en": [
+          "Understands spoken information accurately.",
+          "Fills in basic-level documents following a model and writes a short logically complete text or a short essay.",
+          "Uses the grammar forms of the basic level correctly and takes part in dialogues.",
+          "Reads short basic-level texts and understands their meaning.",
+          "Takes part in everyday communication in common professional situations.",
+          "Asks and answers questions."
+        ]
+      },
+      "cefrCan": {
+        "ru": [
+          "Слушание: понимаю фразы и самую частотную лексику по темам, которые касаются меня лично: семья, покупки, район, работа.",
+          "Чтение: читаю очень короткие простые тексты, нахожу нужную информацию в объявлениях, меню и расписаниях, понимаю короткие личные письма.",
+          "Диалог: справляюсь с простыми бытовыми задачами, где нужно обменяться информацией на знакомые темы.",
+          "Монолог: простыми фразами описываю семью, других людей, условия жизни, образование и работу.",
+          "Письмо: пишу короткие записки и сообщения по насущным делам, очень простое личное письмо."
+        ],
+        "en": [
+          "Listening: I can understand phrases and the highest frequency vocabulary related to areas of most immediate personal relevance: family, shopping, local area, employment.",
+          "Reading: I can read very short, simple texts, find specific information in advertisements, menus and timetables, and understand short simple personal letters.",
+          "Interaction: I can communicate in simple and routine tasks requiring a simple and direct exchange of information on familiar topics.",
+          "Production: I can use a series of phrases and sentences to describe my family, other people, living conditions, my education and my job.",
+          "Writing: I can write short, simple notes and messages about matters of immediate need, and a very simple personal letter."
+        ]
+      },
+      "study": {
+        "ru": [
+          "Добавляйте падежи и времена в речь: к каждому новому окончанию сразу придумывайте свою фразу.",
+          "Переходите от слов к связному тексту: пересказывайте примеры урока своими словами.",
+          "Тренируйте послелоги и союзы — они делают речь связной.",
+          "Раз в неделю проходите тест уровня: он покажет слабые темы.",
+          "Используйте игры на скорость, чтобы слова всплывали без пауз."
+        ],
+        "en": [
+          "Put new cases and tenses into speech: make up your own phrase for every new ending.",
+          "Move from words to connected text: retell the lesson examples in your own words.",
+          "Practise postpositions and conjunctions — they make speech connected.",
+          "Take the level test once a week: it shows weak topics.",
+          "Use speed games so that words come up without pauses."
+        ]
+      },
+      "focus": {
+        "ru": "Все падежи, будущее время, степени сравнения, порядок слов, послелоги, профессиональная лексика.",
+        "en": "All cases, the future tense, degrees of comparison, word order, postpositions, professional vocabulary."
+      }
+    },
+    {
+      "id": "b1",
+      "kk": "Орта деңгей",
+      "name": {
+        "ru": "Средний",
+        "en": "Intermediate"
+      },
+      "cefr": "B1",
+      "cefrName": {
+        "ru": "Threshold — порог",
+        "en": "Threshold"
+      },
+      "kaztest": true,
+      "vocab": {
+        "min": 2200,
+        "max": 2500
+      },
+      "spheres": {
+        "kk": [
+          "күнделікті тұрмыстық",
+          "әлеуметтік-тұрмыстық",
+          "әлеуметтік-мәдени",
+          "ресми",
+          "кәсіби"
+        ],
+        "ru": [
+          "повседневно-бытовая",
+          "социально-бытовая",
+          "социально-культурная",
+          "официальная",
+          "профессиональная"
+        ],
+        "en": [
+          "everyday life",
+          "social and domestic",
+          "social and cultural",
+          "official",
+          "professional"
+        ]
+      },
+      "official": {
+        "ru": "Участвует в диалогах на повседневно-бытовые, социально-бытовые, социально-культурные, официальные и профессиональные темы, полностью используя языковые средства уровня и средства воздействия на собеседника: понимание, объяснение, ответ, мнение, передачу информации, логическое завершение мысли. Понимает информацию из СМИ, анализирует тексты, читает адаптированные и оригинальные тексты с точной информацией. Словарь — 2200–2500 единиц. Сертификат B1 ведёт к уровню выше среднего.",
+        "en": "Takes part in dialogues on everyday, social-domestic, socio-cultural, official and professional topics, fully using the language means of the level and means of influencing the listener: understanding, explaining, answering, giving an opinion, conveying information and completing a thought logically. Understands information from the media, analyses texts, reads adapted and original texts with precise information. Vocabulary: 2200–2500 units. The B1 certificate leads to the upper-intermediate level."
+      },
+      "can": {
+        "ru": [
+          "Понимает информацию, полученную на слух и из СМИ, логически завершает её, участвует в вопросе-ответе, обменивается мнениями.",
+          "Читает тексты среднего уровня, понимает и анализирует их.",
+          "Понимает и анализирует небольшие адаптированные и оригинальные тексты с точной информацией — повседневного или профессионального содержания.",
+          "Правильно использует грамматические формы среднего уровня и участвует в беседе.",
+          "Заполняет документы и выполняет письменные работы среднего уровня."
+        ],
+        "en": [
+          "Understands information received by ear and from the media, completes it logically, takes part in questions and answers, exchanges opinions.",
+          "Reads intermediate-level texts, understands and analyses them.",
+          "Understands and analyses short adapted and original texts with precise information on everyday or professional topics.",
+          "Uses the grammar forms of the intermediate level correctly and takes part in conversation.",
+          "Fills in documents and does written work at the intermediate level."
+        ]
+      },
+      "cefrCan": {
+        "ru": [
+          "Слушание: понимаю основное в чёткой речи на знакомые темы — работа, учёба, досуг; понимаю основное в радио- и телепрограммах о текущих событиях.",
+          "Чтение: понимаю тексты на повседневной и профессиональной лексике, описания событий, чувств и желаний в личных письмах.",
+          "Диалог: справляюсь с большинством ситуаций в поездке, без подготовки вступаю в разговор на знакомые темы.",
+          "Монолог: связно описываю опыт и события, мечты и планы, кратко объясняю причины, пересказываю сюжет книги или фильма.",
+          "Письмо: пишу связный текст на знакомые и интересные мне темы, личные письма с описанием впечатлений."
+        ],
+        "en": [
+          "Listening: I can understand the main points of clear standard speech on familiar matters such as work, school and leisure, and the main point of radio or TV programmes on current affairs.",
+          "Reading: I can understand texts that consist mainly of high frequency everyday or job-related language, and descriptions of events, feelings and wishes in personal letters.",
+          "Interaction: I can deal with most situations likely to arise whilst travelling and enter unprepared into conversation on familiar topics.",
+          "Production: I can connect phrases to describe experiences and events, my dreams and ambitions, briefly give reasons and explanations, and narrate a story or the plot of a book or film.",
+          "Writing: I can write simple connected text on topics which are familiar or of personal interest, and personal letters describing experiences and impressions."
+        ]
+      },
+      "study": {
+        "ru": [
+          "Освойте деепричастия и причастия: с ними речь становится плотной, как в новостях.",
+          "Учитесь строить сложные предложения — причина, условие, уступка.",
+          "Словообразование: зная суффиксы, вы понимаете незнакомые слова.",
+          "Читайте короткие тексты и пересказывайте их вслух — это готовит к письменным работам.",
+          "Проверяйте себя тестом уровня раз в две недели."
+        ],
+        "en": [
+          "Master converbs and participles: they make speech dense, as in the news.",
+          "Learn to build complex sentences — cause, condition, concession.",
+          "Word formation: knowing the suffixes lets you understand unfamiliar words.",
+          "Read short texts and retell them aloud — it prepares you for written work.",
+          "Check yourself with the level test every two weeks."
+        ]
+      },
+      "focus": {
+        "ru": "Деепричастия, причастия, наречия, сложные предложения, словообразование, официальная лексика.",
+        "en": "Converbs, participles, adverbs, complex sentences, word formation, official vocabulary."
+      }
+    },
+    {
+      "id": "b2",
+      "kk": "Ортадан жоғары деңгей",
+      "name": {
+        "ru": "Выше среднего",
+        "en": "Upper-intermediate"
+      },
+      "cefr": "B2",
+      "cefrName": {
+        "ru": "Vantage — свободная точка обзора",
+        "en": "Vantage"
+      },
+      "kaztest": true,
+      "vocab": {
+        "min": 3000,
+        "max": 4000
+      },
+      "spheres": {
+        "kk": [
+          "күнделікті-тұрмыстық",
+          "әлеуметтік-тұрмыстық",
+          "қоғамдық-әлеуметтік",
+          "қоғамдық-саяси",
+          "ресми-іскерлік",
+          "кәсіби"
+        ],
+        "ru": [
+          "бытовая",
+          "социально-бытовая",
+          "общественно-социальная",
+          "общественно-политическая",
+          "официально-деловая",
+          "профессиональная"
+        ],
+        "en": [
+          "everyday life",
+          "social and domestic",
+          "social and public",
+          "political and public",
+          "official and business",
+          "professional"
+        ]
+      },
+      "official": {
+        "ru": "Свободно участвует в общении и удовлетворяет языковые потребности в бытовой, социально-бытовой, общественно-социальной, общественно-политической, официально-деловой и профессиональной сферах, стилистически грамотно используя лексико-грамматические единицы уровня: понимание, объяснение, ответ, мнение, передачу информации, логическое завершение мысли, оценку, анализ, вывод. Составляет официально-деловые тексты с терминами, понимает официальные документы. Словарь — 3000–4000 единиц.",
+        "en": "Participates freely in communication and meets language needs in the everyday, social-domestic, social-public, political-public, official-business and professional spheres, using the lexical and grammatical units of the level in a stylistically literate way: understanding, explaining, answering, giving an opinion, conveying information, completing a thought logically, evaluating, analysing and concluding. Composes official and business texts with terms and understands official documents. Vocabulary: 3000–4000 units."
+      },
+      "can": {
+        "ru": [
+          "Понимает и объясняет услышанную и увиденную информацию.",
+          "Передаёт логически завершённую мысль, участвует в диалоге «вопрос — ответ», обменивается мнениями.",
+          "Составляет официально-деловые тексты по темам уровня, используя профессиональные термины.",
+          "Понимает содержание официальных документов и пересказывает его.",
+          "Читает тексты с точной информацией и терминами, находит нужные сведения, определяет проблему в тексте.",
+          "Объясняет актуальные профессиональные вопросы и предлагает решения — ясно и системно.",
+          "Грамотно использует грамматические формы и лексику уровня, соблюдает стилистические особенности.",
+          "Передаёт, оценивает, анализирует, дополняет и обобщает информацию."
+        ],
+        "en": [
+          "Understands and explains information heard and seen.",
+          "Conveys a logically complete thought, takes part in question-and-answer dialogue and exchanges opinions.",
+          "Composes official and business texts on the topics of the level using professional terms.",
+          "Understands the content of official documents and retells it.",
+          "Reads texts with precise information and terms, finds the information needed and identifies the problem in a text.",
+          "Explains current professional issues and proposes solutions clearly and systematically.",
+          "Uses the grammar forms and vocabulary of the level correctly and observes stylistic features.",
+          "Conveys, evaluates, analyses, supplements and summarises information."
+        ]
+      },
+      "cefrCan": {
+        "ru": [
+          "Слушание: понимаю развёрнутую речь и лекции, сложные линии аргументации на знакомую тему; понимаю большинство новостей и фильмов на стандартном языке.",
+          "Чтение: читаю статьи и репортажи о современных проблемах, где авторы занимают определённую позицию; понимаю современную художественную прозу.",
+          "Диалог: общаюсь с носителями свободно и спонтанно, активно участвую в дискуссии и отстаиваю свою точку зрения.",
+          "Монолог: подробно описываю широкий круг тем, объясняю точку зрения, привожу плюсы и минусы разных вариантов.",
+          "Письмо: пишу подробные тексты, эссе или отчёт с аргументами за и против, письма о лично значимых событиях."
+        ],
+        "en": [
+          "Listening: I can understand extended speech and lectures and follow complex lines of argument on a familiar topic; I can understand most TV news and films in standard dialect.",
+          "Reading: I can read articles and reports concerned with contemporary problems in which the writers adopt particular attitudes, and understand contemporary literary prose.",
+          "Interaction: I can interact with a degree of fluency and spontaneity that makes regular interaction with native speakers quite possible; I can take an active part in discussion and sustain my views.",
+          "Production: I can present clear, detailed descriptions on a wide range of subjects and explain a viewpoint, giving the advantages and disadvantages of various options.",
+          "Writing: I can write clear, detailed text on a wide range of subjects, an essay or report passing on information or giving reasons for or against a point of view."
+        ]
+      },
+      "study": {
+        "ru": [
+          "Различайте стили: официально-деловой, публицистический, разговорный — и учите формулы документов.",
+          "Модальные слова и косвенная речь — главный инструмент вежливой и точной речи.",
+          "Читайте новости и деловые письма, выписывайте термины и устойчивые сочетания.",
+          "Тренируйте письмо: заявление, служебная записка, краткий отчёт.",
+          "Готовьтесь к дискуссии: формулируйте мнение, аргумент и вывод."
+        ],
+        "en": [
+          "Distinguish styles — official-business, journalistic, colloquial — and learn the formulas of documents.",
+          "Modal words and reported speech are the main tools of polite and precise language.",
+          "Read news and business letters, note down terms and set phrases.",
+          "Practise writing: an application, a memo, a short report.",
+          "Prepare for discussion: formulate an opinion, an argument and a conclusion."
+        ]
+      },
+      "focus": {
+        "ru": "Модальные слова, косвенная речь, официально-деловой стиль, термины, экономика, право, СМИ.",
+        "en": "Modal words, reported speech, official and business style, terms, economy, law, media."
+      }
+    },
+    {
+      "id": "c1",
+      "kk": "Жоғары деңгей",
+      "name": {
+        "ru": "Высокий",
+        "en": "Advanced"
+      },
+      "cefr": "C1",
+      "cefrName": {
+        "ru": "Effective Operational Proficiency — эффективное владение",
+        "en": "Effective Operational Proficiency"
+      },
+      "kaztest": true,
+      "vocab": {
+        "min": 5000,
+        "max": 5000
+      },
+      "spheres": {
+        "kk": [
+          "әлеуметтік-тұрмыстық",
+          "қоғамдық-әлеуметтік",
+          "қоғамдық-саяси",
+          "ресми-іскерлік және кәсіби",
+          "ғылыми-өндірістік"
+        ],
+        "ru": [
+          "социально-бытовая",
+          "общественно-социальная",
+          "общественно-политическая",
+          "официально-деловая и профессиональная",
+          "научно-производственная"
+        ],
+        "en": [
+          "social and domestic",
+          "social and public",
+          "political and public",
+          "official, business and professional",
+          "scientific and industrial"
+        ]
+      },
+      "official": {
+        "ru": "Свободно участвует в речевых актах без предварительной подготовки во всех сферах общественной и трудовой деятельности: социально-бытовой, общественно-социальной, общественно-политической, официально-деловой и профессиональной, научно-производственной. Уместно использует лексико-грамматические единицы литературного казахского языка, составляет сравнительно объёмные связные тексты, аргументирует и предлагает решения. Словарь — 5000 единиц. Сертификат C1 ведёт к углублённому изучению языка.",
+        "en": "Takes part freely, without prior preparation, in speech acts in all spheres of public and working life: social-domestic, social-public, political-public, official-business and professional, scientific and industrial. Uses the lexical and grammatical units of literary Kazakh appropriately, composes relatively long connected texts, argues a point and proposes solutions. Vocabulary: 5000 units. The C1 certificate leads on to an in-depth study of the language."
+      },
+      "can": {
+        "ru": [
+          "Полностью понимает, объясняет и передаёт информацию, полученную на слух, визуально и при чтении; завершает сложную мысль, участвует в дискуссии и аргументирует.",
+          "Собирает сведения по важным профессиональным темам, анализирует, группирует, описывает и предлагает решения.",
+          "Грамотно использует лексику и грамматические формы уровня, соблюдает стилистические особенности, свободно ведёт беседу.",
+          "Понимает информационно-аналитические программы СМИ, определяет значение незнакомых слов по контексту, выявляет противоречия во взглядах, оценивает аргументацию.",
+          "Выступает с докладом перед аудиторией.",
+          "Понимает содержание официальных документов и выполняет письменные работы уровня."
+        ],
+        "en": [
+          "Fully understands, explains and conveys information received by ear, visually and through reading; completes a complex thought, takes part in discussion and argues a point.",
+          "Collects information on important professional topics, analyses, groups, describes it and proposes solutions.",
+          "Uses the vocabulary and grammar forms of the level correctly, observes stylistic features and converses freely.",
+          "Understands news analysis programmes, works out the meaning of unfamiliar words from context, identifies conflicting views and evaluates argumentation.",
+          "Gives a presentation in public.",
+          "Understands the content of official documents and does written work at this level."
+        ]
+      },
+      "cefrCan": {
+        "ru": [
+          "Слушание: понимаю развёрнутую речь, даже если она нечётко структурирована и связь выражена намёком; понимаю телепрограммы и фильмы без особых усилий.",
+          "Чтение: понимаю длинные сложные фактические и художественные тексты, различая стили; понимаю специализированные статьи и технические инструкции.",
+          "Диалог: говорю свободно и спонтанно, эффективно использую язык в социальных и профессиональных целях, точно формулирую идеи и мнения.",
+          "Монолог: подробно описываю сложные темы, объединяя подтемы, развивая отдельные пункты и подводя итог.",
+          "Письмо: пишу чётко структурированные тексты с развёрнутой точкой зрения, выделяю главное, выбираю стиль в зависимости от читателя."
+        ],
+        "en": [
+          "Listening: I can understand extended speech even when it is not clearly structured and relationships are only implied; I can understand television programmes and films without too much effort.",
+          "Reading: I can understand long and complex factual and literary texts, appreciating distinctions of style, and specialised articles and technical instructions.",
+          "Interaction: I can express myself fluently and spontaneously, use language flexibly for social and professional purposes, and formulate ideas and opinions with precision.",
+          "Production: I can present clear, detailed descriptions of complex subjects, integrating sub-themes and rounding off with an appropriate conclusion.",
+          "Writing: I can express myself in clear, well-structured text, underlining salient issues and selecting a style appropriate to the reader."
+        ]
+      },
+      "study": {
+        "ru": [
+          "Синтаксис и пунктуация: правильное оформление сложной мысли — признак высокого уровня.",
+          "Фразеологизмы и пословицы: используйте только те, в которых уверены, — они делают речь живой.",
+          "Читайте аналитические тексты и официальные документы, пересказывайте и оценивайте аргументы.",
+          "Пишите эссе и служебные письма: хаттама, анықтама, есеп, баянат.",
+          "Следите за стилем: термины, вводные слова, логические связки."
+        ],
+        "en": [
+          "Syntax and punctuation: shaping a complex thought correctly is the mark of an advanced level.",
+          "Idioms and proverbs: use only those you are sure about — they make speech lively.",
+          "Read analytical texts and official documents, retell them and evaluate the arguments.",
+          "Write essays and official letters: хаттама, анықтама, есеп, баянат.",
+          "Watch your style: terms, introductory words, logical connectors."
+        ]
+      },
+      "focus": {
+        "ru": "Синтаксис, пунктуация, фразеология, стилистика, политика, литература.",
+        "en": "Syntax, punctuation, phraseology, style, politics, literature."
+      }
+    },
+    {
+      "id": "c2",
+      "kk": "Жетік деңгей (анықтамалық)",
+      "name": {
+        "ru": "В совершенстве — справочно",
+        "en": "Mastery — for reference"
+      },
+      "cefr": "C2",
+      "cefrName": {
+        "ru": "Mastery — мастерство",
+        "en": "Mastery"
+      },
+      "kaztest": false,
+      "vocab": null,
+      "spheres": {
+        "kk": [
+          "барлық салалар"
+        ],
+        "ru": [
+          "все сферы"
+        ],
+        "en": [
+          "all spheres"
+        ]
+      },
+      "official": {
+        "ru": "В шкале CEFR есть шестой уровень — C2 (Mastery): свободное владение, близкое к носителю. В системе КАЗТЕСТ он не оценивается: официально в Казахстане пять уровней, от A1 до C1. Ориентир уровня — понимать любую речь, читать любые тексты, говорить и писать свободно, различая тонкие оттенки смысла.",
+        "en": "The CEFR has a sixth level, C2 (Mastery): near-native command. KAZTEST does not assess it: officially Kazakhstan has five levels, A1 to C1. The benchmark is to understand any speech, read any text, and speak and write freely, conveying finer shades of meaning."
+      },
+      "can": {
+        "ru": [],
+        "en": []
+      },
+      "cefrCan": {
+        "ru": [
+          "Слушание: понимаю любую устную речь — живую или в записи, даже в быстром темпе, если есть время привыкнуть к акценту.",
+          "Чтение: легко читаю практически любые письменные тексты, включая абстрактные и сложные по структуре.",
+          "Диалог: участвую в любом разговоре без усилий, хорошо знаю идиомы и разговорные выражения, точно передаю оттенки смысла.",
+          "Монолог: строю ясное, плавное описание или рассуждение в подходящем стиле, с логической структурой.",
+          "Письмо: пишу сложные письма, отчёты и статьи с убедительной логической структурой, резюме и рецензии."
+        ],
+        "en": [
+          "Listening: I have no difficulty in understanding any kind of spoken language, whether live or broadcast, even at fast native speed.",
+          "Reading: I can read with ease virtually all forms of the written language, including abstract and structurally complex texts.",
+          "Interaction: I can take part effortlessly in any conversation, with a good familiarity with idiomatic expressions and colloquialisms, conveying finer shades of meaning precisely.",
+          "Production: I can present a clear, smoothly-flowing description or argument in a style appropriate to the context and with an effective logical structure.",
+          "Writing: I can write complex letters, reports or articles which present a case with an effective logical structure, and summaries and reviews of professional or literary works."
+        ]
+      },
+      "study": {
+        "ru": [
+          "На этом уровне курс не нужен: выбирайте чтение и общение по интересам — художественная литература, аналитика, профессиональные тексты."
+        ],
+        "en": [
+          "At this level a course is not needed: choose reading and conversation by interest — fiction, analysis, professional texts."
+        ]
+      },
+      "focus": {
+        "ru": "Свободное владение: оттенки смысла, стилистика, идиоматика.",
+        "en": "Near-native command: shades of meaning, style, idioms."
+      }
+    }
+  ]
+}

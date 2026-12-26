@@ -1,0 +1,1009 @@
+{
+  "id": "a1",
+  "size": 20,
+  "pass": 70,
+  "items": [
+    {
+      "id": "a1-01",
+      "kind": "grammar",
+      "topic": "harmony",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен … барамын» (я иду в школу).",
+        "en": "Choose the correct form: “Мен … барамын” (I am going to school)."
+      },
+      "options": {
+        "kk": [
+          "мектепке",
+          "мектепге",
+          "мектепте",
+          "мектепқа"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "После глухого п окончание начинается с глухого к, а мягкая е подстраивается под мягкую основу: мектепке.",
+        "en": "After the voiceless п the ending starts with voiceless к, and the front vowel е matches the soft stem: мектепке."
+      }
+    },
+    {
+      "id": "a1-02",
+      "kind": "grammar",
+      "topic": "harmony",
+      "q": {
+        "ru": "Выберите правильную форму: «Біз … тұрамыз» (мы живём в городе).",
+        "en": "Choose the correct form: “Біз … тұрамыз” (we live in the city)."
+      },
+      "options": {
+        "kk": [
+          "қалада",
+          "қаладе",
+          "қалата",
+          "қалаға"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "Последняя гласная основы қала твёрдая, а после гласной пишется звонкое д: қалада.",
+        "en": "The last vowel of қала is back, and after a vowel the ending starts with voiced д: қалада."
+      }
+    },
+    {
+      "id": "a1-03",
+      "kind": "grammar",
+      "topic": "harmony",
+      "q": {
+        "ru": "Выберите правильную форму: «Ол … тұрады» (он живёт в доме).",
+        "en": "Choose the correct form: “Ол … тұрады” (he lives in a house)."
+      },
+      "options": {
+        "kk": [
+          "үйда",
+          "үйте",
+          "үйге",
+          "үйде"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "Основа үй мягкая, поэтому окончание -де: үйде.",
+        "en": "The stem үй is soft, so the ending is -де: үйде."
+      }
+    },
+    {
+      "id": "a1-04",
+      "kind": "grammar",
+      "topic": "intro",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен …» (я студент).",
+        "en": "Choose the correct form: “Мен …” (I am a student)."
+      },
+      "options": {
+        "kk": [
+          "студентпін",
+          "студентпын",
+          "студентмін",
+          "студент"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "После глухого т пишется -пін, а мягкая основа требует і: студентпін.",
+        "en": "After the voiceless т the ending is -пін, and the soft stem requires і: студентпін."
+      }
+    },
+    {
+      "id": "a1-05",
+      "kind": "grammar",
+      "topic": "intro",
+      "q": {
+        "ru": "Выберите правильную форму: «Сен …» (ты ученик).",
+        "en": "Choose the correct form: “Сен …” (you are a pupil)."
+      },
+      "options": {
+        "kk": [
+          "оқушысың",
+          "оқушымын",
+          "оқушысыз",
+          "оқушы"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "2-е лицо после гласной: -сың/-сің — оқушысың.",
+        "en": "2nd person after a vowel: -сың/-сің — оқушысың."
+      }
+    },
+    {
+      "id": "a1-06",
+      "kind": "grammar",
+      "topic": "intro",
+      "q": {
+        "ru": "Выберите правильную форму: «Біз …» (мы казахи).",
+        "en": "Choose the correct form: “Біз …” (we are Kazakhs)."
+      },
+      "options": {
+        "kk": [
+          "қазақмыз",
+          "қазақпын",
+          "қазақпыз",
+          "қазақ"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "После глухого қ окончание начинается с п, основа твёрдая: қазақпыз.",
+        "en": "After the voiceless қ the ending starts with п, and the stem is back: қазақпыз."
+      }
+    },
+    {
+      "id": "a1-07",
+      "kind": "grammar",
+      "topic": "possessive",
+      "q": {
+        "ru": "Выберите правильную форму: «Менің … бар» (у меня есть книга).",
+        "en": "Choose the correct form: “Менің … бар” (I have a book)."
+      },
+      "options": {
+        "kk": [
+          "кітабың",
+          "кітабы",
+          "кітап",
+          "кітабым"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "Притяжательное окончание 1-го лица после согласной — -ым/-ім: кітап + -ым → кітабым.",
+        "en": "The 1st person possessive ending after a consonant is -ым/-ім: кітап + -ым → кітабым."
+      }
+    },
+    {
+      "id": "a1-08",
+      "kind": "grammar",
+      "topic": "possessive",
+      "q": {
+        "ru": "Выберите правильную форму: «Оның … қайда?» (где его книга?).",
+        "en": "Choose the correct form: “Оның … қайда?” (where is his book?)."
+      },
+      "options": {
+        "kk": [
+          "кітабы",
+          "кітабым",
+          "кітабың",
+          "кітап"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "Для 3-го лица (оның) после согласной ставится -ы/-і: кітабы.",
+        "en": "For the 3rd person (оның) after a consonant the ending is -ы/-і: кітабы."
+      }
+    },
+    {
+      "id": "a1-09",
+      "kind": "grammar",
+      "topic": "possessive",
+      "q": {
+        "ru": "Выберите правильную форму: «Сенің … кім?» (как тебя зовут?).",
+        "en": "Choose the correct form: “Сенің … кім?” (what is your name?)."
+      },
+      "options": {
+        "kk": [
+          "атың",
+          "атым",
+          "аты",
+          "атыңыз"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "2-е лицо после согласной — -ың/-ің: ат + -ың → атың.",
+        "en": "2nd person after a consonant — -ың/-ің: ат + -ың → атың."
+      }
+    },
+    {
+      "id": "a1-10",
+      "kind": "grammar",
+      "topic": "plural",
+      "q": {
+        "ru": "Выберите правильную форму множественного числа слова «кітап».",
+        "en": "Choose the correct plural of “кітап”."
+      },
+      "options": {
+        "kk": [
+          "кітаптар",
+          "кітапдар",
+          "кітаплар",
+          "кітаплер"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "После глухого п — -тар/-тер, основа твёрдая: кітаптар.",
+        "en": "After the voiceless п the ending is -тар/-тер, and the stem is back: кітаптар."
+      }
+    },
+    {
+      "id": "a1-11",
+      "kind": "grammar",
+      "topic": "plural",
+      "q": {
+        "ru": "Выберите правильную форму множественного числа слова «мектеп».",
+        "en": "Choose the correct plural of “мектеп”."
+      },
+      "options": {
+        "kk": [
+          "мектептер",
+          "мектеплер",
+          "мектептар",
+          "мектепдар"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "После глухого п и мягкой основы — -тер: мектептер.",
+        "en": "After the voiceless п and a soft stem the ending is -тер: мектептер."
+      }
+    },
+    {
+      "id": "a1-12",
+      "kind": "grammar",
+      "topic": "plural",
+      "q": {
+        "ru": "Выберите правильную форму: «бес …» (пять книг).",
+        "en": "Choose the correct form: “бес …” (five books)."
+      },
+      "options": {
+        "kk": [
+          "кітаптар",
+          "кітапты",
+          "кітап",
+          "кітапқа"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "После числительных существительное ставится в единственном числе: бес кітап.",
+        "en": "After numerals the noun stays singular: бес кітап."
+      }
+    },
+    {
+      "id": "a1-13",
+      "kind": "grammar",
+      "topic": "locative",
+      "q": {
+        "ru": "Выберите правильную форму: «Әкем …» (папа на работе).",
+        "en": "Choose the correct form: “Әкем …” (dad is at work)."
+      },
+      "options": {
+        "kk": [
+          "жұмысда",
+          "жұмысқа",
+          "жұмыста",
+          "жұмыс"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "После глухого с пишется -та, основа твёрдая: жұмыста.",
+        "en": "After the voiceless с the ending is -та, and the stem is back: жұмыста."
+      }
+    },
+    {
+      "id": "a1-14",
+      "kind": "grammar",
+      "topic": "locative",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен … тұрамын» (я живу в Алматы).",
+        "en": "Choose the correct form: “Мен … тұрамын” (I live in Almaty)."
+      },
+      "options": {
+        "kk": [
+          "Алматыде",
+          "Алматыға",
+          "Алматыта",
+          "Алматыда"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "После гласной ставится -да/-де, основа твёрдая: Алматыда.",
+        "en": "After a vowel the ending is -да/-де, and the stem is back: Алматыда."
+      }
+    },
+    {
+      "id": "a1-15",
+      "kind": "grammar",
+      "topic": "locative",
+      "q": {
+        "ru": "Выберите правильный вопрос: «У тебя есть книга?»",
+        "en": "Choose the correct question: “Do you have a book?”"
+      },
+      "options": {
+        "kk": [
+          "Сенің кітап бар ма?",
+          "Сенде кітап бар ма?",
+          "Сен кітап бар ма?",
+          "Сенге кітап бар ма?"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "Со словами бар и жоқ местоимение стоит в местном падеже: сенде — у тебя.",
+        "en": "With бар and жоқ the pronoun takes the locative case: сенде — at you, i.e. you have."
+      }
+    },
+    {
+      "id": "a1-16",
+      "kind": "grammar",
+      "topic": "dative",
+      "q": {
+        "ru": "Выберите правильную форму: «Ол … қайтты» (он вернулся домой).",
+        "en": "Choose the correct form: “Ол … қайтты” (he returned home)."
+      },
+      "options": {
+        "kk": [
+          "үйде",
+          "үйден",
+          "үйге",
+          "үйді"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "Направление «куда?» передаёт дательный падеж -ге/-ға: үйге.",
+        "en": "Direction (“where to?”) is shown by the dative -ге/-ға: үйге."
+      }
+    },
+    {
+      "id": "a1-17",
+      "kind": "grammar",
+      "topic": "dative",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен … қоңырау шаламын» (я звоню другу).",
+        "en": "Choose the correct form: “Мен … қоңырау шаламын” (I am calling a friend)."
+      },
+      "options": {
+        "kk": [
+          "досға",
+          "доста",
+          "дос",
+          "досқа"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "После глухого с окончание начинается с глухого қ: досқа.",
+        "en": "After the voiceless с the ending starts with voiceless қ: досқа."
+      }
+    },
+    {
+      "id": "a1-18",
+      "kind": "grammar",
+      "topic": "dative",
+      "q": {
+        "ru": "Выберите правильную форму: «… көмек керек» (мне нужна помощь).",
+        "en": "Choose the correct form: “… көмек керек” (I need help)."
+      },
+      "options": {
+        "kk": [
+          "менің",
+          "менде",
+          "маған",
+          "мені"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "Со словом керек нужен дательный падеж: маған керек — мне нужно.",
+        "en": "The word керек takes the dative: маған керек — I need."
+      }
+    },
+    {
+      "id": "a1-19",
+      "kind": "grammar",
+      "topic": "accusative",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен … ішемін» (я пью эту воду).",
+        "en": "Choose the correct form: “Мен … ішемін” (I am drinking this water)."
+      },
+      "options": {
+        "kk": [
+          "су",
+          "суға",
+          "суда",
+          "суды"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "Определённый предмет стоит в винительном падеже: су + -ды → суды.",
+        "en": "A definite object takes the accusative: су + -ды → суды."
+      }
+    },
+    {
+      "id": "a1-20",
+      "kind": "grammar",
+      "topic": "accusative",
+      "q": {
+        "ru": "Выберите правильную форму: «Анам … пісіреді» (мама готовит это мясо).",
+        "en": "Choose the correct form: “Анам … пісіреді” (mom is cooking this meat)."
+      },
+      "options": {
+        "kk": [
+          "етті",
+          "ет",
+          "етке",
+          "етте"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "После глухого т винительное окончание -ті: етті.",
+        "en": "After the voiceless т the accusative ending is -ті: етті."
+      }
+    },
+    {
+      "id": "a1-21",
+      "kind": "grammar",
+      "topic": "accusative",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен … жақсы көремін» (я люблю бабушку).",
+        "en": "Choose the correct form: “Мен … жақсы көремін” (I love my grandmother)."
+      },
+      "options": {
+        "kk": [
+          "әжені",
+          "әже",
+          "әжеге",
+          "әжеде"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "После гласной винительное окончание -ны/-ні: әжені.",
+        "en": "After a vowel the accusative ending is -ны/-ні: әжені."
+      }
+    },
+    {
+      "id": "a1-22",
+      "kind": "grammar",
+      "topic": "numbers",
+      "q": {
+        "ru": "Как по-казахски «25»?",
+        "en": "How do you say “25” in Kazakh?"
+      },
+      "options": {
+        "kk": [
+          "жиырма бес",
+          "елу бес",
+          "жиырма алты",
+          "бес жиырма"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "25 = жиырма (20) + бес (5); составные числительные пишутся раздельно.",
+        "en": "25 = жиырма (20) + бес (5); compound numerals are written as separate words."
+      }
+    },
+    {
+      "id": "a1-23",
+      "kind": "grammar",
+      "topic": "numbers",
+      "q": {
+        "ru": "Выберите правильную форму: «Сағат …» (в три часа).",
+        "en": "Choose the correct form: “Сағат …” (at three o'clock)."
+      },
+      "options": {
+        "kk": [
+          "үш",
+          "үште",
+          "үшінші",
+          "үшті"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "Чтобы сказать «в три часа», числительное ставится в местный падеж: үш + -те → үште.",
+        "en": "To say “at three o’clock”, the numeral takes the locative: үш + -те → үште."
+      }
+    },
+    {
+      "id": "a1-24",
+      "kind": "grammar",
+      "topic": "numbers",
+      "q": {
+        "ru": "Как по-казахски «первый»?",
+        "en": "How do you say “first” in Kazakh?"
+      },
+      "options": {
+        "kk": [
+          "бір",
+          "бірінші",
+          "бірде",
+          "біреу"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "Порядковое числительное образуется суффиксом -інші: бір + -інші → бірінші.",
+        "en": "The ordinal is formed with the suffix -інші: бір + -інші → бірінші."
+      }
+    },
+    {
+      "id": "a1-25",
+      "kind": "grammar",
+      "topic": "tenses",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен кітап …» (я читаю книгу).",
+        "en": "Choose the correct form: “Мен кітап …” (I am reading a book)."
+      },
+      "options": {
+        "kk": [
+          "оқисың",
+          "оқимын",
+          "оқиды",
+          "оқыдым"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "Настоящее время 1-го лица: оқу → оқимын.",
+        "en": "1st person present: оқу → оқимын."
+      }
+    },
+    {
+      "id": "a1-26",
+      "kind": "grammar",
+      "topic": "tenses",
+      "q": {
+        "ru": "Выберите правильную форму: «Ол кеше …» (он пришёл вчера).",
+        "en": "Choose the correct form: “Ол кеше …” (he came yesterday)."
+      },
+      "options": {
+        "kk": [
+          "келеді",
+          "келмейді",
+          "келді",
+          "келер"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "Прошедшее время: кел + -ді; в 3-м лице личное окончание не добавляется: келді.",
+        "en": "Past tense: кел + -ді; the 3rd person takes no personal ending: келді."
+      }
+    },
+    {
+      "id": "a1-27",
+      "kind": "grammar",
+      "topic": "tenses",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен кеше хат …» (я вчера написал письмо).",
+        "en": "Choose the correct form: “Мен кеше хат …” (I wrote a letter yesterday)."
+      },
+      "options": {
+        "kk": [
+          "жазды",
+          "жаздым",
+          "жазамын",
+          "жазбадым"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "Прошедшее время 1-го лица: жаз + -ды + -м → жаздым.",
+        "en": "1st person past: жаз + -ды + -м → жаздым."
+      }
+    },
+    {
+      "id": "a1-28",
+      "kind": "grammar",
+      "topic": "negative",
+      "q": {
+        "ru": "Выберите правильную форму: «Мен …» (я не читаю).",
+        "en": "Choose the correct form: “Мен …” (I am not reading)."
+      },
+      "options": {
+        "kk": [
+          "оқымайсың",
+          "оқымаймын",
+          "оқымайды",
+          "оқымадым"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "Отрицание настоящего времени: -ма/-ме + -й + личное окончание → оқымаймын.",
+        "en": "Present negative: -ма/-ме + -й + personal ending → оқымаймын."
+      }
+    },
+    {
+      "id": "a1-29",
+      "kind": "grammar",
+      "topic": "negative",
+      "q": {
+        "ru": "Выберите правильную форму: «Ол студент …» (он не студент).",
+        "en": "Choose the correct form: “Ол студент …” (he is not a student)."
+      },
+      "options": {
+        "kk": [
+          "емес",
+          "жоқ",
+          "болмайды",
+          "емеспін"
+        ]
+      },
+      "correct": 0,
+      "why": {
+        "ru": "Отрицание существительного передаётся словом емес: Ол студент емес.",
+        "en": "Negation of a noun is expressed by the word емес: Ол студент емес."
+      }
+    },
+    {
+      "id": "a1-30",
+      "kind": "grammar",
+      "topic": "negative",
+      "q": {
+        "ru": "Выберите правильный отрицательный ответ на вопрос «Сен келдің бе?»",
+        "en": "Choose the correct negative answer to the question “Сен келдің бе?”"
+      },
+      "options": {
+        "kk": [
+          "Жоқ, келдім.",
+          "Иә, келмедім.",
+          "Иә, келдім.",
+          "Жоқ, келмедім."
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "Отрицательный ответ: жоқ + глагол с суффиксом -ме: келмедім (я не пришёл).",
+        "en": "A negative answer: жоқ + the verb with the suffix -ме: келмедім (I did not come)."
+      }
+    },
+    {
+      "id": "a1-31",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Вы прощаетесь с другом. Что сказать?",
+        "en": "You are saying goodbye to a friend. What do you say?"
+      },
+      "options": {
+        "kk": [
+          "Қайырлы таң!",
+          "Сау бол!",
+          "Кешіріңіз!",
+          "Рақмет!"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "«Сау бол!» — «до свидания» (другу, неформально); вежливо — «Сау болыңыз!».",
+        "en": "“Сау бол!” means “goodbye” (to a friend, informally); politely — “Сау болыңыз!”."
+      }
+    },
+    {
+      "id": "a1-32",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Как ответить на вопрос «Қалыңыз қалай?»?",
+        "en": "How do you answer the question “Қалыңыз қалай?”?"
+      },
+      "options": {
+        "kk": [
+          "Менің атым Асхат.",
+          "Жақсы, рақмет.",
+          "Сау болыңыз.",
+          "Кешіріңіз!"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "«Қалыңыз қалай?» — «как ваши дела?»; ответ: «Жақсы, рақмет» — «хорошо, спасибо».",
+        "en": "“Қалыңыз қалай?” means “how are you?”; the answer is “Жақсы, рақмет” — “fine, thank you”."
+      }
+    },
+    {
+      "id": "a1-33",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Как вежливо спросить незнакомого человека, как его зовут?",
+        "en": "How do you politely ask a stranger what his or her name is?"
+      },
+      "options": {
+        "kk": [
+          "Сенің атың кім?",
+          "Сіздің атыңыз кім?",
+          "Оның аты кім?",
+          "Менің атым кім?"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "Вежливая форма «вы» — сіз; притяжательное окончание -ыңыз: атыңыз.",
+        "en": "The polite “you” is сіз; the possessive ending is -ыңыз: атыңыз."
+      }
+    },
+    {
+      "id": "a1-34",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Что означает «Оқасы жоқ»?",
+        "en": "What does “Оқасы жоқ” mean?"
+      },
+      "options": {
+        "ru": [
+          "Извините.",
+          "Доброе утро.",
+          "До свидания.",
+          "Не за что."
+        ],
+        "en": [
+          "I'm sorry.",
+          "Good morning.",
+          "Goodbye.",
+          "You're welcome."
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "«Оқасы жоқ» — «не за что», так отвечают на благодарность.",
+        "en": "“Оқасы жоқ” means “you’re welcome”, the reply to thanks."
+      }
+    },
+    {
+      "id": "a1-35",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Вы хотите узнать время. Какой вопрос задать?",
+        "en": "You want to know the time. Which question do you ask?"
+      },
+      "options": {
+        "kk": [
+          "Саған не керек?",
+          "Сағат неше?",
+          "Сен қайда тұрасың?",
+          "Қанша?"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "«Сағат неше?» — «который час?».",
+        "en": "“Сағат неше?” means “what time is it?”."
+      }
+    },
+    {
+      "id": "a1-36",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Вы пришли в гости. Что сказать при встрече?",
+        "en": "You have come to visit someone. What do you say when you meet?"
+      },
+      "options": {
+        "kk": [
+          "Сау болыңыз!",
+          "Кешіріңіз!",
+          "Сәлеметсіз бе!",
+          "Оқасы жоқ!"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "«Сәлеметсіз бе!» — вежливое приветствие «здравствуйте!».",
+        "en": "“Сәлеметсіз бе!” is the polite greeting “hello!”."
+      }
+    },
+    {
+      "id": "a1-37",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Вы опоздали и хотите извиниться. Что сказать?",
+        "en": "You are late and want to apologise. What do you say?"
+      },
+      "options": {
+        "kk": [
+          "Рақмет!",
+          "Оқасы жоқ!",
+          "Қайырлы күн!",
+          "Кешіріңіз!"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "«Кешіріңіз!» — «извините!».",
+        "en": "“Кешіріңіз!” means “excuse me / I’m sorry!”."
+      }
+    },
+    {
+      "id": "a1-38",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Что означает вопрос «Сен қайда тұрасың?»?",
+        "en": "What does the question “Сен қайда тұрасың?” mean?"
+      },
+      "options": {
+        "ru": [
+          "Куда ты идёшь?",
+          "Где ты живёшь?",
+          "Откуда ты родом?",
+          "Сколько тебе лет?"
+        ],
+        "en": [
+          "Where are you going?",
+          "Where do you live?",
+          "Where are you from?",
+          "How old are you?"
+        ]
+      },
+      "correct": 1,
+      "why": {
+        "ru": "«Қайда тұрасың?» — «где ты живёшь?»; тұру — жить.",
+        "en": "“Қайда тұрасың?” means “where do you live?”; тұру — to live."
+      }
+    },
+    {
+      "id": "a1-39",
+      "kind": "usage",
+      "topic": "text",
+      "q": {
+        "ru": "Как поздороваться утром?",
+        "en": "How do you greet someone in the morning?"
+      },
+      "options": {
+        "kk": [
+          "Қайырлы кеш!",
+          "Қайырлы түн!",
+          "Қайырлы таң!",
+          "Сау болыңыз!"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "«Қайырлы таң!» — «доброе утро!».",
+        "en": "“Қайырлы таң!” means “good morning!”."
+      }
+    },
+    {
+      "id": "a1-40",
+      "kind": "reading",
+      "topic": "text",
+      "q": {
+        "ru": "Мәтін: «Менің отбасым үлкен. Біздің отбасымызда бес адам бар: әкем, анам, ағам, қарындасым және мен.» Отбасында неше адам бар?",
+        "en": "Text: “Менің отбасым үлкен. Біздің отбасымызда бес адам бар: әкем, анам, ағам, қарындасым және мен.” How many people are there in the family?"
+      },
+      "options": {
+        "kk": [
+          "төрт адам",
+          "үш адам",
+          "бес адам",
+          "алты адам"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "В тексте сказано: Біздің отбасымызда бес адам бар.",
+        "en": "The text says: Біздің отбасымызда бес адам бар."
+      }
+    },
+    {
+      "id": "a1-41",
+      "kind": "reading",
+      "topic": "text",
+      "q": {
+        "ru": "Мәтін: «Біздің үй үлкен. Үйде төрт бөлме бар.» Сколько комнат в доме?",
+        "en": "Text: “Біздің үй үлкен. Үйде төрт бөлме бар.” How many rooms are there in the house?"
+      },
+      "options": {
+        "kk": [
+          "үш бөлме",
+          "бес бөлме",
+          "екі бөлме",
+          "төрт бөлме"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "В тексте сказано: Үйде төрт бөлме бар.",
+        "en": "The text says: Үйде төрт бөлме бар."
+      }
+    },
+    {
+      "id": "a1-42",
+      "kind": "reading",
+      "topic": "text",
+      "q": {
+        "ru": "Мәтін: «Мен таңертең шай ішемін. Түсте сорпа мен нан жеймін.» Что автор ест на обед?",
+        "en": "Text: “Мен таңертең шай ішемін. Түсте сорпа мен нан жеймін.” What does the author eat for lunch?"
+      },
+      "options": {
+        "kk": [
+          "ботқа мен шай",
+          "ет пен күріш",
+          "алма мен сүт",
+          "сорпа мен нан"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "В тексте сказано: Түсте сорпа мен нан жеймін.",
+        "en": "The text says: Түсте сорпа мен нан жеймін."
+      }
+    },
+    {
+      "id": "a1-43",
+      "kind": "reading",
+      "topic": "text",
+      "q": {
+        "ru": "Мәтін: «Дәурен таңғы сағат алтыда тұрады. Сағат жетіде мектепке барады.» Дәурен мектепке қашан барады?",
+        "en": "Text: “Дәурен таңғы сағат алтыда тұрады. Сағат жетіде мектепке барады.” When does Dauren go to school?"
+      },
+      "options": {
+        "kk": [
+          "сағат алтыда",
+          "кешке",
+          "сағат жетіде",
+          "сағат сегізде"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "В тексте сказано: Сағат жетіде мектепке барады.",
+        "en": "The text says: Сағат жетіде мектепке барады."
+      }
+    },
+    {
+      "id": "a1-44",
+      "kind": "reading",
+      "topic": "text",
+      "q": {
+        "ru": "Мәтін: «Менің қалам үлкен. Қалада әдемі саябақ бар.» Что есть в городе?",
+        "en": "Text: “Менің қалам үлкен. Қалада әдемі саябақ бар.” What is there in the city?"
+      },
+      "options": {
+        "kk": [
+          "үлкен театр",
+          "жаңа мектеп",
+          "биік үй",
+          "әдемі саябақ"
+        ]
+      },
+      "correct": 3,
+      "why": {
+        "ru": "В тексте сказано: Қалада әдемі саябақ бар.",
+        "en": "The text says: Қалада әдемі саябақ бар."
+      }
+    },
+    {
+      "id": "a1-45",
+      "kind": "reading",
+      "topic": "text",
+      "q": {
+        "ru": "Мәтін: «Әкем дәрігер, ол таңғы сағат сегізде жұмысқа барады. Анам үйде жұмыс істейді.» Анам қайда жұмыс істейді?",
+        "en": "Text: “Әкем дәрігер, ол таңғы сағат сегізде жұмысқа барады. Анам үйде жұмыс істейді.” Where does mom work?"
+      },
+      "options": {
+        "kk": [
+          "мектепте",
+          "дүкенде",
+          "үйде",
+          "ауруханада"
+        ]
+      },
+      "correct": 2,
+      "why": {
+        "ru": "В тексте сказано: Анам үйде жұмыс істейді.",
+        "en": "The text says: Анам үйде жұмыс істейді."
+      }
+    }
+  ]
+}
