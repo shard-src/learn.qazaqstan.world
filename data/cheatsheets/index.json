@@ -4,7 +4,7 @@
     {
       "id": "alphabet",
       "level": "a1",
-      "icon": "🔤",
+      "icon": "a-large-small",
       "kk": "Әліппе",
       "title": {
         "ru": "Алфавит и звуки",
@@ -18,7 +18,7 @@
     {
       "id": "harmony",
       "level": "a1",
-      "icon": "🎵",
+      "icon": "audio-waveform",
       "kk": "Дыбыс үндестігі",
       "title": {
         "ru": "Сингармонизм",
@@ -32,7 +32,7 @@
     {
       "id": "pronouns",
       "level": "a1",
-      "icon": "👤",
+      "icon": "user",
       "kk": "Есімдіктер",
       "title": {
         "ru": "Местоимения",
@@ -46,7 +46,7 @@
     {
       "id": "phrases",
       "level": "a1",
-      "icon": "💬",
+      "icon": "message-circle",
       "kk": "Күнделікті сөздер",
       "title": {
         "ru": "Повседневные фразы",
@@ -60,7 +60,7 @@
     {
       "id": "numbers",
       "level": "a1",
-      "icon": "🔢",
+      "icon": "hash",
       "kk": "Сандар",
       "title": {
         "ru": "Числа, время и даты",
@@ -74,7 +74,7 @@
     {
       "id": "plural",
       "level": "a1",
-      "icon": "➕",
+      "icon": "plus",
       "kk": "Көптік жалғаулары",
       "title": {
         "ru": "Множественное число",
@@ -88,7 +88,7 @@
     {
       "id": "possessive",
       "level": "a1",
-      "icon": "🤝",
+      "icon": "handshake",
       "kk": "Тәуелдік жалғаулары",
       "title": {
         "ru": "Притяжательность",
@@ -102,7 +102,7 @@
     {
       "id": "cases",
       "level": "a1",
-      "icon": "🧭",
+      "icon": "compass",
       "kk": "Септіктер",
       "title": {
         "ru": "Падежи",
@@ -116,7 +116,7 @@
     {
       "id": "verbs",
       "level": "a1",
-      "icon": "⏱️",
+      "icon": "timer",
       "kk": "Етістік шақтары",
       "title": {
         "ru": "Времена глагола",
@@ -130,7 +130,7 @@
     {
       "id": "questions",
       "level": "a2",
-      "icon": "❓",
+      "icon": "circle-question-mark",
       "kk": "Сұрақтар",
       "title": {
         "ru": "Вопросы",
@@ -144,7 +144,7 @@
     {
       "id": "postpositions",
       "level": "a2",
-      "icon": "📍",
+      "icon": "map-pin",
       "kk": "Шылаулар",
       "title": {
         "ru": "Послелоги и союзы",
@@ -158,7 +158,7 @@
     {
       "id": "adjectives",
       "level": "a2",
-      "icon": "🎨",
+      "icon": "palette",
       "kk": "Сын есім",
       "title": {
         "ru": "Прилагательные и степени сравнения",
@@ -172,7 +172,7 @@
     {
       "id": "mistakes",
       "level": "a2",
-      "icon": "⚠️",
+      "icon": "triangle-exclamation-point",
       "kk": "Қателіктер",
       "title": {
         "ru": "Частые ошибки",
@@ -186,7 +186,7 @@
     {
       "id": "wordforms",
       "level": "b1",
-      "icon": "🧩",
+      "icon": "puzzle",
       "kk": "Сөзжасам",
       "title": {
         "ru": "Словообразование",
@@ -200,7 +200,7 @@
     {
       "id": "complex",
       "level": "b1",
-      "icon": "🔗",
+      "icon": "link",
       "kk": "Күрделі сөйлем",
       "title": {
         "ru": "Сложные предложения",
@@ -214,7 +214,7 @@
     {
       "id": "verbsforms",
       "level": "b1",
-      "icon": "🔄",
+      "icon": "refresh-cw",
       "kk": "Есімше мен көсемше",
       "title": {
         "ru": "Причастия и деепричастия",
@@ -228,7 +228,7 @@
     {
       "id": "modals",
       "level": "b2",
-      "icon": "🧠",
+      "icon": "brain",
       "kk": "Модальды сөздер",
       "title": {
         "ru": "Модальные слова",
@@ -242,7 +242,7 @@
     {
       "id": "official",
       "level": "b2",
-      "icon": "📄",
+      "icon": "file-text",
       "kk": "Ресми-іскерлік стиль",
       "title": {
         "ru": "Официально-деловой стиль",
@@ -256,7 +256,7 @@
     {
       "id": "syntax",
       "level": "c1",
-      "icon": "📐",
+      "icon": "ruler",
       "kk": "Синтаксис",
       "title": {
         "ru": "Синтаксис и пунктуация",
@@ -270,7 +270,7 @@
     {
       "id": "idioms",
       "level": "c1",
-      "icon": "🪶",
+      "icon": "feather",
       "kk": "Тұрақты тіркестер",
       "title": {
         "ru": "Фразеологизмы и пословицы",

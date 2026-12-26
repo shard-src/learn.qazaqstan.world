@@ -1,7 +1,7 @@
 {
   "id": "questions",
   "level": "a2",
-  "icon": "❓",
+  "icon": "circle-question-mark",
   "kk": "Сұрақтар",
   "title": {
     "ru": "Вопросы",

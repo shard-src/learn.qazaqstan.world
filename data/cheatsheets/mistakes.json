@@ -1,7 +1,7 @@
 {
   "id": "mistakes",
   "level": "a2",
-  "icon": "⚠️",
+  "icon": "triangle-exclamation-point",
   "kk": "Қателіктер",
   "title": {
     "ru": "Частые ошибки",

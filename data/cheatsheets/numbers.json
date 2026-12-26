@@ -1,7 +1,7 @@
 {
   "id": "numbers",
   "level": "a1",
-  "icon": "🔢",
+  "icon": "hash",
   "kk": "Сандар",
   "title": {
     "ru": "Числа, время и даты",

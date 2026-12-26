@@ -5,7 +5,7 @@
   "categories": [
     {
       "id": "greetings",
-      "icon": "👋",
+      "icon": "hand",
       "grammar": "intro",
       "kk": "Танысу және қарым-қатынас",
       "name": {
@@ -16,7 +16,7 @@
     },
     {
       "id": "family",
-      "icon": "👨‍👩‍👧",
+      "icon": "users",
       "grammar": "possessive",
       "kk": "Отбасы және адамдар",
       "name": {
@@ -27,7 +27,7 @@
     },
     {
       "id": "home",
-      "icon": "🏠",
+      "icon": "house",
       "grammar": "locative",
       "kk": "Үй және тұрмыс",
       "name": {
@@ -38,7 +38,7 @@
     },
     {
       "id": "food",
-      "icon": "🍲",
+      "icon": "utensils",
       "grammar": "accusative",
       "kk": "Тағам және сусындар",
       "name": {
@@ -49,7 +49,7 @@
     },
     {
       "id": "clothes",
-      "icon": "👕",
+      "icon": "shirt",
       "grammar": "harmony",
       "kk": "Киім және түстер",
       "name": {
@@ -60,7 +60,7 @@
     },
     {
       "id": "time",
-      "icon": "🕒",
+      "icon": "clock",
       "grammar": "numbers",
       "kk": "Сандар, уақыт және күнтізбе",
       "name": {
@@ -71,7 +71,7 @@
     },
     {
       "id": "nature",
-      "icon": "⛰️",
+      "icon": "mountain",
       "grammar": "plural",
       "kk": "Табиғат және ауа райы",
       "name": {
@@ -82,7 +82,7 @@
     },
     {
       "id": "animals",
-      "icon": "🐎",
+      "icon": "paw-print",
       "grammar": "dative",
       "kk": "Жануарлар және өсімдіктер",
       "name": {
@@ -93,7 +93,7 @@
     },
     {
       "id": "verbs",
-      "icon": "🏃",
+      "icon": "footprints",
       "grammar": "tenses",
       "kk": "Етістіктер",
       "name": {
@@ -104,7 +104,7 @@
     },
     {
       "id": "sport",
-      "icon": "⚽",
+      "icon": "dumbbell",
       "grammar": "negative",
       "kk": "Спорт және ойындар",
       "name": {
@@ -115,7 +115,7 @@
     },
     {
       "id": "city",
-      "icon": "🚌",
+      "icon": "bus",
       "grammar": "ablative",
       "kk": "Қала және көлік",
       "name": {
@@ -126,7 +126,7 @@
     },
     {
       "id": "school",
-      "icon": "📚",
+      "icon": "book-open",
       "grammar": "wordorder",
       "kk": "Мектеп және оқу",
       "name": {
@@ -137,7 +137,7 @@
     },
     {
       "id": "work",
-      "icon": "💼",
+      "icon": "briefcase",
       "grammar": "profession",
       "kk": "Жұмыс және мамандықтар",
       "name": {
@@ -148,7 +148,7 @@
     },
     {
       "id": "body",
-      "icon": "🩺",
+      "icon": "stethoscope",
       "grammar": "instrumental",
       "kk": "Дене және денсаулық",
       "name": {
@@ -159,7 +159,7 @@
     },
     {
       "id": "shopping",
-      "icon": "🛒",
+      "icon": "shopping-cart",
       "grammar": "genitive",
       "kk": "Сауда және ақша",
       "name": {
@@ -170,7 +170,7 @@
     },
     {
       "id": "travel",
-      "icon": "🧭",
+      "icon": "compass",
       "grammar": "future",
       "kk": "Ел және саяхат",
       "name": {
@@ -181,7 +181,7 @@
     },
     {
       "id": "words",
-      "icon": "🔤",
+      "icon": "languages",
       "grammar": "postposition",
       "kk": "Үстеулер және шылаулар",
       "name": {
@@ -192,7 +192,7 @@
     },
     {
       "id": "culture",
-      "icon": "🎶",
+      "icon": "list-music",
       "grammar": "converb",
       "kk": "Мәдениет және дәстүрлер",
       "name": {
@@ -203,7 +203,7 @@
     },
     {
       "id": "tech",
-      "icon": "💻",
+      "icon": "laptop",
       "grammar": "participle",
       "kk": "Техника және интернет",
       "name": {
@@ -214,7 +214,7 @@
     },
     {
       "id": "feelings",
-      "icon": "💛",
+      "icon": "heart",
       "grammar": "adverb",
       "kk": "Сезімдер, мінез және қасиеттер",
       "name": {
@@ -225,7 +225,7 @@
     },
     {
       "id": "health",
-      "icon": "🏥",
+      "icon": "hospital",
       "grammar": "sentence",
       "kk": "Денсаулық және медицина",
       "name": {
@@ -236,7 +236,7 @@
     },
     {
       "id": "education",
-      "icon": "🎓",
+      "icon": "graduation-cap",
       "grammar": "wordformation",
       "kk": "Білім және ғылым",
       "name": {
@@ -247,7 +247,7 @@
     },
     {
       "id": "economy",
-      "icon": "📈",
+      "icon": "trending-up",
       "grammar": "style",
       "kk": "Экономика және бизнес",
       "name": {
@@ -258,7 +258,7 @@
     },
     {
       "id": "law",
-      "icon": "⚖️",
+      "icon": "scale",
       "grammar": "modal",
       "kk": "Құқық және құжаттар",
       "name": {
@@ -269,7 +269,7 @@
     },
     {
       "id": "media",
-      "icon": "📰",
+      "icon": "newspaper",
       "grammar": "reported",
       "kk": "БАҚ және қоғамдық пікір",
       "name": {
@@ -280,7 +280,7 @@
     },
     {
       "id": "politics",
-      "icon": "🏛️",
+      "icon": "landmark",
       "grammar": "syntax",
       "kk": "Саясат және мемлекет",
       "name": {
@@ -291,7 +291,7 @@
     },
     {
       "id": "literature",
-      "icon": "📖",
+      "icon": "book",
       "grammar": "phraseology",
       "kk": "Әдебиет және өнер",
       "name": {
