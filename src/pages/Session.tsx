@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -51,6 +51,8 @@ interface Session {
   mistakes: Task[]
   startedAt: number
   xp0: number
+  /** Идёт повтор ошибок: запись урока при этом не обновляется. */
+  retry: boolean
   finished: boolean
   pct: number
 }
@@ -131,6 +133,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       mistakes: [],
       startedAt: Date.now(),
       xp0: now.xp,
+      retry: false,
       finished: tasks.length === 0,
       pct: 0,
     })
@@ -164,7 +167,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       return
     }
     const pct = Math.round((session.ok / session.tasks.length) * 100)
-    if (spec?.kind === 'lesson') update((s) => completeLesson(s, spec.catId, spec.lessonIndex, pct))
+    // Повтор ошибок не трогает запись урока: в ней остаётся лучший результат первой попытки.
+    if (spec?.kind === 'lesson' && !session.retry) update((s) => completeLesson(s, spec.catId, spec.lessonIndex, pct))
     setSession({ ...session, finished: true, pct })
   }
 
@@ -179,6 +183,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       mistakes: [],
       startedAt: Date.now(),
       xp0: state.xp,
+      retry: true,
       finished: false,
       pct: 0,
     })
@@ -201,7 +206,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     <div className="flex min-h-dvh flex-col">
       <SessionHeader title={title} done={session && !session.finished ? session.index : 0} total={session?.tasks.length ?? 0} onExit={exit} />
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('lesson.loadError')}</h1>
@@ -255,7 +260,7 @@ function SessionHeader({
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('lesson.exit')}
         </Button>
-        <span className="truncate text-sm font-medium">{title}</span>
+        <span className="min-w-0 text-sm font-medium leading-snug">{title}</span>
       </div>
       <SessionBar value={done} max={total} />
     </header>
@@ -321,10 +326,12 @@ function Stage({
   const isLast = session.index + 1 >= total
 
   // Клавиши: Ctrl+Enter — главное действие, 1–4 — вариант, ←/→ — оценка карточки, Esc — выход.
+// В режиме «на казахском» озвучка не показывается: иначе она выдавала бы ответ.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const stage = stageRef.current
-      if (!stage) return
+      // Удержание клавиши не должно повторять действие.
+      if (!stage || e.repeat) return
       // Пока открыта панель грамматики, клавиши принадлежат ей: Esc закрывает панель, а не занятие.
       if (document.querySelector('[role="dialog"]')) return
       if (e.key === 'Escape') {
@@ -419,6 +426,8 @@ function TaskView({
   const { update } = useStore()
   const [checked, setChecked] = useState(false)
   const [ok, setOk] = useState(false)
+  // Задание оценивается один раз: второй клик до перерисовки не должен дать второй ответ.
+  const answered = useRef(false)
 
   const focusFirst = useCallback(() => {
     const stage = stageRef.current
@@ -439,12 +448,23 @@ function TaskView({
   }, [checked, primaryRef])
 
   const grade = (wordId: string | null, good: boolean) => {
-    if (checked) return
+    if (checked || answered.current) return
+    answered.current = true
     setChecked(true)
     setOk(good)
     update((s) => (wordId ? gradeWord(s, wordId, good) : gradeNoWord(s, good)))
     onResult(good)
-    if (liveRef.current) liveRef.current.textContent = good ? t('lesson.correct') : t('lesson.wrong')
+    if (liveRef.current) {
+      // В карточке это самооценка, а не проверка ответа: сообщаем, что выбрал ученик.
+      liveRef.current.textContent =
+        task.kind === 'card'
+          ? good
+            ? t('lesson.card.knewTitle')
+            : `${t('lesson.card.didntKnowTitle')}. ${t('lesson.card.didntKnowHint')}`
+          : good
+            ? t('lesson.correct')
+            : t('lesson.wrong')
+    }
   }
 
   const view: ViewProps = { checked, ok, grade, onNext, nextLabel: isLast ? t('lesson.finish') : t('lesson.next'), primaryRef }
@@ -477,10 +497,12 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
   const { lang, t } = useI18n()
   const [flipped, setFlipped] = useState(false)
   const word = task.word
+  const frontFit = { '--card-chars': longestPiece(word.kk), '--card-max': '2.25rem' } as CSSProperties
+  const backFit = { '--card-chars': longestPiece(word[lang].w), '--card-max': '1.5rem' } as CSSProperties
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flip mx-auto w-full max-w-md" data-flipped={flipped ? 'true' : 'false'}>
+    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+      <div className="flip w-full" data-flipped={flipped ? 'true' : 'false'}>
         <button
           type="button"
           className="flip-inner w-full text-left"
@@ -489,22 +511,41 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
           aria-label={flipped ? word[lang].w : `${word.kk}. ${t('lesson.card.tapToFlip')}`}
         >
           <span
-            className="flip-face clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
+            className="flip-face card-fit clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
             aria-hidden={flipped}
           >
-            <span className="kk text-display">{word.kk}</span>
+            <span className="card-word kk" style={frontFit}>
+              {word.kk}
+            </span>
             <span className="kk text-muted-foreground">{word.ex}</span>
             <span className="text-caption text-muted-foreground">{t('lesson.card.tapToFlip')}</span>
           </span>
           <span
-            className="flip-face flip-back clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
+            className="flip-face flip-back card-fit clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
             aria-hidden={!flipped}
           >
-            <span className="text-title">{word[lang].w}</span>
+            <span className="card-word" style={backFit}>
+              {word[lang].w}
+            </span>
             <span className="text-muted-foreground">{word[lang].ex}</span>
           </span>
         </button>
       </div>
+
+      {checked ? (
+        <FeedbackPanel
+          tone={ok ? 'ok' : 'neutral'}
+          title={ok ? t('lesson.card.knewTitle') : t('lesson.card.didntKnowTitle')}
+        >
+          {ok ? null : <p className="mt-1 text-muted-foreground">{t('lesson.card.didntKnowHint')}</p>}
+          <p className="mt-1">
+            <span className="kk">{word.kk}</span> — {word[lang].w}
+          </p>
+          <p className="text-muted-foreground">
+            <span className="kk">{word.ex}</span> — {word[lang].ex}
+          </p>
+        </FeedbackPanel>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-center gap-3">
         {checked ? (
@@ -526,19 +567,13 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
           </>
         )}
       </div>
-
-      {checked ? (
-        <FeedbackPanel ok={ok} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
-          <p className="mt-1">
-            <span className="kk">{word.kk}</span> — {word[lang].w}
-          </p>
-          <p className="text-muted-foreground">
-            <span className="kk">{word.ex}</span> — {word[lang].ex}
-          </p>
-        </FeedbackPanel>
-      ) : null}
     </div>
   )
+}
+
+/** Длина самого длинного неразрывного куска слова: по ней подбирается размер шрифта на карточке. */
+function longestPiece(text: string): number {
+  return text.split(/[\s-–—]+/).reduce((max, part) => Math.max(max, part.length), 1)
 }
 
 function Options({
@@ -563,7 +598,7 @@ function Options({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-start gap-2">
-        <p className={cn('text-title', promptKk && 'kk')}>{prompt}</p>
+        <p className={cn('min-w-0 break-words text-title', promptKk && 'kk')}>{prompt}</p>
         {speak ? <SpeakButton text={speak} /> : null}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -619,11 +654,11 @@ function ChoiceView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }:
         picked={picked}
         checked={checked}
         onPick={pick}
-        speak={word.kk}
+        speak={toKk ? undefined : word.kk}
       />
       {checked ? (
         <>
-          <FeedbackPanel ok={ok} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
             <p className="mt-1">
               <span className="kk">{word.kk}</span> — {word[lang].w}
             </p>
@@ -646,7 +681,7 @@ function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
   const { lang, t } = useI18n()
   const [picked, setPicked] = useState<number | null>(null)
   const raw = quizOptions(task.item, lang)
-  // В данных правильный вариант всегда первый: перемешиваем один раз на экземпляр задания.
+  // Варианты перемешиваем один раз на экземпляр задания: порядок не должен меняться при перерисовке.
   const [order] = useState(() => shuffle(raw.map((_, i) => i)))
   const options = order.map((i) => raw[i] ?? '')
   const correct = order.indexOf(task.item.correct)
@@ -669,7 +704,7 @@ function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
       />
       {checked ? (
         <>
-          <FeedbackPanel ok={ok} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
             {task.item[lang].why ? (
               <p className="mt-1">
                 <strong className="font-medium">{t('lesson.quizWhy')}:</strong> {task.item[lang].why}
@@ -704,7 +739,7 @@ function TypeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
         <label htmlFor="type-answer" className="text-caption text-muted-foreground">
           {t('lesson.type.prompt')}
         </label>
-        <p className="text-title">{word[lang].w}</p>
+        <p className="break-words text-title">{word[lang].w}</p>
       </div>
 
       <Input
@@ -723,7 +758,7 @@ function TypeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
 
       {checked ? (
         <>
-          <FeedbackPanel ok={ok} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
             <p className="mt-1">
               {t('lesson.answerIs')}: <span className="kk">{word.kk}</span>
             </p>
@@ -797,7 +832,7 @@ function BlocksView({
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-title">{prompt}</p>
+      <p className="break-words text-title">{prompt}</p>
 
       <Blocks
         bank={bank}
@@ -867,7 +902,7 @@ function Summary({
   const hasNextLesson = spec.kind === 'lesson' && spec.number < course.lessonsPerCategory
 
   return (
-    <section className="clay clay-raised flex flex-col items-center gap-6 p-6 text-center sm:p-10">
+    <section className="clay clay-raised my-auto flex flex-col items-center gap-6 p-6 text-center sm:p-10">
       <Ring
         value={session.pct}
         max={100}
@@ -890,9 +925,9 @@ function Summary({
       </div>
 
       <div className="grid w-full max-w-md grid-cols-3 gap-3">
-        <StatTile value={`${session.ok} / ${total}`} label={t('lesson.summary.correct')} />
-        <StatTile value={`+${xp}`} label={t('lesson.summary.xp')} />
-        <StatTile value={time} label={t('lesson.summary.time')} />
+        <StatTile className="items-center text-center" value={`${session.ok} / ${total}`} label={t('lesson.summary.correct')} />
+        <StatTile className="items-center text-center" value={`+${xp}`} label={t('lesson.summary.xp')} />
+        <StatTile className="items-center text-center" value={time} label={t('lesson.summary.time')} />
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-3">

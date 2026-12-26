@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleCheck, CircleX, Lightbulb, X } from 'lucide-react'
+import { ArrowRight, Check, CircleCheck, CircleX, Lightbulb, RotateCcw, X } from 'lucide-react'
 import type { createExplainer } from '@/lib/explain.js'
 import type { GrammarRef, Lang } from '@/lib/types'
 import { useI18n } from '@/app/i18n'
@@ -129,30 +129,41 @@ export function ExplainPanel({
   )
 }
 
+/**
+ * Панель обратной связи. Тон задаёт оформление: `ok` — ответ верный, `bad` — ошибка,
+ * `neutral` — самооценка без ошибки (например, «не знал» в карточке).
+ */
 export function FeedbackPanel({
-  ok,
+  tone,
   title,
   children,
 }: {
-  ok: boolean
+  tone: 'ok' | 'bad' | 'neutral'
   title: string
   children?: React.ReactNode
 }) {
+  const Icon = tone === 'ok' ? CircleCheck : tone === 'bad' ? CircleX : RotateCcw
   return (
     <section
       className={cn(
         'rise rounded-lg border p-4',
-        ok ? 'border-success/40 bg-success-soft/60' : 'border-destructive/40 bg-danger-soft/50',
+        tone === 'ok' && 'border-success/40 bg-success-soft/60',
+        tone === 'bad' && 'border-destructive/40 bg-danger-soft/50',
+        tone === 'neutral' && 'border-border bg-sunken/60',
       )}
       aria-label={title}
     >
       <div className="flex items-start gap-3">
-        {ok ? (
-          <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
-        ) : (
-          <CircleX className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
-        )}
-        <div className="min-w-0">
+        <Icon
+          className={cn(
+            'mt-0.5 size-5 shrink-0',
+            tone === 'ok' && 'text-success',
+            tone === 'bad' && 'text-destructive',
+            tone === 'neutral' && 'text-muted-foreground',
+          )}
+          aria-hidden="true"
+        />
+        <div className="min-w-0 break-words">
           <h3 className="text-heading">{title}</h3>
           {children}
         </div>

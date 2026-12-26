@@ -33,7 +33,7 @@ export function GamePlayPage() {
   const route = useRoute()
   const course = useCourse()
   const { state, update } = useStore()
-  const { lang, t } = useI18n()
+  const { lang, t, plural } = useI18n()
 
   const rawId = route.segments[1] ?? ''
   const meta = isGameId(rawId) ? gameMeta(rawId) : undefined
@@ -98,7 +98,7 @@ export function GamePlayPage() {
             <ArrowLeft className="size-4" aria-hidden="true" />
             {t('games.exit')}
           </Button>
-          <span className="truncate text-sm font-medium">{t('games.name.' + meta.id)}</span>
+          <span className="min-w-0 text-sm font-medium">{t('games.name.' + meta.id)}</span>
           {selectable ? (
             <div className="ml-auto flex items-center gap-2">
               <Label htmlFor="game-level" className="text-caption text-muted-foreground">
@@ -122,7 +122,7 @@ export function GamePlayPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('games.loadError')}</h1>
@@ -131,18 +131,19 @@ export function GamePlayPage() {
         ) : loading ? (
           <Skeleton className="h-72 w-full rounded-xl" />
         ) : result ? (
-          <section className="clay clay-raised flex flex-col items-center gap-6 p-6 text-center sm:p-10">
+          <section className="clay clay-raised my-auto flex flex-col items-center gap-6 p-6 text-center sm:p-10">
             <div>
               <h1 className="text-title">{t('games.result')}</h1>
               <p className="mt-1 text-muted-foreground">{t('games.name.' + meta.id)}</p>
             </div>
             <div className="grid w-full max-w-md grid-cols-2 gap-3">
               <StatTile
+                className="items-center text-center"
                 value={result.score}
-                label={t(meta.unit)}
+                label={plural(result.score, meta.unit)}
                 icon={result.best ? <Trophy className="size-5 text-gold" aria-hidden="true" /> : undefined}
               />
-              <StatTile value={'+' + result.xp} label={t('games.xp')} />
+              <StatTile className="items-center text-center" value={'+' + result.xp} label={t('games.xp')} />
             </div>
             {result.best ? <Badge>{t('games.newBest')}</Badge> : null}
             <div className="flex flex-wrap items-center justify-center gap-3">

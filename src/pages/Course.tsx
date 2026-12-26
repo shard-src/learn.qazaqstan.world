@@ -4,6 +4,7 @@ import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
 import { useStore } from '@/app/store'
+import { NamedIcon } from '@/components/Icon'
 import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
 import { Badge } from '@/components/ui/badge'
@@ -84,7 +85,7 @@ export function CoursePage() {
               className="h-auto max-w-full self-start whitespace-normal py-2 text-left"
               onClick={() => navigate(`/lesson/${next.catId}/${next.lessonIndex + 1}`)}
             >
-              {t(started ? 'course.continue' : 'course.start', { n: next.number, cat: nextCat.name[lang] })}
+              {t(started ? 'course.continue' : 'course.start', { n: next.lessonIndex + 1, cat: nextCat.name[lang] })}
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
           ) : (
@@ -146,14 +147,14 @@ function TopicCard({
   return (
     <article className="clay flex flex-col gap-4 p-4">
       <div className="flex items-start gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-xl" aria-hidden="true">
-          {cat.icon}
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground" aria-hidden="true">
+          <NamedIcon name={cat.icon} className="size-5" />
         </span>
         <div className="min-w-0">
           <h3 className="text-heading">
             {index + 1}. {cat.name[lang]}
           </h3>
-          <p className="kk truncate text-caption text-muted-foreground">{cat.kk}</p>
+          <p className="kk text-caption text-muted-foreground">{cat.kk}</p>
         </div>
       </div>
 

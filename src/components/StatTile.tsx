@@ -14,7 +14,7 @@ export function StatTile({
   className?: string
 }) {
   return (
-    <div className={cn('clay flex flex-col gap-1 px-3 py-3 sm:px-4', className)}>
+    <div className={cn('clay flex flex-col gap-1 px-2.5 py-3 sm:px-4', className)}>
       <span className="num flex items-center gap-2 whitespace-nowrap text-lg sm:text-title">
         {icon}
         {value}

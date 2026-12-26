@@ -65,7 +65,7 @@ export function Bars({ items, className, label }: BarsProps) {
       <div className="flex flex-col gap-2" aria-hidden="true">
         {items.map((it, i) => (
           <div key={it.key} className="grid grid-cols-[minmax(5rem,9rem)_1fr_auto] items-center gap-3">
-            <span className="truncate text-caption text-muted-foreground">{it.label}</span>
+            <span className="text-caption leading-snug text-muted-foreground">{it.label}</span>
             <div className="h-2.5 overflow-hidden rounded-full bg-muted">
               <i
                 ref={(el) => {
@@ -75,7 +75,7 @@ export function Bars({ items, className, label }: BarsProps) {
                 style={{ transform: 'scaleX(0)' }}
               />
             </div>
-            <span className="num w-12 text-right text-caption font-medium">
+            <span className="num whitespace-nowrap text-right text-caption font-medium">
               {it.value} / {it.max}
             </span>
           </div>

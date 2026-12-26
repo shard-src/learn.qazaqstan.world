@@ -19,8 +19,17 @@ function readHash(): string {
   return raw.startsWith('/') ? raw : '/' + raw
 }
 
+/** Сегмент адреса: битая последовательность %XX не должна ронять приложение. */
+function decode(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    return segment
+  }
+}
+
 function parse(path: string): Route {
-  return { path, segments: path.split('/').filter(Boolean).map(decodeURIComponent) }
+  return { path, segments: path.split('/').filter(Boolean).map(decode) }
 }
 
 function normalize(to: string): string {

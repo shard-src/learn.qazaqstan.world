@@ -2,13 +2,25 @@ import { useEffect, useMemo, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
-import { useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { shuffle } from '@/lib/tasks'
+import type { EndingItem } from '@/lib/types'
 
 const ROUND = 10
+
+/** Какая буква основы меняется в готовом слове: кітап + -ым → кітабым (п → б). */
+function stemShift(item: EndingItem): { from: string; to: string } | null {
+  const stem = Array.from(item.stem)
+  const word = Array.from(item.word)
+  const i = stem.findIndex((ch, k) => ch !== word[k])
+  if (i < 0) return null
+  const from = stem[i] ?? ''
+  const to = word[i] ?? ''
+  return from && to ? { from, to } : null
+}
 
 /** Игра «Окончания»: подобрать окончание к основе слова. */
 export function EndingsGame({ onFinish }: GameProps) {
@@ -26,7 +38,7 @@ export function EndingsGame({ onFinish }: GameProps) {
   const last = index + 1 >= items.length
 
   const answer = (i: number) => {
-    if (!item || picked !== null) return
+    if (!item || picked !== null || i < 0 || i >= options.length) return
     setPicked(i)
     if (options[i] === item.ending) setOk((n) => n + 1)
   }
@@ -43,8 +55,8 @@ export function EndingsGame({ onFinish }: GameProps) {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      if (!isGameKey(e)) return
       const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key === 'Enter' && tag !== 'BUTTON' && picked !== null) {
         e.preventDefault()
         next()
@@ -69,6 +81,7 @@ export function EndingsGame({ onFinish }: GameProps) {
 
   const good = picked !== null && options[picked] === item.ending
   const rule = course.grammar.find((g) => g.id === item.rule)?.title[lang] ?? item.rule
+  const shift = stemShift(item)
 
   return (
     <section className="clay flex flex-col gap-6 p-5 sm:p-8">
@@ -109,10 +122,18 @@ export function EndingsGame({ onFinish }: GameProps) {
 
       {picked !== null ? (
         <>
-          <FeedbackPanel ok={good} title={good ? t('lesson.correct') : t('lesson.wrong')}>
+          <FeedbackPanel tone={good ? 'ok' : 'bad'} title={good ? t('lesson.correct') : t('lesson.wrong')}>
             <p className="mt-1">
               <span className="kk">{item.word}</span> — {item[lang]}
             </p>
+            <p className="kk mt-1">
+              {item.stem} + {item.ending} → {item.word}
+            </p>
+            {shift ? (
+              <p className="mt-1 text-caption text-muted-foreground">
+                {t('games.endings.stemChange', { from: shift.from, to: shift.to })}
+              </p>
+            ) : null}
             <p className="mt-1 text-caption text-muted-foreground">
               {t('games.endings.rule')}: {rule}
             </p>
@@ -124,7 +145,12 @@ export function EndingsGame({ onFinish }: GameProps) {
       ) : null}
 
       <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {picked !== null ? (good ? t('lesson.correct') : t('lesson.wrong')) + '. ' + item.word : ''}
+        {picked !== null
+          ? (good ? t('lesson.correct') : t('lesson.wrong')) +
+            '. ' +
+            item.word +
+            (shift ? '. ' + t('games.endings.stemChange', { from: shift.from, to: shift.to }) : '')
+          : ''}
       </div>
     </section>
   )

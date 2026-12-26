@@ -1,7 +1,7 @@
 // Сборка теста уровня: часть вопросов берётся из банка, часть создаётся по словам уровня.
 // Варианты и порядок вопросов перемешиваются при каждой попытке.
 
-import { shuffle } from './tasks'
+import { shuffle, wordKeys } from './tasks'
 import type { Lang, LevelTest, LevelTestItem, Word } from './types'
 
 export type QuestionKind = 'grammar' | 'usage' | 'reading' | 'vocab'
@@ -42,13 +42,19 @@ function fromBank(item: LevelTestItem, key: string): TestQuestion {
   return { key, kind: item.kind, topic: item.topic, q: item.q, options, correct: item.correct, why: item.why }
 }
 
-function sameTranslation(a: Word, b: Word): boolean {
-  return a.ru.w.toLowerCase() === b.ru.w.toLowerCase() || a.en.w.toLowerCase() === b.en.w.toLowerCase()
-}
-
 /** Словарный вопрос: слово и три отвлекающих слова той же темы. */
 function vocabQuestion(word: Word, peers: readonly Word[], toKk: boolean, key: string, rng: () => number): TestQuestion | null {
-  const distractors = shuffle(peers.filter((w) => w.id !== word.id && !sameTranslation(w, word)), rng).slice(0, 3)
+  // Отвлекающие не должны повторять друг друга или слово вопроса ни по-казахски, ни в переводе.
+  const used = new Set(wordKeys(word))
+  const distractors: Word[] = []
+  for (const w of shuffle(peers, rng)) {
+    if (distractors.length >= 3) break
+    if (w.id === word.id) continue
+    const keys = wordKeys(w)
+    if (keys.some((k) => used.has(k))) continue
+    keys.forEach((k) => used.add(k))
+    distractors.push(w)
+  }
   if (distractors.length < 3) return null
   const all = [word, ...distractors]
   const why = {

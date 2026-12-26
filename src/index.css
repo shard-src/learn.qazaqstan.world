@@ -411,6 +411,27 @@
     transform: rotateY(180deg);
   }
 
+  /* Содержимое карточки не выходит за её края: длинные слова переносятся. */
+  .flip-face > * {
+    max-width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Слово на карточке: размер подбирается под ширину блока и длину самого длинного неразрывного куска. */
+  .card-fit {
+    container-type: inline-size;
+  }
+
+  .card-word {
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+    font-size: var(--card-max, 2.25rem);
+    font-size: max(1rem, min(var(--card-max, 2.25rem), calc(100cqi / (var(--card-chars, 8) * 0.64))));
+  }
+
   /* Вариант ответа: такая же клавиша, как блок, но шире и с номером. */
   .option {
     display: flex;

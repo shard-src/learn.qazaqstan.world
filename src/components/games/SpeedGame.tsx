@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/app/i18n'
-import { useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
 import { pickWords } from '@/lib/games'
-import { shuffle } from '@/lib/tasks'
+import { shuffle, wordKeys } from '@/lib/tasks'
 import type { Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -18,14 +18,16 @@ interface Question {
 
 function makeQuestion(pool: readonly Word[], rng: () => number = Math.random): Question {
   const word = pool[Math.floor(rng() * pool.length)] as Word
-  const peers = pool.filter((w) => w.id !== word.id && w.ru.w.toLowerCase() !== word.ru.w.toLowerCase())
+  const keys = new Set(wordKeys(word))
+  // Вариант с тем же казахским словом или тем же переводом дал бы второй верный ответ.
+  const peers = pool.filter((w) => w.id !== word.id && !wordKeys(w).some((key) => keys.has(key)))
   const options = shuffle([word, ...shuffle(peers).slice(0, 3)])
   return { word, options, correct: options.indexOf(word), toKk: rng() < 0.5 }
 }
 
 /** Игра «Скорость»: 60 секунд на выбор верного перевода. */
 export function SpeedGame({ words, lang, onFinish }: GameProps) {
-  const { t } = useI18n()
+  const { t, plural } = useI18n()
   const finish = useFinish(onFinish)
   const pool = useMemo(() => pickWords(words, POOL), [words])
   const [question, setQuestion] = useState(() => makeQuestion(pool))
@@ -52,7 +54,8 @@ export function SpeedGame({ words, lang, onFinish }: GameProps) {
   }, [finish])
 
   const answer = (i: number) => {
-    if (over.current || left <= 0) return
+    // Клавиши 1–4 нажимаются и при меньшем числе вариантов: несуществующий вариант не засчитываем.
+    if (over.current || left <= 0 || i < 0 || i >= question.options.length) return
     const ok = i === question.correct
     const next = scoreRef.current + (ok ? 1 : 0)
     scoreRef.current = next
@@ -63,6 +66,7 @@ export function SpeedGame({ words, lang, onFinish }: GameProps) {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      if (!isGameKey(e)) return
       if (e.key >= '1' && e.key <= '4') answer(Number(e.key) - 1)
     }
     window.addEventListener('keydown', on)
@@ -75,7 +79,7 @@ export function SpeedGame({ words, lang, onFinish }: GameProps) {
     <section className="clay flex flex-col gap-5 p-5 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="num text-caption text-muted-foreground">
-          {t('games.speed.time')}: {left} {t('games.unit.seconds')}
+          {t('games.speed.time')}: {left} {plural(left, 'games.unit.seconds')}
         </p>
         <p className="num text-caption text-muted-foreground">
           {t('games.speed.streak')}: {streak} · {t('games.speed.score')}: {score}

@@ -45,9 +45,12 @@ export function DictionaryPage() {
     setQueryInput(filters.query)
   }, [filters.query])
 
+  // Один момент времени на расчёт: список и статусы слов считаются по одному и тому же «сейчас».
+  const now = useMemo(() => Date.now(), [data, filters, state])
+
   const filtered = useMemo(
-    () => filterWords(words, filters, state, lang, Date.now(), levels),
-    [words, filters, state, lang, levels],
+    () => filterWords(words, filters, state, lang, now, levels),
+    [words, filters, state, lang, now, levels],
   )
 
   // Счётчик показанных сбрасывается при смене фильтров без лишнего кадра.
@@ -74,8 +77,6 @@ export function DictionaryPage() {
     setQueryInput('')
     navigate('/dict', true)
   }
-
-  const now = Date.now()
 
   return (
     <div className="flex flex-col gap-6">

@@ -1,6 +1,6 @@
 // Чистые функции игр: выбор слов, гармония, сборка слова и сетка для поиска.
 
-import { shuffle } from './tasks'
+import { shuffle, wordKeys } from './tasks'
 import type { Category, Course, LevelId, Word } from './types'
 
 export type GameId = 'pairs' | 'speed' | 'assemble' | 'endings' | 'sort' | 'find' | 'reveal'
@@ -38,15 +38,18 @@ export function categoryIds(course: Course, level: LevelId | 'all'): string[] {
   return course.categories.filter((c) => level === 'all' || c.level === level).map((c) => c.id)
 }
 
-/** Случайные слова без повторяющихся переводов. */
+/**
+ * Случайные слова без повторов: в одном раунде не встречаются одинаковые казахские слова
+ * (омонимы из разных тем) и одинаковые переводы на русском и английском.
+ */
 export function pickWords(words: readonly Word[], n: number, rng: () => number = Math.random): Word[] {
   const out: Word[] = []
   const used = new Set<string>()
   for (const w of shuffle(words, rng)) {
     if (out.length >= n) break
-    const key = w.ru.w.toLowerCase()
-    if (used.has(key)) continue
-    used.add(key)
+    const keys = wordKeys(w)
+    if (keys.some((key) => used.has(key))) continue
+    keys.forEach((key) => used.add(key))
     out.push(w)
   }
   return out
@@ -200,22 +203,34 @@ export function sortRound(
   size = 12,
   rng: () => number = Math.random,
 ): SortRound | null {
+  // Одно и то же казахское слово (омоним из разных тем) не должно попасть в раунд дважды:
+  // иначе оно окажется в двух корзинах или встретится дважды в одной.
+  const used = new Set<string>()
+  const take = (w: Word): boolean => {
+    const key = w.kk.trim().toLowerCase()
+    if (used.has(key)) return false
+    used.add(key)
+    return true
+  }
+
   if (mode === 'harmony') {
     const items: SortItem[] = []
     for (const w of shuffle(words, rng)) {
       if (items.length >= size) break
       const h = harmonyOf(w.kk)
-      if (h) items.push({ word: w, bucket: h === 'hard' ? 0 : 1 })
+      if (h && take(w)) items.push({ word: w, bucket: h === 'hard' ? 0 : 1 })
     }
     return items.length > 0 ? { buckets: [{ key: 'hard' }, { key: 'soft' }], items } : null
   }
 
   if (mode === 'level') {
     const level = new Map(categories.map((c) => [c.id, c.level] as const))
-    const items = shuffle(words, rng)
-      .filter((w) => level.has(w.catId))
-      .slice(0, size)
-      .map((w) => ({ word: w, bucket: level.get(w.catId) === 'a1' || level.get(w.catId) === 'a2' ? 0 : 1 }))
+    const items: SortItem[] = []
+    for (const w of shuffle(words, rng)) {
+      if (items.length >= size) break
+      if (!level.has(w.catId) || !take(w)) continue
+      items.push({ word: w, bucket: level.get(w.catId) === 'a1' || level.get(w.catId) === 'a2' ? 0 : 1 })
+    }
     return items.length > 0 ? { buckets: [{ key: 'low' }, { key: 'high' }], items } : null
   }
 
@@ -230,7 +245,13 @@ export function sortRound(
   const per = Math.max(1, Math.floor(size / cats.length))
   const items: SortItem[] = []
   cats.forEach((catId, bucket) => {
-    for (const w of shuffle(byCat.get(catId) ?? [], rng).slice(0, per)) items.push({ word: w, bucket })
+    let added = 0
+    for (const w of shuffle(byCat.get(catId) ?? [], rng)) {
+      if (added >= per) break
+      if (!take(w)) continue
+      items.push({ word: w, bucket })
+      added += 1
+    }
   })
   return { buckets: cats.map((catId) => ({ key: catId, catId })), items: shuffle(items, rng) }
 }

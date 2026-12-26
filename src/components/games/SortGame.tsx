@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
-import { useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
 import { Button } from '@/components/ui/button'
 import { sortRound, type SortBucket, type SortMode } from '@/lib/games'
 import { cn } from '@/lib/utils'
@@ -31,7 +31,8 @@ export function SortGame({ words, lang, onFinish }: GameProps) {
       : t('games.sort.' + bucket.key)
 
   const choose = (bucket: number) => {
-    if (!item || picked !== null) return
+    // Клавиши 1–3 нажимаются и при двух корзинах: несуществующую корзину не засчитываем.
+    if (!item || picked !== null || bucket < 0 || bucket >= (round?.buckets.length ?? 0)) return
     setPicked(bucket)
     if (bucket === item.bucket) setOk((n) => n + 1)
   }
@@ -56,8 +57,8 @@ export function SortGame({ words, lang, onFinish }: GameProps) {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      if (!isGameKey(e)) return
       const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key === 'Enter' && tag !== 'BUTTON' && picked !== null) {
         e.preventDefault()
         next()
@@ -94,7 +95,7 @@ export function SortGame({ words, lang, onFinish }: GameProps) {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-caption text-muted-foreground">{t('games.sort.keys')}</p>
+        <p className="text-caption text-muted-foreground">{t('games.sort.keys', { n: round.buckets.length })}</p>
         <span className="num text-caption text-muted-foreground">
           {index + 1} / {round.items.length}
         </span>
@@ -130,7 +131,7 @@ export function SortGame({ words, lang, onFinish }: GameProps) {
 
       {picked !== null ? (
         <>
-          <FeedbackPanel ok={good} title={good ? t('lesson.correct') : t('lesson.wrong')}>
+          <FeedbackPanel tone={good ? 'ok' : 'bad'} title={good ? t('lesson.correct') : t('lesson.wrong')}>
             <p className="mt-1">
               <span className="kk">{item.word.kk}</span> — {answerLabel}
             </p>

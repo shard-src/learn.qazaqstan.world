@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               Қ
             </span>
-            <span className="hidden whitespace-nowrap font-semibold md:inline xl:hidden">{t('app.name')}</span>
+            <span className="hidden whitespace-nowrap font-semibold lg:inline xl:hidden">{t('app.name')}</span>
           </Link>
 
           <nav aria-label={t('nav.label')} className="ml-auto hidden items-center gap-1 md:flex">

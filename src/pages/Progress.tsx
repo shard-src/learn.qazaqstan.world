@@ -5,6 +5,7 @@ import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Bars, DayChart } from '@/components/Bars'
+import { NamedIcon } from '@/components/Icon'
 import {
   activityDays,
   exportFileName,
@@ -180,14 +181,14 @@ export function ProgressPage() {
             return (
               <article key={item.catId} className="clay flex flex-col gap-3 p-4">
                 <div className="flex items-start gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-xl" aria-hidden="true">
-                    {cat.icon}
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground" aria-hidden="true">
+                    <NamedIcon name={cat.icon} className="size-5" />
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-heading">
                       {index + 1}. {cat.name[lang]}
                     </h3>
-                    <p className="kk truncate text-caption text-muted-foreground">{cat.kk}</p>
+                    <p className="kk text-caption text-muted-foreground">{cat.kk}</p>
                   </div>
                 </div>
 

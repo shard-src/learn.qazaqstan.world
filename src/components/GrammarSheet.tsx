@@ -1,6 +1,7 @@
 import { useI18n } from '@/app/i18n'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { Markdown } from '@/components/Markdown'
+import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -15,7 +16,7 @@ interface GrammarSheetProps {
 export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
   const { lang, t } = useI18n()
   const course = useCourse()
-  const { data, loading, error } = useAsync(
+  const { data, loading, error, retry } = useAsync(
     () => (grammarId ? dataClient.grammar(grammarId, lang) : Promise.resolve('')),
     [grammarId, lang],
   )
@@ -29,9 +30,16 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
           {section ? <SheetDescription className="kk">{section.kk}</SheetDescription> : null}
         </SheetHeader>
         <ScrollArea className="min-h-0 flex-1 px-4 pb-6">
-          {loading ? <Skeleton className="h-40 w-full" /> : null}
-          {error ? <p className="text-muted-foreground">{t('common.error')}</p> : null}
-          {data ? <Markdown text={data} /> : null}
+          {loading ? (
+            <Skeleton className="h-40 w-full" />
+          ) : error ? (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-muted-foreground">{t('common.error')}</p>
+              <Button onClick={retry}>{t('common.retry')}</Button>
+            </div>
+          ) : data ? (
+            <Markdown text={data} />
+          ) : null}
         </ScrollArea>
       </SheetContent>
     </Sheet>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
-import { useFinish, type GameProps } from '@/components/games/shared'
+import { isGameKey, useFinish, type GameProps } from '@/components/games/shared'
 import { Button } from '@/components/ui/button'
 import { pickWords } from '@/lib/games'
 import type { Word } from '@/lib/types'
@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 const ROUND = 6
 const MAX_MISTAKES = 6
-const ALPHABET = Array.from('АӘБВГҒДЕЖЗИЙКҚЛМНҢОӨПРСТУҰҮФХҺЦЧШЩЫІЭЮЯ')
+const ALPHABET = Array.from('АӘБВГҒДЕЁЖЗИЙКҚЛМНҢОӨПРСТУҰҮФХҺЦЧШЩЪЫІЬЭЮЯ')
 const WORD_RE = /^[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]{4,9}$/
 
 /** Игра «Открой слово»: отгадать слово по буквам, зная перевод. */
@@ -21,12 +21,12 @@ export function RevealGame({ words, lang, onFinish }: GameProps) {
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
   const [tried, setTried] = useState<ReadonlySet<string>>(new Set())
   const [mistakes, setMistakes] = useState(0)
-  const [state, setState] = useState<'play' | 'won' | 'lost'>('play')
+  const [state, setState] = useState<'play' | 'won' | 'lost' | 'gaveUp'>('play')
   const [ok, setOk] = useState(0)
   const [message, setMessage] = useState('')
 
-  const word = list[index] as Word
-  const letters = Array.from(word.kk.toUpperCase())
+  const word = list[index] as Word | undefined
+  const letters = Array.from((word?.kk ?? '').toUpperCase())
   const last = index + 1 >= list.length
 
   const guess = (letter: string) => {
@@ -57,6 +57,12 @@ export function RevealGame({ words, lang, onFinish }: GameProps) {
     }
   }
 
+  const giveUp = () => {
+    if (state !== 'play') return
+    setState('gaveUp')
+    setMessage(t('games.reveal.gaveUp'))
+  }
+
   const next = () => {
     if (state === 'play') return
     if (last) {
@@ -73,6 +79,7 @@ export function RevealGame({ words, lang, onFinish }: GameProps) {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      if (!isGameKey(e)) return
       const tag = (e.target as HTMLElement | null)?.tagName
       if (e.key === 'Enter' && tag !== 'BUTTON' && state !== 'play') {
         e.preventDefault()
@@ -82,6 +89,8 @@ export function RevealGame({ words, lang, onFinish }: GameProps) {
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   })
+
+  if (!word) return <p className="text-muted-foreground">{t('games.noWords')}</p>
 
   return (
     <section className="clay flex flex-col gap-6 p-5 sm:p-8">
@@ -98,7 +107,7 @@ export function RevealGame({ words, lang, onFinish }: GameProps) {
         <p className="text-title">{word[lang].w}</p>
         <div className="mt-3 flex flex-wrap gap-1.5" aria-hidden="true">
           {letters.map((letter, i) => {
-            const shown = opened.has(i) || state === 'lost'
+            const shown = opened.has(i) || state === 'lost' || state === 'gaveUp'
             return (
               <span
                 key={i}
@@ -135,20 +144,27 @@ export function RevealGame({ words, lang, onFinish }: GameProps) {
       </div>
 
       {state !== 'play' ? (
-        <>
-          <FeedbackPanel ok={state === 'won'} title={state === 'won' ? t('games.reveal.won') : t('games.reveal.lost')}>
-            <p className="mt-1">
-              <span className="kk">{word.kk}</span> — {word[lang].w}
-            </p>
-            <p className="text-muted-foreground">
-              <span className="kk">{word.ex}</span> — {word[lang].ex}
-            </p>
-          </FeedbackPanel>
-          <div>
-            <Button onClick={next}>{last ? t('common.finish') : t('common.next')}</Button>
-          </div>
-        </>
+        <FeedbackPanel
+          tone={state === 'won' ? 'ok' : 'bad'}
+          title={state === 'won' ? t('games.reveal.won') : state === 'gaveUp' ? t('games.reveal.gaveUp') : t('games.reveal.lost')}
+        >
+          <p className="mt-1">
+            <span className="kk">{word.kk}</span> — {word[lang].w}
+          </p>
+          <p className="text-muted-foreground">
+            <span className="kk">{word.ex}</span> — {word[lang].ex}
+          </p>
+        </FeedbackPanel>
       ) : null}
+
+      <div className="flex flex-wrap gap-3">
+        <Button variant="ghost" onClick={giveUp} disabled={state !== 'play'}>
+          {t('games.reveal.skip')}
+        </Button>
+        <Button onClick={next} disabled={state === 'play'}>
+          {last ? t('common.finish') : t('common.next')}
+        </Button>
+      </div>
 
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {message}

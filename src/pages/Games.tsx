@@ -17,7 +17,7 @@ const ICONS: Record<GameId, LucideIcon> = {
 
 /** Страница «Игры»: список игр с рекордом. */
 export function GamesPage() {
-  const { t } = useI18n()
+  const { t, plural } = useI18n()
   const { state } = useStore()
 
   return (
@@ -48,7 +48,7 @@ export function GamesPage() {
                 </div>
                 <div className="mt-auto flex items-center justify-between gap-3">
                   <span className="num text-caption text-muted-foreground">
-                    {t('games.best')}: {record ? record.best + ' ' + t(game.unit) : '—'}
+                    {t('games.best')}: {record ? record.best + ' ' + plural(record.best, game.unit) : '—'}
                   </span>
                   <Button size="sm" asChild>
                     <Link to={'/games/' + game.id}>{t('games.play')}</Link>

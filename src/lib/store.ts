@@ -1,7 +1,7 @@
 // Состояние ученика и интервальное повторение. Чистые функции без DOM:
 // хранилище и текущее время передаются параметрами.
 
-import { isLevelId } from './levels'
+import { isLevelId, levelIndex } from './levels'
 import type { AppState, Course, GameState, Lang, LessonState, LevelId, LevelTestState, ThemeMode, WordState } from './types'
 
 export const STORE_KEY = 'kazakh-trainer-v1'
@@ -200,6 +200,17 @@ export function loadState(storage?: ReadStorage): AppState {
   }
 }
 
+/** Есть ли сохранение в хранилище. */
+export function hasSavedState(storage?: ReadStorage): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  try {
+    return store.getItem(STORE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 export function saveState(state: AppState, storage?: WriteStorage): void {
   const store = storage ?? defaultStorage()
   if (!store) return
@@ -355,7 +366,7 @@ export function nextLesson(state: AppState, course: Course): { catId: string; le
   for (let ci = 0; ci < course.categories.length; ci++) {
     const cat = course.categories[ci]
     for (let li = 0; li < per; li++) {
-      if (!state.lessons[lessonId(cat.id, li)]) {
+      if (!state.lessons[lessonId(cat.id, li)]?.done) {
         return { catId: cat.id, lessonIndex: li, number: ci * per + li + 1 }
       }
     }
@@ -395,10 +406,12 @@ export function completeLevelTest(
   const prev = state.tests[level]
   const passed = pct >= TEST_PASS
   const firstPass = passed && !prev?.passed
+  // Сданный уровень не понижает текущий: более высокий мог быть подтверждён раньше.
+  const keep = state.level !== null && levelIndex(state.level) > levelIndex(level)
   const next: AppState = {
     ...state,
     xp: state.xp + (firstPass ? TEST_BONUS : 0),
-    level: passed ? level : state.level,
+    level: passed && !keep ? level : state.level,
     tests: {
       ...state.tests,
       [level]: {

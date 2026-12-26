@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { STORE_KEY, blankState, loadState, parseImport, saveState } from '@/lib/store'
+import { blankState, hasSavedState, loadState, parseImport, saveState } from '@/lib/store'
 import type { AppState, Lang, ThemeMode } from '@/lib/types'
 
 /** Язык при первом визите: русский для русско- и казахскоязычных браузеров, иначе английский. */
@@ -29,14 +29,8 @@ export function applyTheme(mode: ThemeMode): void {
 }
 
 function readInitial(): AppState {
-  let raw: string | null = null
-  try {
-    raw = localStorage.getItem(STORE_KEY)
-  } catch {
-    raw = null
-  }
-  const state = loadState(localStorage)
-  if (!raw) state.lang = detectLang()
+  const state = loadState()
+  if (!hasSavedState()) state.lang = detectLang()
   return state
 }
 
@@ -58,7 +52,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(readInitial)
 
   useEffect(() => {
-    saveState(state, localStorage)
+    saveState(state)
   }, [state])
 
   useEffect(() => {

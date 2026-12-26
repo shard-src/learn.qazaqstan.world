@@ -4,6 +4,7 @@ import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
 import { useStore } from '@/app/store'
+import { NamedIcon } from '@/components/Icon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -127,7 +128,7 @@ function LevelTab({ level, active, onSelect }: { level: LevelInfo; active: boole
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium">{level.name[lang]}</span>
-        <span className="kk block truncate text-caption text-muted-foreground">{level.kk}</span>
+        <span className="kk block text-caption text-muted-foreground">{level.kk}</span>
       </span>
     </button>
   )
@@ -161,7 +162,7 @@ function Bullets({ title, items, icon: Icon = Check }: { title: string; items: s
 function LevelDetail({ level }: { level: LevelInfo }) {
   const course = useCourse()
   const { state, update } = useStore()
-  const { lang, t } = useI18n()
+  const { lang, t, plural } = useI18n()
 
   const testable = level.kaztest && isLevelId(level.id)
   const test = testable ? state.tests[level.id] : undefined
@@ -208,7 +209,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
         <dl className="grid gap-3 sm:grid-cols-3">
           <Fact label={t('levels.cefr')} value={level.cefr + ' · ' + level.cefrName[lang]} />
           <Fact label={t('levels.vocab')} value={vocab} />
-          <Fact label={t('levels.content')} value={t('levels.contentValue', { topics: topics.length, rules: rules.length })} />
+          <Fact label={t('levels.content')} value={`${plural(topics.length, 'levels.topicsCount')} · ${plural(rules.length, 'levels.rulesCount')}`} />
         </dl>
 
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
@@ -261,44 +262,53 @@ function LevelDetail({ level }: { level: LevelInfo }) {
 
       <Bullets title={t('levels.study')} items={level.study[lang]} icon={Lightbulb} />
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="clay flex flex-col gap-3 p-5">
-          <h3 className="text-heading">{t('levels.topics')}</h3>
-          {topics.length === 0 ? (
-            <p className="text-muted-foreground">{t('levels.none')}</p>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {topics.map((cat) => (
-                <li key={cat.id}>
-                  <Link to={'/dict/' + cat.id} className="flex items-center gap-2 rounded-md py-1 hover:text-primary">
-                    <span aria-hidden="true">{cat.icon}</span>
-                    <span>{cat.name[lang]}</span>
-                    <span className="kk truncate text-caption text-muted-foreground">{cat.kk}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+      {topics.length === 0 && rules.length === 0 ? (
+        <section className="clay flex min-w-0 flex-col gap-3 p-5">
+          <h3 className="text-heading">{t('levels.content')}</h3>
+          <p className="text-muted-foreground">{t('levels.none')}</p>
         </section>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          <section className="clay flex min-w-0 flex-col gap-3 p-5">
+            <h3 className="text-heading">{t('levels.topics')}</h3>
+            {topics.length === 0 ? (
+              <p className="text-muted-foreground">{t('levels.none')}</p>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {topics.map((cat) => (
+                  <li key={cat.id}>
+                    <Link to={'/dict/' + cat.id} className="flex items-start gap-2 rounded-md py-1 hover:text-primary">
+                      <NamedIcon name={cat.icon} className="mt-1 size-4 shrink-0 text-muted-foreground" />
+                      <span className="min-w-0">
+                        <span className="block">{cat.name[lang]}</span>
+                        <span className="kk block text-caption text-muted-foreground">{cat.kk}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-        <section className="clay flex flex-col gap-3 p-5">
-          <h3 className="text-heading">{t('levels.grammar')}</h3>
-          {rules.length === 0 ? (
-            <p className="text-muted-foreground">{t('levels.none')}</p>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {rules.map((rule) => (
-                <li key={rule.id}>
-                  <Link to={'/grammar/' + rule.id} className="flex flex-col rounded-md py-1 hover:text-primary">
-                    <span>{rule.title[lang]}</span>
-                    <span className="kk text-caption text-muted-foreground">{rule.kk}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+          <section className="clay flex min-w-0 flex-col gap-3 p-5">
+            <h3 className="text-heading">{t('levels.grammar')}</h3>
+            {rules.length === 0 ? (
+              <p className="text-muted-foreground">{t('levels.none')}</p>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {rules.map((rule) => (
+                  <li key={rule.id}>
+                    <Link to={'/grammar/' + rule.id} className="flex flex-col rounded-md py-1 hover:text-primary">
+                      <span>{rule.title[lang]}</span>
+                      <span className="kk text-caption text-muted-foreground">{rule.kk}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
     </article>
   )
 }

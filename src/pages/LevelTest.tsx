@@ -142,7 +142,7 @@ export function LevelTestPage() {
     <div className="flex min-h-dvh flex-col">
       <TestHeader title={t('test.title') + ' ' + level.toUpperCase()} done={done} total={phase === 'intro' ? 0 : questions.length} onExit={exit} />
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('test.loadError')}</h1>
@@ -195,7 +195,7 @@ function TestHeader({ title, done, total, onExit }: { title: string; done: numbe
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('test.exit')}
         </Button>
-        <span className="truncate text-sm font-medium">{title}</span>
+        <span className="min-w-0 text-sm font-medium leading-snug">{title}</span>
       </div>
       <div
         role="progressbar"
@@ -308,7 +308,7 @@ function Question({
         </span>
       </div>
 
-      <p className="text-title">{question.q[lang]}</p>
+      <p className="break-words text-title">{question.q[lang]}</p>
 
       <div className="grid gap-3 sm:grid-cols-2">
         {options.map((option, i) => {
@@ -337,7 +337,7 @@ function Question({
 
       {answered ? (
         <>
-          <FeedbackPanel ok={ok} title={ok ? t('test.correct') : t('test.wrong')}>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('test.correct') : t('test.wrong')}>
             <p className="mt-1">
               <strong className="font-medium">{t('test.why')}:</strong> {question.why[lang]}
             </p>
@@ -392,7 +392,7 @@ function ResultView({
   })()
 
   return (
-    <section className="clay clay-raised flex flex-col items-center gap-6 p-6 text-center sm:p-10">
+    <section className="clay clay-raised my-auto flex flex-col items-center gap-6 p-6 text-center sm:p-10">
       <Ring value={result.pct} max={100} size={132} stroke={12} label={t('test.result.accuracy')} valueClassName="text-title" />
 
       <div>
@@ -405,9 +405,9 @@ function ResultView({
       </div>
 
       <div className="grid w-full max-w-md grid-cols-3 gap-3">
-        <StatTile value={result.ok + ' / ' + result.total} label={t('test.result.correct')} />
-        <StatTile value={'+' + (state.xp - result.xp0)} label={t('test.result.xp')} />
-        <StatTile value={time} label={t('test.result.time')} />
+        <StatTile className="items-center text-center" value={result.ok + ' / ' + result.total} label={t('test.result.correct')} />
+        <StatTile className="items-center text-center" value={'+' + (state.xp - result.xp0)} label={t('test.result.xp')} />
+        <StatTile className="items-center text-center" value={time} label={t('test.result.time')} />
       </div>
 
       <div className="w-full max-w-md text-left">
@@ -415,7 +415,7 @@ function ResultView({
         <ul className="mt-3 flex flex-col gap-2">
           {topics.map((topic) => (
             <li key={topic.title} className="flex items-center gap-3">
-              <span className="min-w-0 flex-1 truncate text-sm">{topic.title}</span>
+              <span className="min-w-0 flex-1 break-words text-sm">{topic.title}</span>
               <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                 <i
                   className="block h-full origin-left rounded-full bg-primary"

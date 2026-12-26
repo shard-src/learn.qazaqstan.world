@@ -74,10 +74,20 @@ export function normalizeAnswer(s: string): string {
   return s.toLowerCase().replace(/ё/g, 'е').replace(/[^а-яәғқңөұүһі]/g, '')
 }
 
-/** Пример подходит для сборки предложения, если в нём от 3 до 7 слов. */
+/**
+ * Пример подходит для сборки предложения, если в нём от 3 до 7 слов и нет одинаковых слов
+ * с разными знаками препинания: такие блоки неразличимы, и знак встал бы не на своё место.
+ */
 export function isSentenceOk(word: WordEntry): boolean {
   const n = word.ex.trim().split(/\s+/).filter(Boolean).length
-  return n >= 3 && n <= 7
+  if (n < 3 || n > 7) return false
+  const seen = new Map<string, string>()
+  for (const part of splitSentence(word.ex)) {
+    const punct = seen.get(part.text)
+    if (punct !== undefined && punct !== part.punct) return false
+    seen.set(part.text, part.punct)
+  }
+  return true
 }
 
 /** Варианты ответа викторины для текущего языка интерфейса. */
@@ -99,10 +109,14 @@ export function checkMorph(task: MorphTask, answer: readonly string[]): boolean 
   return task.item.blocks.every((block, i) => block === answer[i])
 }
 
-/** Элемент для explain(): правильные блоки предложения и переводы-подсказки. */
-export function sentenceItem(task: SentenceTask): { blocks: string[]; ru: { prompt: string }; en: { prompt: string } } {
+/**
+ * Элемент для explain(): правильные блоки предложения, переводы-подсказки и готовое решение
+ * с настоящими знаками препинания.
+ */
+export function sentenceItem(task: SentenceTask): { blocks: string[]; solution: string; ru: { prompt: string }; en: { prompt: string } } {
   return {
     blocks: task.parts.map((part) => part.text),
+    solution: task.word.ex,
     ru: { prompt: task.word.ru.ex },
     en: { prompt: task.word.en.ex },
   }
@@ -112,28 +126,54 @@ function taskCard(word: Word): CardTask {
   return { key: nextKey('card'), kind: 'card', word }
 }
 
-function sameTranslation(a: WordEntry, b: WordEntry): boolean {
-  return a.ru.w.toLowerCase() === b.ru.w.toLowerCase() || a.en.w.toLowerCase() === b.en.w.toLowerCase()
+/** Ключи, по которым варианты ответа не должны совпадать: казахское слово и оба перевода. */
+export function wordKeys(w: Word): string[] {
+  return ['kk:' + w.kk.trim().toLowerCase(), 'ru:' + w.ru.w.trim().toLowerCase(), 'en:' + w.en.w.trim().toLowerCase()]
 }
 
-/** Отвлекающие варианты: слова той же темы с другим переводом, затем остальной пул. */
+/**
+ * id слов, чей перевод встречается в пуле ровно один раз. Для ввода с клавиатуры: если у двух слов
+ * одинаковый перевод, по заданию не понять, какое из них имеется в виду.
+ */
+export function uniquelyTranslated(pool: readonly Word[]): Set<string> {
+  const key = (text: string): string => text.trim().toLowerCase()
+  const ru = new Map<string, number>()
+  const en = new Map<string, number>()
+  for (const w of pool) {
+    ru.set(key(w.ru.w), (ru.get(key(w.ru.w)) ?? 0) + 1)
+    en.set(key(w.en.w), (en.get(key(w.en.w)) ?? 0) + 1)
+  }
+  const out = new Set<string>()
+  for (const w of pool) {
+    if (ru.get(key(w.ru.w)) === 1 && en.get(key(w.en.w)) === 1) out.add(w.id)
+  }
+  return out
+}
+
+/**
+ * Отвлекающие варианты: слова той же темы, затем остальной пул. Слово с тем же казахским словом
+ * или тем же переводом не берётся: иначе у задания было бы два верных ответа. Если подходящих
+ * слов не хватает, вариантов будет меньше четырёх.
+ */
 function pickDistractors(word: Word, topic: readonly Word[], all: readonly Word[], rng: () => number): Word[] {
   const chosen: Word[] = []
-  const used = new Set<string>([word.id])
+  const used = new Set<string>(wordKeys(word))
   const need = CHOICE_SIZE - 1
-  for (const w of shuffle(topic, rng)) {
-    if (chosen.length >= need) break
-    if (used.has(w.id) || sameTranslation(w, word)) continue
-    used.add(w.id)
+  const add = (w: Word): void => {
+    const keys = wordKeys(w)
+    if (keys.some((key) => used.has(key))) return
+    keys.forEach((key) => used.add(key))
     chosen.push(w)
   }
+  for (const w of shuffle(topic, rng)) {
+    if (chosen.length >= need) break
+    add(w)
+  }
   if (chosen.length < need) {
-    // В пуле мало слов с другим переводом — добираем любыми оставшимися.
+    // В теме мало слов с другим переводом — добираем из остального пула.
     for (const w of shuffle(all, rng)) {
       if (chosen.length >= need) break
-      if (used.has(w.id)) continue
-      used.add(w.id)
-      chosen.push(w)
+      add(w)
     }
   }
   return chosen
@@ -168,17 +208,19 @@ function taskQuiz(item: QuizItem): QuizTask {
 export function lessonTasks(course: Course, data: CategoryData, lessonIndex: number, rng: () => number = Math.random): Task[] {
   const size = course.lessonSize
   const lessonWords = data.words.slice(lessonIndex * size, (lessonIndex + 1) * size)
+  const typable = uniquelyTranslated(data.words)
   const tasks: Task[] = lessonWords.map((w) => taskCard(w))
   shuffle(lessonWords, rng).filter(isSentenceOk).slice(0, 8).forEach((w) => tasks.push(taskSentence(w, rng)))
   shuffle(data.morph, rng).slice(0, 6).forEach((it) => tasks.push(taskMorph(it, rng)))
   shuffle(lessonWords, rng).slice(0, 6).forEach((w) => tasks.push(taskChoice(w, 'toKk', data.words, data.words, rng)))
   shuffle(lessonWords, rng).slice(0, 2).forEach((w) => tasks.push(taskChoice(w, 'fromKk', data.words, data.words, rng)))
-  shuffle(lessonWords, rng).slice(0, 2).forEach((w) => tasks.push(taskType(w)))
+  shuffle(lessonWords.filter((w) => typable.has(w.id)), rng).slice(0, 2).forEach((w) => tasks.push(taskType(w)))
   return tasks
 }
 
 export function practiceTasks(mode: PracticeMode, pool: Pool, state: AppState, rng: () => number = Math.random): Task[] {
   const words = pool.words
+  const typable = uniquelyTranslated(words)
   const pick = (n: number, filter?: (w: Word) => boolean): Word[] =>
     shuffle(filter ? words.filter(filter) : words, rng).slice(0, n)
   const sameTopic = (w: Word): Word[] => words.filter((x) => x.catId === w.catId)
@@ -193,17 +235,17 @@ export function practiceTasks(mode: PracticeMode, pool: Pool, state: AppState, r
     })
   }
   if (mode === 'choice') return pick(15).map((w) => makeChoice(w, rng() < 0.5 ? 'toKk' : 'fromKk'))
-  if (mode === 'type') return pick(10).map((w) => taskType(w))
+  if (mode === 'type') return pick(10, (w) => typable.has(w.id)).map((w) => taskType(w))
   if (mode === 'sentence') return pick(10, isSentenceOk).map((w) => taskSentence(w, rng))
   if (mode === 'morph') return shuffle(pool.morph, rng).slice(0, 10).map((it) => taskMorph(it, rng))
   if (mode === 'quiz') return shuffle(pool.quiz, rng).slice(0, 10).map((it) => taskQuiz(it))
 
-  // Микс: 4 карточки, 3 выбора, 2 ввода, до 3 предложений, 3 морфемы, 2 вопроса.
+  // Микс: 4 карточки, 3 выбора, до 2 ввода, до 3 предложений, 3 морфемы, 2 вопроса.
   const picked = pick(12)
   const tasks: Task[] = []
   picked.slice(0, 4).forEach((w) => tasks.push(taskCard(w)))
   picked.slice(4, 7).forEach((w) => tasks.push(makeChoice(w, 'toKk')))
-  picked.slice(7, 9).forEach((w) => tasks.push(taskType(w)))
+  picked.slice(7, 9).filter((w) => typable.has(w.id)).forEach((w) => tasks.push(taskType(w)))
   picked.slice(9, 12).filter(isSentenceOk).forEach((w) => tasks.push(taskSentence(w, rng)))
   shuffle(pool.morph, rng).slice(0, 3).forEach((it) => tasks.push(taskMorph(it, rng)))
   shuffle(pool.quiz, rng).slice(0, 2).forEach((it) => tasks.push(taskQuiz(it)))

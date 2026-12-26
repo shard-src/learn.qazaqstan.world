@@ -1,10 +1,11 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { dataClient, useAsync } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
 import { FeedbackPanel } from '@/components/ExplainPanel'
+import { NamedIcon } from '@/components/Icon'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -70,12 +71,12 @@ export function CheatsheetsPage() {
               <li key={item.id}>
                 <Link to={'/cheats/' + item.id} className="clay flex h-full flex-col gap-3 p-4 hover:border-primary">
                   <span className="flex items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-xl" aria-hidden="true">
-                      {item.icon ?? '📄'}
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground" aria-hidden="true">
+                      <NamedIcon name={item.icon ?? 'file-text'} className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{item.title[lang]}</span>
-                      <span className="kk block truncate text-caption text-muted-foreground">{item.kk}</span>
+                      <span className="kk block text-caption text-muted-foreground">{item.kk}</span>
                     </span>
                     <Badge variant="secondary">{item.level.toUpperCase()}</Badge>
                   </span>
@@ -92,8 +93,11 @@ export function CheatsheetsPage() {
 
 /** Одна шпаргалка: блоки, режим самопроверки и тренажёр с пропусками. */
 export function CheatsheetPage({ id }: { id: string }) {
-  const { data, loading, error } = useAsync(async () => {
-    const [sheet, index] = await Promise.all([dataClient.cheatsheet(id), dataClient.cheatsheetIndex()])
+  const { data, loading, error, retry } = useAsync(async () => {
+    const index = await dataClient.cheatsheetIndex()
+    // Неизвестный id не запрашиваем: по такому адресу может лежать другой файл (например, index).
+    if (!index.items.some((item) => item.id === id)) return { sheet: null, index }
+    const sheet = await dataClient.cheatsheet(id)
     return { sheet, index }
   }, [id])
   const { lang, t } = useI18n()
@@ -108,7 +112,18 @@ export function CheatsheetPage({ id }: { id: string }) {
 
   if (loading) return <Skeleton className="h-96 w-full rounded-xl" />
 
-  if (error || !data) {
+  if (error) {
+    return (
+      <div className="clay flex flex-col items-start gap-4 p-6">
+        <h1 className="text-title">{t('common.error')}</h1>
+        <p className="text-muted-foreground">{t('common.errorHint')}</p>
+        <Button onClick={retry}>{t('common.retry')}</Button>
+      </div>
+    )
+  }
+
+  const sheet = data?.sheet
+  if (!data || !sheet || !Array.isArray(sheet.blocks) || !Array.isArray(sheet.drill)) {
     return (
       <div className="clay flex flex-col items-start gap-4 p-6">
         <h1 className="text-title">{t('cheats.notFound')}</h1>
@@ -119,7 +134,7 @@ export function CheatsheetPage({ id }: { id: string }) {
     )
   }
 
-  const { sheet, index } = data
+  const { index } = data
   const pos = index.items.findIndex((item) => item.id === id)
   const prev = pos > 0 ? index.items[pos - 1] : null
   const next = pos >= 0 && pos + 1 < index.items.length ? index.items[pos + 1] : null
@@ -137,8 +152,8 @@ export function CheatsheetPage({ id }: { id: string }) {
 
       <header className="flex flex-col gap-3">
         <div className="flex items-start gap-3">
-          <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-accent text-2xl" aria-hidden="true">
-            {sheet.icon ?? '📄'}
+          <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground" aria-hidden="true">
+            <NamedIcon name={sheet.icon ?? 'file-text'} className="size-6" />
           </span>
           <div className="min-w-0">
             <h1 className="text-title">{sheet.title[lang]}</h1>
@@ -317,11 +332,16 @@ function Drill({ items }: { items: CheatDrill[] }) {
   const [done, setDone] = useState(false)
 
   const item = items[index] as CheatDrill
-  const stem = item.q.split('___')[0] ?? ''
+  const gap = item.q.indexOf('___')
+  const stem = gap >= 0 ? item.q.slice(0, gap) : item.q
+  const tail = gap >= 0 ? item.q.slice(gap + 3) : ''
   const last = index + 1 >= items.length
+  // Проверить можно один раз: второй клик до перерисовки не должен дать второй ответ.
+  const answered = useRef(false)
 
   const check = () => {
-    if (checked !== null || !value.trim()) return
+    if (checked !== null || answered.current || !value.trim()) return
+    answered.current = true
     const good = normalizeAnswer(value) === normalizeAnswer(item.a)
     setChecked(good)
     if (good) setOk((n) => n + 1)
@@ -336,12 +356,14 @@ function Drill({ items }: { items: CheatDrill[] }) {
     setIndex(index + 1)
     setValue('')
     setChecked(null)
+    answered.current = false
   }
 
   const restart = () => {
     setIndex(0)
     setValue('')
     setChecked(null)
+    answered.current = false
     setOk(0)
     setDone(false)
   }
@@ -384,6 +406,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
               >
                 {checked === null ? '\u00A0' : item.a}
               </span>
+              {tail}
             </p>
             <p className="mt-1 text-muted-foreground">{item[lang]}</p>
           </div>
@@ -412,9 +435,9 @@ function Drill({ items }: { items: CheatDrill[] }) {
           <p className="text-caption text-muted-foreground">{t('cheats.drillHint')}</p>
 
           {checked !== null ? (
-            <FeedbackPanel ok={checked} title={checked ? t('cheats.drillCorrect') : t('cheats.drillWrong')}>
+            <FeedbackPanel tone={checked ? 'ok' : 'bad'} title={checked ? t('cheats.drillCorrect') : t('cheats.drillWrong')}>
               <p className="mt-1">
-                <span className="kk">{stem + item.a}</span> — {item[lang]}
+                <span className="kk">{item.q.replace('___', item.a)}</span> — {item[lang]}
               </p>
             </FeedbackPanel>
           ) : null}

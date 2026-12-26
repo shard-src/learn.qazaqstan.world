@@ -16,7 +16,7 @@
  * @typedef {{groups?: EndingGroup[], notes?: Record<string, {ru: string, en: string}>}} Endings
  * @typedef {{stems?: {kk: string, ru: string, en: string}[]}} Stems
  * @typedef {{id: string, kk: string, title: {ru: string, en: string}}} GrammarSection
- * @typedef {{blocks: string[], wrong?: string[], ru: {prompt: string, hint?: string}, en: {prompt: string, hint?: string}}} MorphItem
+ * @typedef {{blocks: string[], wrong?: string[], solution?: string, ru: {prompt: string, hint?: string}, en: {prompt: string, hint?: string}}} MorphItem
  * @typedef {{type: string, pos: number, wrong: string|null, right: string|null, wrongLabel: string|null,
  *            rightLabel: string|null, rule: string|null, reason: string, grammar: string[], title?: string}} Issue
  * @typedef {{ok: boolean, title: string, issues: Issue[], hint: string, solution: string, prompt: string}} Explanation
@@ -48,12 +48,22 @@ const lastChar = (s) => (s ? Array.from(s).pop() || '' : '');
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const body = (b) => (b.startsWith('-') ? b.slice(1) : b);
 
-/** Собирает предложение из блоков: окончания примыкают к основе без пробела. */
+/** Озвончение конечных п, к, қ основы перед гласной: кітап + -ым → кітабым. */
+const STEM_VOICING = { п: 'б', к: 'г', қ: 'ғ' };
+
+/**
+ * Собирает предложение из блоков: окончания примыкают к основе без пробела и дефиса,
+ * а конечные п, к, қ основы озвончаются перед гласной.
+ */
 export function assemble(blocks) {
   let out = '';
   for (const p of blocks) {
-    if (p.startsWith('-') && out) out += p;
-    else out += (out ? ' ' : '') + p;
+    if (p.startsWith('-') && out) {
+      const form = p.slice(1);
+      const end = lastChar(out);
+      if (form && isVowel(form[0]) && STEM_VOICING[end]) out = out.slice(0, -1) + STEM_VOICING[end];
+      out += form;
+    } else out += (out ? ' ' : '') + p;
   }
   return out;
 }
@@ -62,6 +72,11 @@ export function assemble(blocks) {
 export function finalMark(prompt) {
   const m = /([.!?])[»")]*\s*$/.exec(prompt || '');
   return m ? m[1] : '.';
+}
+
+/** Добавляет знак в конце, если собранный текст сам не кончается знаком. */
+function withFinalMark(text, prompt) {
+  return /[.!?]$/.test(text) ? text : text + finalMark(prompt);
 }
 
 const TAIL = /^(.*?)([^\p{L}\p{N}]+)$/u;
@@ -105,6 +120,19 @@ function multisetDiff(a, b) {
   return out;
 }
 
+/** Позиции блоков correct, которых не хватает в answer: по одной на каждое недостающее вхождение. */
+function missingSlots(correct, answer) {
+  const counts = new Map();
+  for (const x of answer) counts.set(x, (counts.get(x) || 0) + 1);
+  const out = [];
+  correct.forEach((x, pos) => {
+    const n = counts.get(x) || 0;
+    if (n > 0) counts.set(x, n - 1);
+    else out.push({ m: x, pos, taken: false });
+  });
+  return out;
+}
+
 const T = {
   ru: {
     title: 'Почему это неверно',
@@ -130,7 +158,7 @@ const T = {
     note: (text, r, rl) => `${cap(text)}. Здесь нужно «${r}»${rl ? ' — ' + rl : ''}.`,
     incomplete: (w, part, r) => `В форме «${w}» не хватает части «${part}»: после этой основы нужно «${r}».`,
     extraPart: (w, part, r) => `В форме «${w}» лишняя часть «${part}»: после этой основы достаточно «${r}».`,
-    harmony: (stem, v, hard, r, w) => `Основа «${stem}» заканчивается на ${hard ? 'твёрдую' : 'мягкую'} гласную «${v}», поэтому форма берёт ${hard ? 'твёрдый' : 'мягкий'} вариант: «${r}», а не «${w}».`,
+    harmony: (stem, v, hard, r, w) => `Последняя гласная основы «${stem}» — ${hard ? 'твёрдая' : 'мягкая'} «${v}», поэтому форма берёт ${hard ? 'твёрдый' : 'мягкий'} вариант: «${r}», а не «${w}».`,
     harmonyNoStem: (r, w) => `Вариант формы выбирается по последней гласной основы. Здесь нужен «${r}», а не «${w}».`,
     harmonyExtra: (hard, r) => `Кроме того, по гармонии гласных нужен ${hard ? 'твёрдый' : 'мягкий'} вариант: «${r}».`,
     vowelNeeded: (stem, c, r, w) => `Основа «${stem}» заканчивается на согласную «${c}», поэтому добавляется соединительная гласная: «${r}», а не «${w}».`,
@@ -150,8 +178,8 @@ const T = {
     extra: (b, l) => `В ответе лишний блок «${b}»${l ? ' — ' + l : ''}. В этом предложении он не нужен.`,
     order: (a, b) => `Блоки «${a}» и «${b}» стоят не на своих местах.`,
     orderMany: () => 'Несколько блоков стоят не на своих местах.',
-    orderAffix: (stem, end) => `Окончание «${end}» относится к основе «${stem}» и ставится после неё, а не перед ней.`,
-    orderParticle: (stem, end) => `Частица «${end}» ставится после слова «${stem}», к которому относится.`,
+    orderAffix: (stem, end) => `Окончание «${end}» относится к основе «${stem}» и ставится сразу после неё.`,
+    orderParticle: (stem, end) => `Частица «${end}» относится к слову «${stem}» и ставится сразу после него.`,
     orderRule: (p) => `Сверьте порядок с переводом: «${p}»${/[.!?]$/.test(p) ? '' : '.'} В казахском предложении обычно сначала идёт подлежащее, потом дополнение, а глагол — в конце.`,
   },
   en: {
@@ -178,7 +206,7 @@ const T = {
     note: (text, r, rl) => `${cap(text)}. Here “${r}” is needed${rl ? ' — ' + rl : ''}.`,
     incomplete: (w, part, r) => `The form “${w}” is missing the part “${part}”: after this stem you need “${r}”.`,
     extraPart: (w, part, r) => `The form “${w}” has an extra part “${part}”: after this stem “${r}” is enough.`,
-    harmony: (stem, v, hard, r, w) => `The stem “${stem}” ends in the ${hard ? 'back' : 'front'} vowel “${v}”, so the form takes the ${hard ? 'back' : 'front'} variant: “${r}”, not “${w}”.`,
+    harmony: (stem, v, hard, r, w) => `The last vowel of the stem “${stem}” is the ${hard ? 'back' : 'front'} vowel “${v}”, so the form takes the ${hard ? 'back' : 'front'} variant: “${r}”, not “${w}”.`,
     harmonyNoStem: (r, w) => `The variant of the form is chosen by the last vowel of the stem. Here “${r}” is needed, not “${w}”.`,
     harmonyExtra: (hard, r) => `Also, vowel harmony requires the ${hard ? 'back' : 'front'} variant: “${r}”.`,
     vowelNeeded: (stem, c, r, w) => `The stem “${stem}” ends in the consonant “${c}”, so a connecting vowel is added: “${r}”, not “${w}”.`,
@@ -198,8 +226,8 @@ const T = {
     extra: (b, l) => `The answer has an extra block “${b}”${l ? ' — ' + l : ''}. It is not used in this sentence.`,
     order: (a, b) => `The blocks “${a}” and “${b}” are in the wrong places.`,
     orderMany: () => 'Several blocks are in the wrong places.',
-    orderAffix: (stem, end) => `The ending “${end}” belongs to the stem “${stem}” and goes after it, not before it.`,
-    orderParticle: (stem, end) => `The particle “${end}” goes after the word “${stem}” it refers to.`,
+    orderAffix: (stem, end) => `The ending “${end}” belongs to the stem “${stem}” and goes right after it.`,
+    orderParticle: (stem, end) => `The particle “${end}” refers to the word “${stem}” and goes right after it.`,
     orderRule: (p) => `Compare the order with the translation: “${p}”${/[.!?]$/.test(p) ? '' : '.'} A Kazakh sentence usually goes: subject, then object, with the verb at the end.`,
   },
 };
@@ -245,6 +273,21 @@ export function createExplainer({ endings, stems, grammar }) {
   };
   const stemBefore = (blocks, pos) => {
     for (let i = pos - 1; i >= 0; i--) if (!isForm(blocks[i])) return blocks[i];
+    return null;
+  };
+
+  /**
+   * Потеряна ли пара «основа + форма»: форма стоит в ответе не сразу после своей основы.
+   * Возвращает пару или null, если формы стоят на своих местах и дело только в порядке слов.
+   */
+  const lostPair = (correct, answer) => {
+    for (let i = 0; i < correct.length; i++) {
+      if (answer[i] === correct[i]) continue;
+      const end = isForm(correct[i]) ? correct[i] : isForm(answer[i]) ? answer[i] : null;
+      if (end === null) continue;
+      const stem = stemBefore(correct, correct.indexOf(end));
+      if (stem && stemBefore(answer, answer.indexOf(end)) !== stem) return { stem, end };
+    }
     return null;
   };
 
@@ -357,12 +400,12 @@ export function createExplainer({ endings, stems, grammar }) {
     const correct = (item && item.blocks) || [];
     const prompt = (item[L] && item[L].prompt) || '';
     const hint = (item[L] && item[L].hint) || '';
-    const solution = assemble(correct) + finalMark(prompt);
+    const solution = item.solution || withFinalMark(assemble(correct), prompt);
     if (sameSeq(answer, correct)) return { ok: true, title: '', issues: [], hint, solution, prompt };
 
     /** @type {Issue[]} */
     const issues = [];
-    const slots = multisetDiff(correct, answer).map((m) => ({ m, pos: correct.indexOf(m), taken: false }));
+    const slots = missingSlots(correct, answer);
     const extras = multisetDiff(answer, correct);
 
     extras.forEach((w, wi) => {
@@ -414,15 +457,13 @@ export function createExplainer({ endings, stems, grammar }) {
     if (!extras.length && !slots.length) {
       const diff = [];
       for (let i = 0; i < correct.length; i++) if (answer[i] !== correct[i]) diff.push(i);
-      const affixPos = diff.find((i) => isForm(answer[i]) !== isForm(correct[i]));
       const i = diff[0];
-      if (affixPos !== undefined) {
-        const end = isForm(answer[affixPos]) ? answer[affixPos] : correct[affixPos];
-        const stem = stemBefore(correct, correct.indexOf(end)) || correct[affixPos];
+      const pair = lostPair(correct, answer);
+      if (pair) {
         issues.push({
-          type: 'order', pos: affixPos, wrong: answer[affixPos], right: correct[affixPos],
-          wrongLabel: label(answer[affixPos], L), rightLabel: label(correct[affixPos], L), rule: t.ruleOrder,
-          reason: end.startsWith('-') ? t.orderAffix(stem, end) : t.orderParticle(stem, end), grammar: ['wordorder'],
+          type: 'order', pos: answer.indexOf(pair.end), wrong: null, right: pair.end,
+          wrongLabel: null, rightLabel: label(pair.end, L), rule: t.ruleOrder,
+          reason: pair.end.startsWith('-') ? t.orderAffix(pair.stem, pair.end) : t.orderParticle(pair.stem, pair.end), grammar: ['wordorder'],
         });
       } else {
         const head = diff.length > 2 ? t.orderMany() : t.order(answer[i], correct[i]);

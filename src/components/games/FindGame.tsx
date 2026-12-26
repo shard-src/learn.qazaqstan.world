@@ -24,7 +24,7 @@ function makeRound(words: readonly Word[]): { grid: Grid | null; list: Word[] } 
 
 /** Игра «Найди слова»: найти казахские слова в сетке букв. */
 export function FindGame({ words, lang, onFinish }: GameProps) {
-  const { t } = useI18n()
+  const { t, plural } = useI18n()
   const finish = useFinish(onFinish)
   const { grid, list } = useMemo(() => makeRound(words), [words])
   const [found, setFound] = useState<ReadonlySet<string>>(new Set())
@@ -72,7 +72,7 @@ export function FindGame({ words, lang, onFinish }: GameProps) {
     setFound(next)
     if (next.size >= grid.placements.length) {
       done.current = true
-      const sec = Math.max(1, Math.round((Date.now() - startedAt.current) / 1000))
+      const sec = Math.max(1, Math.floor((Date.now() - startedAt.current) / 1000))
       setSeconds(sec)
       finish(sec, Math.max(10, 70 - Math.floor(sec / 2)))
     }
@@ -100,7 +100,7 @@ export function FindGame({ words, lang, onFinish }: GameProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-caption text-muted-foreground">{t('games.find.hint')}</p>
         <p className="num text-caption text-muted-foreground">
-          {t('games.find.left', { n: grid.placements.length - found.size })} · {seconds} {t('games.unit.seconds')}
+          {t('games.find.left', { n: grid.placements.length - found.size })} · {seconds} {plural(seconds, 'games.unit.seconds')}
         </p>
       </div>
 
