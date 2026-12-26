@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "alphabet",
+      "level": "a1",
+      "icon": "🔤",
+      "kk": "Әліппе",
+      "title": {
+        "ru": "Алфавит и звуки",
+        "en": "Alphabet and sounds"
+      },
+      "summary": {
+        "ru": "42 буквы казахского алфавита: восемь особых букв, гласные, согласные и правила чтения.",
+        "en": "The 42 letters of the Kazakh alphabet: eight special letters, vowels, consonants and reading rules."
+      }
+    },
+    {
+      "id": "harmony",
+      "level": "a1",
+      "icon": "🎵",
+      "kk": "Дыбыс үндестігі",
+      "title": {
+        "ru": "Сингармонизм",
+        "en": "Vowel harmony"
+      },
+      "summary": {
+        "ru": "Как выбрать окончание: смотрите на последнюю гласную основы и на последний согласный.",
+        "en": "How to choose an ending: look at the last vowel and the last consonant of the stem."
+      }
+    },
+    {
+      "id": "pronouns",
+      "level": "a1",
+      "icon": "👤",
+      "kk": "Есімдіктер",
+      "title": {
+        "ru": "Местоимения",
+        "en": "Pronouns"
+      },
+      "summary": {
+        "ru": "Личные, притяжательные, указательные и вопросительные местоимения с примерами.",
+        "en": "Personal, possessive, demonstrative and question pronouns with examples."
+      }
+    },
+    {
+      "id": "phrases",
+      "level": "a1",
+      "icon": "💬",
+      "kk": "Күнделікті сөздер",
+      "title": {
+        "ru": "Повседневные фразы",
+        "en": "Everyday phrases"
+      },
+      "summary": {
+        "ru": "Приветствия, знакомство, вежливые слова, согласие, отказ и полезные вопросы.",
+        "en": "Greetings, introductions, polite words, agreement, refusal and useful questions."
+      }
+    },
+    {
+      "id": "numbers",
+      "level": "a1",
+      "icon": "🔢",
+      "kk": "Сандар",
+      "title": {
+        "ru": "Числа, время и даты",
+        "en": "Numbers, time and dates"
+      },
+      "summary": {
+        "ru": "Числа от 1 до 1000, порядковые числительные, время суток, дни недели, месяцы и даты.",
+        "en": "Numbers from 1 to 1000, ordinal numbers, time of day, days of the week, months and dates."
+      }
+    },
+    {
+      "id": "plural",
+      "level": "a1",
+      "icon": "➕",
+      "kk": "Көптік жалғаулары",
+      "title": {
+        "ru": "Множественное число",
+        "en": "The plural"
+      },
+      "summary": {
+        "ru": "Окончания -лар/-лер, -дар/-дер, -тар/-тер: выбор по гармонии и глухости согласного.",
+        "en": "The plural endings and how to choose them by vowel harmony and consonant voicing."
+      }
+    },
+    {
+      "id": "possessive",
+      "level": "a1",
+      "icon": "🤝",
+      "kk": "Тәуелдік жалғаулары",
+      "title": {
+        "ru": "Притяжательность",
+        "en": "Possessives"
+      },
+      "summary": {
+        "ru": "Окончания «мой, твой, его», формы менікі/сенікі/өзімдікі и чередование согласных.",
+        "en": "The endings for “my, your, his”, the forms for “mine, yours, my own” and consonant alternation."
+      }
+    },
+    {
+      "id": "cases",
+      "level": "a1",
+      "icon": "🧭",
+      "kk": "Септіктер",
+      "title": {
+        "ru": "Падежи",
+        "en": "Cases"
+      },
+      "summary": {
+        "ru": "Семь падежей: вопрос, окончание и пример.",
+        "en": "Seven cases: question, ending and example."
+      }
+    },
+    {
+      "id": "verbs",
+      "level": "a1",
+      "icon": "⏱️",
+      "kk": "Етістік шақтары",
+      "title": {
+        "ru": "Времена глагола",
+        "en": "Verb tenses"
+      },
+      "summary": {
+        "ru": "Настоящее, прошедшее и будущее время, отрицание и личные окончания.",
+        "en": "Present, past and future tenses, negation and personal endings."
+      }
+    },
+    {
+      "id": "questions",
+      "level": "a2",
+      "icon": "❓",
+      "kk": "Сұрақтар",
+      "title": {
+        "ru": "Вопросы",
+        "en": "Questions"
+      },
+      "summary": {
+        "ru": "Вопросительные слова, частицы ма/ме и косвенные вопросы.",
+        "en": "Question words, question particles and indirect questions."
+      }
+    },
+    {
+      "id": "postpositions",
+      "level": "a2",
+      "icon": "📍",
+      "kk": "Шылаулар",
+      "title": {
+        "ru": "Послелоги и союзы",
+        "en": "Postpositions and conjunctions"
+      },
+      "summary": {
+        "ru": "Послелоги по падежам, союзы и выбор между мен, бен и пен.",
+        "en": "Postpositions by case, conjunctions and the choice between men, ben and pen."
+      }
+    },
+    {
+      "id": "adjectives",
+      "level": "a2",
+      "icon": "🎨",
+      "kk": "Сын есім",
+      "title": {
+        "ru": "Прилагательные и степени сравнения",
+        "en": "Adjectives and degrees of comparison"
+      },
+      "summary": {
+        "ru": "Качественные и относительные прилагательные, степени сравнения и обороты сравнения.",
+        "en": "Qualitative and relative adjectives, degrees of comparison and comparison structures."
+      }
+    },
+    {
+      "id": "mistakes",
+      "level": "a2",
+      "icon": "⚠️",
+      "kk": "Қателіктер",
+      "title": {
+        "ru": "Частые ошибки",
+        "en": "Common mistakes"
+      },
+      "summary": {
+        "ru": "Частые ошибки русскоязычных учеников: неверно → верно с переводом.",
+        "en": "Common mistakes of Russian-speaking learners: wrong → correct with a translation."
+      }
+    },
+    {
+      "id": "wordforms",
+      "level": "b1",
+      "icon": "🧩",
+      "kk": "Сөзжасам",
+      "title": {
+        "ru": "Словообразование",
+        "en": "Word formation"
+      },
+      "summary": {
+        "ru": "Суффиксы существительных, прилагательных, глаголов и наречий с примерами.",
+        "en": "Suffixes of nouns, adjectives, verbs and adverbs with examples."
+      }
+    },
+    {
+      "id": "complex",
+      "level": "b1",
+      "icon": "🔗",
+      "kk": "Күрделі сөйлем",
+      "title": {
+        "ru": "Сложные предложения",
+        "en": "Complex sentences"
+      },
+      "summary": {
+        "ru": "Союзы причины, следствия, условия, уступки и присоединения, а также правила запятой.",
+        "en": "Conjunctions of cause, result, condition, concession and addition, plus comma rules."
+      }
+    },
+    {
+      "id": "verbsforms",
+      "level": "b1",
+      "icon": "🔄",
+      "kk": "Есімше мен көсемше",
+      "title": {
+        "ru": "Причастия и деепричастия",
+        "en": "Participles and converbs"
+      },
+      "summary": {
+        "ru": "Причастия на -ған, -ар, -мақ, -атын и деепричастия на -ып, -а, -ғалы, -ғанша с примерами.",
+        "en": "Participles in -ған, -ар, -мақ, -атын and converbs in -ып, -а, -ғалы, -ғанша, with examples."
+      }
+    },
+    {
+      "id": "modals",
+      "level": "b2",
+      "icon": "🧠",
+      "kk": "Модальды сөздер",
+      "title": {
+        "ru": "Модальные слова",
+        "en": "Modal words"
+      },
+      "summary": {
+        "ru": "Керек, қажет, тиіс, мүмкін, шығар, екен, ғой и қой: значение, конструкции и управление падежом.",
+        "en": "Керек, қажет, тиіс, мүмкін, шығар, екен, ғой and қой: meanings, constructions and case government."
+      }
+    },
+    {
+      "id": "official",
+      "level": "b2",
+      "icon": "📄",
+      "kk": "Ресми-іскерлік стиль",
+      "title": {
+        "ru": "Официально-деловой стиль",
+        "en": "Official and business style"
+      },
+      "summary": {
+        "ru": "Основные документы, готовые формулы, деловые термины и сокращения.",
+        "en": "Core documents, ready-made formulas, business terms and abbreviations."
+      }
+    },
+    {
+      "id": "syntax",
+      "level": "c1",
+      "icon": "📐",
+      "kk": "Синтаксис",
+      "title": {
+        "ru": "Синтаксис и пунктуация",
+        "en": "Syntax and punctuation"
+      },
+      "summary": {
+        "ru": "Члены предложения, вводные и обобщающие слова, парные слова и знаки препинания.",
+        "en": "Sentence parts, introductory and generalising words, paired words and punctuation marks."
+      }
+    },
+    {
+      "id": "idioms",
+      "level": "c1",
+      "icon": "🪶",
+      "kk": "Тұрақты тіркестер",
+      "title": {
+        "ru": "Фразеологизмы и пословицы",
+        "en": "Idioms and proverbs"
+      },
+      "summary": {
+        "ru": "Устойчивые выражения, фразеологизмы и пословицы с переводом и кратким пояснением.",
+        "en": "Set expressions, idioms and proverbs with translation and a short explanation."
+      }
+    }
+  ]
+}

@@ -1,0 +1,481 @@
+{
+  "id": "alphabet",
+  "level": "a1",
+  "icon": "🔤",
+  "kk": "Әліппе",
+  "title": {
+    "ru": "Алфавит и звуки",
+    "en": "Alphabet and sounds"
+  },
+  "summary": {
+    "ru": "42 буквы казахского алфавита: восемь особых букв, гласные, согласные и правила чтения.",
+    "en": "The 42 letters of the Kazakh alphabet: eight special letters, vowels, consonants and reading rules."
+  },
+  "blocks": [
+    {
+      "type": "table",
+      "caption": {
+        "ru": "Восемь особых букв",
+        "en": "Eight special letters"
+      },
+      "head": {
+        "ru": [
+          "Буква",
+          "Пример"
+        ],
+        "en": [
+          "Letter",
+          "Example"
+        ]
+      },
+      "rows": [
+        [
+          {
+            "kk": "ә",
+            "ru": "мягкое переднее «а»",
+            "en": "front “a”, as in “cat”"
+          },
+          {
+            "kk": "әже",
+            "ru": "бабушка",
+            "en": "grandmother"
+          }
+        ],
+        [
+          {
+            "kk": "і",
+            "ru": "краткий мягкий «и»",
+            "en": "short front “i”, as in “bit”"
+          },
+          {
+            "kk": "іні",
+            "ru": "младший брат",
+            "en": "younger brother"
+          }
+        ],
+        [
+          {
+            "kk": "ң",
+            "ru": "носовое «н», близкое к «нг»",
+            "en": "nasal “ng”, as in “sing”"
+          },
+          {
+            "kk": "таң",
+            "ru": "рассвет",
+            "en": "dawn"
+          }
+        ],
+        [
+          {
+            "kk": "ғ",
+            "ru": "гортанное звонкое «г»",
+            "en": "voiced guttural “gh”"
+          },
+          {
+            "kk": "аға",
+            "ru": "старший брат",
+            "en": "older brother"
+          }
+        ],
+        [
+          {
+            "kk": "ү",
+            "ru": "мягкое «у»",
+            "en": "front rounded “u”"
+          },
+          {
+            "kk": "үй",
+            "ru": "дом",
+            "en": "house"
+          }
+        ],
+        [
+          {
+            "kk": "ұ",
+            "ru": "твёрдое краткое «у»",
+            "en": "back “u”, as in “put”"
+          },
+          {
+            "kk": "ұл",
+            "ru": "сын",
+            "en": "son"
+          }
+        ],
+        [
+          {
+            "kk": "қ",
+            "ru": "твёрдое гортанное «к»",
+            "en": "uvular “k”"
+          },
+          {
+            "kk": "қыз",
+            "ru": "девочка",
+            "en": "girl"
+          }
+        ],
+        [
+          {
+            "kk": "ө",
+            "ru": "мягкое «о»",
+            "en": "front rounded “o”"
+          },
+          {
+            "kk": "өзен",
+            "ru": "река",
+            "en": "river"
+          }
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "caption": {
+        "ru": "Гласные и их чтение",
+        "en": "Vowels and how to read them"
+      },
+      "head": {
+        "ru": [
+          "Гласная",
+          "Пример"
+        ],
+        "en": [
+          "Vowel",
+          "Example"
+        ]
+      },
+      "rows": [
+        [
+          {
+            "kk": "а",
+            "ru": "твёрдое «а»",
+            "en": "back “a”"
+          },
+          {
+            "kk": "бала",
+            "ru": "ребёнок",
+            "en": "child"
+          }
+        ],
+        [
+          {
+            "kk": "ә",
+            "ru": "мягкое «а»",
+            "en": "front “a”"
+          },
+          {
+            "kk": "әке",
+            "ru": "отец",
+            "en": "father"
+          }
+        ],
+        [
+          {
+            "kk": "е",
+            "ru": "в начале слова — «йе», после согласной смягчает её",
+            "en": "“ye” at the start of a word; softens the consonant before it"
+          },
+          {
+            "kk": "ет",
+            "ru": "мясо",
+            "en": "meat"
+          }
+        ],
+        [
+          {
+            "kk": "и",
+            "ru": "мягкое «и»",
+            "en": "front “i”, as in “bit”"
+          },
+          {
+            "kk": "ит",
+            "ru": "собака",
+            "en": "dog"
+          }
+        ],
+        [
+          {
+            "kk": "о",
+            "ru": "твёрдое «о»",
+            "en": "back “o”"
+          },
+          {
+            "kk": "орын",
+            "ru": "место",
+            "en": "place"
+          }
+        ],
+        [
+          {
+            "kk": "ө",
+            "ru": "мягкое «о»",
+            "en": "front rounded “o”"
+          },
+          {
+            "kk": "көл",
+            "ru": "озеро",
+            "en": "lake"
+          }
+        ],
+        [
+          {
+            "kk": "ұ",
+            "ru": "твёрдое краткое «у»",
+            "en": "back “u”, as in “put”"
+          },
+          {
+            "kk": "ұшақ",
+            "ru": "самолёт",
+            "en": "plane"
+          }
+        ],
+        [
+          {
+            "kk": "ү",
+            "ru": "мягкое «у»",
+            "en": "front rounded “u”"
+          },
+          {
+            "kk": "үстел",
+            "ru": "стол",
+            "en": "table"
+          }
+        ],
+        [
+          {
+            "kk": "ы",
+            "ru": "твёрдое «ы»",
+            "en": "back “y”, a deep vowel"
+          },
+          {
+            "kk": "мысық",
+            "ru": "кошка",
+            "en": "cat"
+          }
+        ],
+        [
+          {
+            "kk": "і",
+            "ru": "мягкое «і»",
+            "en": "front “i”"
+          },
+          {
+            "kk": "тіл",
+            "ru": "язык",
+            "en": "language"
+          }
+        ]
+      ]
+    },
+    {
+      "type": "table",
+      "caption": {
+        "ru": "Согласные, которых нет в русском",
+        "en": "Consonants not found in Russian"
+      },
+      "head": {
+        "ru": [
+          "Буква",
+          "Пример"
+        ],
+        "en": [
+          "Letter",
+          "Example"
+        ]
+      },
+      "rows": [
+        [
+          {
+            "kk": "ғ",
+            "ru": "звонкий гортанный звук",
+            "en": "voiced guttural sound"
+          },
+          {
+            "kk": "баға",
+            "ru": "цена",
+            "en": "price"
+          }
+        ],
+        [
+          {
+            "kk": "қ",
+            "ru": "твёрдый гортанный «к»",
+            "en": "hard uvular “k”"
+          },
+          {
+            "kk": "қала",
+            "ru": "город",
+            "en": "city"
+          }
+        ],
+        [
+          {
+            "kk": "ң",
+            "ru": "носовой звук, близкий к «нг»",
+            "en": "nasal sound like “ng”"
+          },
+          {
+            "kk": "жаңа",
+            "ru": "новый",
+            "en": "new"
+          }
+        ],
+        [
+          {
+            "kk": "һ",
+            "ru": "лёгкий придыхательный «х»",
+            "en": "light breathy “h”"
+          },
+          {
+            "kk": "қаһарман",
+            "ru": "герой",
+            "en": "hero"
+          }
+        ]
+      ]
+    },
+    {
+      "type": "note",
+      "text": {
+        "ru": "Буквы ё, э, ю, я, ъ, ь встречаются только в заимствованных словах: экран, юбка, ящик, объект, альбом. В исконно казахских словах их не бывает: например, «ёлка» — это шырша, а «яблоко» — алма.",
+        "en": "The letters yo, e, yu, ya, hard sign and soft sign occur only in loanwords: screen, skirt, box, object, album. Native Kazakh words never use them: for example, “fir tree” and “apple” have their own Kazakh names."
+      }
+    },
+    {
+      "type": "list",
+      "items": [
+        {
+          "kk": "а, ә, е, и, о, ө, ұ, ү, ы, і",
+          "ru": "гласные буквы называют так же, как они звучат",
+          "en": "vowel letters are named just as they sound"
+        },
+        {
+          "kk": "қа",
+          "ru": "название буквы қ",
+          "en": "the name of the uvular k letter"
+        },
+        {
+          "kk": "ка",
+          "ru": "название буквы к",
+          "en": "the name of the k letter"
+        },
+        {
+          "kk": "қысқа и",
+          "ru": "название буквы й",
+          "en": "the name of the short i letter"
+        },
+        {
+          "kk": "эл",
+          "ru": "название буквы л",
+          "en": "the name of the l letter"
+        },
+        {
+          "kk": "эм",
+          "ru": "название буквы м",
+          "en": "the name of the m letter"
+        },
+        {
+          "kk": "эн",
+          "ru": "название буквы н",
+          "en": "the name of the n letter"
+        },
+        {
+          "kk": "эң",
+          "ru": "название буквы ң",
+          "en": "the name of the nasal ng letter"
+        },
+        {
+          "kk": "эр",
+          "ru": "название буквы р",
+          "en": "the name of the r letter"
+        },
+        {
+          "kk": "эс",
+          "ru": "название буквы с",
+          "en": "the name of the s letter"
+        },
+        {
+          "kk": "эф",
+          "ru": "название буквы ф",
+          "en": "the name of the f letter"
+        },
+        {
+          "kk": "ха",
+          "ru": "название буквы х",
+          "en": "the name of the kh letter"
+        },
+        {
+          "kk": "һа",
+          "ru": "название буквы һ",
+          "en": "the name of the h letter"
+        },
+        {
+          "kk": "айыру белгісі",
+          "ru": "название буквы ъ (разделительный знак)",
+          "en": "the name of the hard sign"
+        },
+        {
+          "kk": "жіңішкелік белгісі",
+          "ru": "название буквы ь (знак мягкости)",
+          "en": "the name of the soft sign"
+        }
+      ]
+    },
+    {
+      "type": "note",
+      "text": {
+        "ru": "В начале слова е читается как «йе»: ел, ертең. Буква у обозначает краткий звук [у]: су, тау. Буквы е и и всегда делают слово мягким, поэтому окончания после них мягкие: елде, тілде.",
+        "en": "At the start of a word, the letter E sounds like “ye”. The letter U stands for a short u sound. The letters E and I always make a word soft, so endings after them are soft too."
+      }
+    }
+  ],
+  "drill": [
+    {
+      "q": "ә___е",
+      "a": "ж",
+      "ru": "бабушка",
+      "en": "grandmother"
+    },
+    {
+      "q": "ү___",
+      "a": "й",
+      "ru": "дом",
+      "en": "house"
+    },
+    {
+      "q": "қы___",
+      "a": "з",
+      "ru": "девочка",
+      "en": "girl"
+    },
+    {
+      "q": "өзе___",
+      "a": "н",
+      "ru": "река",
+      "en": "river"
+    },
+    {
+      "q": "а___а",
+      "a": "ғ",
+      "ru": "старший брат",
+      "en": "older brother"
+    },
+    {
+      "q": "ұ___",
+      "a": "л",
+      "ru": "сын",
+      "en": "son"
+    },
+    {
+      "q": "ті___",
+      "a": "л",
+      "ru": "язык",
+      "en": "language"
+    },
+    {
+      "q": "мысы___",
+      "a": "қ",
+      "ru": "кошка",
+      "en": "cat"
+    }
+  ]
+}

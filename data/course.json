@@ -1,0 +1,558 @@
+{
+  "version": 1,
+  "lessonSize": 25,
+  "lessonsPerCategory": 4,
+  "categories": [
+    {
+      "id": "greetings",
+      "icon": "👋",
+      "grammar": "intro",
+      "kk": "Танысу және қарым-қатынас",
+      "name": {
+        "ru": "Знакомство и общение",
+        "en": "Introductions and communication"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "family",
+      "icon": "👨‍👩‍👧",
+      "grammar": "possessive",
+      "kk": "Отбасы және адамдар",
+      "name": {
+        "ru": "Семья и люди",
+        "en": "Family and people"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "home",
+      "icon": "🏠",
+      "grammar": "locative",
+      "kk": "Үй және тұрмыс",
+      "name": {
+        "ru": "Дом и быт",
+        "en": "Home and daily life"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "food",
+      "icon": "🍲",
+      "grammar": "accusative",
+      "kk": "Тағам және сусындар",
+      "name": {
+        "ru": "Еда и напитки",
+        "en": "Food and drinks"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "clothes",
+      "icon": "👕",
+      "grammar": "harmony",
+      "kk": "Киім және түстер",
+      "name": {
+        "ru": "Одежда и цвета",
+        "en": "Clothes and colours"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "time",
+      "icon": "🕒",
+      "grammar": "numbers",
+      "kk": "Сандар, уақыт және күнтізбе",
+      "name": {
+        "ru": "Числа, время и календарь",
+        "en": "Numbers, time and the calendar"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "nature",
+      "icon": "⛰️",
+      "grammar": "plural",
+      "kk": "Табиғат және ауа райы",
+      "name": {
+        "ru": "Природа и погода",
+        "en": "Nature and weather"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "animals",
+      "icon": "🐎",
+      "grammar": "dative",
+      "kk": "Жануарлар және өсімдіктер",
+      "name": {
+        "ru": "Животные и растения",
+        "en": "Animals and plants"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "verbs",
+      "icon": "🏃",
+      "grammar": "tenses",
+      "kk": "Етістіктер",
+      "name": {
+        "ru": "Глаголы",
+        "en": "Verbs"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "sport",
+      "icon": "⚽",
+      "grammar": "negative",
+      "kk": "Спорт және ойындар",
+      "name": {
+        "ru": "Спорт и игры",
+        "en": "Sport and games"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "city",
+      "icon": "🚌",
+      "grammar": "ablative",
+      "kk": "Қала және көлік",
+      "name": {
+        "ru": "Город и транспорт",
+        "en": "City and transport"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "school",
+      "icon": "📚",
+      "grammar": "wordorder",
+      "kk": "Мектеп және оқу",
+      "name": {
+        "ru": "Школа и учёба",
+        "en": "School and study"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "work",
+      "icon": "💼",
+      "grammar": "profession",
+      "kk": "Жұмыс және мамандықтар",
+      "name": {
+        "ru": "Работа и профессии",
+        "en": "Work and professions"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "body",
+      "icon": "🩺",
+      "grammar": "instrumental",
+      "kk": "Дене және денсаулық",
+      "name": {
+        "ru": "Тело и здоровье",
+        "en": "Body and health"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "shopping",
+      "icon": "🛒",
+      "grammar": "genitive",
+      "kk": "Сауда және ақша",
+      "name": {
+        "ru": "Покупки и деньги",
+        "en": "Shopping and money"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "travel",
+      "icon": "🧭",
+      "grammar": "future",
+      "kk": "Ел және саяхат",
+      "name": {
+        "ru": "Страна и путешествия",
+        "en": "Country and travel"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "words",
+      "icon": "🔤",
+      "grammar": "postposition",
+      "kk": "Үстеулер және шылаулар",
+      "name": {
+        "ru": "Наречия и служебные слова",
+        "en": "Adverbs and function words"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "culture",
+      "icon": "🎶",
+      "grammar": "converb",
+      "kk": "Мәдениет және дәстүрлер",
+      "name": {
+        "ru": "Культура и традиции",
+        "en": "Culture and traditions"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "tech",
+      "icon": "💻",
+      "grammar": "participle",
+      "kk": "Техника және интернет",
+      "name": {
+        "ru": "Техника и интернет",
+        "en": "Technology and the internet"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "feelings",
+      "icon": "💛",
+      "grammar": "adverb",
+      "kk": "Сезімдер, мінез және қасиеттер",
+      "name": {
+        "ru": "Чувства, характер и качества",
+        "en": "Feelings, character and qualities"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "health",
+      "icon": "🏥",
+      "grammar": "sentence",
+      "kk": "Денсаулық және медицина",
+      "name": {
+        "ru": "Здоровье и медицина",
+        "en": "Health and medicine"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "education",
+      "icon": "🎓",
+      "grammar": "wordformation",
+      "kk": "Білім және ғылым",
+      "name": {
+        "ru": "Образование и наука",
+        "en": "Education and science"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "economy",
+      "icon": "📈",
+      "grammar": "style",
+      "kk": "Экономика және бизнес",
+      "name": {
+        "ru": "Экономика и бизнес",
+        "en": "Economy and business"
+      },
+      "level": "b2"
+    },
+    {
+      "id": "law",
+      "icon": "⚖️",
+      "grammar": "modal",
+      "kk": "Құқық және құжаттар",
+      "name": {
+        "ru": "Право и документы",
+        "en": "Law and documents"
+      },
+      "level": "b2"
+    },
+    {
+      "id": "media",
+      "icon": "📰",
+      "grammar": "reported",
+      "kk": "БАҚ және қоғамдық пікір",
+      "name": {
+        "ru": "СМИ и общественное мнение",
+        "en": "Media and public opinion"
+      },
+      "level": "b2"
+    },
+    {
+      "id": "politics",
+      "icon": "🏛️",
+      "grammar": "syntax",
+      "kk": "Саясат және мемлекет",
+      "name": {
+        "ru": "Политика и государство",
+        "en": "Politics and the state"
+      },
+      "level": "c1"
+    },
+    {
+      "id": "literature",
+      "icon": "📖",
+      "grammar": "phraseology",
+      "kk": "Әдебиет және өнер",
+      "name": {
+        "ru": "Литература и искусство",
+        "en": "Literature and art"
+      },
+      "level": "c1"
+    }
+  ],
+  "grammar": [
+    {
+      "id": "harmony",
+      "kk": "Дыбыс үндестігі",
+      "title": {
+        "ru": "Сингармонизм: как выбирать окончания",
+        "en": "Vowel harmony: how to choose endings"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "intro",
+      "kk": "Танысу: есімдіктер және «болу»",
+      "title": {
+        "ru": "Знакомство: местоимения и «быть»",
+        "en": "Introductions: pronouns and “to be”"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "possessive",
+      "kk": "Тәуелдік жалғаулары",
+      "title": {
+        "ru": "Притяжательность: мой, твой, его",
+        "en": "Possessives: my, your, his"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "plural",
+      "kk": "Көптік жалғаулары",
+      "title": {
+        "ru": "Множественное число",
+        "en": "The plural"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "locative",
+      "kk": "Жатыс септігі",
+      "title": {
+        "ru": "Местный падеж: где?",
+        "en": "Locative case: where?"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "dative",
+      "kk": "Барыс септігі",
+      "title": {
+        "ru": "Дательный падеж: куда? кому?",
+        "en": "Dative case: where to? to whom?"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "accusative",
+      "kk": "Табыс септігі",
+      "title": {
+        "ru": "Винительный падеж: кого? что?",
+        "en": "Accusative case: whom? what?"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "numbers",
+      "kk": "Сандар, уақыт және күнтізбе",
+      "title": {
+        "ru": "Числа, время и календарь",
+        "en": "Numbers, time and the calendar"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "tenses",
+      "kk": "Етістіктің шақтары",
+      "title": {
+        "ru": "Времена глагола: настоящее и прошедшее",
+        "en": "Verb tenses: present and past"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "negative",
+      "kk": "Болымсыздық",
+      "title": {
+        "ru": "Отрицание",
+        "en": "Negation"
+      },
+      "level": "a1"
+    },
+    {
+      "id": "ablative",
+      "kk": "Шығыс септігі",
+      "title": {
+        "ru": "Исходный падеж: откуда? от кого?",
+        "en": "Ablative case: where from? from whom?"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "genitive",
+      "kk": "Ілік септігі",
+      "title": {
+        "ru": "Родительный падеж: чей?",
+        "en": "Genitive case: whose?"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "instrumental",
+      "kk": "Көмектес септігі",
+      "title": {
+        "ru": "Творительный падеж: с кем? чем?",
+        "en": "Instrumental case: with whom? with what?"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "future",
+      "kk": "Келер шақ",
+      "title": {
+        "ru": "Будущее время",
+        "en": "The future tense"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "degree",
+      "kk": "Шырайлар",
+      "title": {
+        "ru": "Степени сравнения",
+        "en": "Degrees of comparison"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "profession",
+      "kk": "Мамандық жұрнақтары",
+      "title": {
+        "ru": "Профессии и суффиксы",
+        "en": "Professions and suffixes"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "wordorder",
+      "kk": "Сөз тәртібі және сұрақтар",
+      "title": {
+        "ru": "Порядок слов и вопросы",
+        "en": "Word order and questions"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "postposition",
+      "kk": "Шылаулар және жалғаулықтар",
+      "title": {
+        "ru": "Послелоги и союзы",
+        "en": "Postpositions and conjunctions"
+      },
+      "level": "a2"
+    },
+    {
+      "id": "converb",
+      "kk": "Көсемше",
+      "title": {
+        "ru": "Деепричастия: «сделав, …»",
+        "en": "Converbs: “having done, …”"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "participle",
+      "kk": "Есімше",
+      "title": {
+        "ru": "Причастия: «который …»",
+        "en": "Participles: “which …”"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "adverb",
+      "kk": "Үстеулер",
+      "title": {
+        "ru": "Наречия: как, где, когда",
+        "en": "Adverbs: how, where, when"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "sentence",
+      "kk": "Күрделі сөйлем",
+      "title": {
+        "ru": "Сложные предложения: причина, условие, уступка",
+        "en": "Complex sentences: cause, condition, concession"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "wordformation",
+      "kk": "Сөзжасам",
+      "title": {
+        "ru": "Словообразование: суффиксы",
+        "en": "Word formation: suffixes"
+      },
+      "level": "b1"
+    },
+    {
+      "id": "modal",
+      "kk": "Модальды сөздер",
+      "title": {
+        "ru": "Модальные слова: нужно, можно, вероятно",
+        "en": "Modal words: must, can, probably"
+      },
+      "level": "b2"
+    },
+    {
+      "id": "style",
+      "kk": "Ресми-іскерлік стиль",
+      "title": {
+        "ru": "Официально-деловой стиль",
+        "en": "Official and business style"
+      },
+      "level": "b2"
+    },
+    {
+      "id": "reported",
+      "kk": "Жанама сөз",
+      "title": {
+        "ru": "Косвенная речь",
+        "en": "Reported speech"
+      },
+      "level": "b2"
+    },
+    {
+      "id": "syntax",
+      "kk": "Синтаксис және пунктуация",
+      "title": {
+        "ru": "Синтаксис и пунктуация",
+        "en": "Syntax and punctuation"
+      },
+      "level": "c1"
+    },
+    {
+      "id": "phraseology",
+      "kk": "Тұрақты тіркестер",
+      "title": {
+        "ru": "Фразеологизмы и пословицы",
+        "en": "Idioms and proverbs"
+      },
+      "level": "c1"
+    }
+  ]
+}
