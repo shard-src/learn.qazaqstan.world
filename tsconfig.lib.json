@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/lib/types.ts",
+    "src/lib/data.ts",
+    "src/lib/store.ts",
+    "src/lib/tasks.ts",
+    "src/lib/explain.js",
+    "src/lib/*.test.ts"
+  ]
+}

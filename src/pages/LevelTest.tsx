@@ -1,0 +1,446 @@
+import { ArrowLeft, Check, Clock, Layers, ListChecks, Target, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { dataClient, useAsync, useCourse } from '@/app/data'
+import { useI18n } from '@/app/i18n'
+import { navigate, useRoute } from '@/app/router'
+import { useStore } from '@/app/store'
+import { FeedbackPanel } from '@/components/ExplainPanel'
+import { Ring } from '@/components/Ring'
+import { StatTile } from '@/components/StatTile'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { isLevelId, nextLevel } from '@/lib/levels'
+import { buildLevelTest, questionOptions, scoreByTopic, testPercent, type TestQuestion } from '@/lib/leveltest'
+import { follow, useLoop } from '@/lib/living-ui'
+import { completeLevelTest, gradeWord, TEST_PASS } from '@/lib/store'
+import type { LevelId } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+interface Result {
+  ok: number
+  total: number
+  pct: number
+  seconds: number
+  xp0: number
+  questions: TestQuestion[]
+  answers: boolean[]
+}
+
+type Phase = 'intro' | 'run' | 'done'
+
+/** Тест уровня: 20 вопросов, порог 70 %, вопросы и варианты перемешиваются. */
+export function LevelTestPage() {
+  const route = useRoute()
+  const course = useCourse()
+  const { state, update } = useStore()
+  const { t } = useI18n()
+
+  const raw = route.segments[1] ?? ''
+  const level: LevelId | null = isLevelId(raw) ? raw : null
+  const ids = useMemo(
+    () => (level ? course.categories.filter((c) => c.level === level).map((c) => c.id) : []),
+    [course, level],
+  )
+
+  const { data, loading, error, retry } = useAsync(async () => {
+    if (!level) return null
+    const [bank, words] = await Promise.all([dataClient.levelTest(level), dataClient.words(ids)])
+    return { bank, words }
+  }, [level, ids])
+
+  const [phase, setPhase] = useState<Phase>('intro')
+  const [questions, setQuestions] = useState<TestQuestion[]>([])
+  const [index, setIndex] = useState(0)
+  const [answers, setAnswers] = useState<boolean[]>([])
+  const [picked, setPicked] = useState<number | null>(null)
+  const [result, setResult] = useState<Result | null>(null)
+  const started = useRef({ at: 0, xp: 0 })
+
+  const start = useCallback(() => {
+    if (!data || !level) return
+    const seen = state.tests[level]?.seen ?? []
+    setQuestions(buildLevelTest(data.bank, data.words, seen))
+    setIndex(0)
+    setAnswers([])
+    setPicked(null)
+    setResult(null)
+    started.current = { at: Date.now(), xp: state.xp }
+    setPhase('run')
+  }, [data, level, state.tests, state.xp])
+
+  const answer = (i: number) => {
+    const q = questions[index]
+    if (!q || picked !== null) return
+    const ok = i === q.correct
+    setPicked(i)
+    setAnswers((list) => [...list, ok])
+    // Словарный вопрос обновляет карточку слова: тест работает и на повторение.
+    if (q.wordId) update((s) => gradeWord(s, q.wordId as string, ok))
+  }
+
+  const next = () => {
+    if (picked === null || !level) return
+    if (index + 1 < questions.length) {
+      setIndex(index + 1)
+      setPicked(null)
+      return
+    }
+    const ok = answers.filter(Boolean).length
+    const pct = testPercent(ok, questions.length)
+    const keys = questions.map((q) => q.key)
+    update((s) => completeLevelTest(s, level, pct, keys))
+    setResult({
+      ok,
+      total: questions.length,
+      pct,
+      seconds: Math.max(0, Math.round((Date.now() - started.current.at) / 1000)),
+      xp0: started.current.xp,
+      questions,
+      answers,
+    })
+    setPhase('done')
+  }
+
+  // Клавиши: 1–4 — вариант, Enter — дальше, Esc — выход.
+  useEffect(() => {
+    if (phase !== 'run') return
+    const on = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        navigate('/levels')
+        return
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (e.key === 'Enter' && tag !== 'BUTTON' && picked !== null) {
+        e.preventDefault()
+        next()
+        return
+      }
+      if (e.key >= '1' && e.key <= '4') answer(Number(e.key) - 1)
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  })
+
+  const exit = () => navigate('/levels')
+
+  if (!level) {
+    return (
+      <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
+        <div className="clay flex flex-col items-start gap-4 p-6">
+          <h1 className="text-title">{t('test.notFound')}</h1>
+          <Button onClick={exit}>{t('test.result.levels')}</Button>
+        </div>
+      </main>
+    )
+  }
+
+  const done = phase === 'run' ? index + (picked !== null ? 1 : 0) : phase === 'done' ? questions.length : 0
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <TestHeader title={t('test.title') + ' ' + level.toUpperCase()} done={done} total={phase === 'intro' ? 0 : questions.length} onExit={exit} />
+
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6">
+        {error ? (
+          <div className="clay flex flex-col items-start gap-4 p-6">
+            <h1 className="text-title">{t('test.loadError')}</h1>
+            <Button onClick={retry}>{t('common.retry')}</Button>
+          </div>
+        ) : loading || !data ? (
+          <Skeleton className="h-72 w-full rounded-xl" />
+        ) : phase === 'intro' ? (
+          <Intro level={level} size={data.bank.size} pass={data.bank.pass} onStart={start} onExit={exit} />
+        ) : phase === 'done' && result ? (
+          <ResultView level={level} result={result} onAgain={start} onExit={exit} />
+        ) : (
+          <Question
+            key={index}
+            question={questions[index] as TestQuestion}
+            index={index}
+            total={questions.length}
+            picked={picked}
+            onPick={answer}
+            onNext={next}
+          />
+        )}
+      </main>
+    </div>
+  )
+}
+
+function TestHeader({ title, done, total, onExit }: { title: string; done: number; total: number; onExit: () => void }) {
+  const { t } = useI18n()
+  const fillRef = useRef<HTMLElement>(null)
+  const model = useRef({ v: 0, target: 0 })
+
+  const { kick } = useLoop((dt, calm) => {
+    const m = model.current
+    if (m.v === m.target) return false
+    m.v = follow(m.v, m.target, dt, 0.25, calm)
+    if (fillRef.current) fillRef.current.style.transform = `scaleX(${m.v.toFixed(4)})`
+    return m.v !== m.target
+  })
+
+  useEffect(() => {
+    model.current.target = total > 0 ? Math.min(1, done / total) : 0
+    kick()
+  }, [done, total, kick])
+
+  return (
+    <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
+      <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
+        <Button variant="ghost" size="sm" onClick={onExit}>
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {t('test.exit')}
+        </Button>
+        <span className="truncate text-sm font-medium">{title}</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={t('test.progress')}
+        aria-valuemin={0}
+        aria-valuemax={Math.max(1, total)}
+        aria-valuenow={done}
+        className="h-1.5 w-full overflow-hidden bg-muted"
+      >
+        <i ref={fillRef} className="block h-full origin-left bg-primary" style={{ transform: 'scaleX(0)' }} />
+      </div>
+    </header>
+  )
+}
+
+function Intro({
+  level,
+  size,
+  pass,
+  onStart,
+  onExit,
+}: {
+  level: LevelId
+  size: number
+  pass: number
+  onStart: () => void
+  onExit: () => void
+}) {
+  const { t } = useI18n()
+  const { state } = useStore()
+  const prev = state.tests[level]
+  const rules = [
+    { icon: ListChecks, text: t('test.ruleSize', { n: size }) },
+    { icon: Target, text: t('test.rulePass', { pct: pass }) },
+    { icon: Layers, text: t('test.ruleMix') },
+    { icon: Clock, text: t('test.ruleTime') },
+  ]
+
+  return (
+    <section className="clay clay-raised flex flex-col items-start gap-6 p-6 sm:p-8">
+      <div>
+        <h1 className="text-title">
+          {t('test.title')} {level.toUpperCase()}
+        </h1>
+        <p className="mt-2 max-w-[65ch] text-muted-foreground">{t('test.intro', { level: level.toUpperCase() })}</p>
+      </div>
+
+      <ul className="flex flex-col gap-2">
+        {rules.map((rule, i) => {
+          const Icon = rule.icon
+          return (
+            <li key={i} className="flex items-center gap-2">
+              <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>{rule.text}</span>
+            </li>
+          )
+        })}
+      </ul>
+
+      {prev ? (
+        <p className="num text-caption text-muted-foreground">
+          {t('test.previous', { pct: prev.last })} · {t('levels.testBest')}: {prev.best}%
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-3">
+        <Button size="lg" onClick={onStart}>
+          {t('test.start')}
+        </Button>
+        <Button variant="ghost" size="lg" onClick={onExit}>
+          {t('test.result.levels')}
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+function Question({
+  question,
+  index,
+  total,
+  picked,
+  onPick,
+  onNext,
+}: {
+  question: TestQuestion
+  index: number
+  total: number
+  picked: number | null
+  onPick: (i: number) => void
+  onNext: () => void
+}) {
+  const { lang, t } = useI18n()
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const answered = picked !== null
+  const ok = picked === question.correct
+  const options = questionOptions(question, lang)
+  const kk = 'kk' in question.options
+
+  useEffect(() => {
+    if (answered) nextRef.current?.focus({ preventScroll: true })
+  }, [answered])
+
+  return (
+    <div role="group" aria-label={t('test.stage')} className="clay flex flex-col gap-6 p-5 sm:p-8">
+      <div className="flex items-center justify-between gap-3">
+        <Badge variant="secondary">{t('test.kind.' + question.kind)}</Badge>
+        <span className="num text-caption text-muted-foreground">
+          {index + 1} / {total}
+        </span>
+      </div>
+
+      <p className="text-title">{question.q[lang]}</p>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {options.map((option, i) => {
+          const state = !answered ? undefined : i === question.correct ? 'right' : i === picked ? 'wrong' : undefined
+          return (
+            <button
+              key={i}
+              type="button"
+              className={cn('option', kk && 'kk')}
+              data-option={i + 1}
+              data-state={state}
+              disabled={answered}
+              aria-pressed={picked === i}
+              onClick={() => onPick(i)}
+            >
+              <span className="num grid size-6 shrink-0 place-items-center rounded-sm border text-caption" aria-hidden="true">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1">{option}</span>
+              {state === 'right' ? <Check className="size-4 shrink-0 text-success" aria-hidden="true" /> : null}
+              {state === 'wrong' ? <X className="size-4 shrink-0 text-destructive" aria-hidden="true" /> : null}
+            </button>
+          )
+        })}
+      </div>
+
+      {answered ? (
+        <>
+          <FeedbackPanel ok={ok} title={ok ? t('test.correct') : t('test.wrong')}>
+            <p className="mt-1">
+              <strong className="font-medium">{t('test.why')}:</strong> {question.why[lang]}
+            </p>
+          </FeedbackPanel>
+          <div>
+            <Button ref={nextRef} onClick={onNext}>
+              {index + 1 >= total ? t('test.finish') : t('test.next')}
+            </Button>
+          </div>
+        </>
+      ) : null}
+
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {answered ? (ok ? t('test.correct') : t('test.wrong')) + '. ' + question.why[lang] : ''}
+      </div>
+    </div>
+  )
+}
+
+function ResultView({
+  level,
+  result,
+  onAgain,
+  onExit,
+}: {
+  level: LevelId
+  result: Result
+  onAgain: () => void
+  onExit: () => void
+}) {
+  const { lang, t } = useI18n()
+  const course = useCourse()
+  const { state } = useStore()
+  const passed = result.pct >= TEST_PASS
+  const next = nextLevel(level)
+  const time = Math.floor(result.seconds / 60) + ':' + String(result.seconds % 60).padStart(2, '0')
+  const name = (topic: string): string =>
+    course.grammar.find((g) => g.id === topic)?.title[lang] ??
+    course.categories.find((c) => c.id === topic)?.name[lang] ??
+    t('test.topic.text')
+  // Раздел грамматики и тема курса могут называться одинаково: строки с одним названием складываются.
+  const topics = (() => {
+    const map = new Map<string, { title: string; ok: number; total: number }>()
+    for (const item of scoreByTopic(result.questions, result.answers)) {
+      const title = name(item.topic)
+      const row = map.get(title) ?? { title, ok: 0, total: 0 }
+      row.ok += item.ok
+      row.total += item.total
+      map.set(title, row)
+    }
+    return Array.from(map.values()).sort((a, b) => a.ok / a.total - b.ok / b.total || b.total - a.total)
+  })()
+
+  return (
+    <section className="clay clay-raised flex flex-col items-center gap-6 p-6 text-center sm:p-10">
+      <Ring value={result.pct} max={100} size={132} stroke={12} label={t('test.result.accuracy')} valueClassName="text-title" />
+
+      <div>
+        <h1 className="text-title">{t(passed ? 'test.result.passed' : 'test.result.failed', { level: level.toUpperCase() })}</h1>
+        <p className="mt-1 max-w-[60ch] text-muted-foreground">
+          {passed
+            ? t('test.result.passedHint', { level: level.toUpperCase() })
+            : t('test.result.failedHint', { gap: TEST_PASS - result.pct, pass: TEST_PASS })}
+        </p>
+      </div>
+
+      <div className="grid w-full max-w-md grid-cols-3 gap-3">
+        <StatTile value={result.ok + ' / ' + result.total} label={t('test.result.correct')} />
+        <StatTile value={'+' + (state.xp - result.xp0)} label={t('test.result.xp')} />
+        <StatTile value={time} label={t('test.result.time')} />
+      </div>
+
+      <div className="w-full max-w-md text-left">
+        <h2 className="text-heading">{t('test.result.topics')}</h2>
+        <ul className="mt-3 flex flex-col gap-2">
+          {topics.map((topic) => (
+            <li key={topic.title} className="flex items-center gap-3">
+              <span className="min-w-0 flex-1 truncate text-sm">{topic.title}</span>
+              <span className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <i
+                  className="block h-full origin-left rounded-full bg-primary"
+                  style={{ transform: `scaleX(${topic.ok / topic.total})` }}
+                />
+              </span>
+              <span className="num w-10 shrink-0 text-right text-caption text-muted-foreground">
+                {topic.ok}/{topic.total}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <Button onClick={onAgain}>{t('test.result.again')}</Button>
+        {passed && next ? (
+          <Button variant="outline" onClick={() => navigate('/test/' + next)}>
+            {t('test.result.next', { level: next.toUpperCase() })}
+          </Button>
+        ) : null}
+        <Button variant="ghost" onClick={onExit}>
+          {t('test.result.levels')}
+        </Button>
+      </div>
+    </section>
+  )
+}

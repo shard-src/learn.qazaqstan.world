@@ -1,0 +1,921 @@
+import { ArrowLeft, Check, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { createExplainer } from '@/lib/explain.js'
+import { dataClient, useAsync, useCourse } from '@/app/data'
+import { useI18n } from '@/app/i18n'
+import { navigate, useRoute } from '@/app/router'
+import { useStore } from '@/app/store'
+import { Blocks, type BlockItem } from '@/components/Blocks'
+import { ExplainPanel, FeedbackPanel, type Explanation } from '@/components/ExplainPanel'
+import { GrammarSheet } from '@/components/GrammarSheet'
+import { Ring } from '@/components/Ring'
+import { SpeakButton } from '@/components/SpeakButton'
+import { StatTile } from '@/components/StatTile'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { follow, useLoop } from '@/lib/living-ui'
+import { completeLesson, gradeNoWord, gradeWord } from '@/lib/store'
+import {
+  lessonTasks,
+  normalizeAnswer,
+  practiceTasks,
+  quizOptions,
+  sentenceItem,
+  shuffle,
+  type PracticeMode,
+  type Task,
+} from '@/lib/tasks'
+import type { CategoryData, Course, Pool } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+type Explainer = ReturnType<typeof createExplainer>
+
+const MODE_IDS: PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'mix']
+
+interface Spec {
+  kind: 'lesson' | 'practice'
+  catId: string
+  lessonIndex: number
+  number: number
+  mode: PracticeMode | null
+}
+
+interface Session {
+  title: string
+  tasks: Task[]
+  index: number
+  ok: number
+  bad: number
+  mistakes: Task[]
+  startedAt: number
+  xp0: number
+  finished: boolean
+  pct: number
+}
+
+/** Занятие: урок темы или тренировка в выбранном режиме. */
+export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
+  const route = useRoute()
+  const course = useCourse()
+  const { state, update } = useStore()
+  const { lang, t } = useI18n()
+  const [session, setSession] = useState<Session | null>(null)
+  const [grammarId, setGrammarId] = useState<string | null>(null)
+
+  const spec = useMemo<Spec | null>(() => {
+    if (kind === 'lesson') {
+      const catId = route.segments[1] ?? ''
+      const number = Number(route.segments[2])
+      const exists = course.categories.some((c) => c.id === catId)
+      if (!exists || !Number.isInteger(number) || number < 1 || number > course.lessonsPerCategory) return null
+      return { kind, catId, lessonIndex: number - 1, number, mode: null }
+    }
+    const mode = route.segments[1] as PracticeMode | undefined
+    const catId = route.segments[2] ?? 'all'
+    if (!mode || !MODE_IDS.includes(mode)) return null
+    if (catId !== 'all' && !course.categories.some((c) => c.id === catId)) return null
+    return { kind, catId, lessonIndex: -1, number: 0, mode }
+  }, [kind, route.segments, course])
+
+  const { data, loading, error, retry } = useAsync(async () => {
+    if (!spec) return null
+    const dicts = dataClient.explainDictionaries()
+    const content = spec.catId === 'all' ? dataClient.allCategories() : dataClient.category(spec.catId)
+    const [d, c] = await Promise.all([dicts, content])
+    return { ...d, content: c }
+  }, [spec?.kind, spec?.catId])
+
+  const explainer = useMemo<Explainer | null>(
+    () => (data ? createExplainer({ endings: data.endings, stems: data.stems, grammar: course.grammar }) : null),
+    [data, course],
+  )
+
+  const title = useMemo(() => {
+    if (!spec) return t('lesson.notFound')
+    if (spec.kind === 'lesson') {
+      const cat = course.categories.find((c) => c.id === spec.catId)
+      return `${t('course.lesson', { n: spec.number })} · ${cat ? cat.name[lang] : ''}`
+    }
+    return t(`practice.mode.${spec.mode}`)
+  }, [spec, course, lang, t])
+
+  // Свежие значения читаем из ref, чтобы смена языка или прогресса не пересоздавала занятие.
+  const latest = useRef({ state, title })
+  useEffect(() => {
+    latest.current = { state, title }
+  })
+
+  const start = useCallback(() => {
+    if (!data || !spec) return
+    const { state: now, title: currentTitle } = latest.current
+    const content = data.content
+    const pool: Pool = Array.isArray(content)
+      ? {
+          words: content.flatMap((c) => c.words),
+          morph: content.flatMap((c) => c.morph),
+          quiz: content.flatMap((c) => c.quiz),
+        }
+      : { words: content.words, morph: content.morph, quiz: content.quiz }
+    const tasks =
+      spec.kind === 'lesson'
+        ? lessonTasks(course, content as CategoryData, spec.lessonIndex)
+        : practiceTasks(spec.mode as PracticeMode, pool, now)
+    setSession({
+      title: currentTitle,
+      tasks,
+      index: 0,
+      ok: 0,
+      bad: 0,
+      mistakes: [],
+      startedAt: Date.now(),
+      xp0: now.xp,
+      finished: tasks.length === 0,
+      pct: 0,
+    })
+  }, [data, spec, course])
+
+  useEffect(() => {
+    start()
+  }, [start])
+
+  useEffect(() => {
+    setSession((s) => (s ? { ...s, title } : s))
+  }, [title])
+
+  const exit = useCallback(() => navigate(kind === 'lesson' ? '/' : '/practice'), [kind])
+
+  const record = (ok: boolean) => {
+    if (!session) return
+    const task = session.tasks[session.index]
+    setSession({
+      ...session,
+      ok: session.ok + (ok ? 1 : 0),
+      bad: session.bad + (ok ? 0 : 1),
+      mistakes: ok || !task ? session.mistakes : [...session.mistakes, task],
+    })
+  }
+
+  const next = () => {
+    if (!session) return
+    if (session.index + 1 < session.tasks.length) {
+      setSession({ ...session, index: session.index + 1 })
+      return
+    }
+    const pct = Math.round((session.ok / session.tasks.length) * 100)
+    if (spec?.kind === 'lesson') update((s) => completeLesson(s, spec.catId, spec.lessonIndex, pct))
+    setSession({ ...session, finished: true, pct })
+  }
+
+  const retryMistakes = () => {
+    if (!session) return
+    setSession({
+      ...session,
+      tasks: session.mistakes,
+      index: 0,
+      ok: 0,
+      bad: 0,
+      mistakes: [],
+      startedAt: Date.now(),
+      xp0: state.xp,
+      finished: false,
+      pct: 0,
+    })
+  }
+
+  if (!spec) {
+    return (
+      <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
+        <div className="clay flex flex-col items-start gap-4 p-6">
+          <h1 className="text-title">{t('lesson.notFound')}</h1>
+          <Button onClick={exit}>{kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}</Button>
+        </div>
+      </main>
+    )
+  }
+
+  const busy = loading || (!error && (!data || !session || !explainer))
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <SessionHeader title={title} done={session && !session.finished ? session.index : 0} total={session?.tasks.length ?? 0} onExit={exit} />
+
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6">
+        {error ? (
+          <div className="clay flex flex-col items-start gap-4 p-6">
+            <h1 className="text-title">{t('lesson.loadError')}</h1>
+            <Button onClick={retry}>{t('common.retry')}</Button>
+          </div>
+        ) : busy || !session || !explainer ? (
+          <Skeleton className="h-72 w-full rounded-xl" />
+        ) : session.finished ? (
+          <Summary
+            session={session}
+            course={course}
+            spec={spec}
+            onRetryMistakes={retryMistakes}
+            onAgain={start}
+            onExit={exit}
+          />
+        ) : (
+          <Stage
+            session={session}
+            course={course}
+            explainer={explainer}
+            onResult={record}
+            onNext={next}
+            onExit={exit}
+            onOpenGrammar={setGrammarId}
+          />
+        )}
+      </main>
+
+      <GrammarSheet grammarId={grammarId} onClose={() => setGrammarId(null)} />
+    </div>
+  )
+}
+
+function SessionHeader({
+  title,
+  done,
+  total,
+  onExit,
+}: {
+  title: string
+  done: number
+  total: number
+  onExit: () => void
+}) {
+  const { t } = useI18n()
+  return (
+    <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
+      <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
+        <Button variant="ghost" size="sm" onClick={onExit}>
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {t('lesson.exit')}
+        </Button>
+        <span className="truncate text-sm font-medium">{title}</span>
+      </div>
+      <SessionBar value={done} max={total} />
+    </header>
+  )
+}
+
+/** Полоса хода занятия: идёт к цели через follow и засыпает. */
+function SessionBar({ value, max }: { value: number; max: number }) {
+  const { t } = useI18n()
+  const fillRef = useRef<HTMLElement>(null)
+  const model = useRef({ v: 0, target: 0 })
+
+  const { kick } = useLoop((dt, calm) => {
+    const m = model.current
+    if (m.v === m.target) return false
+    m.v = follow(m.v, m.target, dt, 0.25, calm)
+    if (fillRef.current) fillRef.current.style.transform = `scaleX(${m.v.toFixed(4)})`
+    return m.v !== m.target
+  })
+
+  useEffect(() => {
+    model.current.target = max > 0 ? Math.min(1, value / max) : 0
+    kick()
+  }, [value, max, kick])
+
+  return (
+    <div
+      role="progressbar"
+      aria-label={t('lesson.progress')}
+      aria-valuemin={0}
+      aria-valuemax={Math.max(1, max)}
+      aria-valuenow={value}
+      className="h-1.5 w-full overflow-hidden bg-muted"
+    >
+      <i ref={fillRef} className="block h-full origin-left bg-primary" style={{ transform: 'scaleX(0)' }} />
+    </div>
+  )
+}
+
+function Stage({
+  session,
+  course,
+  explainer,
+  onResult,
+  onNext,
+  onExit,
+  onOpenGrammar,
+}: {
+  session: Session
+  course: Course
+  explainer: Explainer
+  onResult: (ok: boolean) => void
+  onNext: () => void
+  onExit: () => void
+  onOpenGrammar: (id: string) => void
+}) {
+  const { t } = useI18n()
+  const stageRef = useRef<HTMLDivElement>(null)
+  const primaryRef = useRef<HTMLButtonElement>(null)
+  const liveRef = useRef<HTMLDivElement>(null)
+  const task = session.tasks[session.index] as Task
+  const total = session.tasks.length
+  const isLast = session.index + 1 >= total
+
+  // Клавиши: Ctrl+Enter — главное действие, 1–4 — вариант, ←/→ — оценка карточки, Esc — выход.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const stage = stageRef.current
+      if (!stage) return
+      // Пока открыта панель грамматики, клавиши принадлежат ей: Esc закрывает панель, а не занятие.
+      if (document.querySelector('[role="dialog"]')) return
+      if (e.key === 'Escape') {
+        onExit()
+        return
+      }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault()
+        primaryRef.current?.click()
+        return
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (e.key >= '1' && e.key <= '4') {
+        stage.querySelector<HTMLElement>(`[data-option="${e.key}"]`)?.click()
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        stage.querySelector<HTMLElement>(`[data-card-grade="${e.key === 'ArrowLeft' ? 'bad' : 'ok'}"]`)?.click()
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [onExit])
+
+  return (
+    <>
+      <div
+        ref={stageRef}
+        tabIndex={-1}
+        role="group"
+        aria-label={t('lesson.stage')}
+        className="clay flex flex-col gap-6 p-5 outline-none sm:p-8"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <Badge variant="secondary">{t(`lesson.kind.${task.kind}`)}</Badge>
+          <span className="num text-caption text-muted-foreground">
+            {t('lesson.count', { i: session.index + 1, n: total })}
+          </span>
+        </div>
+
+        <TaskView
+          key={`${session.index}:${task.key}`}
+          task={task}
+          course={course}
+          explainer={explainer}
+          primaryRef={primaryRef}
+          liveRef={liveRef}
+          stageRef={stageRef}
+          isLast={isLast}
+          onResult={onResult}
+          onNext={onNext}
+          onOpenGrammar={onOpenGrammar}
+        />
+      </div>
+      <div ref={liveRef} className="sr-only" aria-live="polite" aria-atomic="true" />
+    </>
+  )
+}
+
+interface ViewProps {
+  checked: boolean
+  ok: boolean
+  grade: (wordId: string | null, good: boolean) => void
+  onNext: () => void
+  nextLabel: string
+  primaryRef: RefObject<HTMLButtonElement | null>
+}
+
+function TaskView({
+  task,
+  course,
+  explainer,
+  primaryRef,
+  liveRef,
+  stageRef,
+  isLast,
+  onResult,
+  onNext,
+  onOpenGrammar,
+}: {
+  task: Task
+  course: Course
+  explainer: Explainer
+  primaryRef: RefObject<HTMLButtonElement | null>
+  liveRef: RefObject<HTMLDivElement | null>
+  stageRef: RefObject<HTMLDivElement | null>
+  isLast: boolean
+  onResult: (ok: boolean) => void
+  onNext: () => void
+  onOpenGrammar: (id: string) => void
+}) {
+  const { t } = useI18n()
+  const { update } = useStore()
+  const [checked, setChecked] = useState(false)
+  const [ok, setOk] = useState(false)
+
+  const focusFirst = useCallback(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const target =
+      stage.querySelector<HTMLElement>('[data-autofocus]') ??
+      stage.querySelector<HTMLElement>('button.word-block:not(:disabled)') ??
+      stage
+    target.focus({ preventScroll: true })
+  }, [stageRef])
+
+  useEffect(() => {
+    focusFirst()
+  }, [focusFirst])
+
+  useEffect(() => {
+    if (checked) primaryRef.current?.focus({ preventScroll: true })
+  }, [checked, primaryRef])
+
+  const grade = (wordId: string | null, good: boolean) => {
+    if (checked) return
+    setChecked(true)
+    setOk(good)
+    update((s) => (wordId ? gradeWord(s, wordId, good) : gradeNoWord(s, good)))
+    onResult(good)
+    if (liveRef.current) liveRef.current.textContent = good ? t('lesson.correct') : t('lesson.wrong')
+  }
+
+  const view: ViewProps = { checked, ok, grade, onNext, nextLabel: isLast ? t('lesson.finish') : t('lesson.next'), primaryRef }
+
+  switch (task.kind) {
+    case 'card':
+      return <CardView task={task} {...view} />
+    case 'choice':
+      return <ChoiceView task={task} {...view} />
+    case 'type':
+      return <TypeView task={task} {...view} />
+    case 'sentence':
+    case 'morph':
+      return (
+        <BlocksView
+          task={task}
+          course={course}
+          explainer={explainer}
+          onOpenGrammar={onOpenGrammar}
+          liveRef={liveRef}
+          {...view}
+        />
+      )
+    case 'quiz':
+      return <QuizView task={task} {...view} />
+  }
+}
+
+function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'card' }> } & ViewProps) {
+  const { lang, t } = useI18n()
+  const [flipped, setFlipped] = useState(false)
+  const word = task.word
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flip mx-auto w-full max-w-md" data-flipped={flipped ? 'true' : 'false'}>
+        <button
+          type="button"
+          className="flip-inner w-full text-left"
+          disabled={checked}
+          onClick={() => setFlipped((f) => !f)}
+          aria-label={flipped ? word[lang].w : `${word.kk}. ${t('lesson.card.tapToFlip')}`}
+        >
+          <span
+            className="flip-face clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
+            aria-hidden={flipped}
+          >
+            <span className="kk text-display">{word.kk}</span>
+            <span className="kk text-muted-foreground">{word.ex}</span>
+            <span className="text-caption text-muted-foreground">{t('lesson.card.tapToFlip')}</span>
+          </span>
+          <span
+            className="flip-face flip-back clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
+            aria-hidden={!flipped}
+          >
+            <span className="text-title">{word[lang].w}</span>
+            <span className="text-muted-foreground">{word[lang].ex}</span>
+          </span>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        {checked ? (
+          <Button ref={primaryRef} data-autofocus onClick={onNext}>
+            {nextLabel}
+          </Button>
+        ) : !flipped ? (
+          <Button ref={primaryRef} data-autofocus onClick={() => setFlipped(true)}>
+            {t('lesson.card.flip')}
+          </Button>
+        ) : (
+          <>
+            <Button variant="outline" data-card-grade="bad" onClick={() => grade(word.id, false)}>
+              {t('lesson.card.didntKnow')}
+            </Button>
+            <Button ref={primaryRef} data-autofocus data-card-grade="ok" onClick={() => grade(word.id, true)}>
+              {t('lesson.card.knew')}
+            </Button>
+          </>
+        )}
+      </div>
+
+      {checked ? (
+        <FeedbackPanel ok={ok} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+          <p className="mt-1">
+            <span className="kk">{word.kk}</span> — {word[lang].w}
+          </p>
+          <p className="text-muted-foreground">
+            <span className="kk">{word.ex}</span> — {word[lang].ex}
+          </p>
+        </FeedbackPanel>
+      ) : null}
+    </div>
+  )
+}
+
+function Options({
+  prompt,
+  promptKk,
+  options,
+  correct,
+  picked,
+  checked,
+  onPick,
+  speak,
+}: {
+  prompt: string
+  promptKk?: boolean
+  options: string[]
+  correct: number
+  picked: number | null
+  checked: boolean
+  onPick: (index: number) => void
+  speak?: string
+}) {
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex items-start gap-2">
+        <p className={cn('text-title', promptKk && 'kk')}>{prompt}</p>
+        {speak ? <SpeakButton text={speak} /> : null}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {options.map((option, i) => {
+          const state = !checked ? undefined : i === correct ? 'right' : i === picked ? 'wrong' : undefined
+          return (
+            <button
+              key={i}
+              type="button"
+              className="option"
+              data-option={i + 1}
+              data-state={state}
+              data-autofocus={i === 0 ? true : undefined}
+              disabled={checked}
+              aria-pressed={picked === i}
+              onClick={() => onPick(i)}
+            >
+              <span className="num grid size-6 shrink-0 place-items-center rounded-sm border text-caption" aria-hidden="true">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1">{option}</span>
+              {state === 'right' ? <Check className="size-4 shrink-0 text-success" aria-hidden="true" /> : null}
+              {state === 'wrong' ? <X className="size-4 shrink-0 text-destructive" aria-hidden="true" /> : null}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function ChoiceView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'choice' }> } & ViewProps) {
+  const { lang, t } = useI18n()
+  const [picked, setPicked] = useState<number | null>(null)
+  const word = task.word
+  const toKk = task.dir === 'toKk'
+  const options = task.options.map((w) => (toKk ? w.kk : w[lang].w))
+
+  const pick = (i: number) => {
+    if (checked) return
+    setPicked(i)
+    grade(word.id, i === task.correct)
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-caption text-muted-foreground">{t(toKk ? 'lesson.choice.toKk' : 'lesson.choice.fromKk')}</p>
+      <Options
+        prompt={toKk ? word[lang].w : word.kk}
+        promptKk={!toKk}
+        options={options}
+        correct={task.correct}
+        picked={picked}
+        checked={checked}
+        onPick={pick}
+        speak={word.kk}
+      />
+      {checked ? (
+        <>
+          <FeedbackPanel ok={ok} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            <p className="mt-1">
+              <span className="kk">{word.kk}</span> — {word[lang].w}
+            </p>
+            <p className="text-muted-foreground">
+              <span className="kk">{word.ex}</span> — {word[lang].ex}
+            </p>
+          </FeedbackPanel>
+          <div>
+            <Button ref={primaryRef} onClick={onNext}>
+              {nextLabel}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'quiz' }> } & ViewProps) {
+  const { lang, t } = useI18n()
+  const [picked, setPicked] = useState<number | null>(null)
+  const raw = quizOptions(task.item, lang)
+  // В данных правильный вариант всегда первый: перемешиваем один раз на экземпляр задания.
+  const [order] = useState(() => shuffle(raw.map((_, i) => i)))
+  const options = order.map((i) => raw[i] ?? '')
+  const correct = order.indexOf(task.item.correct)
+
+  const pick = (i: number) => {
+    if (checked) return
+    setPicked(i)
+    grade(null, i === correct)
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Options
+        prompt={task.item[lang].q}
+        options={options}
+        correct={correct}
+        picked={picked}
+        checked={checked}
+        onPick={pick}
+      />
+      {checked ? (
+        <>
+          <FeedbackPanel ok={ok} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            {task.item[lang].why ? (
+              <p className="mt-1">
+                <strong className="font-medium">{t('lesson.quizWhy')}:</strong> {task.item[lang].why}
+              </p>
+            ) : null}
+          </FeedbackPanel>
+          <div>
+            <Button ref={primaryRef} onClick={onNext}>
+              {nextLabel}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function TypeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'type' }> } & ViewProps) {
+  const { lang, t } = useI18n()
+  const [value, setValue] = useState('')
+  const word = task.word
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (checked || !value.trim()) return
+    grade(word.id, normalizeAnswer(value) === normalizeAnswer(word.kk))
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <label htmlFor="type-answer" className="text-caption text-muted-foreground">
+          {t('lesson.type.prompt')}
+        </label>
+        <p className="text-title">{word[lang].w}</p>
+      </div>
+
+      <Input
+        id="type-answer"
+        data-autofocus
+        className="kk h-12 text-lg"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        disabled={checked}
+        autoComplete="off"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        placeholder={t('lesson.type.placeholder')}
+      />
+
+      {checked ? (
+        <>
+          <FeedbackPanel ok={ok} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            <p className="mt-1">
+              {t('lesson.answerIs')}: <span className="kk">{word.kk}</span>
+            </p>
+            <p className="text-muted-foreground">
+              <span className="kk">{word.ex}</span> — {word[lang].ex}
+            </p>
+          </FeedbackPanel>
+          <div>
+            <Button type="button" ref={primaryRef} onClick={onNext}>
+              {nextLabel}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div>
+          <Button type="submit" ref={primaryRef} disabled={!value.trim()}>
+            {t('lesson.check')}
+          </Button>
+        </div>
+      )}
+    </form>
+  )
+}
+
+function BlocksView({
+  task,
+  course,
+  explainer,
+  checked,
+  grade,
+  onNext,
+  nextLabel,
+  primaryRef,
+  liveRef,
+  onOpenGrammar,
+}: { task: Extract<Task, { kind: 'sentence' | 'morph' }> } & ViewProps & {
+  course: Course
+  explainer: Explainer
+  liveRef: RefObject<HTMLDivElement | null>
+  onOpenGrammar: (id: string) => void
+}) {
+  const { lang, t } = useI18n()
+  const { state } = useStore()
+  const [answer, setAnswer] = useState<number[]>([])
+  const [result, setResult] = useState<Explanation | null>(null)
+  const [showSolution, setShowSolution] = useState(false)
+
+  const sentence = task.kind === 'sentence'
+  const bank = useMemo<BlockItem[]>(
+    () =>
+      task.kind === 'sentence'
+        ? task.bank.map((p) => ({ text: p.text, punct: p.punct }))
+        : task.bank.map((b) => ({ text: b, affix: b.startsWith('-') })),
+    [task],
+  )
+  const correct = task.kind === 'sentence' ? task.parts.map((p) => p.text) : task.item.blocks
+  const chosen = answer.map((i) => bank[i]?.text ?? '')
+  const marks = checked ? chosen.map((text, i) => (text === correct[i] ? ('right' as const) : ('wrong' as const))) : undefined
+  const prompt = task.kind === 'sentence' ? task.word[lang].ex : task.item[lang].prompt
+
+  const check = () => {
+    if (checked || answer.length === 0) return
+    const item = task.kind === 'sentence' ? sentenceItem(task) : task.item
+    const r = explainer.explain(item, chosen, lang)
+    setResult(r)
+    grade(task.kind === 'sentence' ? task.word.id : null, r.ok)
+    if (!r.ok && liveRef.current) {
+      liveRef.current.textContent = `${t('lesson.wrong')}. ${r.issues[0]?.reason ?? ''}`
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <p className="text-title">{prompt}</p>
+
+      <Blocks
+        bank={bank}
+        answer={answer}
+        onChange={setAnswer}
+        checked={checked}
+        marks={marks}
+        hidePunct={sentence && state.hidePunct}
+        labels={{
+          answer: t('lesson.blocks.answer'),
+          bank: t('lesson.blocks.bank'),
+          empty: t('lesson.blocks.empty'),
+          keys: t('lesson.blocks.keys'),
+          right: t('lesson.right'),
+          wrong: t('lesson.wrong'),
+        }}
+      />
+
+      <div>
+        {checked ? (
+          <Button ref={primaryRef} onClick={onNext}>
+            {nextLabel}
+          </Button>
+        ) : (
+          <Button ref={primaryRef} onClick={check} disabled={answer.length === 0}>
+            {t('lesson.check')}
+          </Button>
+        )}
+      </div>
+
+      {result ? (
+        <ExplainPanel
+          result={result}
+          lang={lang}
+          grammar={course.grammar}
+          onOpenGrammar={onOpenGrammar}
+          showSolution={showSolution}
+          onToggleSolution={() => setShowSolution((v) => !v)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function Summary({
+  session,
+  course,
+  spec,
+  onRetryMistakes,
+  onAgain,
+  onExit,
+}: {
+  session: Session
+  course: Course
+  spec: Spec
+  onRetryMistakes: () => void
+  onAgain: () => void
+  onExit: () => void
+}) {
+  const { t } = useI18n()
+  const { state } = useStore()
+  const [now] = useState(() => Date.now())
+  const total = session.tasks.length
+  const xp = state.xp - session.xp0
+  const seconds = Math.max(0, Math.round((now - session.startedAt) / 1000))
+  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  const hasNextLesson = spec.kind === 'lesson' && spec.number < course.lessonsPerCategory
+
+  return (
+    <section className="clay clay-raised flex flex-col items-center gap-6 p-6 text-center sm:p-10">
+      <Ring
+        value={session.pct}
+        max={100}
+        size={132}
+        stroke={12}
+        label={t('lesson.summary.accuracy')}
+        valueClassName="text-title"
+      />
+      <div>
+        <h1 className="text-title">
+          {spec.kind === 'lesson' ? t('lesson.summary.lessonDone', { n: spec.number }) : t('lesson.summary.title')}
+        </h1>
+        <p className="mt-1 text-muted-foreground">
+          {total === 0
+            ? t('lesson.empty')
+            : session.mistakes.length === 0
+              ? t('lesson.summary.noMistakes')
+              : t('lesson.summary.accuracy') + ': ' + session.pct + '%'}
+        </p>
+      </div>
+
+      <div className="grid w-full max-w-md grid-cols-3 gap-3">
+        <StatTile value={`${session.ok} / ${total}`} label={t('lesson.summary.correct')} />
+        <StatTile value={`+${xp}`} label={t('lesson.summary.xp')} />
+        <StatTile value={time} label={t('lesson.summary.time')} />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        {session.mistakes.length > 0 ? (
+          <Button onClick={onRetryMistakes}>{t('lesson.summary.retry')}</Button>
+        ) : null}
+        {hasNextLesson ? (
+          <Button
+            variant={session.mistakes.length > 0 ? 'outline' : 'default'}
+            onClick={() => navigate(`/lesson/${spec.catId}/${spec.number + 1}`)}
+          >
+            {t('lesson.summary.nextLesson')}
+          </Button>
+        ) : null}
+        {total > 0 ? (
+          <Button variant="outline" onClick={onAgain}>
+            {t('lesson.summary.again')}
+          </Button>
+        ) : null}
+        <Button variant="ghost" onClick={onExit}>
+          {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
+        </Button>
+      </div>
+    </section>
+  )
+}
