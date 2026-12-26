@@ -1,0 +1,121 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useI18n } from '@/app/i18n'
+import { useFinish, type GameProps } from '@/components/games/shared'
+import { pickWords } from '@/lib/games'
+import { shuffle } from '@/lib/tasks'
+import type { Word } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+const SECONDS = 60
+const POOL = 200
+
+interface Question {
+  word: Word
+  options: Word[]
+  correct: number
+  toKk: boolean
+}
+
+function makeQuestion(pool: readonly Word[], rng: () => number = Math.random): Question {
+  const word = pool[Math.floor(rng() * pool.length)] as Word
+  const peers = pool.filter((w) => w.id !== word.id && w.ru.w.toLowerCase() !== word.ru.w.toLowerCase())
+  const options = shuffle([word, ...shuffle(peers).slice(0, 3)])
+  return { word, options, correct: options.indexOf(word), toKk: rng() < 0.5 }
+}
+
+/** Игра «Скорость»: 60 секунд на выбор верного перевода. */
+export function SpeedGame({ words, lang, onFinish }: GameProps) {
+  const { t } = useI18n()
+  const finish = useFinish(onFinish)
+  const pool = useMemo(() => pickWords(words, POOL), [words])
+  const [question, setQuestion] = useState(() => makeQuestion(pool))
+  const [score, setScore] = useState(0)
+  const [streak, setStreak] = useState(0)
+  const [left, setLeft] = useState(SECONDS)
+  const scoreRef = useRef(0)
+  const over = useRef(false)
+
+  useEffect(() => {
+    const end = Date.now() + SECONDS * 1000
+    const timer = window.setInterval(() => {
+      const rest = Math.max(0, Math.ceil((end - Date.now()) / 1000))
+      setLeft(rest)
+      if (rest <= 0) {
+        window.clearInterval(timer)
+        if (!over.current) {
+          over.current = true
+          finish(scoreRef.current, scoreRef.current * 4)
+        }
+      }
+    }, 250)
+    return () => window.clearInterval(timer)
+  }, [finish])
+
+  const answer = (i: number) => {
+    if (over.current || left <= 0) return
+    const ok = i === question.correct
+    const next = scoreRef.current + (ok ? 1 : 0)
+    scoreRef.current = next
+    setScore(next)
+    setStreak((s) => (ok ? s + 1 : 0))
+    setQuestion(makeQuestion(pool))
+  }
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key >= '1' && e.key <= '4') answer(Number(e.key) - 1)
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  })
+
+  const optionText = (w: Word): string => (question.toKk ? w.kk : w[lang].w)
+
+  return (
+    <section className="clay flex flex-col gap-5 p-5 sm:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="num text-caption text-muted-foreground">
+          {t('games.speed.time')}: {left} {t('games.unit.seconds')}
+        </p>
+        <p className="num text-caption text-muted-foreground">
+          {t('games.speed.streak')}: {streak} · {t('games.speed.score')}: {score}
+        </p>
+      </div>
+
+      <div
+        role="progressbar"
+        aria-label={t('games.speed.time')}
+        aria-valuemin={0}
+        aria-valuemax={SECONDS}
+        aria-valuenow={left}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+      >
+        <i
+          className="block h-full origin-left rounded-full bg-primary transition-transform duration-300 ease-linear"
+          style={{ transform: `scaleX(${left / SECONDS})` }}
+        />
+      </div>
+
+      <p className={cn('text-display', !question.toKk && 'kk')}>
+        {question.toKk ? question.word[lang].w : question.word.kk}
+      </p>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {question.options.map((option, i) => (
+          <button
+            key={option.id}
+            type="button"
+            className={cn('option', question.toKk && 'kk')}
+            data-option={i + 1}
+            onClick={() => answer(i)}
+          >
+            <span className="num grid size-6 shrink-0 place-items-center rounded-sm border text-caption" aria-hidden="true">
+              {i + 1}
+            </span>
+            <span className="min-w-0 flex-1">{optionText(option)}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}

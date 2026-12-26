@@ -1,0 +1,209 @@
+import { BookOpen, ChartColumn, Dumbbell, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Star, Sun } from 'lucide-react'
+import { useSyncExternalStore, type ReactNode } from 'react'
+import { useI18n } from '@/app/i18n'
+import { Link, useRoute } from '@/app/router'
+import { useStore } from '@/app/store'
+import { Ring } from '@/components/Ring'
+import { currentStreak, todayCount } from '@/lib/store'
+import type { Lang } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+const NAV = [
+  { to: '/', key: 'nav.course', icon: BookOpen },
+  { to: '/levels', key: 'nav.levels', icon: Gauge },
+  { to: '/practice', key: 'nav.practice', icon: Dumbbell },
+  { to: '/games', key: 'nav.games', icon: Gamepad2 },
+  { to: '/dict', key: 'nav.dict', icon: Library },
+  { to: '/grammar', key: 'nav.grammar', icon: GraduationCap },
+  { to: '/cheats', key: 'nav.cheats', icon: FileText },
+  { to: '/progress', key: 'nav.progress', icon: ChartColumn },
+] as const
+
+function isActive(path: string, to: string): boolean {
+  return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
+}
+
+/**
+ * Включена ли тёмная тема сейчас. Источник истины — класс `dark` на <html>,
+ * который ставит applyTheme: читаем его напрямую, чтобы значок в шапке
+ * не отставал от переключения темы в настройках.
+ */
+function useIsDark(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const observer = new MutationObserver(onChange)
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+      return () => observer.disconnect()
+    },
+    () => document.documentElement.classList.contains('dark'),
+  )
+}
+
+function LangSwitch() {
+  const { lang, t } = useI18n()
+  const { setLang } = useStore()
+  return (
+    <div role="group" aria-label={t('lang.label')} className="flex rounded-md border p-0.5">
+      {(['ru', 'en'] as Lang[]).map((code) => (
+        <button
+          key={code}
+          type="button"
+          aria-pressed={lang === code}
+          onClick={() => setLang(code)}
+          className={cn(
+            'rounded-sm px-2 py-1 text-caption font-medium uppercase',
+            lang === code ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {code}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Stats() {
+  const { state } = useStore()
+  const { t, plural } = useI18n()
+  const today = todayCount(state)
+  const streak = currentStreak(state)
+  return (
+    <div className="flex items-center gap-1.5">
+      <Link
+        to="/progress"
+        className="flex items-center gap-2 rounded-full border bg-card px-2.5 py-1 text-caption"
+        title={t('stats.goal')}
+        aria-label={`${t('stats.goal')}: ${today} / ${state.goal}`}
+      >
+        <Ring value={Math.min(today, state.goal)} max={state.goal} size={22} stroke={4} label={t('stats.goal')} showValue={false} />
+        <span className="num font-medium">
+          {today}/{state.goal}
+        </span>
+      </Link>
+      <Link
+        to="/progress"
+        className="hidden items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption min-[360px]:flex"
+        title={`${t('stats.streak')}: ${plural(streak, 'stats.days')}`}
+        aria-label={`${t('stats.streak')}: ${plural(streak, 'stats.days')}`}
+      >
+        <Flame className="size-4 text-gold" aria-hidden="true" />
+        <span className="num font-medium">{streak}</span>
+      </Link>
+      <Link
+        to="/progress"
+        className="hidden items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption xl:flex"
+        title={`${t('stats.xp')}: ${state.xp} XP`}
+        aria-label={`${t('stats.xp')}: ${state.xp} XP`}
+      >
+        <Star className="size-4 text-gold" aria-hidden="true" />
+        <span className="num font-medium">{state.xp}</span>
+        <span className="hidden text-muted-foreground lg:inline">XP</span>
+      </Link>
+    </div>
+  )
+}
+
+/** Шапка, навигация и нижняя панель вкладок на узких экранах. */
+export function AppShell({ children }: { children: ReactNode }) {
+  const { t } = useI18n()
+  const route = useRoute()
+  const store = useStore()
+  const dark = useIsDark()
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2"
+      >
+        {t('common.skipToContent')}
+      </a>
+
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+          <Link to="/" className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-2">
+            <span
+              className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground"
+              aria-hidden="true"
+            >
+              Қ
+            </span>
+            <span className="hidden whitespace-nowrap font-semibold md:inline xl:hidden">{t('app.name')}</span>
+          </Link>
+
+          <nav aria-label={t('nav.label')} className="ml-auto hidden items-center gap-1 md:flex">
+            {NAV.map((item) => {
+              const Icon = item.icon
+              const active = isActive(route.path, item.to)
+              const label = t(item.key)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={label}
+                  title={label}
+                  className={cn(
+                    'flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium',
+                    active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                  )}
+                >
+                  <Icon className="size-4 xl:hidden" aria-hidden="true" />
+                  <span className="hidden xl:inline">{label}</span>
+                </Link>
+              )
+            })}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-1.5 md:ml-2">
+            <Stats />
+            <LangSwitch />
+            <button
+              type="button"
+              className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              aria-label={t('theme.toggle')}
+              title={t('theme.toggle')}
+              onClick={() => store.setTheme(dark ? 'light' : 'dark')}
+            >
+              {dark ? <Moon className="size-4" aria-hidden="true" /> : <Sun className="size-4" aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-12">
+        {children}
+      </main>
+
+      <nav
+        aria-label={t('nav.label')}
+        className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur-md md:hidden"
+      >
+        <ul className="mx-auto grid max-w-lg grid-cols-8">
+          {NAV.map((item) => {
+            const Icon = item.icon
+            const active = isActive(route.path, item.to)
+            return (
+              <li key={item.to}>
+                <Link
+                  to={item.to}
+                  aria-current={active ? 'page' : undefined}
+                  aria-label={t(item.key)}
+                  className={cn(
+                    'flex min-h-12 items-center justify-center',
+                    active ? 'text-primary' : 'text-muted-foreground',
+                  )}
+                >
+                  <Icon className="size-5" aria-hidden="true" />
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+        <p className="pb-1 text-center text-[0.6875rem] font-medium text-primary" aria-hidden="true">
+          {t(NAV.find((item) => isActive(route.path, item.to))?.key ?? 'nav.course')}
+        </p>
+      </nav>
+    </div>
+  )
+}

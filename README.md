@@ -1,2 +1,87 @@
-# learn.qazaqstan.world
-Тренажёр казахского языка: 2700 слов, грамматика, уровни КАЗТЕСТ, тесты, игры и шпаргалки
+# Қазақ тілі — тренажёр казахского языка
+
+Интерактивный курс-тренажёр казахского языка в одном веб-приложении: 2700 слов с примерами, сборка предложений и морфем, справочник грамматики, уровни КАЗТЕСТ, тесты уровня, игры и шпаргалки. Интерфейс на русском и английском. Чистый фронтенд без сервера: прогресс хранится в браузере.
+
+[English version](#english)
+
+## Что внутри
+
+- **Курс:** 27 тем × 4 урока × 25 слов — 108 уроков, 2700 слов с примерами.
+- **Задания урока (49 в каждом):** карточки, выбор ответа, ввод слова, сборка предложения из блоков, сборка слова из морфем, вопросы по грамматике.
+- **Уровни:** пять уровней КАЗТЕСТ (A1–C1) и C2 как справочный — что умеет ученик, сколько слов нужно, как изучать, темы и грамматика уровня.
+- **Тест уровня:** 20 вопросов, порог 70 %. Банк из 40–45 вопросов на уровень плюс словарные вопросы по темам уровня; варианты и порядок вопросов перемешиваются, показанные вопросы запоминаются, чтобы не повторяться.
+- **Игры:** «Пары», «Скорость», «Собери слово», «Окончания», «Сортировка», «Найди слова», «Открой слово».
+- **Шпаргалки:** 20 листов по уровням — таблицы, списки и тренажёр «вставь пропуск».
+- **Скрытые знаки препинания:** в сборке предложений точки и запятые не показаны среди блоков, их не нужно выбирать; после проверки они появляются в ответе. Переключается в настройках.
+- **Подробные объяснения ошибок:** что не так, как правильно и почему, со ссылкой на раздел грамматики.
+- **Словарь:** поиск по казахскому слову, переводу и примеру, фильтры по теме и статусу. Адрес с фильтрами можно сохранить в закладки.
+- **Грамматика:** 28 разделов с таблицами и примерами, связанный с темами курса.
+- **Прогресс:** интервальное повторение, серия дней, цель дня, статистика по темам, экспорт и импорт прогресса в файл.
+- **Оформление:** светлая, тёмная и системная темы, поддержка `prefers-reduced-motion`, управление с клавиатуры.
+
+## Как хранится прогресс
+
+Прогресс хранится в `localStorage` этого браузера — регистрация и сервер не нужны. Чтобы перенести прогресс на другое устройство или сохранить копию, откройте «Прогресс» → «Скачать прогресс», а на другом устройстве — «Загрузить прогресс». Сбросить прогресс можно там же, через подтверждение.
+
+## Запуск локально
+
+Нужен Node.js 20.19+ или 22.12+.
+
+```bash
+npm install
+npm run dev      # режим разработки
+npm test         # 128 тестов
+npm run build    # проверка типов и сборка в dist/
+npm run preview  # посмотреть собранную версию
+```
+
+## Публикация на GitHub Pages
+
+В репозитории лежит `.github/workflows/pages.yml`: при каждом push в `main` он собирает проект и публикует `dist/`. Один раз включите публикацию: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+## Данные
+
+Весь материал лежит в `data/` и читается как обычные файлы:
+
+- `data/course.json` — темы и параметры курса;
+- `data/levels.json` — описание уровней;
+- `data/words/<тема>.json` — слова с примерами и переводами (ru, en);
+- `data/morph/<грамматика>.json`, `data/quiz/<грамматика>.json` — задания на морфемы и вопросы;
+- `data/grammar/<раздел>.<язык>.md` — тексты грамматики;
+- `data/leveltest/<уровень>.json` — банки вопросов теста уровня;
+- `data/cheatsheets/` — шпаргалки и их индекс;
+- `data/games/endings.json` — данные игры «Окончания»;
+- `data/endings.json`, `data/stems.json` — словари окончаний и основ для объяснений.
+
+Тексты интерфейса — в `src/i18n/`.
+
+## Стек
+
+React 19, TypeScript 7, Vite 8, Tailwind CSS 4, shadcn/ui (Radix), шрифт Onest (самохостинг). Маршрутизация по хэшу и относительные пути — сборка работает в любой подпапке.
+
+## Важно
+
+Казахские тексты, примеры и переводы подготовлены с помощью ИИ и не проверены носителем языка. Привязка тем и разделов грамматики к уровням — методическое решение проекта, а не официальная разметка КАЗТЕСТ; порог 70 % в тесте — тоже правило тренажёра. Озвучка использует голоса браузера: казахский голос (`kk-KZ`) есть не во всех браузерах.
+
+---
+
+## English
+
+Kazakh language trainer as a single-page app: 2700 words with examples, sentence and morpheme building, a grammar reference, КАЗТЕСТ levels, level tests, games and cheat sheets. Russian and English interface. Frontend only — your progress is stored in the browser.
+
+- Course: 27 topics × 4 lessons × 25 words (108 lessons, 2700 words).
+- Lesson tasks: flashcards, multiple choice, typing, sentence building from blocks, word building from morphemes, grammar questions.
+- Levels: five КАЗТЕСТ levels (A1–C1) plus C2 for reference — what a learner can do, how many words are needed, how to study, topics and grammar of the level.
+- Level test: 20 questions, 70 % pass mark, a bank of 40–45 questions per level plus vocabulary questions from the level's topics; options and question order are shuffled, shown questions are remembered so they do not repeat.
+- Games: Pairs, Speed, Assemble the word, Endings, Sorting, Word search, Reveal the word.
+- Cheat sheets: 20 sheets by level — tables, lists and a fill-in-the-gap drill.
+- Punctuation is hidden among the blocks until you check your answer (can be switched off in Settings).
+- Detailed explanations for mistakes with a link to the relevant grammar section.
+- Dictionary with search and filters, grammar reference with 28 sections, progress page with export and import.
+- Light, dark and system themes, reduced-motion support, keyboard navigation.
+
+Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 20.19+ or 22.12+).
+
+Deployment: the included GitHub Actions workflow builds and publishes `dist/` on every push to `main`. Enable it once: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+Note: Kazakh texts and translations were prepared with AI and have not been verified by a native speaker. Mapping topics and grammar sections to levels is a methodological decision of the project, not an official КАЗТЕСТ classification; the 70 % pass mark is a trainer rule as well. Speech uses browser voices; a Kazakh voice (`kk-KZ`) is not available in every browser.

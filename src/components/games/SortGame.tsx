@@ -1,0 +1,149 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useCourse } from '@/app/data'
+import { useI18n } from '@/app/i18n'
+import { FeedbackPanel } from '@/components/ExplainPanel'
+import { useFinish, type GameProps } from '@/components/games/shared'
+import { Button } from '@/components/ui/button'
+import { sortRound, type SortBucket, type SortMode } from '@/lib/games'
+import { cn } from '@/lib/utils'
+
+const MODES: readonly SortMode[] = ['harmony', 'level', 'topic']
+const ROUND = 12
+
+/** Игра «Сортировка»: разложить слова по группам. */
+export function SortGame({ words, lang, onFinish }: GameProps) {
+  const { t } = useI18n()
+  const course = useCourse()
+  const finish = useFinish(onFinish)
+  const [mode, setMode] = useState<SortMode>('harmony')
+  const [seed, setSeed] = useState(0)
+  const round = useMemo(() => sortRound(mode, words, course.categories, ROUND), [mode, words, course, seed])
+  const [index, setIndex] = useState(0)
+  const [picked, setPicked] = useState<number | null>(null)
+  const [ok, setOk] = useState(0)
+
+  const item = round?.items[index]
+  const last = !!round && index + 1 >= round.items.length
+
+  const label = (bucket: SortBucket): string =>
+    bucket.catId
+      ? (course.categories.find((c) => c.id === bucket.catId)?.name[lang] ?? bucket.key)
+      : t('games.sort.' + bucket.key)
+
+  const choose = (bucket: number) => {
+    if (!item || picked !== null) return
+    setPicked(bucket)
+    if (bucket === item.bucket) setOk((n) => n + 1)
+  }
+
+  const next = () => {
+    if (picked === null) return
+    if (!last) {
+      setIndex(index + 1)
+      setPicked(null)
+      return
+    }
+    finish(ok, ok * 4)
+  }
+
+  const switchMode = (nextMode: SortMode) => {
+    setMode(nextMode)
+    setSeed((n) => n + 1)
+    setIndex(0)
+    setPicked(null)
+    setOk(0)
+  }
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (e.key === 'Enter' && tag !== 'BUTTON' && picked !== null) {
+        e.preventDefault()
+        next()
+      } else if (e.key >= '1' && e.key <= '3') {
+        choose(Number(e.key) - 1)
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  })
+
+  if (!round || !item) return <p className="text-muted-foreground">{t('games.noWords')}</p>
+
+  const good = picked === item.bucket
+  const answerLabel = label(round.buckets[item.bucket] as SortBucket)
+
+  return (
+    <section className="clay flex flex-col gap-6 p-5 sm:p-8">
+      <div role="group" aria-label={t('games.sort.mode')} className="flex flex-wrap gap-2">
+        {MODES.map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            onClick={() => switchMode(m)}
+            className={cn(
+              'min-h-9 rounded-full border px-3 py-1.5 text-caption font-medium',
+              mode === m ? 'border-primary bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {t('games.sort.mode.' + m)}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-caption text-muted-foreground">{t('games.sort.keys')}</p>
+        <span className="num text-caption text-muted-foreground">
+          {index + 1} / {round.items.length}
+        </span>
+      </div>
+
+      <div>
+        <p className="kk text-display">{item.word.kk}</p>
+        <p className="mt-1 text-muted-foreground">{item.word[lang].w}</p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        {round.buckets.map((bucket, i) => {
+          const state = picked === null ? undefined : i === item.bucket ? 'right' : i === picked ? 'wrong' : undefined
+          return (
+            <button
+              key={bucket.key}
+              type="button"
+              className="option"
+              data-option={i + 1}
+              data-state={state}
+              disabled={picked !== null}
+              aria-pressed={picked === i}
+              onClick={() => choose(i)}
+            >
+              <span className="num grid size-6 shrink-0 place-items-center rounded-sm border text-caption" aria-hidden="true">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1">{label(bucket)}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {picked !== null ? (
+        <>
+          <FeedbackPanel ok={good} title={good ? t('lesson.correct') : t('lesson.wrong')}>
+            <p className="mt-1">
+              <span className="kk">{item.word.kk}</span> — {answerLabel}
+            </p>
+          </FeedbackPanel>
+          <div>
+            <Button onClick={next}>{last ? t('common.finish') : t('common.next')}</Button>
+          </div>
+        </>
+      ) : null}
+
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {picked !== null ? (good ? t('lesson.correct') : t('lesson.wrong')) + '. ' + answerLabel : ''}
+      </div>
+    </section>
+  )
+}

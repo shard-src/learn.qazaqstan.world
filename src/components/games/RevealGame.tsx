@@ -1,0 +1,158 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useI18n } from '@/app/i18n'
+import { FeedbackPanel } from '@/components/ExplainPanel'
+import { useFinish, type GameProps } from '@/components/games/shared'
+import { Button } from '@/components/ui/button'
+import { pickWords } from '@/lib/games'
+import type { Word } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+const ROUND = 6
+const MAX_MISTAKES = 6
+const ALPHABET = Array.from('АӘБВГҒДЕЖЗИЙКҚЛМНҢОӨПРСТУҰҮФХҺЦЧШЩЫІЭЮЯ')
+const WORD_RE = /^[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]{4,9}$/
+
+/** Игра «Открой слово»: отгадать слово по буквам, зная перевод. */
+export function RevealGame({ words, lang, onFinish }: GameProps) {
+  const { t } = useI18n()
+  const finish = useFinish(onFinish)
+  const list = useMemo(() => pickWords(words.filter((w) => WORD_RE.test(w.kk)), ROUND), [words])
+  const [index, setIndex] = useState(0)
+  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set())
+  const [tried, setTried] = useState<ReadonlySet<string>>(new Set())
+  const [mistakes, setMistakes] = useState(0)
+  const [state, setState] = useState<'play' | 'won' | 'lost'>('play')
+  const [ok, setOk] = useState(0)
+  const [message, setMessage] = useState('')
+
+  const word = list[index] as Word
+  const letters = Array.from(word.kk.toUpperCase())
+  const last = index + 1 >= list.length
+
+  const guess = (letter: string) => {
+    if (state !== 'play' || tried.has(letter)) return
+    const nextTried = new Set(tried)
+    nextTried.add(letter)
+    setTried(nextTried)
+    if (letters.includes(letter)) {
+      const next = new Set(opened)
+      letters.forEach((l, i) => {
+        if (l === letter) next.add(i)
+      })
+      setOpened(next)
+      setMessage(t('games.reveal.hit', { l: letter }))
+      if (next.size >= letters.length) {
+        setState('won')
+        setOk((n) => n + 1)
+        setMessage(t('games.reveal.won'))
+      }
+      return
+    }
+    const count = mistakes + 1
+    setMistakes(count)
+    setMessage(t('games.reveal.miss', { l: letter }))
+    if (count >= MAX_MISTAKES) {
+      setState('lost')
+      setMessage(t('games.reveal.lost'))
+    }
+  }
+
+  const next = () => {
+    if (state === 'play') return
+    if (last) {
+      finish(ok, ok * 6)
+      return
+    }
+    setIndex(index + 1)
+    setOpened(new Set())
+    setTried(new Set())
+    setMistakes(0)
+    setState('play')
+    setMessage('')
+  }
+
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (e.key === 'Enter' && tag !== 'BUTTON' && state !== 'play') {
+        e.preventDefault()
+        next()
+      }
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  })
+
+  return (
+    <section className="clay flex flex-col gap-6 p-5 sm:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="num text-caption text-muted-foreground">
+          {index + 1} / {list.length}
+        </p>
+        <p className="num text-caption text-muted-foreground">
+          {t('games.reveal.left', { n: MAX_MISTAKES - mistakes })}
+        </p>
+      </div>
+
+      <div>
+        <p className="text-title">{word[lang].w}</p>
+        <div className="mt-3 flex flex-wrap gap-1.5" aria-hidden="true">
+          {letters.map((letter, i) => {
+            const shown = opened.has(i) || state === 'lost'
+            return (
+              <span
+                key={i}
+                className={cn(
+                  'kk grid size-10 place-items-center rounded-md border text-lg',
+                  shown ? 'border-primary bg-accent' : 'border-dashed bg-sunken/60',
+                )}
+              >
+                {shown ? letter : ''}
+              </span>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1.5 sm:grid-cols-11">
+        {ALPHABET.map((letter) => {
+          const used = tried.has(letter)
+          const hit = used && letters.includes(letter)
+          return (
+            <button
+              key={letter}
+              type="button"
+              className="word-block kk min-h-11 justify-center px-0"
+              data-state={used ? (hit ? 'right' : 'wrong') : undefined}
+              disabled={used || state !== 'play'}
+              aria-label={letter}
+              onClick={() => guess(letter)}
+            >
+              {letter}
+            </button>
+          )
+        })}
+      </div>
+
+      {state !== 'play' ? (
+        <>
+          <FeedbackPanel ok={state === 'won'} title={state === 'won' ? t('games.reveal.won') : t('games.reveal.lost')}>
+            <p className="mt-1">
+              <span className="kk">{word.kk}</span> — {word[lang].w}
+            </p>
+            <p className="text-muted-foreground">
+              <span className="kk">{word.ex}</span> — {word[lang].ex}
+            </p>
+          </FeedbackPanel>
+          <div>
+            <Button onClick={next}>{last ? t('common.finish') : t('common.next')}</Button>
+          </div>
+        </>
+      ) : null}
+
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {message}
+      </div>
+    </section>
+  )
+}
