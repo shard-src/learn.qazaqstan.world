@@ -1,0 +1,613 @@
+import { describe, expect, it } from 'vitest'
+import { splitSentence } from './explain.js'
+import { DAY, blankState } from './store'
+import {
+  checkMorph,
+  checkSentence,
+  isSentenceOk,
+  lessonTasks,
+  normalizeAnswer,
+  practiceTasks,
+  quizOptions,
+  searchWords,
+  sentenceItem,
+  shuffle,
+} from './tasks'
+import type { ChoiceTask, MorphTask, PracticeMode, SentenceTask, Task } from './tasks'
+import type { CategoryData, Course, MorphItem, Pool, QuizItem, Word, WordEntry } from './types'
+
+/** Детерминированный генератор случайных чисел для тестов. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// --- Синтетический курс -----------------------------------------------------
+// Слова 0..29 в теме: примеры из 2, 4, 5 и 8 слов; у слов 1/2 и 5/6 совпадают переводы.
+function buildWords(catId: string): Word[] {
+  const out: Word[] = []
+  for (let i = 0; i < 30; i++) {
+    const kk = 'сөз' + i
+    const mark = i % 4 === 0 ? '?' : i % 4 === 1 ? '!' : i % 4 === 2 ? '.' : ''
+    let ex: string
+    if (i % 7 === 0) ex = 'Мен ' + kk // 2 слова — не подходит
+    else if (i % 11 === 0) ex = 'Бір екі үш төрт бес алты жеті ' + kk // 8 слов — не подходит
+    else if (i % 3 === 0) ex = 'Мен ' + kk + ' жақсы көрдім' // 4 слова
+    else ex = 'Бұл ' + kk + ' өте жақсы сөз' // 5 слов
+    const ruW = i === 2 ? 'слово1' : i === 6 ? 'слово5' : 'слово' + i
+    const enW = i === 6 ? 'word5' : 'word' + i
+    out.push({
+      id: catId + ':' + kk,
+      catId,
+      kk,
+      ex: ex + mark,
+      ru: { w: ruW, ex: 'Перевод примера ' + i + ' ' + kk },
+      en: { w: enW, ex: 'Example translation ' + i + ' ' + kk },
+    })
+  }
+  return out
+}
+
+function makeMorph(tag: string, n: number): MorphItem[] {
+  return Array.from({ length: n }, (_, i) => ({
+    blocks: ['Мен', tag + 'сөз' + i, '-ды', tag + 'айт' + i],
+    wrong: ['-ді', '-ды', '-лар', tag + 'басқа' + i],
+    ru: { prompt: 'Перевод ' + i, hint: 'Подсказка ' + i },
+    en: { prompt: 'Translation ' + i, hint: 'Hint ' + i },
+  }))
+}
+
+function makeQuiz(tag: string, n: number): QuizItem[] {
+  return Array.from({ length: n }, (_, i) =>
+    i % 2 === 0
+      ? {
+          options: { kk: ['жауап' + tag + i, 'қате' + tag + i, 'басқа' + tag + i, 'тағы' + tag + i] },
+          correct: 0,
+          ru: { q: 'Вопрос ' + i, why: 'Почему ' + i },
+          en: { q: 'Question ' + i, why: 'Why ' + i },
+        }
+      : {
+          options: {
+            ru: ['Ответ ' + tag + i, 'Ошибка ' + tag + i, 'Другое ' + tag + i, 'Ещё ' + tag + i],
+            en: ['Answer ' + tag + i, 'Mistake ' + tag + i, 'Other ' + tag + i, 'More ' + tag + i],
+          },
+          correct: 2,
+          ru: { q: 'Вопрос ' + i, why: 'Почему ' + i },
+          en: { q: 'Question ' + i, why: 'Why ' + i },
+        },
+  )
+}
+
+const COURSE: Course = {
+  version: 1,
+  lessonSize: 25,
+  lessonsPerCategory: 4,
+  categories: [
+    { id: 'a', icon: 'A', grammar: 'ga', kk: 'А', name: { ru: 'Тема А', en: 'Topic A' }, level: 'a1' },
+    { id: 'b', icon: 'B', grammar: 'gb', kk: 'Б', name: { ru: 'Тема Б', en: 'Topic B' }, level: 'a1' },
+  ],
+  grammar: [{ id: 'ga', kk: 'Га', title: { ru: 'Грамматика А', en: 'Grammar A' }, level: 'a1' }],
+}
+
+const wordsA = buildWords('a')
+const wordsB = buildWords('b')
+const dataA: CategoryData = { id: 'a', words: wordsA, morph: makeMorph('a', 12), quiz: makeQuiz('a', 12) }
+const dataB: CategoryData = { id: 'b', words: wordsB, morph: makeMorph('b', 12), quiz: makeQuiz('b', 12) }
+const poolA: Pool = { words: wordsA, morph: dataA.morph, quiz: dataA.quiz }
+const poolAll: Pool = {
+  words: [...wordsA, ...wordsB],
+  morph: [...dataA.morph, ...dataB.morph],
+  quiz: [...dataA.quiz, ...dataB.quiz],
+}
+
+function poolOf(words: Word[]): Pool {
+  return { words, morph: dataA.morph, quiz: dataA.quiz }
+}
+
+// --- Проверки инвариантов заданий ------------------------------------------
+
+function expectChoiceValid(task: ChoiceTask): void {
+  expect(task.kind).toBe('choice')
+  expect(task.options).toHaveLength(4)
+  expect(task.correct).toBeGreaterThanOrEqual(0)
+  expect(task.correct).toBeLessThan(4)
+  expect(task.options[task.correct].id).toBe(task.word.id)
+  const ids = task.options.map((o) => o.id)
+  expect(new Set(ids).size).toBe(4)
+  expect(ids).toContain(task.word.id)
+  for (const opt of task.options) {
+    if (opt.id === task.word.id) continue
+    expect(opt.catId).toBe(task.word.catId)
+    expect(opt.ru.w.toLowerCase()).not.toBe(task.word.ru.w.toLowerCase())
+    expect(opt.en.w.toLowerCase()).not.toBe(task.word.en.w.toLowerCase())
+  }
+}
+
+function sortedParts(parts: { text: string; punct: string }[]): string {
+  return parts
+    .map((p) => p.text + '|' + p.punct)
+    .sort()
+    .join(' ')
+}
+
+function expectSentenceValid(task: SentenceTask): void {
+  expect(task.kind).toBe('sentence')
+  expect(isSentenceOk(task.word)).toBe(true)
+  expect(task.parts.length).toBeGreaterThanOrEqual(3)
+  expect(task.parts.length).toBeLessThanOrEqual(7)
+  expect(sortedParts(task.bank)).toBe(sortedParts(task.parts))
+  expect(task.parts.map((p) => p.text).join(' ')).toBe(splitSentence(task.word.ex).map((p) => p.text).join(' '))
+  expect(task.parts.map((p) => p.text + p.punct).join(' ')).toBe(task.word.ex)
+}
+
+function expectMorphValid(task: MorphTask): void {
+  expect(task.kind).toBe('morph')
+  const extra = [...new Set(task.item.wrong)].filter((b) => !task.item.blocks.includes(b))
+  const expected = [...task.item.blocks, ...extra].sort().join('|')
+  expect([...task.bank].sort().join('|')).toBe(expected)
+  expect(task.bank).toHaveLength(task.item.blocks.length + extra.length)
+  for (const b of task.item.blocks) {
+    expect(task.bank.filter((x) => x === b).length).toBe(task.item.blocks.filter((x) => x === b).length)
+  }
+}
+
+describe('shuffle и normalizeAnswer', () => {
+  it('shuffle возвращает перемешанную копию и зависит от rng', () => {
+    const src = [1, 2, 3, 4, 5]
+    const out = shuffle(src, mulberry32(1))
+    expect(out).not.toBe(src)
+    expect([...out].sort()).toEqual([...src].sort())
+    expect(src).toEqual([1, 2, 3, 4, 5])
+    expect(shuffle(src, mulberry32(1))).toEqual(out)
+    expect(shuffle([], mulberry32(1))).toEqual([])
+    expect(shuffle([7], mulberry32(1))).toEqual([7])
+    // при rng = 0.999 перестановок нет
+    expect(shuffle(src, () => 0.999)).toEqual(src)
+  })
+
+  it('normalizeAnswer повторяет norm() старого тренажёра', () => {
+    expect(normalizeAnswer('  Сәлем, Әлем!  ')).toBe('сәлемәлем')
+    expect(normalizeAnswer('Сә-лем')).toBe('сәлем')
+    expect(normalizeAnswer('ёлка')).toBe('елка')
+    expect(normalizeAnswer('ҚАЗАҚ')).toBe('қазақ')
+    expect(normalizeAnswer('Әғқңөұүһі')).toBe('әғқңөұүһі')
+    expect(normalizeAnswer('Hello 123')).toBe('')
+    expect(normalizeAnswer('')).toBe('')
+  })
+})
+
+describe('isSentenceOk', () => {
+  const entry = (ex: string): WordEntry => ({ kk: 'сөз', ex, ru: { w: 'слово', ex: '' }, en: { w: 'word', ex: '' } })
+
+  it('пример из 3–7 слов подходит, из 2 и 8 — нет', () => {
+    expect(isSentenceOk(entry('Мен барамын'))).toBe(false)
+    expect(isSentenceOk(entry('Мен үйге барамын'))).toBe(true)
+    expect(isSentenceOk(entry('Бір екі үш төрт бес алты жеті'))).toBe(true)
+    expect(isSentenceOk(entry('Бір екі үш төрт бес алты жеті сегіз'))).toBe(false)
+    expect(isSentenceOk(entry(''))).toBe(false)
+    expect(isSentenceOk(entry('Мен сөз?'))).toBe(false)
+  })
+})
+
+describe('quizOptions', () => {
+  const kkQuiz: QuizItem = {
+    options: { kk: ['бір', 'екі', 'үш', 'төрт'] },
+    correct: 1,
+    ru: { q: 'В', why: 'П' },
+    en: { q: 'Q', why: 'W' },
+  }
+  const trQuiz: QuizItem = {
+    options: { ru: ['один', 'два', 'три', 'четыре'], en: ['one', 'two', 'three', 'four'] },
+    correct: 2,
+    ru: { q: 'В', why: 'П' },
+    en: { q: 'Q', why: 'W' },
+  }
+
+  it('возвращает варианты на нужном языке копией', () => {
+    expect(quizOptions(kkQuiz, 'ru')).toEqual(['бір', 'екі', 'үш', 'төрт'])
+    expect(quizOptions(kkQuiz, 'en')).toEqual(['бір', 'екі', 'үш', 'төрт'])
+    expect(quizOptions(trQuiz, 'ru')).toEqual(['один', 'два', 'три', 'четыре'])
+    expect(quizOptions(trQuiz, 'en')).toEqual(['one', 'two', 'three', 'four'])
+    const copy = quizOptions(kkQuiz, 'ru')
+    copy.pop()
+    expect(quizOptions(kkQuiz, 'ru')).toHaveLength(4)
+  })
+})
+
+describe('searchWords', () => {
+  it('ищет по казахскому слову, переводу и примеру без учёта регистра', () => {
+    expect(searchWords(wordsA, 'сөз9', 'ru')).toEqual([wordsA[9]])
+    expect(searchWords(wordsA, 'СӨЗ9', 'ru')).toEqual([wordsA[9]])
+    expect(searchWords(wordsA, '  сөз9  ', 'ru')).toEqual([wordsA[9]])
+    expect(searchWords(wordsA, 'слово9', 'ru')).toEqual([wordsA[9]])
+    expect(searchWords(wordsA, 'СЛОВО9', 'ru')).toEqual([wordsA[9]])
+    expect(searchWords(wordsA, 'перевод примера 9', 'ru')).toEqual([wordsA[9]])
+    expect(searchWords(wordsA, 'word9', 'en')).toEqual([wordsA[9]])
+    expect(searchWords(wordsA, 'example translation 9', 'en')).toEqual([wordsA[9]])
+  })
+
+  it('видит казахский пример и перевод только выбранного языка', () => {
+    const expected = wordsA.filter((w) => w.ex.includes('өте жақсы')).map((w) => w.id)
+    expect(expected.length).toBeGreaterThan(5)
+    expect(searchWords(wordsA, 'өте жақсы', 'ru').map((w) => w.id)).toEqual(expected)
+    expect(searchWords(wordsA, 'word9', 'ru')).toEqual([])
+    expect(searchWords(wordsA, 'слово9', 'en')).toEqual([])
+  })
+
+  it('пустой запрос возвращает копию списка, без совпадений — пустой массив', () => {
+    const all = searchWords(wordsA, '   ', 'ru')
+    expect(all).toHaveLength(30)
+    expect(all).not.toBe(wordsA)
+    expect(searchWords(wordsA, 'нет такого', 'ru')).toEqual([])
+  })
+})
+
+describe('lessonTasks', () => {
+  it('урок 0: карточки всех 25 слов, 8 предложений, 6 морфем, 6+2 выбора, 2 ввода', () => {
+    const tasks = lessonTasks(COURSE, dataA, 0, mulberry32(42))
+    const kinds = tasks.map((t) => t.kind)
+    expect(kinds.slice(0, 25)).toEqual(Array(25).fill('card'))
+    expect(kinds.slice(25, 33)).toEqual(Array(8).fill('sentence'))
+    expect(kinds.slice(33, 39)).toEqual(Array(6).fill('morph'))
+    expect(kinds.slice(39, 45)).toEqual(Array(6).fill('choice'))
+    expect(kinds.slice(45, 47)).toEqual(Array(2).fill('choice'))
+    expect(kinds.slice(47, 49)).toEqual(Array(2).fill('type'))
+    expect(tasks).toHaveLength(49)
+
+    const lesson = wordsA.slice(0, 25)
+    tasks.slice(0, 25).forEach((t, i) => {
+      expect(t.kind).toBe('card')
+      if (t.kind === 'card') expect(t.word).toBe(lesson[i])
+    })
+
+    const sentences = tasks.slice(25, 33)
+    expect(new Set(sentences.map((t) => (t.kind === 'sentence' ? t.word.id : ''))).size).toBe(8)
+    for (const t of sentences) {
+      expect(t.kind).toBe('sentence')
+      if (t.kind !== 'sentence') continue
+      expect(lesson).toContain(t.word)
+      expectSentenceValid(t)
+    }
+
+    const morphs = tasks.slice(33, 39)
+    expect(new Set(morphs.map((t) => (t.kind === 'morph' ? t.item : null))).size).toBe(6)
+    for (const t of morphs) {
+      expect(t.kind).toBe('morph')
+      if (t.kind !== 'morph') continue
+      expect(dataA.morph).toContain(t.item)
+      expectMorphValid(t)
+    }
+
+    const toKk = tasks.slice(39, 45)
+    const fromKk = tasks.slice(45, 47)
+    for (const t of toKk) {
+      expect(t.kind).toBe('choice')
+      if (t.kind !== 'choice') continue
+      expect(t.dir).toBe('toKk')
+      expect(lesson).toContain(t.word)
+      expectChoiceValid(t)
+    }
+    for (const t of fromKk) {
+      expect(t.kind).toBe('choice')
+      if (t.kind !== 'choice') continue
+      expect(t.dir).toBe('fromKk')
+      expect(lesson).toContain(t.word)
+      expectChoiceValid(t)
+    }
+    expect(new Set(toKk.map((t) => (t.kind === 'choice' ? t.word.id : ''))).size).toBe(6)
+    expect(new Set(fromKk.map((t) => (t.kind === 'choice' ? t.word.id : ''))).size).toBe(2)
+
+    const types = tasks.slice(47, 49)
+    for (const t of types) {
+      expect(t.kind).toBe('type')
+      if (t.kind === 'type') expect(lesson).toContain(t.word)
+    }
+    expect(new Set(types.map((t) => (t.kind === 'type' ? t.word.id : ''))).size).toBe(2)
+  })
+
+  it('урок 1: 5 слов — 5 карточек, 4 предложения, выбор не больше числа слов', () => {
+    const tasks = lessonTasks(COURSE, dataA, 1, mulberry32(7))
+    const kinds = tasks.map((t) => t.kind)
+    expect(kinds.slice(0, 5)).toEqual(Array(5).fill('card'))
+    expect(kinds.slice(5, 9)).toEqual(Array(4).fill('sentence'))
+    expect(kinds.slice(9, 15)).toEqual(Array(6).fill('morph'))
+    expect(kinds.slice(15, 20)).toEqual(Array(5).fill('choice'))
+    expect(kinds.slice(20, 22)).toEqual(Array(2).fill('choice'))
+    expect(kinds.slice(22, 24)).toEqual(Array(2).fill('type'))
+    expect(tasks).toHaveLength(24)
+
+    const lesson = wordsA.slice(25, 30)
+    tasks.slice(0, 5).forEach((t, i) => {
+      expect(t.kind).toBe('card')
+      if (t.kind === 'card') expect(t.word).toBe(lesson[i])
+    })
+    tasks.slice(5, 9).forEach((t) => {
+      expect(t.kind).toBe('sentence')
+      if (t.kind === 'sentence') {
+        expect(lesson).toContain(t.word)
+        expectSentenceValid(t)
+      }
+    })
+    for (const t of tasks.slice(15, 20)) {
+      expect(t.kind).toBe('choice')
+      if (t.kind === 'choice') {
+        expect(t.dir).toBe('toKk')
+        expectChoiceValid(t)
+      }
+    }
+    for (const t of tasks.slice(20, 22)) {
+      expect(t.kind).toBe('choice')
+      if (t.kind === 'choice') {
+        expect(t.dir).toBe('fromKk')
+        expectChoiceValid(t)
+      }
+    }
+  })
+})
+
+describe('practiceTasks', () => {
+  it('cards: 20 новых слов в порядке пула при пустом состоянии', () => {
+    const tasks = practiceTasks('cards', poolA, blankState(), mulberry32(1))
+    expect(tasks).toHaveLength(20)
+    tasks.forEach((t, i) => {
+      expect(t.kind).toBe('card')
+      if (t.kind === 'card') expect(t.word).toBe(wordsA[i])
+    })
+  })
+
+  it('cards: сначала просроченные по due, потом новые', () => {
+    const state = blankState({
+      words: {
+        [wordsA[0].id]: { l: 2, n: 3, c: 2, w: 1, due: 500, t: 1 },
+        [wordsA[1].id]: { l: 2, n: 3, c: 2, w: 1, due: 100, t: 1 },
+        [wordsA[2].id]: { l: 4, n: 5, c: 5, w: 0, due: Date.now() + 10 * DAY, t: 1 },
+      },
+    })
+    const tasks = practiceTasks('cards', poolA, state, mulberry32(1))
+    expect(tasks).toHaveLength(20)
+    const ids = tasks.map((t) => (t.kind === 'card' ? t.word.id : ''))
+    expect(ids.slice(0, 3)).toEqual([wordsA[1].id, wordsA[0].id, wordsA[3].id])
+    expect(ids[19]).toBe(wordsA[20].id)
+    expect(ids).not.toContain(wordsA[2].id)
+    expect(new Set(ids).size).toBe(20)
+  })
+
+  it('choice: 15 заданий, 4 варианта, правильный индекс, отвлекающие той же темы', () => {
+    const tasks = practiceTasks('choice', poolAll, blankState(), mulberry32(11))
+    expect(tasks).toHaveLength(15)
+    const ids = tasks.map((t) => (t.kind === 'choice' ? t.word.id : ''))
+    expect(new Set(ids).size).toBe(15)
+    for (const t of tasks) {
+      expect(t.kind).toBe('choice')
+      if (t.kind !== 'choice') continue
+      expect(['toKk', 'fromKk']).toContain(t.dir)
+      expectChoiceValid(t)
+    }
+  })
+
+  it('choice: не берёт в отвлекающие слово с тем же переводом (ru или en)', () => {
+    // wordsA[1] и wordsA[2] делят ru-перевод; wordsA[5] и wordsA[6] — ru и en
+    const small = poolOf([wordsA[1], wordsA[2], wordsA[5], wordsA[6], wordsA[8], wordsA[9]])
+    const tasks = practiceTasks('choice', small, blankState(), mulberry32(5))
+    expect(tasks).toHaveLength(6)
+    for (const t of tasks) {
+      expect(t.kind).toBe('choice')
+      if (t.kind !== 'choice') continue
+      expectChoiceValid(t)
+      const ids = t.options.map((o) => o.id)
+      if (t.word.id === wordsA[1].id) expect(ids).not.toContain(wordsA[2].id)
+      if (t.word.id === wordsA[2].id) expect(ids).not.toContain(wordsA[1].id)
+      if (t.word.id === wordsA[5].id) expect(ids).not.toContain(wordsA[6].id)
+      if (t.word.id === wordsA[6].id) expect(ids).not.toContain(wordsA[5].id)
+    }
+  })
+
+  it('choice: добирает 4 варианта из пула, даже если в теме мало слов с другим переводом', () => {
+    const target = wordsA[1]
+    const twinRu = wordsA[2] // тот же ru-перевод
+    const twinEn: Word = {
+      id: 'a:близнец',
+      catId: 'a',
+      kk: 'близнец',
+      ex: target.ex,
+      ru: { w: 'другое', ex: 'пример' },
+      en: { ...target.en }, // тот же en-перевод
+    }
+    const tiny = poolOf([target, twinRu, twinEn, wordsA[8]])
+    const tasks = practiceTasks('choice', tiny, blankState(), mulberry32(3))
+    expect(tasks).toHaveLength(4)
+    const task = tasks.find((t) => t.kind === 'choice' && t.word.id === target.id)
+    expect(task).toBeDefined()
+    if (task && task.kind === 'choice') {
+      expect(task.options).toHaveLength(4)
+      expect(new Set(task.options.map((o) => o.id)).size).toBe(4)
+      expect(task.options[task.correct].id).toBe(target.id)
+    }
+  })
+
+  it('type: 10 заданий, слова пула без повторов', () => {
+    const tasks = practiceTasks('type', poolAll, blankState(), mulberry32(21))
+    expect(tasks).toHaveLength(10)
+    const ids = tasks.map((t) => (t.kind === 'type' ? t.word.id : ''))
+    expect(new Set(ids).size).toBe(10)
+    for (const t of tasks) {
+      expect(t.kind).toBe('type')
+      if (t.kind === 'type') expect(poolAll.words).toContain(t.word)
+    }
+  })
+
+  it('sentence: 10 подходящих предложений, parts по порядку, bank — перемешанная копия', () => {
+    const tasks = practiceTasks('sentence', poolA, blankState(), mulberry32(31))
+    expect(tasks).toHaveLength(10)
+    const ids = tasks.map((t) => (t.kind === 'sentence' ? t.word.id : ''))
+    expect(new Set(ids).size).toBe(10)
+    let shuffledCount = 0
+    for (const t of tasks) {
+      expect(t.kind).toBe('sentence')
+      if (t.kind !== 'sentence') continue
+      expectSentenceValid(t)
+      if (t.bank.map((p) => p.text).join('|') !== t.parts.map((p) => p.text).join('|')) shuffledCount++
+      const item = sentenceItem(t)
+      expect(item.blocks).toEqual(t.parts.map((p) => p.text))
+      expect(item.ru.prompt).toBe(t.word.ru.ex)
+      expect(item.en.prompt).toBe(t.word.en.ex)
+    }
+    expect(shuffledCount).toBeGreaterThan(0)
+  })
+
+  it('morph: 10 заданий; банк — правильные блоки плюс отвлекающие без повторов', () => {
+    const tasks = practiceTasks('morph', poolA, blankState(), mulberry32(41))
+    expect(tasks).toHaveLength(10)
+    const items = tasks.map((t) => (t.kind === 'morph' ? t.item : null))
+    expect(new Set(items).size).toBe(10)
+    for (const t of tasks) {
+      expect(t.kind).toBe('morph')
+      if (t.kind === 'morph') expectMorphValid(t)
+    }
+
+    // Отвлекающий блок, совпавший с правильным, и повторы отбрасываются.
+    const messy: MorphItem = {
+      blocks: ['Мен', 'сөз', '-ым'],
+      wrong: ['-ың', '-ым', '-ы', '-ың'],
+      ru: { prompt: 'Перевод', hint: 'Подсказка' },
+      en: { prompt: 'Translation', hint: 'Hint' },
+    }
+    const tiny: Pool = { words: [wordsA[0]], morph: [messy], quiz: [] }
+    const one = practiceTasks('morph', tiny, blankState(), mulberry32(1))
+    expect(one).toHaveLength(1)
+    const first = one[0]
+    expect(first.kind).toBe('morph')
+    if (first.kind === 'morph') {
+      expect([...first.bank].sort()).toEqual(['Мен', 'сөз', '-ым', '-ың', '-ы'].sort())
+      expectMorphValid(first)
+    }
+  })
+
+  it('quiz: 10 вопросов из пула темы', () => {
+    const tasks = practiceTasks('quiz', poolA, blankState(), mulberry32(51))
+    expect(tasks).toHaveLength(10)
+    const items = tasks.map((t) => (t.kind === 'quiz' ? t.item : null))
+    expect(new Set(items).size).toBe(10)
+    for (const t of tasks) {
+      expect(t.kind).toBe('quiz')
+      if (t.kind !== 'quiz') continue
+      expect(poolA.quiz).toContain(t.item)
+      expect(quizOptions(t.item, 'ru').length).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  it('mix: 4 карточки, 3 выбора toKk, 2 ввода, подходящие предложения, 3 морфемы, 2 квиза', () => {
+    const seed = 1
+    const tasks = practiceTasks('mix', poolAll, blankState(), mulberry32(seed))
+    // pick(12) — первый потребитель rng, поэтому выборку можно восстановить
+    const picked = shuffle(poolAll.words, mulberry32(seed)).slice(0, 12)
+    const expectedSentences = picked.slice(9, 12).filter(isSentenceOk).map((w) => w.id)
+    // seed подобран так, что из трёх слов среза одно не подходит для предложения
+    expect(picked.slice(9, 12).some((w) => !isSentenceOk(w))).toBe(true)
+    expect(expectedSentences).toHaveLength(2)
+
+    const cards = tasks.filter((t) => t.kind === 'card')
+    const choices = tasks.filter((t) => t.kind === 'choice')
+    const types = tasks.filter((t) => t.kind === 'type')
+    const sentences = tasks.filter((t) => t.kind === 'sentence')
+    const morphs = tasks.filter((t) => t.kind === 'morph')
+    const quizzes = tasks.filter((t) => t.kind === 'quiz')
+
+    expect(cards).toHaveLength(4)
+    expect(choices).toHaveLength(3)
+    expect(types).toHaveLength(2)
+    expect(morphs).toHaveLength(3)
+    expect(quizzes).toHaveLength(2)
+    expect(sentences.map((t) => (t.kind === 'sentence' ? t.word.id : '')).sort()).toEqual([...expectedSentences].sort())
+    expect(tasks).toHaveLength(4 + 3 + 2 + expectedSentences.length + 3 + 2)
+
+    const cardIds = cards.map((t) => (t.kind === 'card' ? t.word.id : ''))
+    expect(new Set(cardIds)).toEqual(new Set(picked.slice(0, 4).map((w) => w.id)))
+    for (const t of choices) {
+      expect(t.kind).toBe('choice')
+      if (t.kind !== 'choice') continue
+      expect(t.dir).toBe('toKk')
+      expect(picked.slice(4, 7).map((w) => w.id)).toContain(t.word.id)
+      expectChoiceValid(t)
+    }
+    for (const t of types) {
+      expect(t.kind).toBe('type')
+      if (t.kind === 'type') expect(picked.slice(7, 9).map((w) => w.id)).toContain(t.word.id)
+    }
+    for (const t of sentences) {
+      expect(t.kind).toBe('sentence')
+      if (t.kind === 'sentence') {
+        expect(expectedSentences).toContain(t.word.id)
+        expectSentenceValid(t)
+      }
+    }
+    for (const t of morphs) {
+      expect(t.kind).toBe('morph')
+      if (t.kind === 'morph') expectMorphValid(t)
+    }
+    for (const t of quizzes) {
+      expect(t.kind).toBe('quiz')
+      if (t.kind === 'quiz') expect(poolAll.quiz).toContain(t.item)
+    }
+  })
+})
+
+describe('проверка ответов', () => {
+  it('checkSentence сравнивает последовательность текстов блоков', () => {
+    const all = practiceTasks('sentence', poolA, blankState(), mulberry32(31)).filter(
+      (t): t is SentenceTask => t.kind === 'sentence',
+    )
+    expect(all.some((t) => t.parts.some((p) => p.punct))).toBe(true)
+    const task = all.find((t) => t.parts.some((p) => p.punct))
+    expect(task).toBeDefined()
+    if (!task) return
+    const right = task.parts.map((p) => p.text)
+    expect(checkSentence(task, right)).toBe(true)
+    expect(checkSentence(task, right.slice(0, -1))).toBe(false)
+    expect(checkSentence(task, [...right, 'лишнее'])).toBe(false)
+    expect(checkSentence(task, [])).toBe(false)
+    const swapped = right.slice()
+    ;[swapped[0], swapped[1]] = [swapped[1], swapped[0]]
+    expect(checkSentence(task, swapped)).toBe(false)
+    // знаки препинания не входят в сравнение
+    expect(checkSentence(task, task.parts.map((p) => p.text + p.punct))).toBe(false)
+  })
+
+  it('checkMorph сравнивает последовательность блоков', () => {
+    const all = practiceTasks('morph', poolA, blankState(), mulberry32(41)).filter(
+      (t): t is MorphTask => t.kind === 'morph',
+    )
+    const task = all[0]
+    expect(task).toBeDefined()
+    if (!task) return
+    const right = task.item.blocks.slice()
+    expect(checkMorph(task, right)).toBe(true)
+    expect(checkMorph(task, right.slice(0, -1))).toBe(false)
+    expect(checkMorph(task, [task.bank.find((b) => !right.includes(b)) ?? 'лишнее', ...right])).toBe(false)
+    const swapped = right.slice()
+    ;[swapped[0], swapped[1]] = [swapped[1], swapped[0]]
+    expect(checkMorph(task, swapped)).toBe(false)
+  })
+})
+
+describe('уникальность key', () => {
+  it('задания разных сессий имеют разные key', () => {
+    const modes: PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'mix']
+    const tasks: Task[] = [
+      ...lessonTasks(COURSE, dataA, 0, mulberry32(1)),
+      ...lessonTasks(COURSE, dataA, 1, mulberry32(2)),
+      ...lessonTasks(COURSE, dataB, 0, mulberry32(3)),
+      ...modes.flatMap((mode, i) => practiceTasks(mode, poolAll, blankState(), mulberry32(100 + i))),
+    ]
+    expect(tasks.length).toBeGreaterThan(100)
+    const keys = tasks.map((t) => t.key)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const k of keys) expect(k.length).toBeGreaterThan(0)
+  })
+})

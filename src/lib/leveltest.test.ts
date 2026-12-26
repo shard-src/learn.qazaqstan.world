@@ -1,0 +1,224 @@
+import { describe, expect, it } from 'vitest'
+import { VOCAB_SHARE, buildLevelTest, questionOptions, scoreByTopic, shuffleOptions, testPercent } from './leveltest'
+import type { TestQuestion } from './leveltest'
+import type { Lang, LevelTest, LevelTestItem, Word } from './types'
+
+/** Детерминированный генератор случайных чисел для тестов. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function bankId(i: number): string {
+  return 'a1-' + String(i).padStart(3, '0')
+}
+
+function bankItem(i: number, kind: LevelTestItem['kind']): LevelTestItem {
+  const n = String(i).padStart(3, '0')
+  return {
+    id: bankId(i),
+    kind,
+    topic: kind === 'grammar' ? 'plural' : 'text',
+    q: { ru: 'Вопрос ' + n, en: 'Question ' + n },
+    options: { kk: ['верно' + n, 'ложно' + n, 'иначе' + n, 'прочее' + n] },
+    correct: i % 4,
+    why: { ru: 'Потому что ' + n, en: 'Because ' + n },
+  }
+}
+
+/** Банк: 60 грамматических, 30 речевых и 30 текстовых вопросов. */
+function bank(): LevelTest {
+  const items: LevelTestItem[] = []
+  for (let i = 1; i <= 60; i++) items.push(bankItem(i, 'grammar'))
+  for (let i = 61; i <= 90; i++) items.push(bankItem(i, 'usage'))
+  for (let i = 91; i <= 120; i++) items.push(bankItem(i, 'reading'))
+  return { id: 'a1', size: 20, pass: 70, items }
+}
+
+function word(catId: string, i: number): Word {
+  const n = String(i)
+  return {
+    id: catId + ':сөз' + n,
+    catId,
+    kk: 'Сөз' + n,
+    ex: 'Бұл сөз' + n + ' мысал.',
+    ru: { w: 'слово' + n, ex: 'Это пример ' + n + '.' },
+    en: { w: 'word' + n, ex: 'This is example ' + n + '.' },
+  }
+}
+
+const words: Word[] = [
+  ...Array.from({ length: 30 }, (_, i) => word('a', i)),
+  ...Array.from({ length: 30 }, (_, i) => word('b', i)),
+]
+
+function range(from: number, to: number): number[] {
+  return Array.from({ length: to - from + 1 }, (_, i) => from + i)
+}
+
+const base: TestQuestion = {
+  key: 'x',
+  kind: 'grammar',
+  topic: 'plural',
+  q: { ru: 'Вопрос', en: 'Question' },
+  options: { kk: ['бір', 'екі', 'үш', 'төрт'] },
+  correct: 0,
+  why: { ru: 'Потому', en: 'Because' },
+}
+
+describe('buildLevelTest', () => {
+  it('даёт size вопросов: до 40 % словарных, остальные из банка, без повторов', () => {
+    const test = bank()
+    const qs = buildLevelTest(test, words, [], mulberry32(1))
+    expect(qs).toHaveLength(test.size)
+    const vocab = qs.filter((q) => q.kind === 'vocab')
+    const fromBank = qs.filter((q) => q.kind !== 'vocab')
+    expect(vocab).toHaveLength(Math.round(test.size * VOCAB_SHARE))
+    expect(fromBank).toHaveLength(test.size - vocab.length)
+    expect(new Set(qs.map((q) => q.key)).size).toBe(qs.length)
+    for (const q of qs) {
+      const options = questionOptions(q, 'ru')
+      expect(options).toHaveLength(4)
+      expect(new Set(options).size).toBe(4)
+      expect(q.correct).toBeGreaterThanOrEqual(0)
+      expect(q.correct).toBeLessThan(4)
+    }
+    // из банка берутся вопросы всех трёх видов, верный вариант сохраняется после перестановки
+    expect(new Set(fromBank.map((q) => q.kind))).toEqual(new Set(['grammar', 'usage', 'reading']))
+    for (const q of fromBank) {
+      const item = test.items.find((it) => it.id === q.key)
+      expect(item).toBeDefined()
+      if (!item || !('kk' in item.options)) continue
+      expect(questionOptions(q, 'ru')[q.correct]).toBe(item.options.kk[item.correct])
+    }
+  })
+
+  it('словарные вопросы: слово и три отвлекающих слова той же темы с другими переводами', () => {
+    const qs = buildLevelTest(bank(), words, [], mulberry32(2)).filter((q) => q.kind === 'vocab')
+    expect(qs).toHaveLength(8)
+    for (const q of qs) {
+      const w = words.find((x) => x.id === q.wordId)
+      expect(w).toBeDefined()
+      if (!w) continue
+      expect(q.key).toBe(w.id)
+      expect(q.topic).toBe(w.catId)
+      const toKk = 'kk' in q.options
+      const options = questionOptions(q, 'ru')
+      expect(options[q.correct]).toBe(toKk ? w.kk : w.ru.w)
+      const peers = words.filter((x) => x.catId === w.catId)
+      for (let i = 0; i < options.length; i++) {
+        if (i === q.correct) continue
+        expect(peers.some((p) => (toKk ? p.kk : p.ru.w) === options[i])).toBe(true)
+      }
+    }
+  })
+
+  it('не повторяет вопросы прошлых попыток, пока хватает новых', () => {
+    const test = bank()
+    const seenBank = [...range(1, 30), ...range(61, 75), ...range(91, 105)].map(bankId)
+    const seenWords = words.slice(0, 50).map((w) => w.id)
+    const qs = buildLevelTest(test, words, [...seenBank, ...seenWords], mulberry32(3))
+    expect(qs).toHaveLength(20)
+    const fromBank = qs.filter((q) => q.kind !== 'vocab')
+    expect(fromBank).toHaveLength(12)
+    for (const q of fromBank) expect(seenBank).not.toContain(q.key)
+    const vocab = qs.filter((q) => q.kind === 'vocab')
+    expect(vocab).toHaveLength(8)
+    for (const q of vocab) expect(seenWords).not.toContain(q.key)
+  })
+
+  it('если новых не хватает, берёт и показанные ранее вопросы', () => {
+    const test = bank()
+    const seen = test.items.map((it) => it.id).concat(words.map((w) => w.id))
+    const qs = buildLevelTest(test, words, seen, mulberry32(4))
+    expect(qs).toHaveLength(20)
+    expect(new Set(qs.map((q) => q.key)).size).toBe(20)
+  })
+
+  it('детерминирован при одном зерне и различается при разных', () => {
+    const test = bank()
+    const a = buildLevelTest(test, words, [], mulberry32(5))
+    const b = buildLevelTest(test, words, [], mulberry32(5))
+    const c = buildLevelTest(test, words, [], mulberry32(6))
+    const order = (list: TestQuestion[]): string[] => list.map((q) => q.key + ':' + q.correct)
+    expect(order(a)).toEqual(order(b))
+    expect(order(a)).not.toEqual(order(c))
+    // исходные данные не меняются
+    expect(test.items[0].correct).toBe(1)
+    expect(words[0].ru.w).toBe('слово0')
+  })
+})
+
+describe('shuffleOptions', () => {
+  it('переставляет варианты и пересчитывает верный индекс', () => {
+    const ruOptions = ['А', 'Б', 'В', 'Г']
+    const enOptions = ['A', 'B', 'C', 'D']
+    const q: TestQuestion = { ...base, options: { ru: ruOptions, en: enOptions }, correct: 2 }
+    const positions = new Set<number>()
+    for (let seed = 1; seed <= 40; seed++) {
+      const next = shuffleOptions(q, mulberry32(seed))
+      const ru = questionOptions(next, 'ru')
+      const en = questionOptions(next, 'en')
+      expect(ru[next.correct]).toBe('В')
+      expect(en[next.correct]).toBe('C')
+      expect([...ru].sort()).toEqual([...ruOptions].sort())
+      expect([...en].sort()).toEqual([...enOptions].sort())
+      // порядок переводов совпадает
+      expect(ru.indexOf('А')).toBe(en.indexOf('A'))
+      expect(ru.indexOf('Б')).toBe(en.indexOf('B'))
+      positions.add(next.correct)
+    }
+    expect(positions.size).toBeGreaterThan(1)
+    // исходный вопрос не изменён
+    expect(ruOptions).toEqual(['А', 'Б', 'В', 'Г'])
+    expect(q.correct).toBe(2)
+  })
+
+  it('работает с казахскими вариантами', () => {
+    const next = shuffleOptions(base, mulberry32(9))
+    const options = questionOptions(next, 'ru')
+    expect(options[next.correct]).toBe('бір')
+    expect([...options].sort()).toEqual(['бір', 'екі', 'төрт', 'үш'].sort())
+  })
+})
+
+describe('questionOptions', () => {
+  it('отдаёт казахские варианты или перевод на язык интерфейса', () => {
+    expect(questionOptions(base, 'en')).toEqual(['бір', 'екі', 'үш', 'төрт'])
+    const trOptions: Record<Lang, string[]> = { ru: ['А', 'Б'], en: ['A', 'B'] }
+    const tr: TestQuestion = { ...base, options: trOptions }
+    expect(questionOptions(tr, 'ru')).toEqual(['А', 'Б'])
+    expect(questionOptions(tr, 'en')).toEqual(['A', 'B'])
+    // возвращается копия, а не исходный массив
+    questionOptions(tr, 'ru').push('В')
+    expect(trOptions.ru).toEqual(['А', 'Б'])
+  })
+})
+
+describe('testPercent и scoreByTopic', () => {
+  it('считает процент и округляет', () => {
+    expect(testPercent(0, 0)).toBe(0)
+    expect(testPercent(0, 20)).toBe(0)
+    expect(testPercent(20, 20)).toBe(100)
+    expect(testPercent(14, 20)).toBe(70)
+    expect(testPercent(1, 3)).toBe(33)
+    expect(testPercent(2, 3)).toBe(67)
+  })
+
+  it('группирует ответы по темам и ставит темы с ошибками первыми', () => {
+    const mk = (topic: string): TestQuestion => ({ ...base, topic })
+    const qs = [mk('plural'), mk('plural'), mk('text'), mk('locative')]
+    expect(scoreByTopic(qs, [true, false, true, false])).toEqual([
+      { topic: 'locative', ok: 0, total: 1 },
+      { topic: 'plural', ok: 1, total: 2 },
+      { topic: 'text', ok: 1, total: 1 },
+    ])
+    expect(scoreByTopic([], [])).toEqual([])
+  })
+})

@@ -1,0 +1,442 @@
+// Состояние ученика и интервальное повторение. Чистые функции без DOM:
+// хранилище и текущее время передаются параметрами.
+
+import { isLevelId } from './levels'
+import type { AppState, Course, GameState, Lang, LessonState, LevelId, LevelTestState, ThemeMode, WordState } from './types'
+
+export const STORE_KEY = 'kazakh-trainer-v1'
+export const DAY = 86_400_000
+
+/** Интервалы повторения по уровням знания: 0 .. 6. */
+export const STEPS: readonly number[] = [0, 10 * 60_000, DAY, 3 * DAY, 7 * DAY, 21 * DAY, 60 * DAY]
+
+/** Уровень, начиная с которого слово считается изученным. */
+export const LEARNED_LEVEL = 3
+
+/** Проходной порог теста уровня и бонус за первую сдачу. */
+export const TEST_PASS = 70
+export const TEST_BONUS = 100
+/** Сколько id вопросов храним, чтобы следующая попытка не повторяла предыдущие. */
+const SEEN_LIMIT = 40
+
+const XP_OK = 10
+const XP_BAD = 2
+const LESSON_BONUS = 50
+const DEFAULT_GOAL = 20
+
+/** Новое пустое состояние; поля из overrides заменяют значения по умолчанию. */
+export function blankState(overrides: Partial<AppState> = {}): AppState {
+  const base: AppState = {
+    v: 1,
+    theme: 'auto',
+    goal: DEFAULT_GOAL,
+    xp: 0,
+    streak: 0,
+    lastDay: '',
+    days: {},
+    words: {},
+    lessons: {},
+    c: 0,
+    w: 0,
+    lang: 'ru',
+    hidePunct: true,
+    level: null,
+    tests: {},
+    games: {},
+  }
+  return { ...base, ...overrides }
+}
+
+type Dict = Record<string, unknown>
+
+function isDict(value: unknown): value is Dict {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function finite(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function nonNegative(value: unknown, fallback = 0): number {
+  const n = finite(value)
+  return n !== null && n >= 0 ? n : fallback
+}
+
+function readDays(value: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!isDict(value)) return out
+  for (const [key, item] of Object.entries(value)) {
+    const n = finite(item)
+    if (n !== null && n >= 0) out[key] = n
+  }
+  return out
+}
+
+function readWordState(value: unknown): WordState | null {
+  if (!isDict(value)) return null
+  const l = finite(value.l)
+  const n = finite(value.n)
+  const c = finite(value.c)
+  const w = finite(value.w)
+  const due = finite(value.due)
+  const t = finite(value.t)
+  if (l === null || n === null || c === null || w === null || due === null || t === null) return null
+  return {
+    l: Math.min(STEPS.length - 1, Math.max(0, Math.trunc(l))),
+    n: Math.max(0, Math.trunc(n)),
+    c: Math.max(0, Math.trunc(c)),
+    w: Math.max(0, Math.trunc(w)),
+    due,
+    t,
+  }
+}
+
+function readWords(value: unknown): Record<string, WordState> {
+  const out: Record<string, WordState> = {}
+  if (!isDict(value)) return out
+  for (const [id, item] of Object.entries(value)) {
+    const ws = readWordState(item)
+    if (ws) out[id] = ws
+  }
+  return out
+}
+
+function readLessons(value: unknown): Record<string, LessonState> {
+  const out: Record<string, LessonState> = {}
+  if (!isDict(value)) return out
+  for (const [id, item] of Object.entries(value)) {
+    if (!isDict(item)) continue
+    out[id] = { done: item.done === true, best: Math.min(100, Math.max(0, nonNegative(item.best))) }
+  }
+  return out
+}
+
+function readTests(value: unknown): Record<string, LevelTestState> {
+  const out: Record<string, LevelTestState> = {}
+  if (!isDict(value)) return out
+  for (const [id, item] of Object.entries(value)) {
+    if (!isLevelId(id) || !isDict(item)) continue
+    const best = finite(item.best)
+    const last = finite(item.last)
+    const attempts = finite(item.attempts)
+    const at = finite(item.at)
+    if (best === null || last === null || attempts === null || at === null) continue
+    const seen = Array.isArray(item.seen) ? item.seen.filter((s): s is string => typeof s === 'string') : []
+    out[id] = {
+      best: Math.min(100, Math.max(0, Math.round(best))),
+      last: Math.min(100, Math.max(0, Math.round(last))),
+      attempts: Math.max(0, Math.trunc(attempts)),
+      passed: item.passed === true,
+      at,
+      seen: seen.slice(-SEEN_LIMIT),
+    }
+  }
+  return out
+}
+
+function readGames(value: unknown): Record<string, GameState> {
+  const out: Record<string, GameState> = {}
+  if (!isDict(value)) return out
+  for (const [id, item] of Object.entries(value)) {
+    if (!isDict(item)) continue
+    const best = finite(item.best)
+    const plays = finite(item.plays)
+    if (best === null || plays === null) continue
+    out[id] = { best: Math.max(0, Math.round(best)), plays: Math.max(0, Math.trunc(plays)) }
+  }
+  return out
+}
+
+/**
+ * Приводит распарсенный объект к AppState. Возвращает null, если это не формат v1.
+ * Старые сохранения без lang и hidePunct получают значения по умолчанию.
+ */
+export function normalizeState(raw: unknown): AppState | null {
+  if (!isDict(raw) || raw.v !== 1) return null
+  const theme: ThemeMode = raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'auto'
+  const lang: Lang = raw.lang === 'en' ? 'en' : 'ru'
+  const goal = finite(raw.goal)
+  return {
+    v: 1,
+    theme,
+    goal: goal !== null && goal > 0 ? goal : DEFAULT_GOAL,
+    xp: nonNegative(raw.xp),
+    streak: nonNegative(raw.streak),
+    lastDay: typeof raw.lastDay === 'string' ? raw.lastDay : '',
+    days: readDays(raw.days),
+    words: readWords(raw.words),
+    lessons: readLessons(raw.lessons),
+    c: nonNegative(raw.c),
+    w: nonNegative(raw.w),
+    lang,
+    hidePunct: typeof raw.hidePunct === 'boolean' ? raw.hidePunct : true,
+    level: isLevelId(raw.level) ? raw.level : null,
+    tests: readTests(raw.tests),
+    games: readGames(raw.games),
+  }
+}
+
+type ReadStorage = Pick<Storage, 'getItem'>
+type WriteStorage = Pick<Storage, 'setItem'>
+
+/** localStorage, если он доступен; в Node и при запрете хранилища — null. */
+function defaultStorage(): Storage | null {
+  try {
+    return typeof globalThis.localStorage === 'undefined' ? null : globalThis.localStorage
+  } catch {
+    return null
+  }
+}
+
+export function loadState(storage?: ReadStorage): AppState {
+  const store = storage ?? defaultStorage()
+  if (!store) return blankState()
+  try {
+    const text = store.getItem(STORE_KEY)
+    if (!text) return blankState()
+    return normalizeState(JSON.parse(text) as unknown) ?? blankState()
+  } catch {
+    return blankState()
+  }
+}
+
+export function saveState(state: AppState, storage?: WriteStorage): void {
+  const store = storage ?? defaultStorage()
+  if (!store) return
+  try {
+    store.setItem(STORE_KEY, JSON.stringify(state))
+  } catch {
+    // Хранилище недоступно: молча пропускаем сохранение.
+  }
+}
+
+/** Локальная дата в виде YYYY-MM-DD. */
+function dayKey(ms: number): string {
+  const d = new Date(ms)
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
+
+export function todayKey(now: number = Date.now()): string {
+  return dayKey(now)
+}
+
+export function todayCount(state: AppState, now: number = Date.now()): number {
+  return state.days[todayKey(now)] ?? 0
+}
+
+export function currentStreak(state: AppState, now: number = Date.now()): number {
+  if (!state.lastDay) return 0
+  if (state.lastDay === dayKey(now)) return state.streak
+  return state.lastDay === dayKey(now - DAY) ? state.streak : 0
+}
+
+export function accuracy(state: AppState): number {
+  const total = state.c + state.w
+  return total ? Math.round((state.c / total) * 100) : 0
+}
+
+/** Учитывает ответ за сегодня и обновляет серию дней; возвращает новое состояние. */
+function stamped(state: AppState, now: number): AppState {
+  const today = dayKey(now)
+  const days = { ...state.days, [today]: (state.days[today] ?? 0) + 1 }
+  if (state.lastDay === today) return { ...state, days }
+  const streak = state.lastDay === dayKey(now - DAY) ? state.streak + 1 : 1
+  return { ...state, days, streak, lastDay: today }
+}
+
+export function gradeWord(state: AppState, id: string, ok: boolean, now: number = Date.now()): AppState {
+  const prev: WordState = state.words[id] ?? { l: 0, n: 0, c: 0, w: 0, due: 0, t: 0 }
+  // Верный ответ поднимает уровень на 1, ошибка опускает на 2.
+  const l = ok ? Math.min(STEPS.length - 1, prev.l + 1) : Math.max(0, prev.l - 2)
+  const word: WordState = {
+    l,
+    n: prev.n + 1,
+    c: prev.c + (ok ? 1 : 0),
+    w: prev.w + (ok ? 0 : 1),
+    due: now + STEPS[l],
+    t: now,
+  }
+  const next: AppState = {
+    ...state,
+    xp: state.xp + (ok ? XP_OK : XP_BAD),
+    c: state.c + (ok ? 1 : 0),
+    w: state.w + (ok ? 0 : 1),
+    words: { ...state.words, [id]: word },
+  }
+  return stamped(next, now)
+}
+
+/** Ответ в задании без слова (морфемы, грамматика): XP и счётчики без записи слова. */
+export function gradeNoWord(state: AppState, ok: boolean, now: number = Date.now()): AppState {
+  const next: AppState = {
+    ...state,
+    xp: state.xp + (ok ? XP_OK : XP_BAD),
+    c: state.c + (ok ? 1 : 0),
+    w: state.w + (ok ? 0 : 1),
+  }
+  return stamped(next, now)
+}
+
+export function lessonId(catId: string, lessonIndex: number): string {
+  return catId + '-' + (lessonIndex + 1)
+}
+
+/** Завершает урок: отмечает его пройденным, хранит лучший процент и разово даёт бонус. */
+export function completeLesson(state: AppState, catId: string, lessonIndex: number, pct: number): AppState {
+  const id = lessonId(catId, lessonIndex)
+  const prev = state.lessons[id]
+  const bonus = !prev || !prev.done ? LESSON_BONUS : 0
+  const best = Math.max(prev ? prev.best : 0, pct)
+  return {
+    ...state,
+    xp: state.xp + bonus,
+    lessons: { ...state.lessons, [id]: { done: true, best } },
+  }
+}
+
+export type WordStatus = 'new' | 'learning' | 'learned' | 'due'
+
+/** Статус слова: новое, к повторению (срок подошёл), изученное или в процессе. */
+export function wordStatus(state: AppState, id: string, now: number = Date.now()): WordStatus {
+  const w = state.words[id]
+  if (!w || !w.n) return 'new'
+  if (w.due <= now) return 'due'
+  return w.l >= LEARNED_LEVEL ? 'learned' : 'learning'
+}
+
+export function isLearned(state: AppState, id: string): boolean {
+  const w = state.words[id]
+  return !!w && w.l >= LEARNED_LEVEL
+}
+
+export function countLearned(state: AppState, ids: readonly string[]): number {
+  let n = 0
+  for (const id of ids) if (isLearned(state, id)) n++
+  return n
+}
+
+function shuffleWith<T>(items: readonly T[], rng: () => number): T[] {
+  const out = items.slice()
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    const t = out[i]
+    out[i] = out[j]
+    out[j] = t
+  }
+  return out
+}
+
+/**
+ * Слова для повторения: сначала просроченные (по возрастанию due), затем новые.
+ * Если таких нет — случайные слова пула.
+ */
+export function dueIds(
+  state: AppState,
+  pool: readonly string[],
+  limit: number,
+  now: number = Date.now(),
+  rng: () => number = Math.random,
+): string[] {
+  const due: string[] = []
+  const fresh: string[] = []
+  for (const id of pool) {
+    const w = state.words[id]
+    if (!w || !w.n) fresh.push(id)
+    else if (w.due <= now) due.push(id)
+  }
+  due.sort((a, b) => state.words[a].due - state.words[b].due)
+  const out = due.concat(fresh).slice(0, limit)
+  return out.length ? out : shuffleWith(pool, rng).slice(0, limit)
+}
+
+/** Первый урок курса, который ещё не проходили, или null. */
+export function nextLesson(state: AppState, course: Course): { catId: string; lessonIndex: number; number: number } | null {
+  const per = course.lessonsPerCategory
+  for (let ci = 0; ci < course.categories.length; ci++) {
+    const cat = course.categories[ci]
+    for (let li = 0; li < per; li++) {
+      if (!state.lessons[lessonId(cat.id, li)]) {
+        return { catId: cat.id, lessonIndex: li, number: ci * per + li + 1 }
+      }
+    }
+  }
+  return null
+}
+
+/** Сохранение в JSON-строку для экспорта. */
+export function exportState(state: AppState): string {
+  return JSON.stringify(state)
+}
+
+/** Разбор импортированной JSON-строки; при ошибке бросает Error с понятным текстом. */
+export function parseImport(text: string): AppState {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text) as unknown
+  } catch {
+    throw new Error('Не удалось прочитать файл: это не JSON.')
+  }
+  const state = normalizeState(raw)
+  if (!state) throw new Error('Неизвестный формат сохранения: ожидается файл версии 1.')
+  return state
+}
+
+/**
+ * Завершён тест уровня: хранит лучший и последний процент, число попыток и id показанных вопросов.
+ * При сдаче уровень становится текущим; за первую сдачу даётся бонус.
+ */
+export function completeLevelTest(
+  state: AppState,
+  level: LevelId,
+  pct: number,
+  seen: readonly string[],
+  now: number = Date.now(),
+): AppState {
+  const prev = state.tests[level]
+  const passed = pct >= TEST_PASS
+  const firstPass = passed && !prev?.passed
+  const next: AppState = {
+    ...state,
+    xp: state.xp + (firstPass ? TEST_BONUS : 0),
+    level: passed ? level : state.level,
+    tests: {
+      ...state.tests,
+      [level]: {
+        best: Math.max(prev?.best ?? 0, pct),
+        last: pct,
+        attempts: (prev?.attempts ?? 0) + 1,
+        passed: passed || prev?.passed === true,
+        at: now,
+        seen: [...(prev?.seen ?? []), ...seen].slice(-SEEN_LIMIT),
+      },
+    },
+  }
+  return stamped(next, now)
+}
+
+/** Ученик выбрал свой уровень вручную. */
+export function setLevel(state: AppState, level: LevelId | null): AppState {
+  return { ...state, level }
+}
+
+/**
+ * Игра завершена: лучший результат, число игр и опыт.
+ * lowerIsBetter — для игр, где меньше значит лучше (например, число ходов).
+ */
+export function finishGame(
+  state: AppState,
+  id: string,
+  score: number,
+  xp: number,
+  now: number = Date.now(),
+  lowerIsBetter = false,
+): AppState {
+  const prev = state.games[id]
+  const best = prev ? (lowerIsBetter ? Math.min(prev.best, score) : Math.max(prev.best, score)) : score
+  const next: AppState = {
+    ...state,
+    xp: state.xp + Math.max(0, Math.round(xp)),
+    games: { ...state.games, [id]: { best, plays: (prev?.plays ?? 0) + 1 } },
+  }
+  return stamped(next, now)
+}

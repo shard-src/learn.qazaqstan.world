@@ -1,0 +1,672 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DAY,
+  LEARNED_LEVEL,
+  STEPS,
+  STORE_KEY,
+  accuracy,
+  blankState,
+  TEST_BONUS,
+  completeLesson,
+  completeLevelTest,
+  countLearned,
+  currentStreak,
+  dueIds,
+  exportState,
+  finishGame,
+  gradeNoWord,
+  gradeWord,
+  isLearned,
+  lessonId,
+  loadState,
+  nextLesson,
+  normalizeState,
+  parseImport,
+  saveState,
+  setLevel,
+  todayCount,
+  todayKey,
+  wordStatus,
+} from './store'
+import type { AppState, Course, WordState } from './types'
+
+// Полдень локального времени: переход через DAY не зависит от часового пояса.
+const at = (y: number, m: number, d: number, h = 12): number => new Date(y, m - 1, d, h, 0, 0, 0).getTime()
+const T0 = at(2026, 1, 10)
+const D1 = '2026-01-10'
+const D2 = '2026-01-11'
+
+function word(patch: Partial<WordState> = {}): WordState {
+  return { l: 0, n: 0, c: 0, w: 0, due: 0, t: 0, ...patch }
+}
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const data = new Map<string, string>(Object.entries(initial))
+  return {
+    data,
+    getItem: (key: string): string | null => data.get(key) ?? null,
+    setItem: (key: string, value: string): void => {
+      data.set(key, value)
+    },
+  }
+}
+
+const COURSE: Course = {
+  version: 1,
+  lessonSize: 25,
+  lessonsPerCategory: 2,
+  categories: [
+    { id: 'a', icon: 'A', grammar: 'ga', kk: 'А', name: { ru: 'Тема А', en: 'Topic A' }, level: 'a1' },
+    { id: 'b', icon: 'B', grammar: 'gb', kk: 'Б', name: { ru: 'Тема Б', en: 'Topic B' }, level: 'a2' },
+  ],
+  grammar: [],
+}
+
+describe('константы и blankState', () => {
+  it('шаги повторения и порог изученности совпадают со старым тренажёром', () => {
+    expect(DAY).toBe(86_400_000)
+    expect(STORE_KEY).toBe('kazakh-trainer-v1')
+    expect(LEARNED_LEVEL).toBe(3)
+    expect(STEPS).toEqual([0, 600_000, DAY, 3 * DAY, 7 * DAY, 21 * DAY, 60 * DAY])
+  })
+
+  it('возвращает значения по умолчанию и применяет overrides', () => {
+    const s = blankState()
+    expect(s).toEqual({
+      v: 1,
+      theme: 'auto',
+      goal: 20,
+      xp: 0,
+      streak: 0,
+      lastDay: '',
+      days: {},
+      words: {},
+      lessons: {},
+      c: 0,
+      w: 0,
+      lang: 'ru',
+      hidePunct: true,
+      level: null,
+      tests: {},
+      games: {},
+    })
+    const empty = blankState()
+    expect(s.days).not.toBe(empty.days)
+    expect(s.words).not.toBe(empty.words)
+    expect(s.lessons).not.toBe(empty.lessons)
+    expect(blankState({ xp: 50, lang: 'en', hidePunct: false })).toMatchObject({ xp: 50, lang: 'en', hidePunct: false, v: 1 })
+  })
+})
+
+describe('gradeWord', () => {
+  it('верный ответ: +1 уровень, +10 XP, счётчик дня и серия; входное состояние не меняется', () => {
+    const s = blankState()
+    const next = gradeWord(s, 'greetings:Сәлем', true, T0)
+    expect(next).not.toBe(s)
+    expect(next.xp).toBe(10)
+    expect(next.c).toBe(1)
+    expect(next.w).toBe(0)
+    expect(next.words['greetings:Сәлем']).toEqual({ l: 1, n: 1, c: 1, w: 0, due: T0 + STEPS[1], t: T0 })
+    expect(next.days).toEqual({ [D1]: 1 })
+    expect(next.streak).toBe(1)
+    expect(next.lastDay).toBe(D1)
+    // исходное состояние не изменено
+    expect(s.xp).toBe(0)
+    expect(s.words).toEqual({})
+    expect(s.days).toEqual({})
+    expect(s.streak).toBe(0)
+    expect(s.lastDay).toBe('')
+  })
+
+  it('набирает уровни до максимума STEPS и не выше', () => {
+    let s = blankState()
+    const id = 'w'
+    for (let i = 1; i <= STEPS.length + 2; i++) {
+      const now = T0 + i * 1000
+      s = gradeWord(s, id, true, now)
+      const expectedLevel = Math.min(STEPS.length - 1, i)
+      expect(s.words[id].l).toBe(expectedLevel)
+      expect(s.words[id].due).toBe(now + STEPS[expectedLevel])
+      expect(s.words[id].t).toBe(now)
+      expect(s.words[id].n).toBe(i)
+    }
+    expect(s.words[id].l).toBe(STEPS.length - 1)
+    expect(s.xp).toBe((STEPS.length + 2) * 10)
+  })
+
+  it('ошибка опускает уровень на 2, но не ниже нуля', () => {
+    for (const [start, expected] of [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 1],
+      [4, 2],
+      [6, 4],
+    ] as const) {
+      const s = blankState({ words: { w: word({ l: start, n: 5, c: 4, w: 1, due: 1, t: 1 }) } })
+      const next = gradeWord(s, 'w', false, T0)
+      expect(next.words.w.l).toBe(expected)
+      expect(next.words.w).toMatchObject({ n: 6, c: 4, w: 2, due: T0 + STEPS[expected], t: T0 })
+      expect(next.xp).toBe(2)
+      expect(next.c).toBe(0)
+      expect(next.w).toBe(1)
+      expect(s.words.w.l).toBe(start)
+    }
+  })
+
+  it('ошибка по новому слову создаёт запись с нулевым уровнем и +2 XP', () => {
+    const next = gradeWord(blankState(), 'new', false, T0)
+    expect(next.words.new).toEqual({ l: 0, n: 1, c: 0, w: 1, due: T0 + STEPS[0], t: T0 })
+    expect(next.xp).toBe(2)
+    expect(next.w).toBe(1)
+  })
+
+  it('копит историю ответов по слову и общий XP', () => {
+    let s = blankState()
+    s = gradeWord(s, 'w', true, T0)
+    s = gradeWord(s, 'w', true, T0 + 1)
+    s = gradeWord(s, 'w', false, T0 + 2)
+    expect(s.words.w).toMatchObject({ n: 3, c: 2, w: 1, l: 0 })
+    expect(s.xp).toBe(22)
+    expect(s.c).toBe(2)
+    expect(s.w).toBe(1)
+  })
+})
+
+describe('изученность и статусы слов', () => {
+  it('слово изучено при l >= 3, ошибка снимает изученность', () => {
+    let s = blankState()
+    expect(isLearned(s, 'w')).toBe(false)
+    s = gradeWord(s, 'w', true, T0)
+    s = gradeWord(s, 'w', true, T0 + 1)
+    expect(isLearned(s, 'w')).toBe(false)
+    s = gradeWord(s, 'w', true, T0 + 2)
+    expect(isLearned(s, 'w')).toBe(true)
+    s = gradeWord(s, 'w', false, T0 + 3)
+    expect(s.words.w.l).toBe(1)
+    expect(isLearned(s, 'w')).toBe(false)
+  })
+
+  it('countLearned считает только изученные из списка', () => {
+    const s = blankState({
+      words: {
+        a: word({ l: 3, n: 4 }),
+        b: word({ l: 6, n: 9 }),
+        c: word({ l: 2, n: 5 }),
+      },
+    })
+    expect(countLearned(s, ['a', 'b', 'c', 'missing'])).toBe(2)
+    expect(countLearned(s, [])).toBe(0)
+  })
+
+  it('wordStatus различает new, learning, learned и due', () => {
+    let s = blankState()
+    expect(wordStatus(s, 'w', T0)).toBe('new')
+    s = gradeWord(s, 'w', true, T0)
+    expect(wordStatus(s, 'w', T0)).toBe('learning')
+    expect(wordStatus(s, 'w', T0 + STEPS[1] - 1)).toBe('learning')
+    expect(wordStatus(s, 'w', T0 + STEPS[1])).toBe('due')
+
+    let learned = blankState()
+    for (let i = 0; i < 3; i++) learned = gradeWord(learned, 'w', true, T0 + i)
+    expect(learned.words.w.l).toBe(3)
+    expect(wordStatus(learned, 'w', T0 + 2)).toBe('learned')
+    const dueAt = learned.words.w.due
+    expect(wordStatus(learned, 'w', dueAt - 1)).toBe('learned')
+    expect(wordStatus(learned, 'w', dueAt)).toBe('due')
+
+    // запись без ответов считается новой
+    const zero = blankState({ words: { x: word({ l: 0, n: 0 }) } })
+    expect(wordStatus(zero, 'x', T0)).toBe('new')
+  })
+
+  it('accuracy возвращает 0..100 и 0 без ответов', () => {
+    expect(accuracy(blankState())).toBe(0)
+    expect(accuracy(blankState({ c: 3, w: 0 }))).toBe(100)
+    expect(accuracy(blankState({ c: 1, w: 1 }))).toBe(50)
+    expect(accuracy(blankState({ c: 2, w: 1 }))).toBe(67)
+    expect(accuracy(blankState({ c: 0, w: 4 }))).toBe(0)
+  })
+})
+
+describe('gradeNoWord', () => {
+  it('начисляет XP, обновляет счётчики и день, не трогая слова', () => {
+    const s = blankState({ words: { keep: word({ l: 2, n: 2, c: 2, w: 0, due: 500, t: 100 }) } })
+    const ok = gradeNoWord(s, true, T0)
+    expect(ok).not.toBe(s)
+    expect(ok.xp).toBe(10)
+    expect(ok.c).toBe(1)
+    expect(ok.w).toBe(0)
+    expect(ok.words).toBe(s.words)
+    expect(ok.words.keep).toEqual({ l: 2, n: 2, c: 2, w: 0, due: 500, t: 100 })
+    expect(ok.days).toEqual({ [D1]: 1 })
+    expect(ok.streak).toBe(1)
+    expect(ok.lastDay).toBe(D1)
+    expect(s.xp).toBe(0)
+    expect(s.days).toEqual({})
+
+    const bad = gradeNoWord(ok, false, T0 + 1000)
+    expect(bad.xp).toBe(12)
+    expect(bad.c).toBe(1)
+    expect(bad.w).toBe(1)
+    expect(bad.days).toEqual({ [D1]: 2 })
+    expect(bad.streak).toBe(1)
+  })
+})
+
+describe('дни, счётчик за сегодня и серия', () => {
+  it('todayKey форматирует локальную дату как YYYY-MM-DD', () => {
+    expect(todayKey(T0)).toBe(D1)
+    expect(todayKey()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('несколько ответов за день увеличивают days, но не серию', () => {
+    let s = gradeWord(blankState(), 'w', true, T0)
+    s = gradeNoWord(s, true, T0 + 3_600_000)
+    s = gradeWord(s, 'w2', false, T0 + 7_200_000)
+    expect(s.days).toEqual({ [D1]: 3 })
+    expect(todayCount(s, T0)).toBe(3)
+    expect(todayCount(s, T0 + DAY)).toBe(0)
+    expect(s.streak).toBe(1)
+    expect(s.lastDay).toBe(D1)
+    expect(currentStreak(s, T0)).toBe(1)
+  })
+
+  it('ответ на следующий день продлевает серию', () => {
+    let s = gradeNoWord(blankState(), true, T0)
+    expect(currentStreak(s, T0 + DAY)).toBe(1) // вчера занимались — серия ещё жива
+    s = gradeWord(s, 'w', true, T0 + DAY)
+    expect(s.streak).toBe(2)
+    expect(s.lastDay).toBe(D2)
+    expect(s.days).toEqual({ [D1]: 1, [D2]: 1 })
+    expect(currentStreak(s, T0 + DAY)).toBe(2)
+    expect(currentStreak(s, T0 + 2 * DAY)).toBe(2)
+    expect(currentStreak(s, T0 + 3 * DAY)).toBe(0)
+  })
+
+  it('пропуск дня сбрасывает серию до единицы', () => {
+    let s = gradeWord(blankState(), 'w', true, T0)
+    s = gradeWord(s, 'w', true, T0 + 3 * DAY)
+    expect(s.streak).toBe(1)
+    expect(s.lastDay).toBe('2026-01-13')
+    expect(currentStreak(s, T0 + 3 * DAY)).toBe(1)
+    expect(currentStreak(s, T0 + 4 * DAY)).toBe(1)
+    expect(currentStreak(s, T0 + 5 * DAY)).toBe(0)
+    expect(currentStreak(blankState(), T0)).toBe(0)
+  })
+})
+
+describe('dueIds', () => {
+  const seen = (due: number): WordState => word({ l: 2, n: 3, c: 2, w: 1, due, t: 1 })
+
+  it('сначала просроченные по возрастанию due, потом новые', () => {
+    const s = blankState({
+      words: {
+        a: seen(200),
+        b: seen(100),
+        c: seen(10_000),
+        raw: word({ l: 0, n: 0, due: 0 }), // запись без ответов — новое слово
+      },
+    })
+    const pool = ['a', 'b', 'c', 'raw', 'n1', 'n2']
+    expect(dueIds(s, pool, 10, 1000)).toEqual(['b', 'a', 'raw', 'n1', 'n2'])
+    expect(dueIds(s, pool, 2, 1000)).toEqual(['b', 'a'])
+    expect(dueIds(s, pool, 3, 1000)).toEqual(['b', 'a', 'raw'])
+    expect(dueIds(s, pool, 0, 1000)).toEqual([])
+  })
+
+  it('при равном due сохраняет порядок пула', () => {
+    const s = blankState({ words: { a: seen(100), b: seen(100) } })
+    expect(dueIds(s, ['b', 'a'], 5, 1000)).toEqual(['b', 'a'])
+  })
+
+  it('не добирает случайными словами, если есть просроченные или новые', () => {
+    const s = blankState({ words: { due: seen(100), future: seen(10_000) } })
+    expect(dueIds(s, ['due', 'fresh', 'future'], 5, 1000)).toEqual(['due', 'fresh'])
+  })
+
+  it('если просроченных и новых нет — отдаёт случайные слова пула через rng', () => {
+    const s = blankState({ words: { p0: seen(5000), p1: seen(5000), p2: seen(5000), p3: seen(5000) } })
+    const pool = ['p0', 'p1', 'p2', 'p3']
+    const noSwap = dueIds(s, pool, 2, 1000, () => 0.999)
+    expect(noSwap).toEqual(['p0', 'p1'])
+    const swapped = dueIds(s, pool, 2, 1000, () => 0)
+    expect(swapped).toEqual(['p1', 'p2'])
+    expect(dueIds(s, pool, 3, 1000, () => 0)).toEqual(['p1', 'p2', 'p3'])
+    expect(pool).toEqual(['p0', 'p1', 'p2', 'p3'])
+  })
+})
+
+describe('уроки', () => {
+  it('lessonId = catId + дефис + номер урока с единицы', () => {
+    expect(lessonId('greetings', 0)).toBe('greetings-1')
+    expect(lessonId('abc', 3)).toBe('abc-4')
+  })
+
+  it('completeLesson отмечает урок, хранит лучший процент и один раз даёт 50 XP', () => {
+    const s = blankState()
+    const first = completeLesson(s, 'greetings', 0, 80)
+    expect(first).not.toBe(s)
+    expect(first.xp).toBe(50)
+    expect(first.lessons['greetings-1']).toEqual({ done: true, best: 80 })
+    expect(s.lessons).toEqual({})
+    expect(s.xp).toBe(0)
+
+    const lower = completeLesson(first, 'greetings', 0, 60)
+    expect(lower.xp).toBe(50)
+    expect(lower.lessons['greetings-1']).toEqual({ done: true, best: 80 })
+
+    const higher = completeLesson(lower, 'greetings', 0, 95)
+    expect(higher.xp).toBe(50)
+    expect(higher.lessons['greetings-1']).toEqual({ done: true, best: 95 })
+
+    const another = completeLesson(higher, 'greetings', 1, 50)
+    expect(another.xp).toBe(100)
+    expect(another.lessons['greetings-2']).toEqual({ done: true, best: 50 })
+    expect(another.lessons['greetings-1']).toEqual({ done: true, best: 95 })
+    expect(first.lessons['greetings-2']).toBeUndefined()
+  })
+
+  it('nextLesson идёт по порядку тем и уроков и возвращает null, когда всё пройдено', () => {
+    expect(nextLesson(blankState(), COURSE)).toEqual({ catId: 'a', lessonIndex: 0, number: 1 })
+    const s1 = blankState({ lessons: { 'a-1': { done: true, best: 100 } } })
+    expect(nextLesson(s1, COURSE)).toEqual({ catId: 'a', lessonIndex: 1, number: 2 })
+    const s2 = blankState({ lessons: { 'a-1': { done: true, best: 100 }, 'a-2': { done: true, best: 70 } } })
+    expect(nextLesson(s2, COURSE)).toEqual({ catId: 'b', lessonIndex: 0, number: 3 })
+    const s3 = blankState({
+      lessons: {
+        'a-1': { done: true, best: 100 },
+        'a-2': { done: true, best: 70 },
+        'b-1': { done: true, best: 50 },
+      },
+    })
+    expect(nextLesson(s3, COURSE)).toEqual({ catId: 'b', lessonIndex: 1, number: 4 })
+    const s4 = blankState({
+      lessons: {
+        'a-1': { done: true, best: 100 },
+        'a-2': { done: true, best: 70 },
+        'b-1': { done: true, best: 50 },
+        'b-2': { done: true, best: 10 },
+      },
+    })
+    expect(nextLesson(s4, COURSE)).toBeNull()
+    expect(nextLesson(s3, COURSE)).toEqual({ catId: 'b', lessonIndex: 1, number: 4 })
+  })
+})
+
+describe('normalizeState', () => {
+  it('отклоняет мусор и чужой формат', () => {
+    for (const raw of [null, undefined, 42, 'v1', true, [], [1, 2], {}, { version: 1 }, { v: 2 }, { v: '1' }, { v: null }]) {
+      expect(normalizeState(raw)).toBeNull()
+    }
+  })
+
+  it('принимает старый формат экспорта без lang и hidePunct и заполняет их', () => {
+    const old = {
+      v: 1 as const,
+      theme: 'dark' as const,
+      goal: 30,
+      xp: 120,
+      streak: 4,
+      lastDay: D1,
+      days: { [D1]: 5 },
+      words: { 'greetings:Сәлем': { l: 3, n: 5, c: 4, w: 1, due: 1_768_000_000_000, t: 1_767_900_000_000 } },
+      lessons: { 'greetings-1': { done: true, best: 80 } },
+      c: 4,
+      w: 1,
+    }
+    const snapshot = JSON.stringify(old)
+    const s = normalizeState(old)
+    expect(s).toEqual({ ...old, lang: 'ru', hidePunct: true, level: null, tests: {}, games: {} })
+    expect(s).not.toBe(old)
+    expect(s?.words).not.toBe(old.words)
+    expect(s?.words['greetings:Сәлем']).not.toBe(old.words['greetings:Сәлем'])
+    expect(s?.lessons).not.toBe(old.lessons)
+    expect(JSON.stringify(old)).toBe(snapshot)
+  })
+
+  it('сохраняет lang и hidePunct нового формата', () => {
+    const s = normalizeState({ ...blankState(), theme: 'light', lang: 'en', hidePunct: false, goal: 15 })
+    expect(s).toMatchObject({ theme: 'light', lang: 'en', hidePunct: false, goal: 15 })
+  })
+
+  it('чистит некорректные поля и записи, не роняя остальное', () => {
+    const dirty = {
+      v: 1,
+      theme: 'neon',
+      goal: -5,
+      xp: 'много',
+      streak: -3,
+      lastDay: 42,
+      days: { [D1]: 3, bad: 'x', neg: -1 },
+      words: {
+        good: { l: 99, n: 2, c: 1, w: 1, due: 500, t: 400 },
+        broken: { l: 'no', n: 1 },
+        notObject: 'x',
+      },
+      lessons: { ok: { done: 1, best: 150 }, bad: 'x', less: { done: true, best: -4 } },
+      c: 1,
+      w: 2,
+      lang: 'de',
+      hidePunct: 'yes',
+      level: 'c2',
+      tests: {
+        a1: { best: 80, last: 70, attempts: 2, passed: true, at: 5, seen: ['a1-01', 7, 'a1-02'] },
+        b1: 'x',
+        zz: { best: 50, last: 50, attempts: 1, passed: false, at: 6, seen: [] },
+        b2: { best: 150, last: -5, attempts: 2.7, passed: 'yes', at: 7, seen: 'no' },
+      },
+      games: { 'pairs:a1': { best: 12, plays: 3 }, bad: { best: 'x', plays: 1 }, zero: { best: -4, plays: 2.9 } },
+    }
+    const snapshot = JSON.stringify(dirty)
+    const s = normalizeState(dirty)
+    expect(s).toEqual({
+      v: 1,
+      theme: 'auto',
+      goal: 20,
+      xp: 0,
+      streak: 0,
+      lastDay: '',
+      days: { [D1]: 3 },
+      words: { good: { l: STEPS.length - 1, n: 2, c: 1, w: 1, due: 500, t: 400 } },
+      lessons: { ok: { done: false, best: 100 }, less: { done: true, best: 0 } },
+      c: 1,
+      w: 2,
+      lang: 'ru',
+      hidePunct: true,
+      level: null,
+      tests: {
+        a1: { best: 80, last: 70, attempts: 2, passed: true, at: 5, seen: ['a1-01', 'a1-02'] },
+        b2: { best: 100, last: 0, attempts: 2, passed: false, at: 7, seen: [] },
+      },
+      games: { 'pairs:a1': { best: 12, plays: 3 }, zero: { best: 0, plays: 2 } },
+    })
+    expect(JSON.stringify(dirty)).toBe(snapshot)
+  })
+})
+
+describe('уровень, тесты и игры', () => {
+  it('completeLevelTest: первая сдача даёт бонус и ставит уровень, провал уровень не меняет', () => {
+    const s = blankState()
+    const fail = completeLevelTest(s, 'a1', 60, ['a1-01', 'a1-02'], T0)
+    expect(fail).not.toBe(s)
+    expect(fail.xp).toBe(0)
+    expect(fail.level).toBeNull()
+    expect(fail.tests.a1).toEqual({ best: 60, last: 60, attempts: 1, passed: false, at: T0, seen: ['a1-01', 'a1-02'] })
+    expect(fail.days).toEqual({ [D1]: 1 })
+    expect(s.tests).toEqual({})
+
+    const pass = completeLevelTest(fail, 'a1', 85, ['a1-03'], T0 + 1000)
+    expect(pass.xp).toBe(TEST_BONUS)
+    expect(pass.level).toBe('a1')
+    expect(pass.tests.a1).toEqual({
+      best: 85,
+      last: 85,
+      attempts: 2,
+      passed: true,
+      at: T0 + 1000,
+      seen: ['a1-01', 'a1-02', 'a1-03'],
+    })
+
+    // повторная сдача бонуса не даёт, лучший результат не падает
+    const again = completeLevelTest(pass, 'a1', 70, ['a1-04'], T0 + 2000)
+    expect(again.xp).toBe(TEST_BONUS)
+    expect(again.tests.a1).toMatchObject({ best: 85, last: 70, attempts: 3, passed: true })
+    // сданный ранее уровень остаётся сданным
+    const lower = completeLevelTest(again, 'a1', 40, [], T0 + 3000)
+    expect(lower.tests.a1.passed).toBe(true)
+    expect(lower.level).toBe('a1')
+  })
+
+  it('completeLevelTest хранит не больше 40 id вопросов', () => {
+    const many = Array.from({ length: 60 }, (_, i) => 'a1-' + i)
+    const s = completeLevelTest(blankState(), 'a1', 50, many, T0)
+    expect(s.tests.a1.seen).toHaveLength(40)
+    expect(s.tests.a1.seen[0]).toBe('a1-20')
+    expect(s.tests.a1.seen[39]).toBe('a1-59')
+  })
+
+  it('setLevel меняет уровень вручную и не трогает остальное', () => {
+    const s = blankState({ xp: 5 })
+    expect(setLevel(s, 'b1')).toEqual({ ...s, level: 'b1' })
+    expect(setLevel(s, null).level).toBeNull()
+    expect(s.level).toBeNull()
+  })
+
+  it('finishGame: лучший результат, число игр и опыт', () => {
+    const s = blankState()
+    const first = finishGame(s, 'pairs:a1', 12, 40, T0)
+    expect(first.xp).toBe(40)
+    expect(first.games['pairs:a1']).toEqual({ best: 12, plays: 1 })
+    expect(first.days).toEqual({ [D1]: 1 })
+    expect(s.games).toEqual({})
+
+    const worse = finishGame(first, 'pairs:a1', 9, 30, T0 + 1000)
+    expect(worse.games['pairs:a1']).toEqual({ best: 12, plays: 2 })
+    const better = finishGame(worse, 'pairs:a1', 15, 30, T0 + 2000)
+    expect(better.games['pairs:a1']).toEqual({ best: 15, plays: 3 })
+    expect(better.xp).toBe(100)
+
+    // для игр «меньше — лучше» лучший результат — минимальный
+    const fast = finishGame(blankState(), 'find:a1', 50, 20, T0, true)
+    const slower = finishGame(fast, 'find:a1', 70, 20, T0 + 1000, true)
+    expect(slower.games['find:a1']).toEqual({ best: 50, plays: 2 })
+    const quicker = finishGame(slower, 'find:a1', 30, 20, T0 + 2000, true)
+    expect(quicker.games['find:a1']).toEqual({ best: 30, plays: 3 })
+
+    // отрицательный опыт не начисляется
+    expect(finishGame(blankState(), 'x', 1, -5, T0).xp).toBe(0)
+  })
+})
+
+describe('экспорт и импорт', () => {
+  function sampleState(): AppState {
+    let s = blankState()
+    s = gradeWord(s, 'greetings:Сәлем', true, T0)
+    s = gradeWord(s, 'greetings:Сәлем', false, T0 + 1000)
+    s = gradeWord(s, 'family:Ана', true, T0 + 2000)
+    s = gradeNoWord(s, true, T0 + 3000)
+    s = completeLesson(s, 'greetings', 0, 80)
+    return s
+  }
+
+  it('экспорт → импорт без потерь и без общих ссылок', () => {
+    const s = sampleState()
+    const text = exportState(s)
+    expect(typeof text).toBe('string')
+    expect(JSON.parse(text)).toEqual(s)
+    const back = parseImport(text)
+    expect(back).toEqual(s)
+    expect(back).not.toBe(s)
+    expect(back.words).not.toBe(s.words)
+    expect(back.words['greetings:Сәлем']).not.toBe(s.words['greetings:Сәлем'])
+    expect(back.lessons).not.toBe(s.lessons)
+    expect(back.days).not.toBe(s.days)
+  })
+
+  it('импорт старого экспорта даёт язык ru и скрытие пунктуации по умолчанию', () => {
+    const legacy = {
+      v: 1,
+      theme: 'auto',
+      goal: 20,
+      xp: 10,
+      streak: 1,
+      lastDay: D1,
+      days: { [D1]: 1 },
+      words: { 'a:b': { l: 1, n: 1, c: 1, w: 0, due: T0 + 600_000, t: T0 } },
+      lessons: {},
+      c: 1,
+      w: 0,
+    }
+    const back = parseImport(JSON.stringify(legacy))
+    expect(back).toMatchObject({ ...legacy, lang: 'ru', hidePunct: true })
+  })
+
+  it('parseImport бросает Error с понятным текстом', () => {
+    expect(() => parseImport('не json')).toThrow(Error)
+    expect(() => parseImport('')).toThrow(/JSON/)
+    expect(() => parseImport('42')).toThrow(/формат/)
+    expect(() => parseImport('[]')).toThrow(/формат/)
+    expect(() => parseImport('{"v":2}')).toThrow(/формат/)
+    try {
+      parseImport('{"v":99}')
+      expect.unreachable('должно было бросить')
+    } catch (err) {
+      expect(err).toBeInstanceOf(Error)
+      expect((err as Error).message.length).toBeGreaterThan(5)
+    }
+  })
+})
+
+describe('loadState и saveState', () => {
+  it('сохраняет и читает состояние через переданное хранилище', () => {
+    const s = completeLesson(gradeWord(blankState(), 'a:b', true, T0), 'a', 0, 90)
+    const mem = memoryStorage()
+    saveState(s, mem)
+    expect(mem.data.has(STORE_KEY)).toBe(true)
+    expect(JSON.parse(mem.data.get(STORE_KEY) ?? '')).toEqual(s)
+    expect(loadState(mem)).toEqual(s)
+  })
+
+  it('пустое, битое или чужое хранилище даёт blankState', () => {
+    expect(loadState(memoryStorage())).toEqual(blankState())
+    expect(loadState(memoryStorage({ [STORE_KEY]: '{битый json' }))).toEqual(blankState())
+    expect(loadState(memoryStorage({ [STORE_KEY]: JSON.stringify({ v: 2 }) }))).toEqual(blankState())
+  })
+
+  it('читает старый формат из хранилища с дефолтами', () => {
+    const legacy = {
+      v: 1,
+      theme: 'light',
+      goal: 15,
+      xp: 30,
+      streak: 2,
+      lastDay: D1,
+      days: { [D1]: 3 },
+      words: {},
+      lessons: { 'a-1': { done: true, best: 60 } },
+      c: 3,
+      w: 0,
+    }
+    const loaded = loadState(memoryStorage({ [STORE_KEY]: JSON.stringify(legacy) }))
+    expect(loaded).toMatchObject({ ...legacy, lang: 'ru', hidePunct: true })
+  })
+
+  it('ошибки хранилища не роняют приложение', () => {
+    const brokenRead = {
+      getItem: (): string | null => {
+        throw new Error('denied')
+      },
+    }
+    expect(loadState(brokenRead)).toEqual(blankState())
+    const brokenWrite = {
+      setItem: (): void => {
+        throw new Error('quota')
+      },
+    }
+    expect(() => saveState(blankState(), brokenWrite)).not.toThrow()
+    // без localStorage (Node) функции тоже работают
+    expect(loadState().v).toBe(1)
+    expect(() => saveState(blankState())).not.toThrow()
+  })
+})

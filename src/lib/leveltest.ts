@@ -1,0 +1,156 @@
+// Сборка теста уровня: часть вопросов берётся из банка, часть создаётся по словам уровня.
+// Варианты и порядок вопросов перемешиваются при каждой попытке.
+
+import { shuffle } from './tasks'
+import type { Lang, LevelTest, LevelTestItem, Word } from './types'
+
+export type QuestionKind = 'grammar' | 'usage' | 'reading' | 'vocab'
+
+export interface TestQuestion {
+  key: string
+  kind: QuestionKind
+  /** Раздел грамматики, тема курса или 'text'. */
+  topic: string
+  q: Record<Lang, string>
+  /** Казахские варианты или переводы на язык интерфейса. */
+  options: { kk: string[] } | Record<Lang, string[]>
+  correct: number
+  why: Record<Lang, string>
+  /** Слово, которое проверяет вопрос (только у словарных вопросов). */
+  wordId?: string
+}
+
+/** Доля словарных вопросов в тесте: остальные берутся из банка. */
+export const VOCAB_SHARE = 0.4
+
+/** Варианты вопроса на языке интерфейса. */
+export function questionOptions(q: TestQuestion, lang: Lang): string[] {
+  return 'kk' in q.options ? q.options.kk.slice() : q.options[lang].slice()
+}
+
+/** Перемешивает варианты и пересчитывает индекс верного. */
+export function shuffleOptions<T extends TestQuestion>(q: T, rng: () => number = Math.random): T {
+  const source: readonly string[] = 'kk' in q.options ? q.options.kk : q.options.ru
+  const order = shuffle(source.map((_, i) => i), rng)
+  const permute = (list: readonly string[]): string[] => order.map((i) => list[i] ?? '')
+  const options = 'kk' in q.options ? { kk: permute(q.options.kk) } : { ru: permute(q.options.ru), en: permute(q.options.en) }
+  return { ...q, options, correct: order.indexOf(q.correct) } as T
+}
+
+function fromBank(item: LevelTestItem, key: string): TestQuestion {
+  const options = 'kk' in item.options ? { kk: item.options.kk.slice() } : { ru: item.options.ru.slice(), en: item.options.en.slice() }
+  return { key, kind: item.kind, topic: item.topic, q: item.q, options, correct: item.correct, why: item.why }
+}
+
+function sameTranslation(a: Word, b: Word): boolean {
+  return a.ru.w.toLowerCase() === b.ru.w.toLowerCase() || a.en.w.toLowerCase() === b.en.w.toLowerCase()
+}
+
+/** Словарный вопрос: слово и три отвлекающих слова той же темы. */
+function vocabQuestion(word: Word, peers: readonly Word[], toKk: boolean, key: string, rng: () => number): TestQuestion | null {
+  const distractors = shuffle(peers.filter((w) => w.id !== word.id && !sameTranslation(w, word)), rng).slice(0, 3)
+  if (distractors.length < 3) return null
+  const all = [word, ...distractors]
+  const why = {
+    ru: `${word.kk} — «${word.ru.w}». ${word.ru.ex}`,
+    en: `${word.kk} — “${word.en.w}”. ${word.en.ex}`,
+  }
+  if (toKk) {
+    return {
+      key,
+      kind: 'vocab',
+      topic: word.catId,
+      q: {
+        ru: `Выберите казахское слово: «${word.ru.w}»`,
+        en: `Choose the Kazakh word for “${word.en.w}”`,
+      },
+      options: { kk: all.map((w) => w.kk) },
+      correct: 0,
+      why,
+      wordId: word.id,
+    }
+  }
+  return {
+    key,
+    kind: 'vocab',
+    topic: word.catId,
+    q: {
+      ru: `Что означает «${word.kk}»?`,
+      en: `What does “${word.kk}” mean?`,
+    },
+    options: { ru: all.map((w) => w.ru.w), en: all.map((w) => w.en.w) },
+    correct: 0,
+    why,
+    wordId: word.id,
+  }
+}
+
+/**
+ * Вопросы теста: до 40 % — словарные (по словам уровня), остальные — из банка.
+ * Сначала берутся вопросы, которых не было в прошлых попытках (seen).
+ */
+export function buildLevelTest(bank: LevelTest, words: readonly Word[], seen: readonly string[], rng: () => number = Math.random): TestQuestion[] {
+  const seenSet = new Set(seen)
+  const byCat = new Map<string, Word[]>()
+  for (const w of words) {
+    const list = byCat.get(w.catId)
+    if (list) list.push(w)
+    else byCat.set(w.catId, [w])
+  }
+
+  const vocab: TestQuestion[] = []
+  const vocabNeed = Math.round(bank.size * VOCAB_SHARE)
+  const freshWords = shuffle(words.filter((w) => !seenSet.has(w.id)), rng)
+  const anyWords = freshWords.concat(shuffle(words.filter((w) => seenSet.has(w.id)), rng))
+  for (const w of anyWords) {
+    if (vocab.length >= vocabNeed) break
+    const q = vocabQuestion(w, byCat.get(w.catId) ?? [], vocab.length % 2 === 0, w.id, rng)
+    if (q) vocab.push(q)
+  }
+
+  const bankNeed = Math.max(0, bank.size - vocab.length)
+  const grammarNeed = Math.round((bankNeed * 7) / 12)
+  const usageNeed = Math.round((bankNeed * 3) / 12)
+  const readingNeed = Math.max(0, bankNeed - grammarNeed - usageNeed)
+
+  const taken = new Set<string>()
+  const pick = (kind: 'grammar' | 'usage' | 'reading', need: number): LevelTestItem[] => {
+    const rest = bank.items.filter((it) => it.kind === kind && !taken.has(it.id))
+    const chosen = shuffle(rest.filter((it) => !seenSet.has(it.id)), rng)
+      .concat(shuffle(rest.filter((it) => seenSet.has(it.id)), rng))
+      .slice(0, need)
+    chosen.forEach((it) => taken.add(it.id))
+    return chosen
+  }
+  const picked = [...pick('grammar', grammarNeed), ...pick('usage', usageNeed), ...pick('reading', readingNeed)]
+  if (picked.length < bankNeed) {
+    picked.push(...shuffle(bank.items.filter((it) => !taken.has(it.id)), rng).slice(0, bankNeed - picked.length))
+  }
+
+  // key вопроса — его id в банке или id слова: по ним следующая попытка узнаёт показанные вопросы.
+  const questions = shuffle([...picked.map((it) => fromBank(it, it.id)), ...vocab], rng)
+  return questions.map((q) => shuffleOptions(q, rng))
+}
+
+/** Процент верных ответов. */
+export function testPercent(ok: number, total: number): number {
+  return total > 0 ? Math.round((ok / total) * 100) : 0
+}
+
+export interface TopicScore {
+  topic: string
+  ok: number
+  total: number
+}
+
+/** Счёт по темам: сначала темы с ошибками. */
+export function scoreByTopic(questions: readonly TestQuestion[], answers: readonly boolean[]): TopicScore[] {
+  const map = new Map<string, TopicScore>()
+  questions.forEach((q, i) => {
+    const item = map.get(q.topic) ?? { topic: q.topic, ok: 0, total: 0 }
+    item.total += 1
+    if (answers[i]) item.ok += 1
+    map.set(q.topic, item)
+  })
+  return Array.from(map.values()).sort((a, b) => a.ok / a.total - b.ok / b.total || b.total - a.total)
+}

@@ -1,0 +1,425 @@
+import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { dataClient, useAsync } from '@/app/data'
+import { useI18n } from '@/app/i18n'
+import { Link } from '@/app/router'
+import { useStore } from '@/app/store'
+import { FeedbackPanel } from '@/components/ExplainPanel'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import { LEVEL_IDS } from '@/lib/levels'
+import { gradeNoWord } from '@/lib/store'
+import { normalizeAnswer } from '@/lib/tasks'
+import type { CheatBlock, CheatDrill, CheatTableCell, Lang, LevelId } from '@/lib/types'
+import { cn } from '@/lib/utils'
+
+const FILTERS: readonly ('all' | LevelId)[] = ['all', ...LEVEL_IDS]
+
+/** Раздел «Шпаргалки»: список памяток с фильтром по уровню. */
+export function CheatsheetsPage() {
+  const { data, loading, error, retry } = useAsync(() => dataClient.cheatsheetIndex(), [])
+  const { lang, t, plural } = useI18n()
+  const [level, setLevel] = useState<'all' | LevelId>('all')
+  const items = (data?.items ?? []).filter((item) => level === 'all' || item.level === level)
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header>
+        <h1 className="text-title">{t('cheats.title')}</h1>
+        <p className="mt-1 max-w-[70ch] text-muted-foreground">{t('cheats.lead')}</p>
+      </header>
+
+      <div role="group" aria-label={t('cheats.filter')} className="flex flex-wrap gap-2">
+        {FILTERS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={level === id}
+            onClick={() => setLevel(id)}
+            className={cn(
+              'min-h-9 rounded-full border px-3 py-1.5 text-caption font-medium',
+              level === id ? 'border-primary bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {id === 'all' ? t('cheats.all') : id.toUpperCase()}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <Skeleton className="h-72 w-full rounded-xl" />
+      ) : error || !data ? (
+        <div className="clay flex flex-col items-start gap-4 p-6">
+          <h2 className="text-title">{t('common.error')}</h2>
+          <p className="text-muted-foreground">{t('common.errorHint')}</p>
+          <Button onClick={retry}>{t('common.retry')}</Button>
+        </div>
+      ) : items.length === 0 ? (
+        <p className="text-muted-foreground">{t('cheats.empty')}</p>
+      ) : (
+        <>
+          <p aria-live="polite" className="num text-caption text-muted-foreground">
+            {plural(items.length, 'cheats.count')}
+          </p>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((item) => (
+              <li key={item.id}>
+                <Link to={'/cheats/' + item.id} className="clay flex h-full flex-col gap-3 p-4 hover:border-primary">
+                  <span className="flex items-start gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-xl" aria-hidden="true">
+                      {item.icon ?? '📄'}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{item.title[lang]}</span>
+                      <span className="kk block truncate text-caption text-muted-foreground">{item.kk}</span>
+                    </span>
+                    <Badge variant="secondary">{item.level.toUpperCase()}</Badge>
+                  </span>
+                  <span className="text-caption text-muted-foreground">{item.summary[lang]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Одна шпаргалка: блоки, режим самопроверки и тренажёр с пропусками. */
+export function CheatsheetPage({ id }: { id: string }) {
+  const { data, loading, error } = useAsync(async () => {
+    const [sheet, index] = await Promise.all([dataClient.cheatsheet(id), dataClient.cheatsheetIndex()])
+    return { sheet, index }
+  }, [id])
+  const { lang, t } = useI18n()
+  const [hide, setHide] = useState(false)
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set())
+
+  useEffect(() => {
+    setShown(new Set())
+  }, [id, hide])
+
+  const reveal = (key: string) => setShown((prev) => new Set(prev).add(key))
+
+  if (loading) return <Skeleton className="h-96 w-full rounded-xl" />
+
+  if (error || !data) {
+    return (
+      <div className="clay flex flex-col items-start gap-4 p-6">
+        <h1 className="text-title">{t('cheats.notFound')}</h1>
+        <Button asChild>
+          <Link to="/cheats">{t('cheats.back')}</Link>
+        </Button>
+      </div>
+    )
+  }
+
+  const { sheet, index } = data
+  const pos = index.items.findIndex((item) => item.id === id)
+  const prev = pos > 0 ? index.items[pos - 1] : null
+  const next = pos >= 0 && pos + 1 < index.items.length ? index.items[pos + 1] : null
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <Button variant="ghost" size="sm" asChild>
+          <Link to="/cheats">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            {t('cheats.back')}
+          </Link>
+        </Button>
+      </div>
+
+      <header className="flex flex-col gap-3">
+        <div className="flex items-start gap-3">
+          <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-accent text-2xl" aria-hidden="true">
+            {sheet.icon ?? '📄'}
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-title">{sheet.title[lang]}</h1>
+            <p className="kk text-muted-foreground">{sheet.kk}</p>
+          </div>
+          <Badge variant="secondary" className="ml-auto">
+            {sheet.level.toUpperCase()}
+          </Badge>
+        </div>
+        <p className="max-w-[70ch] text-muted-foreground">{sheet.summary[lang]}</p>
+      </header>
+
+      <div className="clay flex flex-wrap items-center gap-3 p-4">
+        <Switch id="cheat-self" checked={hide} onCheckedChange={setHide} />
+        <Label htmlFor="cheat-self" className="text-sm font-medium">
+          {t('cheats.selfCheck')}
+        </Label>
+        {hide ? <span className="text-caption text-muted-foreground">{t('cheats.selfCheckHint')}</span> : null}
+      </div>
+
+      {sheet.blocks.map((block, i) => (
+        <BlockView
+          key={i}
+          block={block}
+          prefix={String(i)}
+          lang={lang}
+          hide={hide}
+          shown={shown}
+          onReveal={reveal}
+        />
+      ))}
+
+      {sheet.drill.length > 0 ? <Drill key={id} items={sheet.drill} /> : null}
+
+      <nav className="flex flex-wrap items-center justify-between gap-3">
+        {prev ? (
+          <Button variant="outline" asChild>
+            <Link to={'/cheats/' + prev.id}>
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              {t('cheats.prev')}
+            </Link>
+          </Button>
+        ) : (
+          <span />
+        )}
+        {next ? (
+          <Button variant="outline" asChild>
+            <Link to={'/cheats/' + next.id}>
+              {t('cheats.next')}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </Button>
+        ) : null}
+      </nav>
+    </div>
+  )
+}
+
+interface CellProps {
+  cell: CheatTableCell
+  id: string
+  lang: Lang
+  hide: boolean
+  shown: ReadonlySet<string>
+  onReveal: (id: string) => void
+}
+
+/** Ячейка: казахское слово и перевод; в режиме самопроверки перевод открывается нажатием. */
+function Cell({ cell, id, lang, hide, shown, onReveal }: CellProps) {
+  const { t } = useI18n()
+  if (typeof cell === 'string') return <span className="kk">{cell}</span>
+  if (!hide || shown.has(id)) {
+    return (
+      <span>
+        <span className="kk block">{cell.kk}</span>
+        <span className="block text-caption text-muted-foreground">{cell[lang]}</span>
+      </span>
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => onReveal(id)}
+      aria-label={t('cheats.reveal') + ': ' + cell.kk}
+      className="flex w-full flex-col items-start gap-0.5 rounded-sm text-left"
+    >
+      <span className="kk">{cell.kk}</span>
+      <span className="text-caption text-muted-foreground" aria-hidden="true">
+        •••
+      </span>
+    </button>
+  )
+}
+
+function BlockView({
+  block,
+  prefix,
+  lang,
+  hide,
+  shown,
+  onReveal,
+}: {
+  block: CheatBlock
+  prefix: string
+  lang: Lang
+  hide: boolean
+  shown: ReadonlySet<string>
+  onReveal: (id: string) => void
+}) {
+  if (block.type === 'note') {
+    return (
+      <p className="rounded-lg border-l-4 border-primary bg-accent px-4 py-3 text-accent-foreground">
+        {block.text[lang]}
+      </p>
+    )
+  }
+
+  if (block.type === 'list') {
+    return (
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {block.items.map((item, i) => (
+          <li key={i} className="clay p-3">
+            <Cell cell={item} id={prefix + ':' + i} lang={lang} hide={hide} shown={shown} onReveal={onReveal} />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  return (
+    <section className="flex flex-col gap-2">
+      {block.caption ? <h2 className="text-heading">{block.caption[lang]}</h2> : null}
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-b bg-muted">
+              {block.head[lang].map((title, i) => (
+                <th key={i} scope="col" className="px-3 py-2 text-left font-semibold">
+                  {title}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {block.rows.map((row, ri) => (
+              <tr key={ri} className="border-b last:border-b-0 even:bg-sunken/60">
+                {row.map((cell, ci) => (
+                  <td key={ci} className="px-3 py-2 align-top">
+                    <Cell
+                      cell={cell}
+                      id={prefix + ':' + ri + ':' + ci}
+                      lang={lang}
+                      hide={hide}
+                      shown={shown}
+                      onReveal={onReveal}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+/** Тренажёр шпаргалки: вставить недостающие буквы. */
+function Drill({ items }: { items: CheatDrill[] }) {
+  const { lang, t } = useI18n()
+  const { update } = useStore()
+  const [index, setIndex] = useState(0)
+  const [value, setValue] = useState('')
+  const [checked, setChecked] = useState<boolean | null>(null)
+  const [ok, setOk] = useState(0)
+  const [done, setDone] = useState(false)
+
+  const item = items[index] as CheatDrill
+  const stem = item.q.split('___')[0] ?? ''
+  const last = index + 1 >= items.length
+
+  const check = () => {
+    if (checked !== null || !value.trim()) return
+    const good = normalizeAnswer(value) === normalizeAnswer(item.a)
+    setChecked(good)
+    if (good) setOk((n) => n + 1)
+    update((s) => gradeNoWord(s, good))
+  }
+
+  const next = () => {
+    if (last) {
+      setDone(true)
+      return
+    }
+    setIndex(index + 1)
+    setValue('')
+    setChecked(null)
+  }
+
+  const restart = () => {
+    setIndex(0)
+    setValue('')
+    setChecked(null)
+    setOk(0)
+    setDone(false)
+  }
+
+  return (
+    <section className="clay flex flex-col gap-4 p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-heading">{t('cheats.drill')}</h2>
+        <span className="num text-caption text-muted-foreground">
+          {done ? ok + ' / ' + items.length : t('cheats.drillCount', { i: index + 1, n: items.length })}
+        </span>
+      </div>
+
+      {done ? (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-title">
+            {t('cheats.drillDone')}: {ok} / {items.length}
+          </p>
+          <Button variant="outline" onClick={restart}>
+            {t('cheats.drillRestart')}
+          </Button>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault()
+            if (checked === null) check()
+            else next()
+          }}
+          className="flex flex-col gap-4"
+        >
+          <div>
+            <p className="kk text-display">
+              {stem}
+              <span
+                className={cn(
+                  'inline-block min-w-12 border-b-2 border-dashed border-input',
+                  checked !== null && 'border-solid border-primary text-primary',
+                )}
+              >
+                {checked === null ? '\u00A0' : item.a}
+              </span>
+            </p>
+            <p className="mt-1 text-muted-foreground">{item[lang]}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Label htmlFor="cheat-drill" className="sr-only">
+              {t('cheats.drill')}
+            </Label>
+            <Input
+              id="cheat-drill"
+              className="kk h-12 w-40 text-lg"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              disabled={checked !== null}
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={item.a.length + 3}
+            />
+            <Button type="submit" disabled={checked === null && !value.trim()}>
+              {checked === null ? t('cheats.drillCheck') : last ? t('cheats.drillFinish') : t('cheats.drillNext')}
+            </Button>
+          </div>
+
+          <p className="text-caption text-muted-foreground">{t('cheats.drillHint')}</p>
+
+          {checked !== null ? (
+            <FeedbackPanel ok={checked} title={checked ? t('cheats.drillCorrect') : t('cheats.drillWrong')}>
+              <p className="mt-1">
+                <span className="kk">{stem + item.a}</span> — {item[lang]}
+              </p>
+            </FeedbackPanel>
+          ) : null}
+        </form>
+      )}
+    </section>
+  )
+}

@@ -1,0 +1,51 @@
+import type { Lang } from '@/lib/types'
+
+/** Страница «Тренажёр»: режимы и выбор темы. */
+export const practice = {
+  'practice.title': { ru: 'Тренажёр', en: 'Practice' },
+  'practice.lead': {
+    ru: 'Выберите режим и тему — задания соберутся из слов и правил.',
+    en: 'Pick a mode and a topic — tasks are built from the words and rules.',
+  },
+  'practice.mode.cards': { ru: 'Карточки', en: 'Flashcards' },
+  'practice.mode.cards.desc': {
+    ru: 'Интервальное повторение: сначала то, что пора повторить, потом новые слова.',
+    en: 'Spaced repetition: words that are due first, then new ones.',
+  },
+  'practice.mode.choice': { ru: 'Выбор ответа', en: 'Multiple choice' },
+  'practice.mode.choice.desc': {
+    ru: 'Слово и четыре варианта перевода.',
+    en: 'A word and four possible translations.',
+  },
+  'practice.mode.type': { ru: 'Ввод слова', en: 'Typing' },
+  'practice.mode.type.desc': {
+    ru: 'Напишите казахское слово по переводу.',
+    en: 'Type the Kazakh word for the translation.',
+  },
+  'practice.mode.sentence': { ru: 'Предложения', en: 'Sentences' },
+  'practice.mode.sentence.desc': {
+    ru: 'Соберите предложение из блоков-слов.',
+    en: 'Build a sentence from word blocks.',
+  },
+  'practice.mode.morph': { ru: 'Морфемы', en: 'Morphemes' },
+  'practice.mode.morph.desc': {
+    ru: 'Расставьте основы и окончания: падежи, притяжательность, времена.',
+    en: 'Arrange stems and endings: cases, possession, tenses.',
+  },
+  'practice.mode.quiz': { ru: 'Грамматика', en: 'Grammar quiz' },
+  'practice.mode.quiz.desc': {
+    ru: 'Короткие вопросы на правила.',
+    en: 'Short questions on the rules.',
+  },
+  'practice.mode.mix': { ru: 'Микс', en: 'Mix' },
+  'practice.mode.mix.desc': {
+    ru: 'Все типы заданий понемногу.',
+    en: 'A little of every task type.',
+  },
+  'practice.topic': { ru: 'Тема', en: 'Topic' },
+  'practice.allTopics': { ru: 'Все темы', en: 'All topics' },
+  'practice.start': { ru: 'Начать тренировку', en: 'Start practice' },
+  'practice.loading': { ru: 'Готовим задания…', en: 'Preparing tasks…' },
+  'practice.empty': { ru: 'Для выбранной темы нет заданий', en: 'No tasks for this topic' },
+  'practice.loadError': { ru: 'Не удалось загрузить тему', en: 'Could not load the topic' },
+} satisfies Record<string, Record<Lang, string>>
