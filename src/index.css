@@ -54,6 +54,11 @@
   --bad-300: oklch(0.8 0.1 25);
   --bad-700: oklch(0.47 0.16 25);
 
+  /* внимание: слова ждут повторения, точность ниже нормы */
+  --warn-100: oklch(0.955 0.035 75);
+  --warn-300: oklch(0.82 0.12 75);
+  --warn-700: oklch(0.56 0.14 55);
+
   /* движение: короткие длительности, только transform и opacity */
   --dur-fast: 150ms;
   --dur-base: 200ms;
@@ -86,6 +91,8 @@
   --success: var(--ok-700);
   --success-soft: var(--ok-100);
   --danger-soft: var(--bad-100);
+  --warning: var(--warn-700);
+  --warning-soft: var(--warn-100);
   --gold: var(--g-700);
   --gold-soft: var(--g-100);
   --border: var(--n-250);
@@ -122,6 +129,8 @@
   --success: var(--ok-300);
   --success-soft: oklch(0.3 0.06 150);
   --danger-soft: oklch(0.3 0.07 25);
+  --warning: var(--warn-300);
+  --warning-soft: oklch(0.32 0.06 60);
   --gold: var(--g-300);
   --gold-soft: oklch(0.32 0.06 80);
   --border: var(--n-750);
@@ -157,6 +166,8 @@
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-gold: var(--gold);
   --color-gold-soft: var(--gold-soft);
   --color-border: var(--border);

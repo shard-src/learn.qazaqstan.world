@@ -43,7 +43,7 @@ function LangSwitch() {
   const { lang, t } = useI18n()
   const { setLang } = useStore()
   return (
-    <div role="group" aria-label={t('lang.label')} className="flex rounded-md border p-0.5">
+    <div role="group" aria-label={t('lang.label')} className="flex h-8 rounded-md border p-0.5">
       {(['ru', 'en'] as Lang[]).map((code) => (
         <button
           key={code}
@@ -51,7 +51,7 @@ function LangSwitch() {
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
           className={cn(
-            'rounded-sm px-2 py-1 text-caption font-medium uppercase',
+            'rounded-sm px-2 text-caption font-medium uppercase',
             lang === code ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -68,10 +68,10 @@ function Stats() {
   const today = todayCount(state)
   const streak = currentStreak(state)
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex shrink-0 items-center gap-1.5">
       <Link
         to="/progress"
-        className="flex items-center gap-2 rounded-full border bg-card px-2.5 py-1 text-caption"
+        className="flex h-8 items-center gap-2 rounded-full border bg-card px-2.5 text-caption"
         title={t('stats.goal')}
         aria-label={`${t('stats.goal')}: ${today} / ${state.goal}`}
       >
@@ -82,7 +82,7 @@ function Stats() {
       </Link>
       <Link
         to="/progress"
-        className="hidden items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption min-[360px]:flex"
+        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2.5 text-caption min-[360px]:flex"
         title={`${t('stats.streak')}: ${plural(streak, 'stats.days')}`}
         aria-label={`${t('stats.streak')}: ${plural(streak, 'stats.days')}`}
       >
@@ -91,7 +91,7 @@ function Stats() {
       </Link>
       <Link
         to="/progress"
-        className="hidden items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption xl:flex"
+        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2.5 text-caption xl:flex"
         title={`${t('stats.xp')}: ${state.xp} XP`}
         aria-label={`${t('stats.xp')}: ${state.xp} XP`}
       >
@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="hidden whitespace-nowrap font-semibold lg:inline xl:hidden">{t('app.name')}</span>
           </Link>
 
-          <nav aria-label={t('nav.label')} className="ml-auto hidden items-center gap-1 md:flex">
+          <nav aria-label={t('nav.label')} className="ml-auto hidden shrink-0 items-center gap-1 md:flex">
             {NAV.map((item) => {
               const Icon = item.icon
               const active = isActive(route.path, item.to)
@@ -144,7 +144,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={label}
                   title={label}
                   className={cn(
-                    'flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium',
+                    'flex h-8 items-center gap-2 rounded-md px-2.5 text-sm font-medium whitespace-nowrap',
                     active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                   )}
                 >
@@ -160,7 +160,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <LangSwitch />
             <button
               type="button"
-              className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               aria-label={t('theme.toggle')}
               title={t('theme.toggle')}
               onClick={() => store.setTheme(dark ? 'light' : 'dark')}

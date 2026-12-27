@@ -177,10 +177,10 @@ export function DictionaryPage() {
       </section>
 
       {loading ? (
-        <div role="status" className="flex flex-col gap-3">
+        <div role="status" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <span className="sr-only">{t('common.loading')}</span>
-          {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-32 w-full rounded-xl" />
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-40 w-full rounded-xl" />
           ))}
         </div>
       ) : error ? (
@@ -202,7 +202,7 @@ export function DictionaryPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <ul aria-label={t('dict.listLabel')} className="flex flex-col gap-3">
+          <ul aria-label={t('dict.listLabel')} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {visible.map((word) => (
               <WordItem
                 key={word.id}

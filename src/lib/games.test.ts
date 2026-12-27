@@ -4,6 +4,7 @@ import {
   buildGrid,
   categoryIds,
   gameMeta,
+  gameRecord,
   harmonyOf,
   isAssemblable,
   isGameId,
@@ -14,8 +15,9 @@ import {
   sortRound,
 } from './games'
 import { resolveRounds, roundsConfig } from './game-config'
+import type { GameId, GameMeta } from './games'
 import { wordKeys } from './tasks'
-import type { Category, Course, Word } from './types'
+import type { Category, Course, GameState, Word } from './types'
 
 /** Детерминированный генератор случайных чисел для тестов. */
 function mulberry32(seed: number): () => number {
@@ -322,5 +324,35 @@ describe('число раундов', () => {
     expect(roundsConfig('pairs')).toEqual({ rounds: [4, 6, 8, 10], defaultRounds: 6, roundUnit: 'games.unit.pairs' })
     expect(roundsConfig('nope')).toBeUndefined()
     expect(roundsConfig('constructor')).toBeUndefined()
+  })
+})
+
+describe('рекорд игры', () => {
+  const game = (id: GameId): GameMeta => {
+    const found = gameMeta(id)
+    if (!found) throw new Error('нет игры ' + id)
+    return found
+  }
+  const rec = (best: Record<string, number>, plays: number, endless: number): GameState => ({ best, plays, endless })
+
+  it('без правильных ответов рекорда нет', () => {
+    expect(gameRecord(game('pairs'), undefined)).toBeNull()
+    expect(gameRecord(game('pairs'), rec({}, 0, 0))).toBeNull()
+    expect(gameRecord(game('assemble'), rec({ '8': 0 }, 1, 0))).toBeNull()
+  })
+
+  it('берёт максимум правильных из партии и бесконечного режима', () => {
+    expect(gameRecord(game('speed'), rec({ '30': 5, '60': 9 }, 2, 40))).toBe(40)
+    expect(gameRecord(game('speed'), rec({ '30': 5, '60': 9 }, 2, 3))).toBe(9)
+    expect(gameRecord(game('assemble'), rec({ '8': 6 }, 1, 0))).toBe(6)
+    expect(gameRecord(game('sort'), rec({}, 1, 18))).toBe(18)
+  })
+
+  it('в «Парах» и «Найди слова» считает пары и слова, а не ходы и секунды', () => {
+    expect(gameRecord(game('pairs'), rec({ '6': 12 }, 3, 0))).toBe(6)
+    expect(gameRecord(game('pairs'), rec({ '6': 12, '10': 25 }, 4, 6))).toBe(10)
+    expect(gameRecord(game('pairs'), rec({}, 0, 6))).toBe(6)
+    expect(gameRecord(game('find'), rec({ '5': 40 }, 1, 12))).toBe(12)
+    expect(gameRecord(game('find'), rec({ '5': 40 }, 1, 3))).toBe(5)
   })
 })

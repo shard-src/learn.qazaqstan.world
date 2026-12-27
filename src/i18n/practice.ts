@@ -4,8 +4,8 @@ import type { Lang } from '@/lib/types'
 export const practice = {
   'practice.title': { ru: 'Тренажёр', en: 'Practice' },
   'practice.lead': {
-    ru: 'Выберите режим и тему — задания соберутся из слов и правил.',
-    en: 'Pick a mode and a topic — tasks are built from the words and rules.',
+    ru: 'Выберите тему и режим — задания соберутся из слов и правил.',
+    en: 'Pick a topic and a mode — tasks are built from the words and rules.',
   },
   'practice.mode.cards': { ru: 'Карточки', en: 'Flashcards' },
   'practice.mode.cards.desc': {
@@ -49,7 +49,14 @@ export const practice = {
   },
   'practice.topic': { ru: 'Тема', en: 'Topic' },
   'practice.allTopics': { ru: 'Все темы', en: 'All topics' },
+  'practice.filter': { ru: 'Фильтр по теме', en: 'Topic filter' },
+  'practice.modes': { ru: 'Режимы тренировки', en: 'Practice modes' },
   'practice.start': { ru: 'Начать тренировку', en: 'Start practice' },
+  'practice.summary': { ru: 'Режим: {mode} · Тема: {topic}', en: 'Mode: {mode} · Topic: {topic}' },
+  'practice.filterHint': {
+    ru: 'Тема задаёт, из каких слов и правил соберутся задания.',
+    en: 'The topic decides which words and rules the tasks are built from.',
+  },
   'practice.loading': { ru: 'Готовим задания…', en: 'Preparing tasks…' },
   'practice.empty': { ru: 'Для выбранной темы нет заданий', en: 'No tasks for this topic' },
   'practice.loadError': { ru: 'Не удалось загрузить тему', en: 'Could not load the topic' },

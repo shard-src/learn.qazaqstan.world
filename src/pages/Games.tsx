@@ -1,20 +1,9 @@
-import { Eye, Grid2x2, Puzzle, Search, Shapes, Timer, WholeWord, type LucideIcon } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
+import { GAME_ICONS } from '@/components/Icon'
 import { Button } from '@/components/ui/button'
-import { resolveRounds } from '@/lib/game-config'
-import { GAMES, type GameId } from '@/lib/games'
-
-const ICONS: Record<GameId, LucideIcon> = {
-  pairs: Grid2x2,
-  speed: Timer,
-  assemble: Puzzle,
-  endings: WholeWord,
-  sort: Shapes,
-  find: Search,
-  reveal: Eye,
-}
+import { GAMES, gameRecord } from '@/lib/games'
 
 /** Страница «Игры»: список игр с рекордом. */
 export function GamesPage() {
@@ -30,11 +19,8 @@ export function GamesPage() {
 
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {GAMES.map((game) => {
-          const Icon = ICONS[game.id]
-          const record = state.games[game.id]
-          const rounds = resolveRounds(game.id, state.gameRounds[game.id])
-          const best = record?.best[String(rounds)]
-          const endless = record?.endless ?? 0
+          const Icon = GAME_ICONS[game.id]
+          const best = gameRecord(game, state.games[game.id])
           return (
             <li key={game.id}>
               <article className="clay flex h-full flex-col gap-4 p-4">
@@ -51,17 +37,11 @@ export function GamesPage() {
                   </div>
                 </div>
                 <div className="mt-auto flex items-end justify-between gap-3">
-                  <dl className="flex min-w-0 flex-col gap-1 text-caption text-muted-foreground">
-                    <div className="flex flex-wrap gap-x-2">
-                      <dt>{t('games.bestFor', { n: rounds, unit: plural(rounds, game.roundUnit) })}</dt>
-                      <dd className="num text-foreground">
-                        {best === undefined ? '—' : best + ' ' + plural(best, game.unit)}
-                      </dd>
-                    </div>
-                    <div className="flex flex-wrap gap-x-2">
-                      <dt>{t('games.endlessBest')}</dt>
-                      <dd className="num text-foreground">{endless > 0 ? endless + ' ' + plural(endless, game.endlessUnit) : '—'}</dd>
-                    </div>
+                  <dl className="flex min-w-0 flex-wrap gap-x-2 text-caption text-muted-foreground">
+                    <dt>{t('games.best')}</dt>
+                    <dd className="num text-foreground">
+                      {best === null ? '—' : best + ' ' + plural(best, game.endlessUnit)}
+                    </dd>
                   </dl>
                   <Button size="sm" asChild>
                     <Link to={'/games/' + game.id}>{t('games.play')}</Link>

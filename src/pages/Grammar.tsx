@@ -4,11 +4,12 @@ import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { GrammarArticle } from '@/components/grammar/GrammarArticle'
 import { GrammarList } from '@/components/grammar/GrammarList'
-import { categoriesForGrammar, filterGrammar } from '@/components/grammar/list'
+import { categoriesForGrammar, filterGrammar, neighboursOf } from '@/components/grammar/list'
 import type { LevelId } from '@/lib/types'
-import { cn } from '@/lib/utils'
 
-/** Страница «Грамматика»: список разделов и текст выбранного раздела. */
+const NO_NEIGHBOURS = { prev: null, next: null }
+
+/** Страница «Грамматика»: список разделов или текст выбранного раздела. */
 export function GrammarPage() {
   const course = useCourse()
   const route = useRoute()
@@ -17,7 +18,8 @@ export function GrammarPage() {
   const [level, setLevel] = useState<LevelId | 'all'>('all')
 
   const requested = route.segments[1] ?? null
-  const selected = requested ? (course.grammar.find((g) => g.id === requested) ?? null) : null
+  const index = requested ? course.grammar.findIndex((g) => g.id === requested) : -1
+  const selected = index >= 0 ? course.grammar[index] : null
   const selectedId = selected ? selected.id : null
 
   const sections = useMemo(
@@ -28,18 +30,29 @@ export function GrammarPage() {
     () => (selected ? categoriesForGrammar(course.categories, selected.id) : []),
     [course.categories, selected],
   )
+  const neighbours = useMemo(
+    () => (selected ? neighboursOf(course.grammar, selected.id) : NO_NEIGHBOURS),
+    [course.grammar, selected],
+  )
 
-  // На узком экране выбор раздела скрывает список, поэтому переводим фокус
-  // на статью или обратно на список, чтобы клавиатура не терялась.
+  // Список и статья — разные экраны: при переходе показываем начало статьи,
+  // а при возврате — карточку раздела, который только что читали.
   const articleRef = useRef<HTMLElement>(null)
-  const listRef = useRef<HTMLElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const prevSelected = useRef<string | null>(selectedId)
   useEffect(() => {
     const prev = prevSelected.current
     if (prev === selectedId) return
     prevSelected.current = selectedId
-    if (selectedId) articleRef.current?.focus({ preventScroll: true })
-    else if (prev) listRef.current?.focus({ preventScroll: true })
+    if (selectedId) {
+      articleRef.current?.focus({ preventScroll: true })
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    } else if (prev) {
+      listRef.current?.focus({ preventScroll: true })
+      const card = document.getElementById('grammar-' + prev)
+      if (card) card.scrollIntoView({ block: 'center', behavior: 'instant' })
+      else window.scrollTo({ top: 0, behavior: 'instant' })
+    }
   }, [selectedId])
 
   // Заменяем запись «раздел» на список, чтобы кнопка «Назад» в браузере не возвращала в статью.
@@ -52,20 +65,23 @@ export function GrammarPage() {
         <p className="mt-1 text-muted-foreground">{plural(course.grammar.length, 'grammar.lead')}</p>
       </header>
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:items-start lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <aside
-          ref={listRef}
-          tabIndex={-1}
-          className={cn(
-            'min-w-0 outline-none md:sticky md:top-20 md:max-h-[calc(100dvh_-_6rem)] md:overflow-y-auto [scrollbar-width:thin]',
-            selectedId ? 'hidden md:block' : 'block',
-          )}
-        >
+      {selected ? (
+        <section ref={articleRef} tabIndex={-1} aria-label={t('grammar.articleLabel')} className="outline-none">
+          <GrammarArticle
+            section={selected}
+            number={index + 1}
+            categories={categories}
+            prev={neighbours.prev}
+            next={neighbours.next}
+            onBack={backToList}
+          />
+        </section>
+      ) : (
+        <div ref={listRef} tabIndex={-1} className="outline-none">
           <GrammarList
             sections={sections}
             all={course.grammar}
             categories={course.categories}
-            selectedId={selectedId}
             query={query}
             onQueryChange={setQuery}
             level={level}
@@ -75,24 +91,8 @@ export function GrammarPage() {
               setLevel('all')
             }}
           />
-        </aside>
-
-        <section
-          ref={articleRef}
-          tabIndex={-1}
-          aria-label={t('grammar.articleLabel')}
-          className={cn('min-w-0 outline-none', selectedId ? 'block' : 'hidden md:block')}
-        >
-          {selected ? (
-            <GrammarArticle section={selected} categories={categories} onBack={backToList} />
-          ) : (
-            <div className="clay flex flex-col gap-2 p-6 sm:p-8">
-              <h2 className="text-heading">{t('grammar.choose')}</h2>
-              <p className="text-muted-foreground">{t('grammar.chooseHint')}</p>
-            </div>
-          )}
-        </section>
-      </div>
+        </div>
+      )}
     </div>
   )
 }

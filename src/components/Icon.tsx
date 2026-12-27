@@ -10,10 +10,12 @@ import {
   Clock,
   Compass,
   Dumbbell,
+  Eye,
   Feather,
   FileText,
   Footprints,
   GraduationCap,
+  Grid2x2,
   Hand,
   Handshake,
   Hash,
@@ -36,6 +38,8 @@ import {
   RefreshCw,
   Ruler,
   Scale,
+  Search,
+  Shapes,
   Shirt,
   ShoppingCart,
   Stethoscope,
@@ -45,8 +49,10 @@ import {
   User,
   Users,
   Utensils,
+  WholeWord,
   type LucideIcon,
 } from 'lucide-react'
+import type { GameId } from '@/lib/games'
 
 /**
  * Иконки тем курса и шпаргалок. В данных хранится имя иконки lucide-react
@@ -100,6 +106,17 @@ export const ICONS = {
   users: Users,
   utensils: Utensils,
 } satisfies Record<string, LucideIcon>
+
+/** Иконки игр: список игр и сводка рекордов на странице «Прогресс». */
+export const GAME_ICONS: Record<GameId, LucideIcon> = {
+  pairs: Grid2x2,
+  speed: Timer,
+  assemble: Puzzle,
+  endings: WholeWord,
+  sort: Shapes,
+  find: Search,
+  reveal: Eye,
+}
 
 /** Иконка по имени из данных; неизвестному имени соответствует значок книги. */
 export function NamedIcon({ name, className }: { name?: string; className?: string }) {

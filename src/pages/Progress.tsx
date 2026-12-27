@@ -1,20 +1,49 @@
-import { ArrowRight, Check, CircleCheck, CircleX, Download, Trash, Upload } from 'lucide-react'
+import {
+  ArrowRight,
+  BookOpen,
+  CircleCheck,
+  CircleX,
+  Download,
+  GraduationCap,
+  Layers,
+  Trash,
+  Upload,
+  type LucideIcon,
+} from 'lucide-react'
 import { useRef, useState, type ChangeEvent } from 'react'
-import { useCourse } from '@/app/data'
+import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
-import { Bars, DayChart } from '@/components/Bars'
-import { NamedIcon } from '@/components/Icon'
+import { DayChart } from '@/components/DayChart'
+import { buildDictPath } from '@/components/dict/filter'
+import { GAME_ICONS } from '@/components/Icon'
+import { AccuracyList, Bullet, Columns, Donut, type AccuracyItem, type ColumnItem, type DonutSlice } from '@/components/progress/Charts'
+import { Heatmap } from '@/components/progress/Heatmap'
+import { LessonMatrix, type LessonRow } from '@/components/progress/LessonMatrix'
 import {
+  activityCalendar,
   activityDays,
   exportFileName,
   goalChoices,
+  intervalLabel,
+  lessonMatrix,
+  lessonsTotal,
+  memoryLevels,
+  reviewForecast,
+  summarizeActivity,
+  summarizeCalendar,
   summarizeLessons,
   summarizeWords,
+  topicStats,
+  weakWords,
+  weakestTopics,
+  wordsByLevel,
 } from '@/components/progress/model'
+import { TopicTiles, type TopicTile } from '@/components/progress/TopicTiles'
 import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -29,7 +58,9 @@ import {
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
-import { accuracy, currentStreak, exportState, todayCount } from '@/lib/store'
+import { GAMES, gameRecord } from '@/lib/games'
+import { LEVEL_IDS } from '@/lib/levels'
+import { TEST_PASS, accuracy, currentStreak, exportState, nextLesson, todayCount } from '@/lib/store'
 import type { Lang, ThemeMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -49,7 +80,54 @@ function optionClass(active: boolean): string {
   )
 }
 
-/** Страница «Прогресс»: сводка, активность, слова, уроки, настройки и сохранение. */
+/** Дата на языке интерфейса; год показывается только по запросу. */
+function formatDate(lang: Lang, date: Date, withYear = true): string {
+  const options: Intl.DateTimeFormatOptions = withYear
+    ? { day: 'numeric', month: 'short', year: 'numeric' }
+    : { day: 'numeric', month: 'short' }
+  return new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', options).format(date)
+}
+
+/** Дата из ключа дня YYYY-MM-DD в местном часовом поясе. */
+function dateFromKey(key: string): Date {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year, month - 1, day, 12)
+}
+
+interface NextStepProps {
+  icon: LucideIcon
+  title: string
+  text: string
+  action?: { to: string; label: string }
+}
+
+/** Карточка «Следующий шаг»: короткий совет и одна кнопка. */
+function NextStep({ icon: Icon, title, text, action }: NextStepProps) {
+  return (
+    <article className="clay flex flex-col gap-2 p-4">
+      <div className="flex items-center gap-2.5">
+        <span
+          className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"
+          aria-hidden="true"
+        >
+          <Icon className="size-4" />
+        </span>
+        <h3 className="text-heading">{title}</h3>
+      </div>
+      <p className="text-caption text-muted-foreground">{text}</p>
+      {action ? (
+        <Button asChild size="sm" className="mt-auto self-start">
+          <Link to={action.to}>
+            {action.label}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        </Button>
+      ) : null}
+    </article>
+  )
+}
+
+/** Страница «Прогресс»: сводка, следующий шаг, активность, слова, уроки, результаты, настройки. */
 export function ProgressPage() {
   const course = useCourse()
   const { state, update, setLang, setTheme, reset, importState } = useStore()
@@ -61,15 +139,106 @@ export function ProgressPage() {
   const now = Date.now()
   const words = summarizeWords(state, course, now)
   const lessons = summarizeLessons(state, course)
+  const lessonsDone = lessonsTotal(lessons)
   const days = activityDays(state, lang, now)
-  const bars = course.categories.map((cat, index) => ({
-    key: cat.id,
-    label: `${index + 1}. ${cat.name[lang]}`,
-    value: words.knownByCat[cat.id] ?? 0,
-    max: words.perCategory,
-  }))
+  const activity = summarizeActivity(days, state.goal)
+  const forecast = reviewForecast(state, course, lang, now)
+  const weak = weakWords(state, course)
   const streak = currentStreak(state, now)
   const today = todayCount(state, now)
+  const next = nextLesson(state, course)
+  const nextCat = next ? course.categories.find((cat) => cat.id === next.catId) : undefined
+
+  const bestLabel = activity.bestKey
+    ? t('progress.activity.bestOn', { date: formatDate(lang, dateFromKey(activity.bestKey), false) })
+    : t('progress.activity.best')
+
+  // Календарь активности, прочность памяти, темы и уроки: чистые расчёты из модели.
+  const calendar = activityCalendar(state, lang, now)
+  const calendarSummary = summarizeCalendar(calendar)
+  const levels = wordsByLevel(state, course)
+  const memory = memoryLevels(state, course)
+  const topics = topicStats(state, course, now)
+  const forecastTotal = forecast.reduce((sum, day) => sum + day.value, 0)
+  const seen = words.learning + words.learned + words.due
+
+  const statusSlices: DonutSlice[] = [
+    {
+      key: 'new',
+      label: t('progress.words.new'),
+      value: words.fresh,
+      tone: 'stroke-muted-foreground/30 bg-muted-foreground/30',
+    },
+    { key: 'learning', label: t('progress.words.learning'), value: words.learning, tone: 'stroke-primary/45 bg-primary/45' },
+    { key: 'due', label: t('progress.words.due'), value: words.due, tone: 'stroke-warning bg-warning' },
+    { key: 'learned', label: t('progress.words.learned'), value: words.learned, tone: 'stroke-success bg-success' },
+  ]
+  const memoryColumns: ColumnItem[] = memory.map((bucket) => {
+    const label = intervalLabel(lang, bucket.interval)
+    return {
+      key: String(bucket.level),
+      n: label.n,
+      unit: label.unit,
+      value: bucket.count,
+      tone: bucket.learned ? 'bg-primary' : 'bg-primary/40',
+      title: t('progress.words.memoryTitle', { interval: label.text, words: plural(bucket.count, 'common.words') }),
+    }
+  })
+  const accuracyItems: AccuracyItem[] = weakestTopics(topics).map((item) => {
+    const index = course.categories.findIndex((cat) => cat.id === item.catId)
+    const name = course.categories[index]?.name[lang] ?? item.catId
+    const pct = item.accuracy ?? 0
+    return {
+      key: item.catId,
+      label: `${index + 1}. ${name}`,
+      value: pct,
+      hint: plural(item.answers, 'common.answers'),
+      title: `${name}: ${plural(item.answers, 'common.answers')}`,
+      tone: pct >= 80 ? 'bg-success' : pct >= 60 ? 'bg-warning' : 'bg-destructive',
+    }
+  })
+  const tiles: TopicTile[] = topics.map((item, index) => {
+    const cat = course.categories[index]
+    return {
+      catId: item.catId,
+      index,
+      icon: cat.icon,
+      level: cat.level,
+      name: cat.name[lang],
+      known: item.known,
+      total: item.total,
+      to: buildDictPath({ level: 'all', catId: item.catId, status: 'all', query: '' }),
+      title: t('progress.words.tileTitle', { cat: cat.name[lang], known: item.known, total: item.total }),
+    }
+  })
+  const lessonRows: LessonRow[] = lessonMatrix(state, course).map((row, index) => {
+    const cat = course.categories[index]
+    return {
+      catId: row.catId,
+      index,
+      name: cat.name[lang],
+      level: cat.level,
+      cells: row.cells.map((cell) => ({
+        key: `${row.catId}-${cell.index + 1}`,
+        index: cell.index,
+        band: cell.band,
+        best: cell.best,
+        to: `/lesson/${row.catId}/${cell.index + 1}`,
+        title:
+          cell.best === null
+            ? t('progress.lessons.cellNew', { cat: cat.name[lang], n: cell.index + 1 })
+            : cell.done
+              ? t('progress.lessons.cellTitle', { cat: cat.name[lang], n: cell.index + 1, pct: cell.best })
+              : t('progress.lessons.cellTried', { cat: cat.name[lang], n: cell.index + 1, pct: cell.best }),
+      })),
+    }
+  })
+
+  // Переводы слов с ошибками: подгружаем только темы, в которых такие слова есть.
+  const weakCats = Array.from(new Set(weak.map((item) => item.catId))).sort()
+  const weakKey = weakCats.join(',')
+  const { data: weakData } = useAsync(() => dataClient.words(weakCats), [weakKey])
+  const weakById = new Map((weakData ?? []).map((item) => [item.id, item]))
 
   /** Скачивает состояние в JSON-файл с датой в имени. */
   function handleExport() {
@@ -109,6 +278,21 @@ export function ProgressPage() {
     setNotice({ kind: 'ok', text: t('progress.data.resetDone') })
   }
 
+  const reviewText =
+    words.due > 0
+      ? t('progress.next.review.due', { words: plural(words.due, 'common.words') })
+      : words.fresh > 0
+        ? t('progress.next.review.fresh', { words: plural(words.fresh, 'common.words') })
+        : t('progress.next.review.all')
+
+  const levelText = state.level
+    ? t('progress.next.level.set', {
+        id: state.level.toUpperCase(),
+        name: t('level.name.' + state.level),
+        how: state.tests[state.level]?.passed ? t('progress.next.level.passed') : t('progress.next.level.manual'),
+      })
+    : t('progress.next.level.none')
+
   return (
     <div className="flex flex-col gap-8">
       <header>
@@ -140,100 +324,361 @@ export function ProgressPage() {
         </div>
       </section>
 
-      {/* 2. Активность по дням за две недели. */}
+      {/* 2. Следующий шаг: повторение слов, следующий урок и уровень. */}
+      <section aria-labelledby="progress-next-title">
+        <h2 id="progress-next-title" className="text-title">
+          {t('progress.next.title')}
+        </h2>
+        <p className="mt-1 text-muted-foreground">{t('progress.next.lead')}</p>
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
+          <NextStep
+            icon={Layers}
+            title={t('progress.next.review.title')}
+            text={reviewText}
+            action={{
+              to: '/practice/cards/all',
+              label: words.due > 0 ? t('progress.next.review.go') : t('progress.next.review.learn'),
+            }}
+          />
+          <NextStep
+            icon={BookOpen}
+            title={t('progress.next.lesson.title')}
+            text={
+              next && nextCat
+                ? t('progress.next.lesson.text', { cat: nextCat.name[lang], n: next.lessonIndex + 1 })
+                : t('progress.next.lesson.done')
+            }
+            action={
+              next ? { to: `/lesson/${next.catId}/${next.lessonIndex + 1}`, label: t('progress.next.lesson.go') } : undefined
+            }
+          />
+          <NextStep
+            icon={GraduationCap}
+            title={t('progress.next.level.title')}
+            text={levelText}
+            action={{ to: '/levels', label: t('progress.next.level.go') }}
+          />
+        </div>
+      </section>
+
+      {/* 3. Активность: календарь за 12 недель и подробные столбцы за последние 14 дней. */}
       <section aria-labelledby="progress-activity-title">
         <h2 id="progress-activity-title" className="text-title">
           {t('progress.activity.title')}
         </h2>
         <p className="mt-1 text-muted-foreground">{t('progress.activity.lead')}</p>
-        <div className="clay mt-4 p-4 sm:p-6">
-          <DayChart days={days} label={t('progress.activity.chart')} />
+        <div className="mt-4 grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+          <div className="clay flex flex-col p-4 sm:p-6">
+            <h3 className="text-heading">{t('progress.activity.calendar')}</h3>
+            <p className="mt-1 text-caption text-muted-foreground">{t('progress.activity.calendarLead')}</p>
+            <Heatmap weeks={calendar} label={t('progress.activity.calendarLabel')} className="mt-4 mb-4" />
+            <dl className="mt-auto grid grid-cols-3 gap-3 border-t pt-4">
+              <div className="flex flex-col justify-between gap-1">
+                <dt className="text-caption text-muted-foreground">{t('progress.activity.activeDays')}</dt>
+                <dd className="num text-heading">
+                  {calendarSummary.activeDays} / {calendarSummary.days}
+                </dd>
+              </div>
+              <div className="flex flex-col justify-between gap-1">
+                <dt className="text-caption text-muted-foreground">{t('progress.activity.goalDays')}</dt>
+                <dd className="num text-heading">{calendarSummary.goalDays}</dd>
+              </div>
+              <div className="flex flex-col justify-between gap-1">
+                <dt className="text-caption text-muted-foreground">{t('progress.activity.bestStreak')}</dt>
+                <dd className="num text-heading">{plural(calendarSummary.bestStreak, 'stats.days')}</dd>
+              </div>
+            </dl>
+          </div>
+          <div className="clay flex flex-col p-4 sm:p-6">
+            <h3 className="text-heading">{t('progress.activity.recent')}</h3>
+            <p className="mt-1 flex items-center gap-2 text-caption text-muted-foreground">
+              <span className="w-6 border-t border-dashed border-primary/70" aria-hidden="true" />
+              {t('progress.activity.goalLine', { answers: plural(state.goal, 'common.answers') })}
+            </p>
+            <DayChart days={days} label={t('progress.activity.chart')} goal={state.goal} tall className="mt-4 mb-4" />
+            <div className="mt-auto grid grid-cols-2 gap-3 border-t pt-4">
+              <StatTile value={activity.total} label={t('progress.activity.total')} />
+              <StatTile value={`${activity.goalDays} / ${days.length}`} label={t('progress.activity.goalDays')} />
+              <StatTile value={activity.best} label={bestLabel} />
+              <StatTile value={activity.average} label={t('progress.activity.average')} />
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* 3. Слова: статусы и выученное по темам. */}
+      {/* 4. Слова: статусы, прочность памяти, прогноз повторений, точность, темы и слова с ошибками. */}
       <section aria-labelledby="progress-words-title">
         <h2 id="progress-words-title" className="text-title">
           {t('progress.words.title')}
         </h2>
         <p className="mt-1 text-muted-foreground">{t('progress.words.lead')}</p>
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile value={words.fresh} label={t('progress.words.new')} />
-          <StatTile value={words.learning} label={t('progress.words.learning')} />
-          <StatTile value={words.learned} label={t('progress.words.learned')} />
-          <StatTile value={words.due} label={t('progress.words.due')} />
+
+        <div className="mt-4 grid gap-4 xl:grid-cols-2">
+          <div className="clay p-4 sm:p-6">
+            <h3 className="text-heading">{t('progress.words.statuses')}</h3>
+            <p className="mt-1 text-caption text-muted-foreground">{t('progress.words.statusesLead')}</p>
+            <Donut
+              slices={statusSlices}
+              centerValue={String(seen)}
+              centerLabel={t('progress.words.seen')}
+              className="mt-5"
+            />
+          </div>
+          <div className="clay p-4 sm:p-6">
+            <h3 className="text-heading">{t('progress.words.memory')}</h3>
+            <p className="mt-1 text-caption text-muted-foreground">{t('progress.words.memoryLead')}</p>
+            <Columns items={memoryColumns} label={t('progress.words.memoryLabel')} className="mt-4" />
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <i className="size-3 rounded-sm bg-primary/40" />
+                {t('progress.words.memoryLearning')}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="size-3 rounded-sm bg-primary" />
+                {t('progress.words.memoryLearned')}
+              </span>
+            </p>
+          </div>
         </div>
+
+        <div className="mt-4 grid gap-4 xl:grid-cols-2">
+          <div className="clay flex flex-col p-4 sm:p-6">
+            <h3 className="text-heading">{t('progress.words.forecast')}</h3>
+            <p className="mt-1 text-caption text-muted-foreground">{t('progress.words.forecastLead')}</p>
+            <DayChart days={forecast} label={t('progress.words.forecastLabel')} tall className="mt-4 mb-4" />
+            <p className="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-caption text-muted-foreground">
+              <span>{t('progress.words.forecastToday', { words: plural(forecast[0]?.value ?? 0, 'common.words') })}</span>
+              <span>{t('progress.words.forecastWeek', { words: plural(forecastTotal, 'common.words') })}</span>
+            </p>
+          </div>
+          <div className="clay p-4 sm:p-6">
+            <h3 className="text-heading">{t('progress.words.accuracyByTopic')}</h3>
+            <p className="mt-1 text-caption text-muted-foreground">{t('progress.words.accuracyLead')}</p>
+            {accuracyItems.length === 0 ? (
+              <p className="mt-4 text-caption text-muted-foreground">{t('progress.words.accuracyEmpty')}</p>
+            ) : (
+              <AccuracyList items={accuracyItems} label={t('progress.words.accuracyLabel')} className="mt-4" />
+            )}
+          </div>
+        </div>
+
         <div className="clay mt-4 p-4 sm:p-6">
           <h3 className="text-heading">{t('progress.words.byTopic')}</h3>
-          <Bars items={bars} label={t('progress.words.barsLabel')} className="mt-4" />
+          <p className="mt-1 max-w-prose text-caption text-muted-foreground">{t('progress.words.byTopicLead')}</p>
+          <h4 className="mt-4 text-caption font-semibold text-muted-foreground">{t('progress.words.byLevel')}</h4>
+          <ul
+            className="mt-2 grid gap-2"
+            style={{ gridTemplateColumns: `repeat(${levels.length}, minmax(0, 1fr))` }}
+            aria-label={t('progress.words.byLevelLabel')}
+          >
+            {levels.map((item) => (
+              <li key={item.level} className="flex flex-col items-center gap-1">
+                <Ring
+                  value={item.known}
+                  max={item.total}
+                  size={56}
+                  stroke={6}
+                  label={t('progress.words.tileTitle', {
+                    cat: `${item.level.toUpperCase()} · ${t('level.name.' + item.level)}`,
+                    known: item.known,
+                    total: item.total,
+                  })}
+                  valueClassName="text-caption font-semibold"
+                />
+                <span className="num text-caption font-medium">{item.level.toUpperCase()}</span>
+                <span className="num whitespace-nowrap text-[0.6875rem] text-muted-foreground">
+                  {t('progress.words.levelOf', { total: item.total })}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <TopicTiles items={tiles} label={t('progress.words.byTopic')} className="mt-4" />
+        </div>
+
+        <div className="clay mt-4 p-4 sm:p-6">
+          <h3 className="text-heading">{t('progress.words.weak')}</h3>
+          <p className="mt-1 max-w-prose text-caption text-muted-foreground">{t('progress.words.weakLead')}</p>
+          {weak.length === 0 ? (
+            <p className="mt-4 text-caption text-muted-foreground">{t('progress.words.weakEmpty')}</p>
+          ) : (
+            <ul className="mt-4 grid gap-2 md:grid-cols-2">
+              {weak.map((item) => {
+                const entry = weakById.get(item.id)
+                const cat = course.categories.find((c) => c.id === item.catId)
+                return (
+                  <li key={item.id}>
+                    <Link
+                      to={buildDictPath({ level: 'all', catId: item.catId, status: 'all', query: item.kk })}
+                      className="flex items-center gap-3 rounded-md border px-3 py-2.5 hover:bg-accent/60"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="kk block truncate">{item.kk}</span>
+                        <span className="block truncate text-caption text-muted-foreground">
+                          {entry ? entry[lang].w : ''}
+                          {cat ? ` · ${cat.name[lang]}` : ''}
+                        </span>
+                      </span>
+                      <span className="num shrink-0 text-right text-caption">
+                        <span className="block font-medium text-foreground">{item.pct}%</span>
+                        <span className="block text-muted-foreground">
+                          {t('progress.words.weakWrong', { n: item.wrong })}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
         </div>
       </section>
 
-      {/* 4. Уроки по темам: пройдено, лучший результат и следующий урок. */}
+      {/* 5. Уроки: общий счётчик и карта результатов по темам. */}
       <section aria-labelledby="progress-lessons-title">
         <h2 id="progress-lessons-title" className="text-title">
           {t('progress.lessons.title')}
         </h2>
         <p className="mt-1 text-muted-foreground">{t('progress.lessons.lead')}</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {lessons.map((item, index) => {
-            const cat = course.categories[index]
-            return (
-              <article key={item.catId} className="clay flex flex-col gap-3 p-4">
-                <div className="flex items-start gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground" aria-hidden="true">
-                    <NamedIcon name={cat.icon} className="size-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <h3 className="text-heading">
-                      {index + 1}. {cat.name[lang]}
-                    </h3>
-                    <p className="kk text-caption text-muted-foreground">{cat.kk}</p>
-                  </div>
-                </div>
-
-                <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                  <i
-                    className="block h-full origin-left rounded-full bg-primary"
-                    style={{ transform: `scaleX(${item.total > 0 ? item.done / item.total : 0})` }}
-                  />
-                </div>
-
-                <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-col">
-                    <span className="num text-caption font-medium">
-                      {plural(item.done, 'progress.lessons.done', { total: item.total })}
-                    </span>
-                    <span className="text-caption text-muted-foreground">
-                      {item.best === null
-                        ? t('progress.lessons.noBest')
-                        : t('progress.lessons.best', { pct: item.best })}
-                    </span>
-                  </div>
-                  {item.next !== null ? (
-                    <Button asChild variant="outline" size="sm">
-                      <Link
-                        to={`/lesson/${item.catId}/${item.next + 1}`}
-                        aria-label={t('progress.lessons.openAria', { cat: cat.name[lang], n: item.next + 1 })}
-                      >
-                        {t('progress.lessons.open', { n: item.next + 1 })}
-                        <ArrowRight className="size-4" aria-hidden="true" />
-                      </Link>
-                    </Button>
-                  ) : (
-                    <span className="flex items-center gap-2 text-caption text-muted-foreground">
-                      <Check className="size-4 text-success" aria-hidden="true" />
-                      {t('progress.lessons.allDone')}
-                    </span>
-                  )}
-                </div>
-              </article>
-            )
-          })}
+        <div className="clay mt-4 p-4 sm:p-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <p className="num shrink-0 font-medium">
+              {t('progress.lessons.overall', { done: lessonsDone.done, total: lessonsDone.total })}
+            </p>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-muted sm:flex-1" aria-hidden="true">
+              <i
+                className="block h-full origin-left rounded-full bg-primary"
+                style={{
+                  transform: `scaleX(${lessonsDone.total > 0 ? lessonsDone.done / lessonsDone.total : 0})`,
+                }}
+              />
+            </div>
+          </div>
+          <h3 className="mt-6 text-heading">{t('progress.lessons.matrix')}</h3>
+          <p className="mt-1 max-w-prose text-caption text-muted-foreground">{t('progress.lessons.matrixLead')}</p>
+          <LessonMatrix rows={lessonRows} label={t('progress.lessons.matrixLabel')} className="mt-4" />
         </div>
       </section>
 
-      {/* 5. Настройки: тема, язык, цель дня и скрытие знаков препинания. */}
+      {/* 6. Результаты: тесты уровня и рекорды игр. */}
+      <section aria-labelledby="progress-results-title">
+        <h2 id="progress-results-title" className="text-title">
+          {t('progress.results.title')}
+        </h2>
+        <p className="mt-1 text-muted-foreground">{t('progress.results.lead')}</p>
+
+        <h3 className="mt-4 text-heading">{t('progress.results.tests')}</h3>
+        <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-0 border-l-2 border-dashed border-foreground/70" aria-hidden="true" />
+            {t('progress.results.threshold', { pct: TEST_PASS })}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-0.5 rounded-full bg-foreground" aria-hidden="true" />
+            {t('progress.results.lastMark')}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-6 rounded-full bg-success" aria-hidden="true" />
+            {t('progress.results.bestMark')}
+          </span>
+        </p>
+        <ul className="mt-3 flex flex-col gap-2">
+          {LEVEL_IDS.map((id) => {
+            const test = state.tests[id]
+            return (
+              <li
+                key={id}
+                className="clay grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+              >
+                <span
+                  className="num grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-sm font-semibold text-accent-foreground"
+                  aria-hidden="true"
+                >
+                  {id.toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-medium">{t('level.name.' + id)}</span>
+                    {test ? (
+                      <Badge variant={test.passed ? 'default' : 'secondary'}>
+                        {test.passed ? t('levels.testPassed') : t('levels.testNotPassed')}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  {test ? (
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
+                      <span className="num">
+                        {t('levels.testBest')}: {test.best}%
+                      </span>
+                      <span className="num">{t('progress.results.testLast', { pct: test.last })}</span>
+                      <span className="num">{t('levels.testAttempts', { n: test.attempts })}</span>
+                      <span className="num">
+                        {t('progress.results.testDate', { date: formatDate(lang, new Date(test.at)) })}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-caption text-muted-foreground">{t('levels.testNever')}</p>
+                  )}
+                </div>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="col-start-2 justify-self-start sm:col-start-3 sm:row-span-2 sm:justify-self-end"
+                >
+                  <Link to={`/test/${id}`}>{test ? t('progress.results.retake') : t('levels.startTest')}</Link>
+                </Button>
+                {test ? (
+                  <Bullet
+                    best={test.best}
+                    last={test.last}
+                    threshold={TEST_PASS}
+                    passed={test.passed}
+                    label={t('progress.results.bulletLabel', { id: id.toUpperCase(), best: test.best, last: test.last })}
+                    className="col-span-2 sm:col-span-1 sm:col-start-2"
+                  />
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+
+        <h3 className="mt-6 text-heading">{t('progress.results.games')}</h3>
+        <ul className="mt-3 flex flex-col gap-2">
+          {GAMES.map((game) => {
+            const Icon = GAME_ICONS[game.id]
+            const record = state.games[game.id]
+            const best = gameRecord(game, record)
+            return (
+              <li key={game.id} className="clay flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground" aria-hidden="true">
+                  <Icon className="size-4" />
+                </span>
+                <span className="font-medium">{t('games.name.' + game.id)}</span>
+                {record && record.plays > 0 ? (
+                  <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted-foreground">
+                    <div>
+                      <dt className="num">{t('games.plays', { n: record.plays })}</dt>
+                    </div>
+                    <div className="flex gap-x-2">
+                      <dt>{t('games.best')}</dt>
+                      <dd className="num text-foreground">
+                        {best === null ? '—' : best + ' ' + plural(best, game.endlessUnit)}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <span className="text-caption text-muted-foreground">{t('progress.results.gameNone')}</span>
+                )}
+                <Button asChild variant="outline" size="sm" className="sm:ml-auto">
+                  <Link to={`/games/${game.id}`}>{t('games.play')}</Link>
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      {/* 7. Настройки: тема, язык, цель дня и скрытие знаков препинания. */}
       <section aria-labelledby="progress-settings-title">
         <h2 id="progress-settings-title" className="text-title">
           {t('progress.settings.title')}
@@ -318,7 +763,7 @@ export function ProgressPage() {
         </div>
       </section>
 
-      {/* 6. Сохранение прогресса: скачать, загрузить, сбросить через подтверждение. */}
+      {/* 8. Сохранение прогресса: скачать, загрузить, сбросить через подтверждение. */}
       <section aria-labelledby="progress-data-title">
         <h2 id="progress-data-title" className="text-title">
           {t('progress.data.title')}

@@ -16,7 +16,7 @@
 - **Подробные объяснения ошибок:** что не так, как правильно и почему, со ссылкой на раздел грамматики.
 - **Словарь:** поиск по казахскому слову, переводу и примеру, фильтры по теме и статусу. Адрес с фильтрами можно сохранить в закладки.
 - **Грамматика:** 28 разделов с таблицами и примерами, связанный с темами курса.
-- **Прогресс:** интервальное повторение, серия дней, цель дня, статистика по темам, экспорт и импорт прогресса в файл.
+- **Прогресс:** интервальное повторение, серия дней, цель дня, следующий шаг (повторить слова, открыть урок, выбрать уровень), активность за 14 дней с линией цели, выученное по уровням и темам, прогноз повторений на неделю, слова с ошибками, результаты тестов и игр, экспорт и импорт прогресса в файл.
 - **Оформление:** светлая, тёмная и системная темы, поддержка `prefers-reduced-motion`, управление с клавиатуры.
 
 ## Как хранится прогресс
@@ -30,7 +30,7 @@
 ```bash
 npm install
 npm run dev      # режим разработки
-npm test         # 157 тестов
+npm test         # 191 тестов
 npm run build    # проверка типов и сборка в dist/
 npm run preview  # посмотреть собранную версию
 ```
@@ -77,7 +77,7 @@ Kazakh language trainer as a single-page app: 2700 words with examples, sentence
 - Cheat sheets: 20 sheets by level — tables, lists and a fill-in-the-gap drill.
 - Punctuation is hidden among the blocks until you check your answer (can be switched off in Settings).
 - Detailed explanations for mistakes with a link to the relevant grammar section.
-- Dictionary with search and filters, grammar reference with 28 sections, progress page with export and import.
+- Dictionary with search and filters, grammar reference with 28 sections, progress page with analytics (next step, 14-day activity with the daily goal, words by level and topic, review forecast, words with mistakes, test and game results) and export/import.
 - Light, dark and system themes, reduced-motion support, keyboard navigation.
 
 Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 20.19+ or 22.12+).

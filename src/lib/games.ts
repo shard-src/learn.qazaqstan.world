@@ -2,7 +2,7 @@
 
 import { GAME_ROUNDS } from './game-config'
 import { shuffle } from './tasks'
-import type { Category, Course, LevelId, Word } from './types'
+import type { Category, Course, GameState, LevelId, Word } from './types'
 
 export { pickWords } from './tasks'
 
@@ -53,6 +53,21 @@ export function isGameId(value: unknown): value is GameId {
 
 export function gameMeta(id: GameId): GameMeta | undefined {
   return GAMES.find((g) => g.id === id)
+}
+
+/**
+ * Рекорд игры для списка: максимум правильных за один заход, в единицах game.endlessUnit.
+ * Рекорд партии и рекорд бесконечного режима — одно и то же число, поэтому берём максимум.
+ * В «Парах» и «Найди слова» рекорд партии хранит ходы или секунды, а правильных в ней столько, сколько раундов.
+ */
+export function gameRecord(game: GameMeta, record: GameState | undefined): number | null {
+  if (!record) return null
+  let best = record.endless
+  for (const [rounds, score] of Object.entries(record.best)) {
+    const value = game.lowerIsBetter ? Number(rounds) : score
+    if (Number.isFinite(value) && value > best) best = value
+  }
+  return best > 0 ? best : null
 }
 
 /** id тем уровня или всех тем курса. */

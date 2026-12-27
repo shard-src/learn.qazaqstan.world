@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Category, GrammarRef } from '@/lib/types'
-import { categoriesForGrammar, filterGrammar } from './list'
+import { categoriesForGrammar, filterGrammar, neighboursOf } from './list'
 
 const SECTIONS: GrammarRef[] = [
   {
@@ -68,5 +68,23 @@ describe('связи раздела с темами курса', () => {
 
   it('для отдельного раздела возвращает пустой список', () => {
     expect(categoriesForGrammar(CATS, 'harmony')).toEqual([])
+  })
+})
+
+describe('соседние разделы', () => {
+  it('возвращает предыдущий и следующий разделы с номерами', () => {
+    expect(neighboursOf(SECTIONS, 'intro')).toEqual({
+      prev: { section: SECTIONS[0], number: 1 },
+      next: { section: SECTIONS[2], number: 3 },
+    })
+  })
+
+  it('у первого и последнего раздела соседа нет', () => {
+    expect(neighboursOf(SECTIONS, 'harmony').prev).toBeNull()
+    expect(neighboursOf(SECTIONS, 'locative').next).toBeNull()
+  })
+
+  it('для неизвестного раздела соседей нет', () => {
+    expect(neighboursOf(SECTIONS, 'missing')).toEqual({ prev: null, next: null })
   })
 })

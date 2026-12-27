@@ -1,4 +1,4 @@
-import { Blocks, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Blocks, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -20,12 +20,14 @@ export const MODES: { id: PracticeMode; icon: LucideIcon }[] = [
   { id: 'mix', icon: Shuffle },
 ]
 
-/** Страница «Тренажёр»: выбор режима и темы. */
+/** Страница «Тренажёр»: тема, режим и запуск тренировки. */
 export function PracticePage() {
   const course = useCourse()
   const { lang, t } = useI18n()
   const [mode, setMode] = useState<PracticeMode>('mix')
   const [catId, setCatId] = useState('all')
+  const catIndex = course.categories.findIndex((cat) => cat.id === catId)
+  const topicName = catIndex >= 0 ? `${catIndex + 1}. ${course.categories[catIndex].name[lang]}` : t('practice.allTopics')
 
   return (
     <div className="flex flex-col gap-6">
@@ -34,7 +36,28 @@ export function PracticePage() {
         <p className="mt-1 text-muted-foreground">{t('practice.lead')}</p>
       </header>
 
-      <div role="group" aria-label={t('practice.title')} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Фильтр по теме — сразу под заголовком, чтобы карточки режимов шли ниже. */}
+      <section aria-label={t('practice.filter')} className="clay flex flex-wrap items-end gap-4 p-4">
+        <div className="flex w-full min-w-56 flex-col gap-2 sm:w-auto">
+          <Label htmlFor="practice-topic">{t('practice.topic')}</Label>
+          <Select value={catId} onValueChange={setCatId}>
+            <SelectTrigger id="practice-topic" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('practice.allTopics')}</SelectItem>
+              {course.categories.map((cat, i) => (
+                <SelectItem key={cat.id} value={cat.id}>
+                  {i + 1}. {cat.name[lang]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <p className="max-w-xs text-caption text-muted-foreground sm:ml-auto">{t('practice.filterHint')}</p>
+      </section>
+
+      <div role="group" aria-label={t('practice.modes')} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {MODES.map((item) => {
           const Icon = item.icon
           const active = mode === item.id
@@ -69,26 +92,15 @@ export function PracticePage() {
         })}
       </div>
 
-      <div className="clay flex flex-wrap items-end gap-4 p-4">
-        <div className="flex min-w-56 flex-col gap-2">
-          <Label htmlFor="practice-topic">{t('practice.topic')}</Label>
-          <Select value={catId} onValueChange={setCatId}>
-            <SelectTrigger id="practice-topic" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t('practice.allTopics')}</SelectItem>
-              {course.categories.map((cat, i) => (
-                <SelectItem key={cat.id} value={cat.id}>
-                  {i + 1}. {cat.name[lang]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+      {/* Запуск — отдельное действие: сначала выбираем режим, потом начинаем. */}
+      <div className="flex flex-wrap items-center gap-4">
         <Button size="lg" onClick={() => navigate(`/practice/${mode}/${catId}`)}>
           {t('practice.start')}
+          <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
+        <p className="text-caption text-muted-foreground">
+          {t('practice.summary', { mode: t(`practice.mode.${mode}`), topic: topicName })}
+        </p>
       </div>
     </div>
   )
