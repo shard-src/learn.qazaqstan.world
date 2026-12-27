@@ -47,7 +47,8 @@ import {
   todayKey,
   wordStatus,
 } from './store'
-import type { AppState, Course, WordState } from './types'
+import { buildLevelTest } from './leveltest'
+import type { AppState, Course, LevelTest, LevelTestItem, Word, WordState } from './types'
 
 // Полдень локального времени: переход через DAY не зависит от часового пояса.
 const at = (y: number, m: number, d: number, h = 12): number => new Date(y, m - 1, d, h, 0, 0, 0).getTime()
@@ -1617,5 +1618,80 @@ describe('импорт: размер, опасные ключи и цель дн
     expect(parseImport(JSON.stringify({ v: 1, goal: 2 })).goal).toBe(2)
     expect(parseImport(JSON.stringify({ v: 1, goal: -3 })).goal).toBe(20)
     expect(GOAL_MIN).toBeLessThan(GOAL_MAX)
+  })
+})
+
+describe('seen теста уровня без учёта регистра', () => {
+  const seenState = (seen: unknown) => ({
+    ...blankState(),
+    tests: {
+      a1: { best: 80, last: 80, attempts: 1, passed: true, at: T0, seen },
+    },
+  })
+
+  it('приводит id показанных вопросов к нижнему регистру и отбрасывает не-строки', () => {
+    const raw = seenState(['greetings:Сәлем', 'a1-01', 7, null, 'Family:АНА', ''])
+    const s = normalizeState(raw)
+    expect(s?.tests.a1.seen).toEqual(['greetings:сәлем', 'a1-01', 'family:ана', ''])
+    // повторная нормализация ничего не меняет — идемпотентность
+    expect(normalizeState(s)).toEqual(s)
+    expect(normalizeState(JSON.parse(JSON.stringify(s)))).toEqual(s)
+  })
+
+  it('сохраняет порядок и ограничение SEEN_LIMIT = 40 после приведения регистра', () => {
+    const many = Array.from({ length: 60 }, (_, i) => 'A1-' + i)
+    const s = normalizeState(seenState(many))
+    expect(s?.tests.a1.seen).toHaveLength(40)
+    expect(s?.tests.a1.seen[0]).toBe('a1-20')
+    expect(s?.tests.a1.seen[39]).toBe('a1-59')
+  })
+
+  it('нормализует seen на всех путях чтения: loadSnapshot, loadState, loadForBoot и импорт', () => {
+    const raw = JSON.stringify(seenState(['greetings:Сәлем', 'a1-01']))
+    const mem = memoryStorage({ [STORE_KEY]: raw })
+    for (const state of [loadSnapshot(mem).state, loadState(mem), loadForBoot(mem).state, parseImport(raw)]) {
+      expect(state.tests.a1.seen).toEqual(['greetings:сәлем', 'a1-01'])
+    }
+  })
+
+  it('completeLevelTest записывает новые id в нижнем регистре', () => {
+    const first = completeLevelTest(blankState(), 'a1', 60, ['greetings:Сәлем', 'A1-01'], T0)
+    expect(first.tests.a1.seen).toEqual(['greetings:сәлем', 'a1-01'])
+    const second = completeLevelTest(first, 'a1', 70, ['Greetings:Ана'], T0 + 1000)
+    expect(second.tests.a1.seen).toEqual(['greetings:сәлем', 'a1-01', 'greetings:ана'])
+  })
+
+  it('после миграции buildLevelTest на первой попытке не включает показанные ранее слова', () => {
+    // Курс из одной темы; слова — с исходным написанием kk, id — в нижнем регистре.
+    const wordOf = (kk: string): Word => ({
+      id: 'greetings:' + kk.toLowerCase(),
+      catId: 'greetings',
+      kk,
+      ex: 'Бұл ' + kk + '.',
+      ru: { w: 'слово ' + kk, ex: 'Это пример ' + kk + '.' },
+      en: { w: 'word ' + kk, ex: 'This is example ' + kk + '.' },
+    })
+    const words = [wordOf('Сәлем'), wordOf('Қалам'), wordOf('Дәптер'), wordOf('Кітап'), wordOf('Үстел')]
+    const bankItem = (i: number): LevelTestItem => ({
+      id: 'a1-0' + i,
+      kind: 'grammar',
+      topic: 'plural',
+      q: { ru: 'Вопрос ' + i, en: 'Question ' + i },
+      options: { kk: ['бір' + i, 'екі' + i, 'үш' + i, 'төрт' + i] },
+      correct: 0,
+      why: { ru: 'Потому', en: 'Because' },
+    })
+    const bank: LevelTest = { id: 'a1', size: 10, pass: 70, items: [1, 2, 3, 4].map(bankItem) }
+    // rng, сохраняющий порядок перемешивания: первым в новой выборке идёт слово «Сәлем».
+    const rng = () => 0.999999
+
+    const migrated = normalizeState(seenState(['greetings:Сәлем', 'a1-01']))
+    expect(migrated?.tests.a1.seen).toEqual(['greetings:сәлем', 'a1-01'])
+    const after = buildLevelTest(bank, words, migrated?.tests.a1.seen ?? [], rng)
+    expect(after.some((q) => q.key === 'greetings:сәлем')).toBe(false)
+
+    // Без миграции старый id со строчной и заглавной не совпал бы с новым, и слово попало бы в вопросы.
+    const before = buildLevelTest(bank, words, ['greetings:Сәлем', 'a1-01'], rng)
+    expect(before.some((q) => q.key === 'greetings:сәлем')).toBe(true)
   })
 })
