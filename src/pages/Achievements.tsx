@@ -235,7 +235,7 @@ export function AchievementsPage() {
         ) : (
           <div className="clay flex flex-col items-start gap-3 p-4 sm:p-6">
             <p className="text-caption text-muted-foreground">{t('achievements.locked.empty')}</p>
-            <Button asChild variant="outline" size="sm" className="self-start border-input">
+            <Button asChild variant="outline" size="sm" className="self-start">
               <Link to="/progress">{t('achievements.toProgress')}</Link>
             </Button>
           </div>

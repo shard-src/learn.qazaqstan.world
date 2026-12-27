@@ -63,7 +63,7 @@ export function LevelsPage() {
               )}
             </div>
             {!current ? (
-              <Button asChild variant="outline" size="sm" className="self-start border-input sm:ml-auto">
+              <Button asChild variant="outline" size="sm" className="self-start sm:ml-auto">
                 <Link to={'/test/' + (isLevelId(active.id) ? active.id : 'a1')}>{t('levels.startTest')}</Link>
               </Button>
             ) : null}
@@ -208,13 +208,12 @@ function LevelDetail({ level }: { level: LevelInfo }) {
               </Button>
             ) : null}
             {isCurrent ? (
-              <Button variant="outline" className="border-input" onClick={() => update((s) => setLevel(s, null))}>
+              <Button variant="outline" onClick={() => update((s) => setLevel(s, null))}>
                 {t('levels.unset')}
               </Button>
             ) : testable ? (
               <Button
                 variant="outline"
-                className="border-input"
                 onClick={() => update((s) => setLevel(s, level.id as typeof state.level))}
               >
                 {t('levels.set')}
@@ -283,7 +282,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
         <section className="clay flex min-w-0 flex-col gap-3 p-5">
           <h3 className="text-heading">{t('levels.content')}</h3>
           <p className="text-muted-foreground">{t('levels.none')}</p>
-          <Button asChild variant="outline" size="sm" className="self-start border-input">
+          <Button asChild variant="outline" size="sm" className="self-start">
             <Link to="/">{t('levels.goCourse')}</Link>
           </Button>
         </section>
@@ -294,7 +293,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
             {topics.length === 0 ? (
               <div className="flex flex-col items-start gap-3">
                 <p className="text-muted-foreground">{t('levels.none')}</p>
-                <Button asChild variant="outline" size="sm" className="border-input">
+                <Button asChild variant="outline" size="sm">
                   <Link to="/">{t('levels.goCourse')}</Link>
                 </Button>
               </div>
@@ -320,7 +319,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
             {rules.length === 0 ? (
               <div className="flex flex-col items-start gap-3">
                 <p className="text-muted-foreground">{t('levels.none')}</p>
-                <Button asChild variant="outline" size="sm" className="border-input">
+                <Button asChild variant="outline" size="sm">
                   <Link to="/">{t('levels.goCourse')}</Link>
                 </Button>
               </div>
