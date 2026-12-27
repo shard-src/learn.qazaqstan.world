@@ -159,7 +159,7 @@
 
 | Токен | Значение | Утилита | Компонент / где применяется |
 |---|---|---|---|
-| `--size-touch` | 44 px | `min-h-touch`, `size-touch` | Минимальная тач-цель (iOS 44×44 pt; M3 ориентир 48 dp). В `@media (pointer: coarse)` — `min-height` для button/a/[role]/input/select и `min-width` для иконочных кнопок |
+| `--size-touch` | 44 px | `min-h-touch`, `size-touch` | Минимальная тач-цель (iOS 44×44 pt; M3 ориентир 48 dp). В `@media (pointer: coarse)` — `min-height` для button/a/[role]/input/select и `min-width` для иконочных кнопок; селекторы исключают элементы с `data-touch="exempt"` |
 | `--size-control-sm` | 36 px | `h-control-sm` | Компактная кнопка на десктопе (`Button size="sm"` → `h-9`); на сенсорных поднимается до 44 |
 | `--size-control` | 40 px | `h-control` | Стандартная кнопка, поле ввода, селект (целевое `h-10`; у `Button` default и `Input` пока 36 — раздел 13) |
 | `--size-control-lg` | 44 px | `h-control-lg` | Крупная кнопка (`Button size="lg"` → `h-11 min-h-11`): не меньше 44 px на всех устройствах |
@@ -188,7 +188,8 @@
 ## 12. Доступность
 
 - **Фокус.** `:focus-visible` — `outline: var(--focus-width) solid var(--ring)` (2 px) с `outline-offset: var(--focus-offset)` (2 px); `--focus-width` / `--focus-offset` — в блоке 1b `:root`, правило — в `@layer base`. Снимать фокус без видимой замены запрещено.
-- **Тач-цели.** Минимум 44×44 px (`--size-touch`): на `pointer: coarse` гарантируется глобальным правилом; между контролами ≥ 8 px (`gap-2`/`gap-3`; Apple рекомендует ~12 pt запаса). Инлайновые ссылки внутри текста — исключение (WCAG 2.5.8).
+- **Тач-цели.** Минимум 44×44 px (`--size-touch`): на `pointer: coarse` гарантируется глобальным правилом (`src/index.css`, раздел 5); между контролами ≥ 8 px (`gap-2`/`gap-3`; Apple рекомендует ~12 pt запаса). Инлайновые ссылки внутри текста — исключение (WCAG 2.5.8).
+- **Исключение `data-touch="exempt"`.** Атрибут на элементе выводит его из-под глобального `min-height`/`min-width` 44 px и из проверки тач-целей `visual-check`. Ставят только осознанно: инлайновая ссылка в тексте или контрол, у которого уже есть своя зона нажатия ≥ 44×44 px (например, обёртка/метка). Тест-страж — `AppShell.test.ts`.
 - **Контраст.** Текст ≥ 4.5:1, крупный текст (≥ 24 px или ≥ 18.66 px bold) ≥ 3:1, границы полей и фокус ≥ 3:1 — см. таблицу раздела 5.
 - **Кегль.** Ниже 12 px текста нет: `text-micro` (12 px / 1.35) — подписи нижней навигации, оси и метки графиков, служебные метки; смысловой текст — не меньше 13 px (`text-caption`).
 - **Семантика.** Один `h1` на страницу; ориентиры `header`/`nav`/`main`; `aria-current="page"` у активного пункта; ссылка «к содержимому» (skip-link в `AppShell`); `role="status"`/`aria-live="polite"` для неблокирующих сообщений; у иконочных кнопок `aria-label`; модальные окна — Radix `Dialog`/`Sheet` с `Title`.
@@ -243,7 +244,7 @@
 | Одна главная `Button` на экран/секцию; остальные `outline`/`ghost` | Две `.clay-primary` рядом; `destructive` для обычного действия |
 | `h1.text-title` (или `text-display` в герое) один на страницу | Второй `h1`, заголовок через `div`, пропуск уровня `h1 → h3` |
 | Подпись `text-caption text-muted-foreground`; метки — `text-micro` (12 px) | Текст мельче 12 px; смысловой текст мельче 13 px (`text-caption`) |
-| Тач-цель ≥ 44 px: `min-h-touch`, `size-11`; иконочная кнопка с `aria-label` | Иконочная кнопка без подписи для скринридера или меньше 44 px на сенсорном |
+| Тач-цель ≥ 44 px: `min-h-touch`, `size-11`; иконочная кнопка с `aria-label`; `data-touch="exempt"` — только для инлайновой ссылки или готовой зоны нажатия ≥ 44 px | Иконочная кнопка без подписи для скринридера или меньше 44 px на сенсорном; `data-touch="exempt"` на обычной кнопке ради «зелёного» `visual-check` |
 | В flex/grid: `min-w-0`, `break-words`, `overflow-wrap: anywhere` для казахских слов и переводов | `whitespace-nowrap` на пользовательском тексте и заголовках |
 | Анимация `transform`/`opacity` с `--dur-fast/base/slow` | Анимация `width`/`height`/`top`/`left`, `transition-all`, длительность > 300 мс |
 | Состояние фокуса из базы (`:focus-visible`, `outline-ring`, 2 px) | `outline-none`/`outline-hidden` без видимой замены |
@@ -269,6 +270,6 @@
 | Движение | `--dur-fast`, `--dur-base`, `--dur-slow`, `--ease-out`, `--ease-spring` | `src/index.css` → `:root` (длительности) и `@theme inline` (`ease-out`, `ease-spring`); применяются в `.clay-primary`, `.option`, `.word-block`, `.flip-inner`, `.rise`, `@keyframes punct-in`/`rise` |
 | Reduced motion | — | `src/index.css`, раздел 6: `@media (prefers-reduced-motion: reduce)` |
 | Фокус | `--focus-width`, `--focus-offset`, `--ring` | `src/index.css` → `:root` (блок «1b») и `@layer base :focus-visible`; shadcn-компоненты — `focus-visible:outline-2 outline-offset-2 outline-ring` |
-| Тач-цели | `--size-touch` | `src/index.css` → `@media (pointer: coarse)`: `min-height: var(--size-touch)` для button/a/[role]/input/select и `min-width: var(--size-touch)` для иконочных кнопок |
+| Тач-цели | `--size-touch`, `data-touch="exempt"` | `src/index.css` → `@media (pointer: coarse)`: `min-height: var(--size-touch)` для button/a/[role]/input/select и `min-width: var(--size-touch)` для иконочных кнопок; все селекторы с `:not([data-touch='exempt'])`; `scripts/visual-check.mjs` пропускает `[data-touch="exempt"]` |
 
 Проверка «токен существует»: `npm run build` + поиск класса/переменной в `dist/assets/*.css`; значения цветов и контраст — скриптом из `src/index.css` (см. раздел 5). Процесс правки страницы — [SKILL.md](SKILL.md).

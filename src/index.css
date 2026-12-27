@@ -713,25 +713,27 @@
   }
 }
 
-/* На сенсорных экранах цель нажатия — не меньше 44×44 px. */
+/* На сенсорных экранах цель нажатия — не меньше 44×44 px.
+   Исключение — элемент с data-touch="exempt": автор разметки вывел его из-под
+   правила (например, инлайновая ссылка в тексте или своя зона нажатия ≥ 44 px). */
 @media (pointer: coarse) {
-  button,
-  [role='button'],
-  [role='switch'],
-  [role='tab'],
-  [role='radio'],
-  a,
-  input:not([type='checkbox']):not([type='radio']),
-  select,
-  [data-slot='select-trigger'] {
+  button:not([data-touch='exempt']),
+  [role='button']:not([data-touch='exempt']),
+  [role='switch']:not([data-touch='exempt']),
+  [role='tab']:not([data-touch='exempt']),
+  [role='radio']:not([data-touch='exempt']),
+  a:not([data-touch='exempt']),
+  input:not([type='checkbox']):not([type='radio']):not([data-touch='exempt']),
+  select:not([data-touch='exempt']),
+  [data-slot='select-trigger']:not([data-touch='exempt']) {
     min-height: var(--size-touch);
   }
 
   /* Иконочные кнопки без видимой подписи — ещё и по ширине не меньше 44 px. */
-  button:has(> svg:only-child),
-  a:has(> svg:only-child),
-  [role='button']:has(> svg:only-child),
-  button:has(> svg + .sr-only) {
+  button:not([data-touch='exempt']):has(> svg:only-child),
+  a:not([data-touch='exempt']):has(> svg:only-child),
+  [role='button']:not([data-touch='exempt']):has(> svg:only-child),
+  button:not([data-touch='exempt']):has(> svg + .sr-only) {
     min-width: var(--size-touch);
   }
 }

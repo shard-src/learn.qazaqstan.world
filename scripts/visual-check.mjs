@@ -18,7 +18,8 @@
 //   2) элементы, выходящие за левую или правую границу вьюпорта (кроме содержимого
 //      контейнеров с overflow-x: auto/scroll/hidden — они прокручиваются или обрезаны намеренно);
 //   3) на мобильных (mobile, small): тач-цели меньше 44×44 px — кнопки, ссылки-блоки, поля,
-//      переключатели; инлайновые ссылки внутри текста не проверяются (исключение WCAG 2.5.8);
+//      переключатели; инлайновые ссылки внутри текста не проверяются (исключение WCAG 2.5.8),
+//      элементы с data-touch="exempt" пропускаются — их вывел из-под правила автор разметки;
 //   4) ошибки в консоли и необработанные исключения страницы;
 //   5) тема: класс dark на <html> соответствует --theme.
 //
@@ -179,6 +180,8 @@ function inspectPage(options) {
       if (seen.has(el)) continue
       seen.add(el)
       if (el.disabled === true || el.getAttribute('aria-disabled') === 'true') continue
+      // Явное исключение автора разметки: элемент с data-touch="exempt" или внутри него.
+      if (el.closest('[data-touch="exempt"]')) continue
       const cs = getComputedStyle(el)
       const rect = rectOf(el)
       if (!isVisible(el, cs, rect)) continue
