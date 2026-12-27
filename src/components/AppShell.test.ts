@@ -44,19 +44,55 @@ describe('оболочка: печать', () => {
 })
 
 describe('тач-цели шапки и вход в настройки', () => {
-  it('переключатели языка RU/EN — не меньше 44×44 px', () => {
-    expect(shellSrc).toContain('min-h-11 min-w-11 place-items-center')
-    expect(shellSrc).toMatch(/min-h-11 min-w-11 place-items-center[^']*text-caption font-medium uppercase/)
+  /** Классы разбираем как множество токенов: перестановка классов в разметке тесты не ломает. */
+  const tokens = (value: string): string[] => value.split(/\s+/).filter(Boolean)
+  const tokenSet = (value: string): Set<string> => new Set(tokens(value))
+  const hasAll = (value: string, ...need: string[]): boolean => {
+    const set = tokenSet(value)
+    return need.every((token) => set.has(token))
+  }
+  /** Классы элемента по устойчивому признаку разметки (без опоры на порядок классов). */
+  function tagClasses(re: RegExp): Set<string> {
+    const match = shellSrc.match(re)
+    expect(match, `не найден элемент по ${re}`).not.toBeNull()
+    return tokenSet(match?.[1] ?? '')
+  }
+
+  it('переключатели языка RU/EN — высота ≥ 44 px, ширина компактная (не больше 32 px)', () => {
+    // Литерал классов кнопки языка ищем по смыслу: подпись-капс, центрирование, зона нажатия.
+    const buttonClass = [...shellSrc.matchAll(/'([^'\n]*)'/g)]
+      .map((match) => match[1])
+      .find((value) => hasAll(value, 'text-caption', 'uppercase', 'place-items-center'))
+    expect(buttonClass, 'не найден класс кнопки языка').toBeDefined()
+    const set = tokenSet(buttonClass ?? '')
+    expect(set.has('min-h-11')).toBe(true)
+    // Высота зоны нажатия — 44 px; ширина меньше 44 px допустима, иначе шапка не влезает на 360 px.
+    expect(set.has('min-w-8')).toBe(true)
+    expect(set.has('min-w-11')).toBe(false)
   })
 
-  it('логотип — ссылка не меньше 44×44 px', () => {
-    expect(shellSrc).toMatch(
-      /<Link\s+to="\/"\s+aria-label=\{t\('app\.name'\)\}\s+className="[^"]*\bmin-h-11\b[^"]*\bmin-w-11\b[^"]*"/,
+  it('логотип — ссылка не меньше 44×44 px и не сжимается', () => {
+    const set = tagClasses(/<Link\s+to="\/"\s+aria-label=\{t\('app\.name'\)\}\s+className="([^"]+)"/)
+    expect(set.has('min-h-11')).toBe(true)
+    expect(set.has('min-w-11')).toBe(true)
+    expect(set.has('shrink-0')).toBe(true)
+  })
+
+  it('кнопка темы — зона нажатия не меньше 44×44 px', () => {
+    const set = tagClasses(
+      /<button\s+type="button"\s+className="([^"]+)"\s+aria-label=\{t\('theme\.toggle'\)\}/,
     )
+    expect(set.has('size-11') || (set.has('min-h-11') && set.has('min-w-11'))).toBe(true)
+    expect(set.has('place-items-center')).toBe(true)
   })
 
-  it('кнопка темы — 44×44 px', () => {
-    expect(shellSrc).toMatch(/className="grid size-11 place-items-center[^"]*"\s+aria-label=\{t\('theme\.toggle'\)\}/)
+  it('на узких экранах плашка серии скрыта, чтобы шапка не переполнялась на 360 px', () => {
+    // Плашка серии: hidden до sm и flex с 640 px. Показ с 360 px (min-[360px]:flex) ломал раскладку.
+    const set = tagClasses(/<Link\s+to="\/progress"\s+className="([^"]+)"\s+title=\{`\$\{streakText\}/)
+    expect(set.has('hidden')).toBe(true)
+    expect(set.has('sm:flex')).toBe(true)
+    expect(set.has('flex')).toBe(false)
+    expect(tokens([...set].join(' ')).some((token) => /^min-\[.*\]:flex$/.test(token))).toBe(false)
   })
 
   it('настройки доступны из шторки «Ещё»', () => {

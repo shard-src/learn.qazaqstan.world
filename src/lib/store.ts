@@ -21,7 +21,10 @@ export const STORE_KEY = 'kazakh-trainer-v1'
 export const BACKUP_KEY = 'kazakh-trainer-v1-backup'
 /** Когда сделана резервная копия (мс эпохи); у старых копий ключа нет. */
 export const BACKUP_AT_KEY = 'kazakh-trainer-v1-backup-at'
-/** Прогресс, который был заменён восстановлением из резервной копии. */
+/**
+ * Прогресс, который был заменён последним восстановлением из резервной копии:
+ * ключ хранит состояние только перед последним восстановлением и перезаписывается.
+ */
 export const PRE_RESTORE_KEY = 'kazakh-trainer-v1-before-restore'
 /** Сырая строка нераспознанного сохранения: отдельный ключ, бэкап его не затирает. */
 export const UNRECOGNIZED_KEY = 'kazakh-trainer-v1-unrecognized'
@@ -322,6 +325,8 @@ export function normalizeState(raw: unknown): AppState | null {
 type ReadStorage = Pick<Storage, 'getItem'>
 type WriteStorage = Pick<Storage, 'setItem'>
 type BackupStorage = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>
+/** Хранилище для записи копии: removeItem необязателен — не везде он есть в заглушках. */
+type BackupWriteStorage = WriteStorage & Partial<Pick<Storage, 'removeItem'>>
 
 /** localStorage, если он доступен; в Node и при запрете хранилища — null. */
 function defaultStorage(): Storage | null {
@@ -487,7 +492,7 @@ export function ensureUnrecognized(raw: string, storage?: BackupStorage): boolea
 }
 
 /** Кладёт текущее состояние в резервный ключ перед импортом или сбросом. */
-export function backupState(state: AppState, storage?: WriteStorage, now: number = Date.now()): boolean {
+export function backupState(state: AppState, storage?: BackupWriteStorage, now: number = Date.now()): boolean {
   const store = storage ?? defaultStorage()
   if (!store) return false
   try {
@@ -499,7 +504,12 @@ export function backupState(state: AppState, storage?: WriteStorage, now: number
   try {
     store.setItem(BACKUP_AT_KEY, String(now))
   } catch {
-    // хранилище не приняло метку — копия всё равно на месте
+    // Метку записать не удалось — убираем старую, чтобы дата копии не осталась от прошлой копии.
+    try {
+      store.removeItem?.(BACKUP_AT_KEY)
+    } catch {
+      // хранилище не принимает и удаление — копия всё равно на месте
+    }
   }
   return true
 }

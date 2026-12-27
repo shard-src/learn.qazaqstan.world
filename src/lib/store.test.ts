@@ -2645,6 +2645,28 @@ describe('метка времени резервной копии', () => {
     expect(readBackupInfo(mem)).toEqual({ exists: true, at: 1_700_000_000_000 })
   })
 
+  it('если новую метку времени записать не удалось, старая метка удаляется', () => {
+    const state = blankState({ xp: 12 })
+    const data = new Map<string, string>([
+      [BACKUP_KEY, 'старая копия'],
+      [BACKUP_AT_KEY, '1600000000000'],
+    ])
+    const storage = {
+      getItem: (key: string): string | null => data.get(key) ?? null,
+      setItem: (key: string, value: string): void => {
+        if (key === BACKUP_AT_KEY) throw new Error('quota')
+        data.set(key, value)
+      },
+      removeItem: (key: string): void => {
+        data.delete(key)
+      },
+    }
+    expect(backupState(state, storage, 1_700_000_000_000)).toBe(true)
+    expect(data.get(BACKUP_KEY)).toBe(exportState(state))
+    // дата не осталась от прошлой копии — она будет выведена из содержимого новой
+    expect(data.has(BACKUP_AT_KEY)).toBe(false)
+  })
+
   it('копия без метки получает дату последней активности из содержимого', () => {
     const state = blankState({
       xp: 3,

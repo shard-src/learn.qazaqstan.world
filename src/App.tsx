@@ -9,6 +9,7 @@ import { isGameId } from '@/lib/games'
 import {
   REMINDERS_CHANGED_EVENT,
   REMINDERS_KEY,
+  canNotifyAt,
   markNotified,
   nextReminderAt,
   readLastNotified,
@@ -66,6 +67,33 @@ function remindersStorage(): Storage | null {
 }
 
 /**
+ * Показывает уведомление: напрямую через Notification, а если браузер не даёт создать его
+ * (в Chrome для Android уведомления возможны только через service worker) — через
+ * ServiceWorkerRegistration.showNotification. Возвращает true, если уведомление показано.
+ */
+async function showReminder(title: string, options: NotificationOptions, onClose: () => void): Promise<boolean> {
+  try {
+    const notification = new Notification(title, options)
+    notification.onclick = () => {
+      window.focus()
+      notification.close()
+    }
+    notification.onclose = onClose
+    return true
+  } catch {
+    // Конструктор недоступен (Android) или браузер не дал показать — пробуем через service worker.
+  }
+  try {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false
+    const registration = await navigator.serviceWorker.ready
+    await registration.showNotification(title, options)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * Напоминание, пока приложение открыто: таймер на ближайшее разрешённое время.
  * Не больше одного уведомления в день, не показывается при выполненной цели дня и ночью
  * (22:00–08:00). Таймер перезапускается при возвращении на вкладку, смене настроек
@@ -102,9 +130,16 @@ function ReminderWatcher() {
       if (at === null) return
       timer = window.setTimeout(() => {
         if (stopped) return
-        const fresh = readReminders(remindersStorage())
         const firedAt = Date.now()
+        // Таймер мог сработать позже назначенного: после сна ноутбука, троттлинга фоновой
+        // вкладки или пробуждения утром. В тихие часы и в чужие сутки уведомление не показываем,
+        // а переназначаем напоминание: иначе оно разбудило бы ночью и «съело» дневное.
+        if (!canNotifyAt(at, firedAt)) {
+          schedule()
+          return
+        }
         const day = todayKey(firedAt)
+        const fresh = readReminders(remindersStorage())
         const latest = stateRef.current
         // Перепроверяем перед показом: пользователь мог выключить напоминание,
         // выполнить цель дня или уже получить уведомление сегодня.
@@ -117,22 +152,23 @@ function ReminderWatcher() {
           schedule()
           return
         }
-        try {
-          const notification = new Notification(tRef.current('settings.reminders.notification.title'), {
+        void showReminder(
+          tRef.current('settings.reminders.notification.title'),
+          {
             body: tRef.current('settings.reminders.notification.body'),
             tag: 'kazakh-trainer-reminder',
             lang: langRef.current,
-          })
-          notification.onclose = () => schedule()
-          notification.onclick = () => {
-            window.focus()
-            notification.close()
+          },
+          () => schedule(),
+        ).then((shown) => {
+          // День отмечаем только если уведомление действительно показано.
+          if (shown) {
+            markNotified(remindersStorage(), day)
+            // Подсказка «Следующее напоминание» на странице настроек пересчитывается после показа.
+            window.dispatchEvent(new Event(REMINDERS_CHANGED_EVENT))
           }
-          markNotified(remindersStorage(), day)
-        } catch {
-          // Браузер не дал показать уведомление — просто ждём следующего разрешённого дня.
-        }
-        schedule()
+          schedule()
+        })
       }, Math.min(Math.max(0, at - Date.now()), MAX_TIMEOUT))
     }
 
