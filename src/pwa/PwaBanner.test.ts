@@ -31,6 +31,12 @@ function attrValue(attrs: string, name: string): string | undefined {
   return attrs.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1]
 }
 
+function classTokens(markup: string): string[] {
+  return [...markup.matchAll(/class="([^"]*)"/g)].flatMap((match) =>
+    (match[1] ?? '').split(/\s+/).filter(Boolean),
+  )
+}
+
 describe('плашка PWA', () => {
   it('ничего не рендерит, когда показывать нечего', () => {
     expect(render()).toBe('')
@@ -65,6 +71,19 @@ describe('плашка PWA', () => {
         expect(dict[longKey][lang].length).toBeGreaterThan(dict[shortKey][lang].length)
       }
     }
+  })
+
+  it('плашка обновления компактнее по вертикали на узких экранах, установка без изменений', () => {
+    const updateTokens = classTokens(render({ content: { update: true, install: false } }))
+    expect(updateTokens).toContain('py-1')
+    expect(updateTokens).not.toContain('py-2')
+
+    const installTokens = classTokens(render({ content: { update: false, install: true } }))
+    expect(installTokens).toContain('py-2')
+    expect(installTokens).not.toContain('py-1')
+
+    const bothTokens = classTokens(render({ content: { update: true, install: true } }))
+    expect(bothTokens).toContain('py-1')
   })
 
   it('показывает нужные строки по содержимому: установка, обновление или оба сразу', () => {
