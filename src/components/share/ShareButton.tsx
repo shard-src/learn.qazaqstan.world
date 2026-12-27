@@ -36,9 +36,9 @@ export function ShareButton({ share, className }: { share: ShareText; className?
     timerRef.current = window.setTimeout(() => setCopied(false), COPIED_MS)
   }
 
-  // Ручной режим: поле отрисовано — выделяем текст и пробуем скопировать его.
-  useEffect(() => {
-    if (!manual) return
+  // Ручное копирование: выделяем текст в поле и пробуем скопировать его через execCommand.
+  // Повторный клик по кнопке при открытом ручном режиме запускает ту же попытку заново.
+  const copyManual = () => {
     const input = inputRef.current
     if (!input) return
     input.focus()
@@ -51,13 +51,19 @@ export function ShareButton({ share, className }: { share: ShareText; className?
       ok = false
     }
     if (ok) {
-      setCopied(true)
-      setFailed(false)
-      window.clearTimeout(timerRef.current)
-      timerRef.current = window.setTimeout(() => setCopied(false), COPIED_MS)
+      confirmCopied()
     } else {
+      setCopied(false)
       setFailed(true)
+      window.clearTimeout(timerRef.current)
     }
+  }
+
+  // Первый вход в ручной режим: поле отрисовано — выделяем текст и пробуем скопировать его.
+  useEffect(() => {
+    if (!manual) return
+    copyManual()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manual])
 
   const copyToClipboard = async (nav: ShareNavigatorLike): Promise<boolean> => {
@@ -65,7 +71,7 @@ export function ShareButton({ share, className }: { share: ShareText; className?
     const write = clipboard?.writeText
     if (!clipboard || typeof write !== 'function') return false
     try {
-      await write.call(clipboard, share.text)
+      await write.call(clipboard, share.fullText)
       return true
     } catch {
       return false
@@ -91,6 +97,11 @@ export function ShareButton({ share, className }: { share: ShareText; className?
       return
     }
     // Буфер недоступен или отказал: показываем поле, выделяем текст и копируем через execCommand.
+    // Если ручной режим уже открыт, повторяем выделение и копирование по новой попытке.
+    if (manual) {
+      copyManual()
+      return
+    }
     setManual(true)
   }
 
@@ -114,14 +125,14 @@ export function ShareButton({ share, className }: { share: ShareText; className?
       </span>
       {manual ? (
         <div className="flex w-full max-w-md flex-col items-center gap-1">
-          <label htmlFor={inputId} className="sr-only">
+          <label htmlFor={inputId} className="self-start text-caption text-muted-foreground">
             {t('share.manualLabel')}
           </label>
           <Input
             ref={inputRef}
             id={inputId}
             readOnly
-            value={share.text}
+            value={share.fullText}
             className="min-h-11 text-sm"
             onFocus={(e) => e.currentTarget.select()}
           />

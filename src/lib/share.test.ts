@@ -8,9 +8,14 @@ import {
   pickShareMethod,
   practiceShare,
   siteUrl,
+  type ShareText,
 } from './share'
 
 const URL = 'https://learn.qazaqstan.world/'
+
+function count(text: string, part: string): number {
+  return text.split(part).length - 1
+}
 
 describe('siteUrl', () => {
   it('отбрасывает хеш и query', () => {
@@ -30,13 +35,15 @@ describe('тексты шаринга', () => {
     const ru = lessonShare('ru', { number: 3, topic: 'Город', pct: 92, url: URL })
     expect(ru).toEqual({
       title: 'Урок 3: Город',
-      text: 'Казахский язык: урок 3 темы «Город» — 92 % верных ответов. Тренажёр: https://learn.qazaqstan.world/',
+      text: 'Казахский язык: урок 3 темы «Город» — 92 % верных ответов.',
+      fullText: 'Казахский язык: урок 3 темы «Город» — 92 % верных ответов. Тренажёр: https://learn.qazaqstan.world/',
       url: URL,
     })
     const en = lessonShare('en', { number: 3, topic: 'City', pct: 92, url: URL })
     expect(en).toEqual({
       title: 'Lesson 3: City',
-      text: 'Kazakh language: lesson 3 on “City” — 92% correct. Practice: https://learn.qazaqstan.world/',
+      text: 'Kazakh language: lesson 3 on “City” — 92% correct.',
+      fullText: 'Kazakh language: lesson 3 on “City” — 92% correct. Practice: https://learn.qazaqstan.world/',
       url: URL,
     })
   })
@@ -45,13 +52,15 @@ describe('тексты шаринга', () => {
     const ru = practiceShare('ru', { mode: 'Карточки', topic: 'Все темы', pct: 100, url: URL })
     expect(ru).toEqual({
       title: 'Тренажёр: Карточки · Все темы',
-      text: 'Казахский язык: тренировка «Карточки» по теме «Все темы» — 100 % верных ответов. Тренажёр: https://learn.qazaqstan.world/',
+      text: 'Казахский язык: тренировка «Карточки» по теме «Все темы» — 100 % верных ответов.',
+      fullText: 'Казахский язык: тренировка «Карточки» по теме «Все темы» — 100 % верных ответов. Тренажёр: https://learn.qazaqstan.world/',
       url: URL,
     })
     const en = practiceShare('en', { mode: 'Flashcards', topic: 'All topics', pct: 100, url: URL })
     expect(en).toEqual({
       title: 'Practice: Flashcards · All topics',
-      text: 'Kazakh language: “Flashcards” practice on “All topics” — 100% correct. Practice: https://learn.qazaqstan.world/',
+      text: 'Kazakh language: “Flashcards” practice on “All topics” — 100% correct.',
+      fullText: 'Kazakh language: “Flashcards” practice on “All topics” — 100% correct. Practice: https://learn.qazaqstan.world/',
       url: URL,
     })
   })
@@ -59,18 +68,26 @@ describe('тексты шаринга', () => {
   it('тест уровня: сданный уровень и процент ниже порога', () => {
     expect(levelTestShare('ru', { level: 'B1', pct: 78, passed: true, url: URL })).toEqual({
       title: 'Мой уровень казахского: B1',
-      text: 'Мой уровень казахского по КАЗТЕСТ: B1 (78 %). Проверь свой: https://learn.qazaqstan.world/',
+      text: 'Мой уровень казахского по КАЗТЕСТ: B1 (78 %).',
+      fullText: 'Мой уровень казахского по КАЗТЕСТ: B1 (78 %). Проверь свой: https://learn.qazaqstan.world/',
       url: URL,
     })
     expect(levelTestShare('en', { level: 'B1', pct: 78, passed: true, url: URL })).toEqual({
       title: 'My Kazakh level: B1',
-      text: 'My Kazakh level on KAZTEST: B1 (78%). Check yours: https://learn.qazaqstan.world/',
+      text: 'My Kazakh level on KAZTEST: B1 (78%).',
+      fullText: 'My Kazakh level on KAZTEST: B1 (78%). Check yours: https://learn.qazaqstan.world/',
       url: URL,
     })
     expect(levelTestShare('ru', { level: 'B1', pct: 40, passed: false, url: URL }).text).toBe(
+      'Казахский язык: тест КАЗТЕСТ B1 — 40 %.',
+    )
+    expect(levelTestShare('ru', { level: 'B1', pct: 40, passed: false, url: URL }).fullText).toBe(
       'Казахский язык: тест КАЗТЕСТ B1 — 40 %. Проверь свой: https://learn.qazaqstan.world/',
     )
     expect(levelTestShare('en', { level: 'B1', pct: 40, passed: false, url: URL }).text).toBe(
+      'Kazakh language: KAZTEST B1 test — 40%.',
+    )
+    expect(levelTestShare('en', { level: 'B1', pct: 40, passed: false, url: URL }).fullText).toBe(
       'Kazakh language: KAZTEST B1 test — 40%. Check yours: https://learn.qazaqstan.world/',
     )
   })
@@ -79,15 +96,65 @@ describe('тексты шаринга', () => {
     const ru = gameShare('ru', { game: 'Скорость', score: 240, best: 300, unitKey: 'games.unit.points', url: URL })
     expect(ru).toEqual({
       title: 'Игра «Скорость»',
-      text: 'Игра «Скорость»: 240 очков (рекорд 300). https://learn.qazaqstan.world/',
+      text: 'Игра «Скорость»: 240 очков (рекорд 300).',
+      fullText: 'Игра «Скорость»: 240 очков (рекорд 300). https://learn.qazaqstan.world/',
       url: URL,
     })
     const en = gameShare('en', { game: 'Speed', score: 240, best: 300, unitKey: 'games.unit.points', url: URL })
     expect(en).toEqual({
       title: 'Game “Speed”',
-      text: 'Game “Speed”: 240 points (best 300). https://learn.qazaqstan.world/',
+      text: 'Game “Speed”: 240 points (best 300).',
+      fullText: 'Game “Speed”: 240 points (best 300). https://learn.qazaqstan.world/',
       url: URL,
     })
+  })
+
+  it('системное окно шаринга: адрес только в url, полный текст — с адресом один раз', () => {
+    const cases: Array<[string, ShareText]> = [
+      ['урок ru', lessonShare('ru', { number: 3, topic: 'Город', pct: 92, url: URL })],
+      ['урок en', lessonShare('en', { number: 3, topic: 'City', pct: 92, url: URL })],
+      ['тренировка ru', practiceShare('ru', { mode: 'Карточки', topic: 'Все темы', pct: 100, url: URL })],
+      ['тренировка en', practiceShare('en', { mode: 'Flashcards', topic: 'All topics', pct: 100, url: URL })],
+      ['тест уровня ru (сдан)', levelTestShare('ru', { level: 'B1', pct: 78, passed: true, url: URL })],
+      ['тест уровня en (сдан)', levelTestShare('en', { level: 'B1', pct: 78, passed: true, url: URL })],
+      ['тест уровня ru (не сдан)', levelTestShare('ru', { level: 'B1', pct: 40, passed: false, url: URL })],
+      ['тест уровня en (не сдан)', levelTestShare('en', { level: 'B1', pct: 40, passed: false, url: URL })],
+      ['игра ru', gameShare('ru', { game: 'Скорость', score: 240, best: 300, unitKey: 'games.unit.points', url: URL })],
+      ['игра en', gameShare('en', { game: 'Speed', score: 240, best: 300, unitKey: 'games.unit.points', url: URL })],
+    ]
+    for (const [name, item] of cases) {
+      expect(item.title, name).not.toBe('')
+      expect(item.text, name).not.toContain(item.url)
+      expect(item.text, name).not.toContain('http')
+      expect(count(item.fullText, item.url), name).toBe(1)
+      expect(item.fullText.startsWith(item.text), name).toBe(true)
+    }
+  })
+
+  it('текст без адреса не оставляет висячих подписей, предлогов и двойных пробелов', () => {
+    const texts = [
+      lessonShare('ru', { number: 1, topic: 'Тема', pct: 50, url: URL }),
+      lessonShare('en', { number: 1, topic: 'Topic', pct: 50, url: URL }),
+      practiceShare('ru', { mode: 'Микс', topic: 'Тема', pct: 50, url: URL }),
+      practiceShare('en', { mode: 'Mix', topic: 'Topic', pct: 50, url: URL }),
+      levelTestShare('ru', { level: 'A1', pct: 50, passed: true, url: URL }),
+      levelTestShare('en', { level: 'A1', pct: 50, passed: true, url: URL }),
+      levelTestShare('ru', { level: 'A1', pct: 50, passed: false, url: URL }),
+      levelTestShare('en', { level: 'A1', pct: 50, passed: false, url: URL }),
+      gameShare('ru', { game: 'Скорость', score: 1, best: 1, unitKey: 'games.unit.points', url: URL }),
+      gameShare('en', { game: 'Speed', score: 1, best: 1, unitKey: 'games.unit.points', url: URL }),
+    ]
+    for (const item of texts) {
+      for (const line of [item.text, item.fullText]) {
+        expect(line).toBe(line.trim())
+        expect(line).not.toMatch(/ {2}/)
+      }
+      expect(item.text).not.toMatch(/(Тренажёр|Practice|Проверь свой|Check yours)\s*:?\s*$/i)
+      expect(item.text).not.toMatch(/[\s:,;–—-]$/)
+      expect(item.text).not.toMatch(
+        /\s(?:в|на|по|для|с|к|о|об|от|до|из|у|за|под|над|при|без|через|in|on|at|of|to|for|with|by|from)$/i,
+      )
+    }
   })
 
   it('игра: формы числительных по числу очков', () => {
@@ -102,7 +169,8 @@ describe('тексты шаринга', () => {
 
   it('игра: ходы в «Парах»', () => {
     const ru = gameShare('ru', { game: 'Пары', score: 12, best: 10, unitKey: 'games.unit.moves', url: URL })
-    expect(ru.text).toBe('Игра «Пары»: 12 ходов (рекорд 10). https://learn.qazaqstan.world/')
+    expect(ru.text).toBe('Игра «Пары»: 12 ходов (рекорд 10).')
+    expect(ru.fullText).toBe('Игра «Пары»: 12 ходов (рекорд 10). https://learn.qazaqstan.world/')
   })
 
   it('не оставляет незаполненных плейсхолдеров и использует ключи словаря', () => {
@@ -118,8 +186,10 @@ describe('тексты шаринга', () => {
     ]
     for (const item of texts) {
       expect(item.text).not.toMatch(/[{}]/)
-      expect(item.text).toContain(item.url)
+      expect(item.fullText).not.toMatch(/[{}]/)
       expect(item.title).not.toMatch(/[{}]/)
+      expect(item.text).not.toContain(item.url)
+      expect(count(item.fullText, item.url)).toBe(1)
     }
     for (const key of [
       'share.button',
@@ -129,9 +199,11 @@ describe('тексты шаринга', () => {
       'lesson.share.lesson',
       'lesson.share.practice',
       'lesson.share.practiceTitle',
+      'lesson.share.link',
       'levels.share.text',
       'levels.share.failed',
       'levels.share.title',
+      'levels.share.link',
       'games.share.text',
       'games.share.title',
     ]) {

@@ -129,10 +129,10 @@ export const games = {
   'games.reveal.won': { ru: 'Слово открыто', en: 'Word revealed' },
   'games.reveal.lost': { ru: 'Попытки кончились', en: 'Out of attempts' },
 
-  // Текст для шаринга итога игры.
+  // Текст для шаринга итога игры: без адреса — для системного окна, адрес передаётся полем url.
   'games.share.text': {
-    ru: 'Игра «{game}»: {score} {unit} (рекорд {best}). {url}',
-    en: 'Game “{game}”: {score} {unit} (best {best}). {url}',
+    ru: 'Игра «{game}»: {score} {unit} (рекорд {best}).',
+    en: 'Game “{game}”: {score} {unit} (best {best}).',
   },
   'games.share.title': {
     ru: 'Игра «{game}»',

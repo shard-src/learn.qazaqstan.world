@@ -54,14 +54,19 @@ export const levels = {
   'levels.note': { ru: 'О разметке курса', en: 'About the course mapping' },
   'levels.sources': { ru: 'Источники', en: 'Sources' },
 
-  // Текст для шаринга итога теста уровня.
+  // Текст для шаринга итога теста уровня: без адреса — для системного окна,
+  // ссылка с подписью — отдельным ключом для буфера обмена и ручного поля.
   'levels.share.text': {
-    ru: 'Мой уровень казахского по КАЗТЕСТ: {level} ({pct} %). Проверь свой: {url}',
-    en: 'My Kazakh level on KAZTEST: {level} ({pct}%). Check yours: {url}',
+    ru: 'Мой уровень казахского по КАЗТЕСТ: {level} ({pct} %).',
+    en: 'My Kazakh level on KAZTEST: {level} ({pct}%).',
   },
   'levels.share.failed': {
-    ru: 'Казахский язык: тест КАЗТЕСТ {level} — {pct} %. Проверь свой: {url}',
-    en: 'Kazakh language: KAZTEST {level} test — {pct}%. Check yours: {url}',
+    ru: 'Казахский язык: тест КАЗТЕСТ {level} — {pct} %.',
+    en: 'Kazakh language: KAZTEST {level} test — {pct}%.',
+  },
+  'levels.share.link': {
+    ru: 'Проверь свой: {url}',
+    en: 'Check yours: {url}',
   },
   'levels.share.title': {
     ru: 'Мой уровень казахского: {level}',
