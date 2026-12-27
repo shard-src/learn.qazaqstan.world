@@ -89,6 +89,7 @@ function registerServiceWorker(): void {
   // Страница не перезагружается сама: только один раз по controllerchange после «Обновить».
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!updateRequested) return
+    clearUpdateTimer()
     updateRequested = false
     window.location.reload()
   })
@@ -118,6 +119,24 @@ function registerServiceWorker(): void {
   else window.addEventListener('load', register, { once: true })
 }
 
+/** Сколько ждём controllerchange после «Обновить», прежде чем вернуть кнопки плашки. */
+const UPDATE_TIMEOUT_MS = 10_000
+let updateTimer: number | null = null
+
+function clearUpdateTimer(): void {
+  if (updateTimer !== null) {
+    window.clearTimeout(updateTimer)
+    updateTimer = null
+  }
+}
+
+/** Снять ожидание обновления и вернуть кнопки плашки: controllerchange так и не пришёл. */
+function cancelUpdating(): void {
+  clearUpdateTimer()
+  updateRequested = false
+  setState({ updating: false })
+}
+
 function requestSkipWaiting(): void {
   if (registration?.waiting) {
     registration.waiting.postMessage({ type: 'SKIP_WAITING' })
@@ -125,8 +144,15 @@ function requestSkipWaiting(): void {
   }
   navigator.serviceWorker
     .getRegistration()
-    .then((reg) => reg?.waiting?.postMessage({ type: 'SKIP_WAITING' }))
-    .catch(() => {})
+    .then((reg) => {
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' })
+        return
+      }
+      // waiting-воркер уже исчез: если активация ещё идёт, придёт controllerchange; иначе откатываем кнопки.
+      if (!reg?.installing) cancelUpdating()
+    })
+    .catch(() => cancelUpdating())
 }
 
 /** «Обновить»: просим новую версию активироваться; страница перезагрузится один раз по controllerchange. */
@@ -134,6 +160,11 @@ export function applyUpdate(): void {
   if (state.updating) return
   updateRequested = true
   setState({ updating: true })
+  clearUpdateTimer()
+  // Страховка: если waiting-воркер пропал и controllerchange не придёт, кнопки снова станут активны.
+  updateTimer = window.setTimeout(() => {
+    if (updateRequested) cancelUpdating()
+  }, UPDATE_TIMEOUT_MS)
   requestSkipWaiting()
 }
 

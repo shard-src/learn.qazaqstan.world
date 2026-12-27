@@ -2,11 +2,32 @@
 // константы SW_VERSION, PRECACHE, WARM и функции ядра уже определены выше.
 
 const SHELL_CACHE = shellCacheName(SW_VERSION)
-const NAV_TIMEOUT_MS = 3000
+const NAV_TIMEOUT_MS = 2000
+const DATA_TIMEOUT_MS = 3000
 
 /** Абсолютный URL файла относительно области действия service worker (base: './' работает и в подпапке). */
 function scopedUrl(path) {
   return new URL(path, self.registration.scope).href
+}
+
+/** Метаданные ответа для shouldCacheResponse: тип источника, успешность и Content-Type. */
+function responseMeta(response) {
+  return {
+    ok: Boolean(response && response.ok),
+    type: response ? response.type : '',
+    contentType: response ? response.headers.get('content-type') : '',
+  }
+}
+
+/** Кладёт ответ в кэш, только если он подходит по источнику и типу (каптив-порталы не портят кэш). */
+async function cacheResponse(cacheName, url, response, kind) {
+  if (!shouldCacheResponse(responseMeta(response), kind)) return
+  try {
+    const cache = await caches.open(cacheName)
+    await cache.put(url, response.clone())
+  } catch {
+    // ошибка кэша не должна мешать ответу пользователю
+  }
 }
 
 // Установка: только precache оболочки. skipWaiting() здесь не вызывается —
@@ -21,7 +42,7 @@ self.addEventListener('install', (event) => {
   )
 })
 
-// Активация: удаляем старые кэши оболочки, забираем открытые страницы и догружаем данные.
+// Активация: удаляем старые кэши оболочки, забираем страницы и догружаем данные.
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
@@ -56,7 +77,7 @@ async function warmData() {
         const url = pending[next++]
         try {
           const response = await fetch(url, { cache: 'no-store' })
-          if (response && response.ok) await cache.put(url, response)
+          if (shouldCacheResponse(responseMeta(response), dataResponseKind(url))) await cache.put(url, response)
         } catch {
           // догрузка фоновая: ошибку пропускаем, повторим при следующей активации
         }
@@ -85,22 +106,23 @@ function fetchWithTimeout(request, timeoutMs) {
   })
 }
 
-// Навигация: сеть с коротким таймаутом, затем кэш страницы, затем кэшированный index.html.
+// Навигация: сеть с коротким таймаутом, затем кэш страницы, затем index.html для оболочки
+// или редирект на корень для вложенного адреса (иначе относительные assets/ не найдутся).
 async function handleNavigation(request) {
+  const scope = self.registration.scope
+  const appShell = isAppShellUrl(request.url, scope)
+  let response = null
   try {
-    const response = await fetchWithTimeout(request, NAV_TIMEOUT_MS)
-    if (response && response.ok && response.type === 'basic' && !isAppShellUrl(request.url, self.registration.scope)) {
-      // Статические SEO-страницы запоминаем для офлайна. Оболочку обновляет только установка новой версии.
-      const copy = response.clone()
-      caches
-        .open(PAGES_CACHE)
-        .then((cache) => cache.put(request.url, copy))
-        .catch(() => {})
-    }
-    return response
+    response = await fetchWithTimeout(request, NAV_TIMEOUT_MS)
   } catch {
-    // нет сети или истёк таймаут — отвечаем из кэша
+    response = null
   }
+  if (response && response.status < 500) {
+    // Статические SEO-страницы запоминаем для офлайна; оболочку обновляет только установка новой версии.
+    if (!appShell) await cacheResponse(PAGES_CACHE, request.url, response, 'page')
+    return response
+  }
+  // Офлайн, таймаут или 5xx сервера — отвечаем из кэша.
   const pages = await caches.open(PAGES_CACHE)
   const page = await pages.match(request.url, { ignoreSearch: true })
   if (page) return page
@@ -108,42 +130,48 @@ async function handleNavigation(request) {
   const direct = await shell.match(request.url, { ignoreSearch: true })
   if (direct) return direct
   const index = await shell.match(scopedUrl('index.html'))
-  if (index) return index
+  const action = offlineNavigationAction(request.url, scope, Boolean(index))
+  if (action === 'index') return index
+  if (action === 'redirect') return Response.redirect(scope, 302)
   return Response.error()
 }
 
-// Данные: свежий ответ из сети (он же обновляет кэш), при её отсутствии — из кэша данных,
-// а для data/course.json — из precache оболочки.
+// Данные: свежий ответ из сети с коротким таймаутом (он же обновляет кэш), при её отсутствии —
+// из кэша данных, а для data/course.json — из precache оболочки.
 async function handleData(request) {
+  const url = request.url
+  let response = null
   try {
-    const response = await fetch(request)
-    if (response && response.ok) {
-      const copy = response.clone()
-      caches
-        .open(DATA_CACHE)
-        .then((cache) => cache.put(request.url, copy))
-        .catch(() => {})
-    }
-    return response
+    response = await fetchWithTimeout(request, DATA_TIMEOUT_MS)
   } catch {
-    // офлайн — отвечаем из кэша
+    response = null
   }
+  if (response && response.ok) {
+    await cacheResponse(DATA_CACHE, url, response, dataResponseKind(url))
+    return response
+  }
+  // 4xx (кроме таймаута и обрыва) отдаём как есть, 5xx и обрыв — повод взять кэш.
+  if (response && response.status < 500) return response
   const data = await caches.open(DATA_CACHE)
-  const hit = await data.match(request.url, { ignoreSearch: true })
+  const hit = await data.match(url, { ignoreSearch: true })
   if (hit) return hit
   const shell = await caches.open(SHELL_CACHE)
-  const fallback = await shell.match(request.url, { ignoreSearch: true })
+  const fallback = await shell.match(url, { ignoreSearch: true })
   if (fallback) return fallback
+  if (response) return response
   return Response.error()
 }
 
-// Оболочка (assets/** с хэшем в имени, иконки, манифест): из кэша сразу, иначе из сети.
+// Оболочка (assets/** с хэшем в имени, иконки, манифест, seo.css): из кэша сразу; промах
+// (например, seo.css, которого не было при установке) забираем из сети и кладём в текущий кэш оболочки.
 async function handleShell(request) {
   const shell = await caches.open(SHELL_CACHE)
   const hit = await shell.match(request.url, { ignoreSearch: true })
   if (hit) return hit
   try {
-    return await fetch(request)
+    const response = await fetch(request)
+    if (response && response.ok) await cacheResponse(SHELL_CACHE, request.url, response, 'shell')
+    return response
   } catch {
     return Response.error()
   }

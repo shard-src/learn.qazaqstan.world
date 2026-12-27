@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 import {
   DATA_CACHE,
   PAGES_CACHE,
+  SEO_CSS_FILE,
   buildServiceWorkerScript,
   classifyRequest,
+  dataResponseKind,
   isAppShellUrl,
   isSkipWaitingMessage,
+  offlineNavigationAction,
   planCacheLists,
   selectCachesToDelete,
   shellCacheName,
+  shouldCacheResponse,
   shouldWarmData,
   stripModuleExports,
 } from './sw-core.js'
@@ -27,7 +31,9 @@ describe('planCacheLists: списки precache и фоновой догрузк
     'robots.txt',
     'sitemap.xml',
     'sw.js',
+    'seo.css',
     'grammar/dative/index.html',
+    'en/grammar/dative/index.html',
     'dative.html',
     'assets/index-abc123.js',
     'assets/index-abc123.css',
@@ -55,7 +61,7 @@ describe('planCacheLists: списки precache и фоновой догрузк
     ])
   })
 
-  it('SEO-страницы, 404.html, og-image и сам sw.js не кэшируются', () => {
+  it('SEO-страницы, seo.css, 404.html, og-image и сам sw.js не кэшируются при установке', () => {
     const { precache, warm } = planCacheLists(files)
     const excluded = [
       '404.html',
@@ -63,7 +69,9 @@ describe('planCacheLists: списки precache и фоновой догрузк
       'robots.txt',
       'sitemap.xml',
       'sw.js',
+      'seo.css',
       'grammar/dative/index.html',
+      'en/grammar/dative/index.html',
       'dative.html',
     ]
     for (const file of excluded) {
@@ -156,6 +164,15 @@ describe('classifyRequest: классификация запросов', () => {
     expect(classifyRequest({ ...base, url: scope + 'assets/chunk-123.js?v=1' })).toBe('shell')
   })
 
+  it('общий CSS SEO-страниц seo.css — shell, даже если его нет в precache', () => {
+    expect(SEO_CSS_FILE).toBe('seo.css')
+    expect(classifyRequest({ ...base, url: scope + 'seo.css' })).toBe('shell')
+    expect(classifyRequest({ ...base, url: scope + 'seo.css?v=1' })).toBe('shell')
+    expect(classifyRequest({ ...base, scope: 'https://learn.example/' , url: 'https://learn.example/seo.css' })).toBe('shell')
+    // файл из подпапки страницы не считается seo.css
+    expect(classifyRequest({ ...base, url: scope + 'grammar/seo.css' })).toBe('other')
+  })
+
   it('остальные файлы precache — shell', () => {
     expect(classifyRequest({ ...base, url: scope + 'manifest.webmanifest' })).toBe('shell')
     expect(classifyRequest({ ...base, url: scope + 'icon-192.png' })).toBe('shell')
@@ -167,6 +184,91 @@ describe('classifyRequest: классификация запросов', () => {
     expect(classifyRequest({ ...base, url: scope + 'og-image.png' })).toBe('other')
     expect(classifyRequest({ ...base, url: scope + 'grammar/dative/' })).toBe('other')
     expect(classifyRequest({ ...base, url: 'https://learn.example/other/data/course.json' })).toBe('other')
+  })
+})
+
+describe('shouldCacheResponse: чужие ответы не портят кэш', () => {
+  it('данные — только успешный basic-ответ JSON', () => {
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/json' }, 'data')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/json; charset=utf-8' }, 'data')).toBe(
+      true,
+    )
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/ld+json' }, 'data')).toBe(true)
+    // каптив-портал: 200 HTML вместо JSON
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/html; charset=utf-8' }, 'data')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/plain' }, 'data')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: null }, 'data')).toBe(false)
+  })
+
+  it('Markdown грамматики (data/grammar/*.md) — text/markdown, но не HTML', () => {
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/markdown; charset=utf-8' }, 'markdown')).toBe(
+      true,
+    )
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/x-markdown' }, 'markdown')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/plain' }, 'markdown')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/html' }, 'markdown')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/json' }, 'markdown')).toBe(false)
+    expect(shouldCacheResponse({ ok: false, type: 'basic', contentType: 'text/markdown' }, 'markdown')).toBe(false)
+  })
+
+  it('тип данных определяется по расширению: .md — Markdown, остальное — JSON', () => {
+    expect(dataResponseKind('https://learn.example/sub/data/grammar/ablative.ru.md')).toBe('markdown')
+    expect(dataResponseKind('https://learn.example/sub/data/grammar/intro.EN.MD?v=1')).toBe('markdown')
+    expect(dataResponseKind('https://learn.example/sub/data/words/greetings.json')).toBe('data')
+    expect(dataResponseKind('https://learn.example/sub/data/course.json')).toBe('data')
+    expect(dataResponseKind('не адрес')).toBe('data')
+  })
+
+  it('страницы — только успешный basic-ответ HTML', () => {
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/html; charset=utf-8' }, 'page')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/html' }, 'page')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/json' }, 'page')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/plain' }, 'page')).toBe(false)
+    expect(shouldCacheResponse({ ok: false, type: 'basic', contentType: 'text/html' }, 'page')).toBe(false)
+  })
+
+  it('оболочка — успешный basic-ответ, но не HTML', () => {
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/css' }, 'shell')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/javascript; charset=utf-8' }, 'shell')).toBe(
+      true,
+    )
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'image/png' }, 'shell')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/html' }, 'shell')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/xhtml+xml' }, 'shell')).toBe(false)
+    expect(shouldCacheResponse({ ok: false, type: 'basic', contentType: 'text/css' }, 'shell')).toBe(false)
+  })
+
+  it('любой ответ другого источника (cors/opaque/error) не кэшируется', () => {
+    for (const type of ['cors', 'opaque', 'error', 'opaqueredirect', 'default']) {
+      expect(shouldCacheResponse({ ok: true, type, contentType: 'application/json' }, 'data')).toBe(false)
+      expect(shouldCacheResponse({ ok: true, type, contentType: 'text/html' }, 'page')).toBe(false)
+      expect(shouldCacheResponse({ ok: true, type, contentType: 'text/css' }, 'shell')).toBe(false)
+    }
+    expect(shouldCacheResponse(null, 'data')).toBe(false)
+    expect(shouldCacheResponse(undefined, 'page')).toBe(false)
+  })
+})
+
+describe('offlineNavigationAction: фолбэк навигации без сети', () => {
+  const scope = 'https://learn.example/sub/'
+
+  it('корень области и index.html отдают кэшированный index.html', () => {
+    expect(offlineNavigationAction('https://learn.example/sub/', scope, true)).toBe('index')
+    expect(offlineNavigationAction('https://learn.example/sub/index.html', scope, true)).toBe('index')
+    expect(offlineNavigationAction('https://learn.example/sub/?x=1', scope, true)).toBe('index')
+  })
+
+  it('без кэшированного index.html оболочка получает ошибку', () => {
+    expect(offlineNavigationAction('https://learn.example/sub/', scope, false)).toBe('error')
+    expect(offlineNavigationAction('https://learn.example/sub/index.html', scope, false)).toBe('error')
+  })
+
+  it('вложенные адреса (SEO-страницы, неизвестные пути) получают редирект на корень', () => {
+    expect(offlineNavigationAction('https://learn.example/sub/grammar/ablative/', scope, true)).toBe('redirect')
+    expect(offlineNavigationAction('https://learn.example/sub/grammar/ablative/', scope, false)).toBe('redirect')
+    expect(offlineNavigationAction('https://learn.example/sub/unknown/deep/path/', scope, true)).toBe('redirect')
+    expect(offlineNavigationAction('https://learn.example/sub/en/grammar/intro/', scope, true)).toBe('redirect')
+    expect(offlineNavigationAction('https://learn.example/sub/dative.html', scope, true)).toBe('redirect')
   })
 })
 

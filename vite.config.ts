@@ -84,12 +84,23 @@ function listFiles(dir: string, prefix = ''): string[] {
 }
 
 /**
- * Версия кэша оболочки: содержимое файлов оболочки (кроме PNG-иконок: они рендерятся
- * шрифтами ОС и различаются между машинами) и список данных для фоновой догрузки.
- * Сборка из одного и того же исходника даёт одну и ту же версию.
+ * Версия кэша оболочки: текст логики service worker (sw-core.js и sw-template.js),
+ * содержимое файлов оболочки (кроме PNG-иконок: они рендерятся шрифтами ОС и различаются
+ * между машинами) и список данных для фоновой догрузки. Изменение логики SW или оболочки
+ * меняет версию; сборка из одного и того же исходника даёт одну и ту же версию.
  */
-function serviceWorkerVersion(outDir: string, precache: string[], warm: string[]): string {
+function serviceWorkerVersion(
+  outDir: string,
+  precache: string[],
+  warm: string[],
+  core: string,
+  template: string,
+): string {
   const hash = createHash('sha256')
+  hash.update(core)
+  hash.update('\0')
+  hash.update(template)
+  hash.update('\0')
   for (const file of precache) {
     hash.update(file)
     hash.update('\0')
@@ -116,9 +127,9 @@ function serviceWorker(): Plugin {
       const outDir = path.join(root, 'dist')
       if (!existsSync(outDir)) return
       const { precache, warm } = planCacheLists(listFiles(outDir))
-      const version = serviceWorkerVersion(outDir, precache, warm)
       const core = readFileSync(path.join(root, 'src', 'pwa', 'sw-core.js'), 'utf8')
       const template = readFileSync(path.join(root, 'src', 'pwa', 'sw-template.js'), 'utf8')
+      const version = serviceWorkerVersion(outDir, precache, warm, core, template)
       writeFileSync(path.join(outDir, 'sw.js'), buildServiceWorkerScript({ version, precache, warm, core, template }))
     },
   }

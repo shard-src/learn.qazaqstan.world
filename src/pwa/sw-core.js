@@ -14,9 +14,12 @@ export const PAGES_CACHE = 'kazakh-trainer-pages-v1'
 /** Файл курса нужен для загрузки приложения — он в precache оболочки. */
 export const COURSE_FILE = 'data/course.json'
 
+/** Общий CSS статических SEO-страниц (создаётся scripts/build-seo.mjs после vite build). */
+export const SEO_CSS_FILE = 'seo.css'
+
 /**
  * Файлы оболочки из корня сайта. Перечислены по именам, чтобы не задеть
- * 404.html, og-image.png, robots.txt, sitemap.xml, sw.js и SEO-страницы.
+ * 404.html, og-image.png, robots.txt, sitemap.xml, sw.js, seo.css и SEO-страницы.
  */
 export const PRECACHE_ROOT_FILES = [
   'index.html',
@@ -75,7 +78,8 @@ export function selectCachesToDelete(names, currentShell) {
 /**
  * Классифицирует запрос для обработчика fetch:
  * 'non-get' — не GET, 'cross-origin' — чужой источник, 'navigation' — переход по адресу,
- * 'data' — файлы data/**, 'shell' — оболочка (assets/**, файлы precache), 'other' — остальное.
+ * 'data' — файлы data/**, 'shell' — оболочка (assets/**, seo.css, файлы precache),
+ * 'other' — остальное.
  * @param {{ url: string, method?: string, mode?: string, scope: string, precache?: Set<string> | string[] }} input
  * @returns {'non-get' | 'cross-origin' | 'navigation' | 'data' | 'shell' | 'other'}
  */
@@ -94,11 +98,50 @@ export function classifyRequest({ url, method = 'GET', mode = 'cors', scope, pre
   const scopePath = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : scopeUrl.pathname + '/'
   if (!target.pathname.startsWith(scopePath)) return 'other'
   const relative = target.pathname.slice(scopePath.length)
+  if (relative === SEO_CSS_FILE) return 'shell'
   if (relative.startsWith('data/')) return 'data'
   if (relative.startsWith('assets/')) return 'shell'
   const known = precache instanceof Set ? precache : new Set(precache || [])
   if (known.has(relative)) return 'shell'
   return 'other'
+}
+
+/**
+ * Ожидаемый тип ответа для файла data/**: грамматика лежит в Markdown (data/grammar/*.md),
+ * остальные файлы — JSON.
+ * @param {string} url
+ * @returns {'data' | 'markdown'}
+ */
+export function dataResponseKind(url) {
+  try {
+    return new URL(url).pathname.toLowerCase().endsWith('.md') ? 'markdown' : 'data'
+  } catch {
+    return 'data'
+  }
+}
+
+/**
+ * Можно ли сохранить ответ в кэш: только успешный ответ своего источника (basic)
+ * и подходящего типа. Каптив-порталы отвечают 200 HTML на любой адрес — такой ответ
+ * отдаём пользователю, но кэш им не портим.
+ * kind: 'data' — JSON, 'markdown' — Markdown (грамматика), 'page' — HTML,
+ * 'shell' — статика (не HTML).
+ * @param {{ ok?: boolean, type?: string, contentType?: string | null } | null | undefined} meta
+ * @param {'data' | 'markdown' | 'page' | 'shell'} kind
+ * @returns {boolean}
+ */
+export function shouldCacheResponse(meta, kind) {
+  if (!meta || meta.ok !== true) return false
+  if (meta.type !== 'basic') return false
+  const mime = String(meta.contentType || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase()
+  if (kind === 'data') return mime === 'application/json' || mime.endsWith('+json')
+  if (kind === 'markdown') return mime === 'text/markdown' || mime === 'text/x-markdown' || mime === 'text/plain'
+  if (kind === 'page') return mime === 'text/html' || mime === 'application/xhtml+xml'
+  if (kind === 'shell') return mime !== 'text/html' && mime !== 'application/xhtml+xml'
+  return false
 }
 
 /**
@@ -133,6 +176,23 @@ export function isAppShellUrl(url, scope) {
   } catch {
     return false
   }
+}
+
+/**
+ * Что отдать при навигации, когда сеть не ответила (или 5xx) и точного совпадения
+ * в кэшах нет:
+ * 'index' — кэшированный index.html для оболочки (корень или index.html);
+ * 'redirect' — редирект на корень области для вложенного адреса: при base: './'
+ * относительные assets/ от вложенного пути не найдутся и приложение открылось бы пустым;
+ * 'error' — index.html в кэше оболочки отсутствует.
+ * @param {string} url
+ * @param {string} scope
+ * @param {boolean} indexCached
+ * @returns {'index' | 'redirect' | 'error'}
+ */
+export function offlineNavigationAction(url, scope, indexCached) {
+  if (isAppShellUrl(url, scope)) return indexCached ? 'index' : 'error'
+  return 'redirect'
 }
 
 /**
