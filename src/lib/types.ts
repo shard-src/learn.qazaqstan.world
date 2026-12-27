@@ -10,7 +10,10 @@ export type LevelKey = LevelId | 'c2'
 export interface Category {
   id: string
   icon: string
+  /** Основной раздел грамматики темы. */
   grammar: string
+  /** Дополнительные разделы грамматики темы; основной раздел уже указан в grammar. */
+  grammarExtra?: string[]
   kk: string
   name: Record<Lang, string>
   level: LevelId
