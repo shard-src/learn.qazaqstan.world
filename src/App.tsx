@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { useI18n } from '@/app/i18n'
 import { useRoute } from '@/app/router'
+import { AchievementsToast } from '@/components/AchievementsToast'
 import { AppShell } from '@/components/AppShell'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isGameId } from '@/lib/games'
@@ -18,6 +19,7 @@ const CheatsheetPage = lazy(() => import('@/pages/Cheatsheets').then((m) => ({ d
 const DictionaryPage = lazy(() => import('@/pages/Dictionary').then((m) => ({ default: m.DictionaryPage })))
 const GrammarPage = lazy(() => import('@/pages/Grammar').then((m) => ({ default: m.GrammarPage })))
 const ProgressPage = lazy(() => import('@/pages/Progress').then((m) => ({ default: m.ProgressPage })))
+const AchievementsPage = lazy(() => import('@/pages/Achievements').then((m) => ({ default: m.AchievementsPage })))
 const NotFoundPage = lazy(() => import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage })))
 
 /** Скелетон на время загрузки чанка страницы. */
@@ -82,6 +84,9 @@ export default function App() {
   } else if (first === 'progress') {
     title = t('nav.progress')
     page = <ProgressPage />
+  } else if (first === 'achievements') {
+    title = t('nav.achievements')
+    page = <AchievementsPage />
   } else if (first === undefined) {
     title = t('course.title')
     page = <CoursePage />
@@ -99,5 +104,10 @@ export default function App() {
   }, [route.path])
 
   const content = <Suspense fallback={<PageSkeleton focused={session || focused} />}>{page}</Suspense>
-  return session || focused ? content : <AppShell>{content}</AppShell>
+  return (
+    <>
+      {session || focused ? content : <AppShell>{content}</AppShell>}
+      <AchievementsToast />
+    </>
+  )
 }
