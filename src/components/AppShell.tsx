@@ -1,11 +1,11 @@
-import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Star, Sun, Trophy } from 'lucide-react'
+import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Snowflake, Star, Sun, Trophy } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Link, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Ring } from '@/components/Ring'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { currentStreak, todayCount } from '@/lib/store'
+import { currentStreak, freezeDaysLeft, todayCount } from '@/lib/store'
 import type { Lang } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -61,7 +61,7 @@ function LangSwitch() {
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
           className={cn(
-            'rounded-sm px-2 text-caption font-medium uppercase',
+            'rounded-sm px-1.5 text-caption font-medium uppercase',
             lang === code ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -75,13 +75,19 @@ function LangSwitch() {
 function Stats() {
   const { state } = useStore()
   const { t, plural } = useI18n()
-  const today = todayCount(state)
-  const streak = currentStreak(state)
+  const now = Date.now()
+  const today = todayCount(state, now)
+  const streak = currentStreak(state, now)
+  const freezeLeft = freezeDaysLeft(state, now)
+  const freezeOk = freezeLeft === 0
+  const freezeText = freezeOk ? t('stats.freeze.available') : plural(freezeLeft, 'stats.freeze.used')
+  const freezeShort = freezeOk ? t('stats.freeze.short.available') : plural(freezeLeft, 'stats.freeze.short')
+  const streakText = `${t('stats.streak')}: ${plural(streak, 'stats.days')}`
   return (
-    <div className="flex shrink-0 items-center gap-1.5">
+    <div className="flex shrink-0 items-center gap-1">
       <Link
         to="/progress"
-        className="flex h-8 items-center gap-2 rounded-full border bg-card px-2.5 text-caption"
+        className="flex h-8 items-center gap-2 rounded-full border bg-card px-2 text-caption"
         title={t('stats.goal')}
         aria-label={`${t('stats.goal')}: ${today} / ${state.goal}`}
       >
@@ -92,16 +98,24 @@ function Stats() {
       </Link>
       <Link
         to="/progress"
-        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2.5 text-caption min-[360px]:flex"
-        title={`${t('stats.streak')}: ${plural(streak, 'stats.days')}`}
-        aria-label={`${t('stats.streak')}: ${plural(streak, 'stats.days')}`}
+        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2 text-caption min-[360px]:flex"
+        title={`${streakText} · ${freezeText}`}
+        aria-label={`${streakText} · ${freezeText}`}
       >
         <Flame className="size-4 text-gold" aria-hidden="true" />
         <span className="num font-medium">{streak}</span>
+        <Snowflake
+          className={cn('size-4 shrink-0', freezeOk ? 'text-primary' : 'text-muted-foreground')}
+          aria-hidden="true"
+        />
+        {/* На узких экранах статус заморозки — только значком и title/aria-label; текст с 640 px. */}
+        <span className={cn('hidden text-caption sm:inline', freezeOk ? 'text-foreground' : 'text-muted-foreground')}>
+          {freezeShort}
+        </span>
       </Link>
       <Link
         to="/progress"
-        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2.5 text-caption xl:flex"
+        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2 text-caption xl:flex"
         title={`${t('stats.xp')}: ${state.xp} XP`}
         aria-label={`${t('stats.xp')}: ${state.xp} XP`}
       >
@@ -137,7 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
 
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
           <Link to="/" className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-2">
             <span
               className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground"
@@ -161,7 +175,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={label}
                   title={label}
                   className={cn(
-                    'flex h-8 items-center gap-2 rounded-md px-2 text-sm font-medium whitespace-nowrap',
+                    'flex h-8 items-center gap-2 rounded-md px-1.5 text-sm font-medium whitespace-nowrap',
                     active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                   )}
                 >
@@ -172,7 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-1.5 md:ml-2">
+          <div className="ml-auto flex items-center gap-1 md:ml-2">
             <Stats />
             <LangSwitch />
             <button

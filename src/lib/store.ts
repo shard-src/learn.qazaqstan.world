@@ -3,7 +3,18 @@
 
 import { roundsConfig } from './game-config'
 import { isLevelId, levelIndex } from './levels'
-import type { AppState, Course, GameState, Lang, LessonState, LevelId, LevelTestState, ThemeMode, WordState } from './types'
+import type {
+  AppState,
+  Course,
+  GameState,
+  Lang,
+  LessonState,
+  LevelId,
+  LevelTestState,
+  StreakFreeze,
+  ThemeMode,
+  WordState,
+} from './types'
 
 export const STORE_KEY = 'kazakh-trainer-v1'
 /** Резервная копия: прогресс перед импортом и сбросом. */
@@ -13,6 +24,8 @@ export const UNRECOGNIZED_KEY = 'kazakh-trainer-v1-unrecognized'
 /** Объявленные достижения: очищаются при сбросе, импорте и «начать заново». */
 export const ACHIEVEMENTS_KEY = 'kazakh-trainer-achievements-v1'
 export const DAY = 86_400_000
+/** Сколько суток проходит между использованиями заморозки серии (скользящее окно). */
+export const FREEZE_PERIOD = 7 * DAY
 
 /** Интервалы повторения по уровням знания: 0 .. 6. */
 export const STEPS: readonly number[] = [0, 10 * 60_000, DAY, 3 * DAY, 7 * DAY, 21 * DAY, 60 * DAY]
@@ -44,6 +57,7 @@ export function blankState(overrides: Partial<AppState> = {}): AppState {
     streak: 0,
     lastDay: '',
     days: {},
+    freeze: null,
     words: {},
     lessons: {},
     c: 0,
@@ -236,6 +250,22 @@ function readGoal(value: unknown): number {
   return Math.min(GOAL_MAX, Math.max(GOAL_MIN, Math.round(n)))
 }
 
+/** День в формате YYYY-MM-DD, который существует в календаре. */
+function isDayKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [y, m, d] = value.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d
+}
+
+/** Поле заморозки из сохранения: отсутствующее, битое или чужое значение — «не использована». */
+function readFreeze(value: unknown): StreakFreeze | null {
+  if (!isDict(value)) return null
+  const at = finite(value.at)
+  if (!isDayKey(value.day) || at === null || at < 0) return null
+  return { day: value.day, at }
+}
+
 /**
  * Приводит распарсенный объект к AppState. Возвращает null, если это не формат v1.
  * Старые сохранения без lang и hidePunct получают значения по умолчанию.
@@ -252,6 +282,7 @@ export function normalizeState(raw: unknown): AppState | null {
     streak: nonNegative(raw.streak),
     lastDay: typeof raw.lastDay === 'string' ? raw.lastDay : '',
     days: readDays(raw.days),
+    freeze: readFreeze(raw.freeze),
     words: readWords(raw.words),
     lessons: readLessons(raw.lessons),
     c: nonNegative(raw.c),
@@ -691,10 +722,38 @@ export function todayCount(state: AppState, now: number = Date.now()): number {
   return state.days[todayKey(now)] ?? 0
 }
 
+/**
+ * Через сколько суток заморозка серии снова доступна: 0 — уже доступна,
+ * иначе число суток до конца окна в 7 суток (минимум 1, не больше 7).
+ */
+export function freezeDaysLeft(state: AppState, now: number = Date.now()): number {
+  const freeze = state.freeze
+  if (!freeze) return 0
+  const left = freeze.at + FREEZE_PERIOD - now
+  return left > 0 ? Math.min(7, Math.ceil(left / DAY)) : 0
+}
+
+/** Доступна ли заморозка серии: ещё не использовалась или прошло не меньше 7 суток. */
+export function freezeAvailable(state: AppState, now: number = Date.now()): boolean {
+  return freezeDaysLeft(state, now) === 0
+}
+
+/**
+ * Заморозка сработала сегодня: вчерашний пропуск закрыт ею, серия сохранена.
+ * Строка показывается в день возвращения после пропуска и дальше не повторяется.
+ */
+export function freezeFiredToday(state: AppState, now: number = Date.now()): boolean {
+  return state.freeze !== null && state.freeze.day === dayKey(now - DAY)
+}
+
+/** Серия жива: последний ответ сегодня, вчера или позавчера при доступной заморозке. */
 export function currentStreak(state: AppState, now: number = Date.now()): number {
   if (!state.lastDay) return 0
   if (state.lastDay === dayKey(now)) return state.streak
-  return state.lastDay === dayKey(now - DAY) ? state.streak : 0
+  if (state.lastDay === dayKey(now - DAY)) return state.streak
+  // Один пропущенный день закрывает доступная заморозка: серия не сгорает до первого ответа.
+  if (state.streak > 0 && state.lastDay === dayKey(now - 2 * DAY) && freezeAvailable(state, now)) return state.streak
+  return 0
 }
 
 export function accuracy(state: AppState): number {
@@ -707,8 +766,20 @@ function stamped(state: AppState, now: number): AppState {
   const today = dayKey(now)
   const days = { ...state.days, [today]: (state.days[today] ?? 0) + 1 }
   if (state.lastDay === today) return { ...state, days }
-  const streak = state.lastDay === dayKey(now - DAY) ? state.streak + 1 : 1
-  return { ...state, days, streak, lastDay: today }
+  if (state.lastDay === dayKey(now - DAY)) {
+    return { ...state, days, streak: state.streak + 1, lastDay: today }
+  }
+  // Один пропущенный день закрывает доступная заморозка: серия растёт на 1, заморозка тратится.
+  if (state.streak > 0 && state.lastDay === dayKey(now - 2 * DAY) && freezeAvailable(state, now)) {
+    return {
+      ...state,
+      days,
+      streak: state.streak + 1,
+      lastDay: today,
+      freeze: { day: dayKey(now - DAY), at: now },
+    }
+  }
+  return { ...state, days, streak: 1, lastDay: today }
 }
 
 export function gradeWord(state: AppState, id: string, ok: boolean, now: number = Date.now()): AppState {

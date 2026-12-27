@@ -106,6 +106,14 @@ export interface GameState {
   endless: number
 }
 
+/** Сработавшая заморозка серии: пропущенный день, который она закрыла, и момент срабатывания. */
+export interface StreakFreeze {
+  /** Пропущенный день в формате YYYY-MM-DD (локальная дата). */
+  day: string
+  /** Момент срабатывания заморозки в мс: от него отсчитываются 7 суток до следующей. */
+  at: number
+}
+
 export interface AppState {
   v: 1
   theme: ThemeMode
@@ -114,6 +122,8 @@ export interface AppState {
   streak: number
   lastDay: string
   days: Record<string, number>
+  /** Заморозка серии; null — ещё не использовалась (или сохранение старое, без поля). */
+  freeze: StreakFreeze | null
   words: Record<string, WordState>
   lessons: Record<string, LessonState>
   c: number

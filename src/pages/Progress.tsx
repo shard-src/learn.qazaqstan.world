@@ -6,6 +6,7 @@ import {
   Download,
   GraduationCap,
   Layers,
+  Snowflake,
   Trash,
   Upload,
   type LucideIcon,
@@ -60,7 +61,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { GAMES, gameRecord } from '@/lib/games'
 import { LEVEL_IDS } from '@/lib/levels'
-import { IMPORT_LIMIT, TEST_PASS, accuracy, currentStreak, exportState, nextLesson, todayCount } from '@/lib/store'
+import { IMPORT_LIMIT, TEST_PASS, accuracy, currentStreak, exportState, freezeDaysLeft, nextLesson, todayCount } from '@/lib/store'
 import type { Course, Lang, ThemeMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -146,6 +147,9 @@ export function ProgressPage() {
   const weakBase = weakWords(state, course)
   const streak = currentStreak(state, now)
   const today = todayCount(state, now)
+  const freezeLeft = freezeDaysLeft(state, now)
+  const freezeOk = freezeLeft === 0
+  const freezeText = freezeOk ? t('stats.freeze.available') : plural(freezeLeft, 'stats.freeze.used')
   const next = nextLesson(state, course)
   const nextCat = next ? course.categories.find((cat) => cat.id === next.catId) : undefined
 
@@ -338,7 +342,21 @@ export function ProgressPage() {
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatTile value={`${accuracy(state)}%`} label={t('progress.accuracy')} />
-          <StatTile value={streak} label={t('stats.streak')} />
+          {/* Плитка серии: рядом статус заморозки (доступна или когда снова будет). */}
+          <div className="clay flex flex-col gap-1 px-2.5 py-3 sm:px-4">
+            <span className="num flex items-center gap-2 whitespace-nowrap text-lg sm:text-title">{streak}</span>
+            <span className="text-caption text-muted-foreground">{t('stats.streak')}</span>
+            <span
+              className={cn('flex items-start gap-1.5 text-caption', freezeOk ? 'text-foreground' : 'text-muted-foreground')}
+              title={freezeText}
+            >
+              <Snowflake
+                className={cn('mt-0.5 size-3.5 shrink-0', freezeOk ? 'text-primary' : 'text-muted-foreground')}
+                aria-hidden="true"
+              />
+              <span>{freezeText}</span>
+            </span>
+          </div>
           <StatTile value={state.xp} label={t('stats.xp')} />
           <StatTile value={`${today} / ${state.goal}`} label={t('stats.goal')} />
         </div>
