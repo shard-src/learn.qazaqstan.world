@@ -1814,6 +1814,32 @@ function Summary({
     )
   }
 
+  // Пустой набор заданий: у режима «Слабые слова» свой текст, у остальных — общий;
+  // итог с 0 % и пустым кольцом не показываем.
+  if (total === 0) {
+    const isWeak = spec.kind === 'practice' && spec.mode === 'weak'
+    return (
+      <section className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-10">
+        <h1 className="text-title">{session.title}</h1>
+        <p className="max-w-[55ch] text-muted-foreground">
+          {isWeak
+            ? t('practice.weak.empty')
+            : spec.kind === 'practice'
+              ? t('practice.empty')
+              : t('lesson.empty')}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {isWeak ? (
+            <Button onClick={() => navigate('/')}>{t('lesson.summary.toCourse')}</Button>
+          ) : null}
+          <Button variant={isWeak ? 'outline' : 'default'} onClick={onExit}>
+            {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
+          </Button>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <section className="clay clay-raised my-auto flex flex-col items-center gap-6 p-6 text-center sm:p-10">
       <Ring
