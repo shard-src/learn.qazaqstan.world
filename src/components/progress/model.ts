@@ -532,3 +532,52 @@ export function lessonMatrix(state: AppState, course: Course): { catId: string; 
   }))
 }
 
+/** Какие разделы «Прогресса» с данными показывать: пустые скрыты, частично заполненные видны целиком. */
+export interface ProgressSections {
+  activity: boolean
+  words: boolean
+  lessons: boolean
+  results: boolean
+}
+
+/** Активность есть, когда есть хотя бы один день с ответами. */
+export function hasActivityData(state: AppState): boolean {
+  return Object.values(state.days).some((answers) => answers > 0)
+}
+
+/** Слова есть, когда хотя бы одно слово курса получило хотя бы один ответ. */
+export function hasWordsData(state: AppState, course: Course): boolean {
+  const cats = new Set(course.categories.map((cat) => cat.id))
+  for (const id of Object.keys(state.words)) {
+    const sep = id.indexOf(':')
+    if (sep <= 0 || !cats.has(id.slice(0, sep))) continue
+    if (state.words[id].n > 0) return true
+  }
+  return false
+}
+
+/** Уроки есть, когда начат хотя бы один урок курса: пройден или была попытка. */
+export function hasLessonsData(state: AppState, course: Course): boolean {
+  return course.categories.some((cat) =>
+    Array.from({ length: course.lessonsPerCategory }, (_, index) => lessonId(cat.id, index)).some(
+      (id) => state.lessons[id] !== undefined,
+    ),
+  )
+}
+
+/** Результаты есть, когда есть результат теста уровня или сыгранная партия. */
+export function hasResultsData(state: AppState): boolean {
+  if (Object.values(state.tests).some((test) => test !== undefined)) return true
+  return Object.values(state.games).some((game) => game !== undefined && game.plays > 0)
+}
+
+/** Видимость разделов с данными для страницы «Прогресс». */
+export function progressSections(state: AppState, course: Course): ProgressSections {
+  return {
+    activity: hasActivityData(state),
+    words: hasWordsData(state, course),
+    lessons: hasLessonsData(state, course),
+    results: hasResultsData(state),
+  }
+}
+

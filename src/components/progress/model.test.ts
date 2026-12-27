@@ -9,10 +9,15 @@ import {
   calendarLevel,
   exportFileName,
   goalChoices,
+  hasActivityData,
+  hasLessonsData,
+  hasResultsData,
+  hasWordsData,
   intervalLabel,
   lessonMatrix,
   lessonsTotal,
   memoryLevels,
+  progressSections,
   reviewForecast,
   scoreBand,
   summarizeActivity,
@@ -553,6 +558,52 @@ describe('scoreBand', () => {
     expect(scoreBand(true, 89)).toBe('good')
     expect(scoreBand(true, 90)).toBe('excellent')
     expect(scoreBand(true, 100)).toBe('excellent')
+  })
+})
+
+describe('progressSections: пустые разделы скрыты', () => {
+  it('на пустом состоянии и при нулях все разделы с данными скрыты', () => {
+    const zeroes = blankState({ days: { '2026-01-10': 0 }, words: { 'a:1': word(0, 0, 0, 0, 0) } })
+    expect(hasActivityData(zeroes)).toBe(false)
+    expect(hasWordsData(zeroes, COURSE)).toBe(false)
+    expect(hasLessonsData(zeroes, COURSE)).toBe(false)
+    expect(hasResultsData(zeroes)).toBe(false)
+    expect(progressSections(zeroes, COURSE)).toEqual({ activity: false, words: false, lessons: false, results: false })
+  })
+
+  it('активность видна, когда есть хотя бы один день с ответами', () => {
+    expect(hasActivityData(blankState({ days: { '2026-01-09': 3, '2026-01-10': 0 } }))).toBe(true)
+    expect(hasActivityData(blankState({ days: { '2026-01-09': 0 } }))).toBe(false)
+  })
+
+  it('слова видны, когда слово курса получило хотя бы один ответ', () => {
+    expect(hasWordsData(blankState({ words: { 'a:1': word(0, 1, 0, 1, NOW) } }), COURSE)).toBe(true)
+    // Слова чужих тем и нулевые ответы раздел не открывают.
+    expect(hasWordsData(blankState({ words: { 'z:1': word(1, 5, 5, 0, NOW) } }), COURSE)).toBe(false)
+    expect(hasWordsData(blankState({ words: { 'a:1': word(1, 0, 0, 0, NOW) } }), COURSE)).toBe(false)
+  })
+
+  it('уроки видны, когда начат хотя бы один урок курса', () => {
+    expect(hasLessonsData(completeLesson(blankState(), 'a', 0, 80), COURSE)).toBe(true)
+    // Попытка без завершения — урок уже начат.
+    expect(hasLessonsData(blankState({ lessons: { 'b-2': { done: false, best: 30 } } }), COURSE)).toBe(true)
+    expect(hasLessonsData(blankState({ lessons: { 'z-1': { done: true, best: 90 } } }), COURSE)).toBe(false)
+  })
+
+  it('результаты видны при результате теста или сыгранной партии', () => {
+    const test = { best: 80, last: 80, attempts: 1, passed: true, at: NOW, seen: [] }
+    expect(hasResultsData(blankState({ tests: { a1: test } }))).toBe(true)
+    expect(hasResultsData(blankState({ games: { pairs: { plays: 1, best: {}, endless: 0 } } }))).toBe(true)
+    expect(hasResultsData(blankState({ games: { pairs: { plays: 0, best: {}, endless: 0 } } }))).toBe(false)
+  })
+
+  it('частично заполненный прогресс открывает только разделы с данными', () => {
+    // Урок пройден: видны уроки, но активность, слова и результаты ещё пусты.
+    const state = completeLesson(blankState(), 'a', 0, 80)
+    expect(progressSections(state, COURSE)).toEqual({ activity: false, words: false, lessons: true, results: false })
+    // Стоит один ответ по слову — открываются слова, остальные остаются скрытыми.
+    const words = { ...state, words: { 'a:1': word(1, 1, 1, 0, NOW + 1000) } }
+    expect(progressSections(words, COURSE)).toEqual({ activity: false, words: true, lessons: true, results: false })
   })
 })
 

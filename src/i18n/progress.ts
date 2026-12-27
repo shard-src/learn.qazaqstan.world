@@ -197,11 +197,6 @@ export const progress = {
   'progress.results.lastMark': { ru: 'последний результат', en: 'last result' },
   'progress.results.bestMark': { ru: 'лучший результат', en: 'best result' },
 
-  'progress.settings.title': { ru: 'Настройки', en: 'Settings' },
-  'progress.settings.cardLead': {
-    ru: 'Тема оформления, язык, цель дня, пунктуация, напоминания и резервная копия прогресса переехали в отдельный раздел.',
-    en: 'Appearance, language, daily goal, punctuation, reminders and progress backup now live in their own section.',
-  },
   'progress.settings.open': { ru: 'Настройки', en: 'Settings' },
   'progress.settings.theme': { ru: 'Тема оформления', en: 'Appearance' },
   'progress.settings.goal': { ru: 'Цель дня', en: 'Daily goal' },
@@ -220,6 +215,17 @@ export const progress = {
   'progress.lang.ru': { ru: 'Русский', en: 'Russian' },
   'progress.lang.en': { ru: 'Английский', en: 'English' },
 
+  'progress.data.section': { ru: 'Данные', en: 'Data' },
+  'progress.data.cardLead': {
+    ru: 'Прогресс хранится в этом браузере. В настройках можно скачать или загрузить файл прогресса, восстановить резервную копию браузера, а также изменить тему, язык, цель дня, знаки препинания и напоминания.',
+    en: 'Progress is stored in this browser. In settings you can download or upload a progress file, restore the browser backup, and change appearance, language, daily goal, punctuation and reminders.',
+  },
+  'progress.data.open': { ru: 'Открыть настройки', en: 'Open settings' },
+  'progress.empty.title': { ru: 'Здесь появится ваш прогресс', en: 'Your progress will appear here' },
+  'progress.empty.text': {
+    ru: 'Активность по дням, слова, уроки и результаты тестов и игр появятся здесь, как только вы начнёте заниматься. Выполните «Следующий шаг» выше — и разделы откроются сами.',
+    en: 'Daily activity, words, lessons and test and game results will appear here as soon as you start practising. Follow “Next step” above and the sections will open on their own.',
+  },
   'progress.data.title': { ru: 'Сохранение прогресса', en: 'Progress backup' },
   'progress.data.lead': {
     ru: 'Прогресс хранится в этом браузере. Скачайте файл, чтобы сохранить копию или перенести прогресс на другое устройство.',
