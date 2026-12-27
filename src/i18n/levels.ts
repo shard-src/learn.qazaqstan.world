@@ -13,6 +13,7 @@ export const levels = {
     en: 'Five KAZTEST levels and the CEFR scale: what a learner can do at each level, how many words it takes and how to get there.',
   },
   'levels.list': { ru: 'Список уровней', en: 'Level list' },
+  'levels.goCourse': { ru: 'Перейти к курсу', en: 'Go to course' },
   'levels.current': { ru: 'Ваш уровень', en: 'Your level' },
   'levels.currentNone': {
     ru: 'Уровень пока не выбран — пройдите тест или выберите его сами.',

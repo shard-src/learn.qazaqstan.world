@@ -29,34 +29,36 @@ const BAND_TONE: Record<ScoreBand, string> = {
   good: 'bg-success/40 text-foreground',
   fair: 'bg-warning/50 text-foreground',
   poor: 'bg-destructive/70 text-primary-foreground',
-  none: 'border border-dashed text-muted-foreground hover:bg-accent/60',
+  none: 'border border-dashed border-input text-muted-foreground hover:bg-accent/60',
 }
 /** Урок открывали, но не завершили: результат есть, зачёт нет. */
 const TRIED_TONE = 'border border-dashed border-warning bg-warning-soft text-foreground'
 
 function Row({ row }: { row: LessonRow }) {
   return (
-    <li
-      className="grid items-center gap-x-2 sm:gap-x-3"
-      style={{ gridTemplateColumns: `minmax(0, 1fr) repeat(${row.cells.length}, minmax(0, 2.75rem))` }}
-    >
-      <span className="min-w-0 truncate text-caption" title={row.name}>
+    <li className="flex flex-col gap-1 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-3">
+      <span className="min-w-0 break-words text-caption" title={row.name}>
         <span className="num text-muted-foreground">{row.index + 1}.</span> {row.name}
       </span>
-      {row.cells.map((cell) => (
-        <Link
-          key={cell.key}
-          to={cell.to}
-          title={cell.title}
-          aria-label={cell.title}
-          className={cn(
-            'num flex h-8 items-center justify-center rounded-md text-caption transition-opacity hover:opacity-80',
-            cell.band === 'none' ? (cell.best === null ? BAND_TONE.none : TRIED_TONE) : BAND_TONE[cell.band],
-          )}
-        >
-          {cell.best === null ? cell.index + 1 : `${cell.best}%`}
-        </Link>
-      ))}
+      <div
+        className="grid gap-2 sm:gap-3"
+        style={{ gridTemplateColumns: `repeat(${row.cells.length}, minmax(2.75rem, 1fr))` }}
+      >
+        {row.cells.map((cell) => (
+          <Link
+            key={cell.key}
+            to={cell.to}
+            title={cell.title}
+            aria-label={cell.title}
+            className={cn(
+              'num flex min-h-touch items-center justify-center rounded-md text-caption transition-opacity hover:opacity-80',
+              cell.band === 'none' ? (cell.best === null ? BAND_TONE.none : TRIED_TONE) : BAND_TONE[cell.band],
+            )}
+          >
+            {cell.best === null ? cell.index + 1 : `${cell.best}%`}
+          </Link>
+        ))}
+      </div>
     </li>
   )
 }

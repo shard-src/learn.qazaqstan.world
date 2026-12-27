@@ -36,6 +36,9 @@ export function DayChart({ days, label, goal, tall = false, className }: DayChar
   const top = Math.max(1, goalValue, ...days.map((d) => d.value)) * 1.18
   targets.current = days.map((d) => d.value / top)
   const signature = days.map((d) => `${d.key}:${d.value}`).join('|') + '|' + goalValue
+  // Плотный 14-дневный график: на узком экране числа над столбцами не помещаются
+  // в колонку, поэтому там показываем каждое второе значение (на sm и шире — все).
+  const dense = days.length > 9
 
   const { kick } = useLoop((dt, calm) => {
     let moving = false
@@ -81,7 +84,7 @@ export function DayChart({ days, label, goal, tall = false, className }: DayChar
             style={{ bottom: `${((goalValue / top) * 100).toFixed(2)}%` }}
           />
         ) : null}
-        <div className="flex h-full items-end gap-1 sm:gap-1.5">
+        <div className="flex h-full items-end gap-0.5 sm:gap-1.5">
           {days.map((d, i) => {
             const met = goalValue > 0 && d.value >= goalValue
             return (
@@ -96,7 +99,10 @@ export function DayChart({ days, label, goal, tall = false, className }: DayChar
                 {d.value > 0 ? (
                   // Число стоит над столбцом; фон карточки закрывает линию цели, если она проходит рядом.
                   <span
-                    className="num absolute inset-x-0 bg-card text-center text-micro text-muted-foreground"
+                    className={cn(
+                      'num absolute inset-x-0 bg-card text-center text-micro text-muted-foreground',
+                      dense && i % 2 === 1 && 'hidden sm:block',
+                    )}
                     style={{ bottom: `calc(${((d.value / top) * 100).toFixed(2)}% + 2px)` }}
                   >
                     {d.value}
@@ -107,7 +113,7 @@ export function DayChart({ days, label, goal, tall = false, className }: DayChar
           })}
         </div>
       </div>
-      <div className="mt-1 flex gap-1 sm:gap-1.5" aria-hidden="true">
+      <div className="mt-1 flex gap-0.5 sm:gap-1.5" aria-hidden="true">
         {days.map((d) => (
           <span key={d.key} className="num min-w-0 flex-1 text-center text-micro text-muted-foreground">
             {d.label}
