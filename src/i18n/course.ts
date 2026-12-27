@@ -64,16 +64,16 @@ export const course = {
   },
   // Подсказка «серия под угрозой»: сегодня ещё нет ответов, а серия жива.
   'course.today.threat.one': {
-    ru: 'Серия {n} день под угрозой — ответьте сегодня, иначе она сгорит',
-    en: '{n}-day streak at risk — answer today or it will burn out',
+    ru: 'Серия {n} день под угрозой — ответьте сегодня, иначе она сгорит.',
+    en: '{n}-day streak at risk — answer today or it will burn out.',
   },
   'course.today.threat.few': {
-    ru: 'Серия {n} дня под угрозой — ответьте сегодня, иначе она сгорит',
-    en: '{n}-day streak at risk — answer today or it will burn out',
+    ru: 'Серия {n} дня под угрозой — ответьте сегодня, иначе она сгорит.',
+    en: '{n}-day streak at risk — answer today or it will burn out.',
   },
   'course.today.threat.many': {
-    ru: 'Серия {n} дней под угрозой — ответьте сегодня, иначе она сгорит',
-    en: '{n}-day streak at risk — answer today or it will burn out',
+    ru: 'Серия {n} дней под угрозой — ответьте сегодня, иначе она сгорит.',
+    en: '{n}-day streak at risk — answer today or it will burn out.',
   },
   'course.today.threatFreeze': {
     ru: 'Заморозка доступна: один пропущенный день её не сожжёт.',
