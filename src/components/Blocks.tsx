@@ -161,7 +161,6 @@ export function Blocks({ bank, answer, onChange, checked, marks, hidePunct, labe
           const item = bank[id]
           if (!item) return null
           const mark = marks?.[pos]
-          const name = mark ? `${item.text} — ${mark === 'right' ? labels.right : labels.wrong}` : item.text
           return (
             <button
               key={id}
@@ -171,7 +170,6 @@ export function Blocks({ bank, answer, onChange, checked, marks, hidePunct, labe
               data-placed="true"
               data-affix={item.affix ? 'true' : undefined}
               data-state={mark}
-              aria-label={name}
               disabled={checked}
               onClick={() => remove(id)}
               onKeyDown={(e) => {
@@ -190,6 +188,9 @@ export function Blocks({ bank, answer, onChange, checked, marks, hidePunct, labe
                   {item.punct}
                 </span>
               ) : null}
+              {mark ? (
+                <span className="sr-only"> — {mark === 'right' ? labels.right : labels.wrong}</span>
+              ) : null}
               {mark === 'right' ? <Check className="ml-1 size-4 text-success" aria-hidden="true" /> : null}
               {mark === 'wrong' ? <X className="ml-1 size-4 text-destructive" aria-hidden="true" /> : null}
             </button>
@@ -207,7 +208,6 @@ export function Blocks({ bank, answer, onChange, checked, marks, hidePunct, labe
               className="word-block min-w-touch"
               data-block={id}
               data-used={used ? 'true' : undefined}
-              aria-label={item.text}
               aria-hidden={used ? true : undefined}
               tabIndex={used ? -1 : undefined}
               disabled={used || checked}
