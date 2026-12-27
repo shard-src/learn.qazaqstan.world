@@ -303,7 +303,7 @@ function Cell({ cell, id, lang, hide, shown, onReveal }: CellProps) {
         <>
           <span className="sr-only">{t('cheats.revealed')}: </span>
           <span className="kk" lang="kk">{cell.kk}</span>
-          <span className="block text-caption text-muted-foreground" aria-hidden="true">
+          <span className="block text-caption text-muted-foreground">
             <KazakhText text={cell[lang]} />
           </span>
         </>

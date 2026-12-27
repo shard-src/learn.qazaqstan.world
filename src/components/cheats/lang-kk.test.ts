@@ -44,3 +44,37 @@ describe('шпаргалки: lang="kk" у казахского текста', (
     expect(src).toContain("const revealed = shown.has(id)")
   })
 })
+
+describe('шпаргалки: доступное имя кнопки раскрытия включает перевод', () => {
+  /** Исходник без привязки к переносам строк: проверки структуры не зависят от форматирования. */
+  const flat = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
+
+  const cell = flat(src.match(/function Cell\([\s\S]*?\n\}/)?.[0] ?? '')
+
+  it('в раскрытом состоянии перевод озвучивается, в скрытом — скрыт от скринридера', () => {
+    expect(cell.length).toBeGreaterThan(0)
+    const revealedStart = cell.indexOf('{revealed ? (')
+    const hiddenStart = cell.indexOf(') : (', revealedStart)
+    const end = cell.indexOf('</button>', hiddenStart)
+    expect(revealedStart).toBeGreaterThan(-1)
+    expect(hiddenStart).toBeGreaterThan(revealedStart)
+    expect(end).toBeGreaterThan(hiddenStart)
+    const revealedBranch = cell.slice(revealedStart, hiddenStart)
+    const hiddenBranch = cell.slice(hiddenStart, end)
+
+    // Раскрытый перевод входит в доступное имя кнопки: aria-hidden у него нет, подсказка и слово — узлы.
+    expect(cell).toContain('aria-expanded={revealed}')
+    expect(revealedBranch).toContain("<span className=\"sr-only\">{t('cheats.revealed')}: </span>")
+    expect(revealedBranch).toContain('<span className="kk" lang="kk">{cell.kk}</span>')
+    expect(revealedBranch).toContain('<span className="block text-caption text-muted-foreground">')
+    expect(revealedBranch).not.toContain('aria-hidden')
+
+    // Скрытый перевод остаётся только для печати: многоточие и print-reveal скрыты от скринридера.
+    expect(hiddenBranch).toContain("<span className=\"sr-only\">{t('cheats.reveal')}: </span>")
+    expect(hiddenBranch).toContain('<span className="kk" lang="kk">{cell.kk}</span>')
+    expect(hiddenBranch).toContain('aria-hidden="true"')
+    expect(hiddenBranch).toContain(
+      '<span className="print-reveal text-caption text-muted-foreground" aria-hidden="true">{cell[lang]}</span>',
+    )
+  })
+})
