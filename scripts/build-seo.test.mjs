@@ -1,0 +1,793 @@
+// Тесты генератора статических SEO-страниц: scripts/build-seo.mjs.
+// Работают в чистом клоне без dist: собирают модель из data/ и пишут во временный каталог.
+
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  CSS_FILE,
+  LANGS,
+  LEVELS,
+  OG_IMAGE,
+  SITE_ORIGIN,
+  buildSite,
+  escapeHtml,
+  escapeXml,
+  generateSite,
+  grammarIdsOf,
+  makeDescription,
+  parseFrontMatter,
+  renderCheatBlock,
+  renderMarkdown,
+  stripFrontMatter,
+  truncateText,
+} from './build-seo.mjs'
+
+const scriptsDir = path.dirname(fileURLToPath(import.meta.url))
+const rootDir = path.resolve(scriptsDir, '..')
+const dataDir = path.join(rootDir, 'data')
+
+const course = JSON.parse(readFileSync(path.join(dataDir, 'course.json'), 'utf8'))
+const cheatIndex = JSON.parse(readFileSync(path.join(dataDir, 'cheatsheets', 'index.json'), 'utf8'))
+const grammarIds = new Set(course.grammar.map((section) => section.id))
+const categoryIds = new Set(course.categories.map((category) => category.id))
+const cheatIds = new Set(cheatIndex.items.map((item) => item.id))
+
+const sheetsById = new Map(
+  cheatIndex.items.map((item) => [
+    item.id,
+    JSON.parse(readFileSync(path.join(dataDir, 'cheatsheets', item.id + '.json'), 'utf8')),
+  ]),
+)
+
+const readGrammar = (id, lang) =>
+  readFileSync(path.join(dataDir, 'grammar', id + '.' + lang + '.md'), 'utf8')
+
+const site = buildSite({ dataDir })
+const pagesByPath = new Map(site.pages.map((page) => [page.urlPath, page]))
+const pagePaths = new Set(site.pages.map((page) => page.urlPath))
+
+// --- Вспомогательные проверки HTML и XML ---
+
+function extractAnchors(html) {
+  return [...html.matchAll(/<a\b[^>]*\shref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map((match) => ({
+    href: match[1],
+    text: match[2].replace(/<[^>]+>/g, ''),
+  }))
+}
+
+function extractLinks(html) {
+  return [...html.matchAll(/<link\b[^>]*>/g)].map((match) => match[0])
+}
+
+function findLink(html, rel, hreflang) {
+  const pattern = new RegExp(
+    '<link rel="' + rel + '"' + (hreflang ? ' hreflang="' + hreflang + '"' : '') + ' href="([^"]*)">',
+  )
+  return pattern.exec(html)?.[1] ?? null
+}
+
+function meta(html, key) {
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const pattern = new RegExp('<meta (?:property|name)="' + escaped + '" content="([^"]*)"')
+  return pattern.exec(html)?.[1] ?? null
+}
+
+function extractJsonLd(html) {
+  return [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) =>
+    JSON.parse(match[1]),
+  )
+}
+
+function anchorByClass(html, cls) {
+  const pattern = new RegExp('<a class="[^"]*\\b' + cls + '\\b[^"]*" href="([^"]*)"')
+  return pattern.exec(html)?.[1] ?? null
+}
+
+function resolveHref(pageUrlPath, href) {
+  expect(href.startsWith('/'), 'ссылка не должна быть от корня: ' + href).toBe(false)
+  expect(href.startsWith('//'), 'ссылка не должна быть протокол-относительной: ' + href).toBe(false)
+  expect(/^[a-z]+:/i.test(href), 'ссылка не должна быть абсолютной: ' + href).toBe(false)
+  return new URL(href, 'https://example.test' + pageUrlPath)
+}
+
+function assertAppRoute(route, where) {
+  expect(route.startsWith('#/'), 'маршрут приложения должен начинаться с #/: ' + route + ' (' + where + ')').toBe(true)
+  const segments = route.slice(2).split('/').filter(Boolean)
+  if (segments.length === 0) return
+  const [first, second, third] = segments
+  if (first === 'grammar') {
+    expect(second === undefined || grammarIds.has(second), 'неизвестный раздел грамматики: ' + second).toBe(true)
+    return
+  }
+  if (first === 'cheats') {
+    expect(second === undefined || cheatIds.has(second), 'неизвестная шпаргалка: ' + second).toBe(true)
+    return
+  }
+  if (first === 'levels') {
+    expect(segments.length, 'лишние сегменты в #/levels').toBe(1)
+    return
+  }
+  if (first === 'lesson') {
+    expect(categoryIds.has(second), 'неизвестная тема урока: ' + second).toBe(true)
+    expect(/^\d+$/.test(third ?? ''), 'номер урока должен быть числом: ' + third).toBe(true)
+    expect(Number(third)).toBeGreaterThan(0)
+    return
+  }
+  throw new Error('Неизвестный маршрут приложения: ' + route + ' (' + where + ')')
+}
+
+/** Проверка, что все <a href> страницы ведут на существующую статическую страницу или маршрут приложения. */
+function assertLinksResolve(page) {
+  const anchors = extractAnchors(page.html)
+  expect(anchors.length).toBeGreaterThan(5)
+  for (const anchor of anchors) {
+    const url = resolveHref(page.urlPath, anchor.href)
+    if (url.pathname === '/' && url.hash.startsWith('#/')) {
+      assertAppRoute(url.hash, page.urlPath)
+      continue
+    }
+    expect(url.hash, 'у статической ссылки не должно быть хеша: ' + anchor.href).toBe('')
+    expect(url.search, 'у статической ссылки не должно быть query: ' + anchor.href).toBe('')
+    expect(
+      url.pathname === '/' || pagePaths.has(url.pathname),
+      'ссылка ' + anchor.href + ' со страницы ' + page.urlPath + ' ведёт на ' + url.pathname,
+    ).toBe(true)
+  }
+}
+
+function assertWellFormedXml(xml) {
+  const text = String(xml)
+  let i = 0
+  const stack = []
+  let roots = 0
+  const checkText = (chunk, where) => {
+    if (chunk.includes('<')) throw new Error('Неэкранированный < в тексте (' + where + ')')
+    if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(chunk)) {
+      throw new Error('Неэкранированный & в тексте (' + where + ')')
+    }
+  }
+  while (i < text.length) {
+    const lt = text.indexOf('<', i)
+    const chunk = lt === -1 ? text.slice(i) : text.slice(i, lt)
+    if (stack.length > 0) {
+      checkText(chunk, 'внутри корня')
+    } else if (chunk.replace(/^\uFEFF/, '').trim()) {
+      throw new Error('Текст вне корневого элемента XML: ' + JSON.stringify(chunk.slice(0, 40)))
+    }
+    if (lt === -1) break
+    if (text.startsWith('<?', lt)) {
+      const end = text.indexOf('?>', lt + 2)
+      if (end === -1) throw new Error('Незакрытая инструкция обработки')
+      i = end + 2
+      continue
+    }
+    if (text.startsWith('<!--', lt)) {
+      const end = text.indexOf('-->', lt + 4)
+      if (end === -1) throw new Error('Незакрытый комментарий')
+      i = end + 3
+      continue
+    }
+    const gt = text.indexOf('>', lt)
+    if (gt === -1) throw new Error('Незакрытый тег')
+    const raw = text.slice(lt + 1, gt)
+    if (raw.startsWith('/')) {
+      const name = raw.slice(1).trim()
+      const open = stack.pop()
+      if (open !== name) throw new Error('Несовпадающий закрывающий тег </' + name + '>, ожидался </' + open + '>')
+      if (stack.length === 0) roots++
+    } else {
+      const selfClosing = raw.endsWith('/')
+      const body = selfClosing ? raw.slice(0, -1) : raw
+      const match = /^([A-Za-z_][\w:.-]*)((?:\s+[A-Za-z_][\w:.-]*\s*=\s*"[^"<]*")*)\s*$/.exec(body)
+      if (!match) throw new Error('Некорректный тег: <' + raw + '>')
+      const name = match[1]
+      const attrs = [...match[2].matchAll(/([A-Za-z_][\w:.-]*)\s*=\s*"([^"<]*)"/g)]
+      const seen = new Set()
+      for (const attrMatch of attrs) {
+        const attrName = attrMatch[1]
+        if (seen.has(attrName)) throw new Error('Повтор атрибута ' + attrName)
+        seen.add(attrName)
+        if (/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(attrMatch[2])) {
+          throw new Error('Неэкранированный & в атрибуте ' + attrName)
+        }
+      }
+      if (stack.length === 0 && roots > 0) throw new Error('Второй корневой элемент')
+      if (!selfClosing) stack.push(name)
+      else if (stack.length === 0) roots++
+    }
+    i = gt + 1
+  }
+  if (stack.length) throw new Error('Незакрытые теги: ' + stack.join(', '))
+  if (roots !== 1) throw new Error('Ожидался ровно один корневой элемент, найдено ' + roots)
+}
+
+function walkFiles(dir, base = dir) {
+  const result = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) result.push(...walkFiles(full, base))
+    else result.push(path.relative(base, full).split(path.sep).join('/'))
+  }
+  return result
+}
+
+// --- Тесты ---
+
+describe('вспомогательные функции', () => {
+  it('экранирует HTML и XML', () => {
+    const raw = '<a href="x">&' + "'" + '</a>'
+    expect(escapeHtml(raw)).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;')
+    expect(escapeXml(raw)).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&apos;&lt;/a&gt;')
+  })
+
+  it('разбирает YAML-шапку и убирает её из тела', () => {
+    const raw = '---\r\nid: accusative\r\nkk: Табыс септігі\r\n---\r\n\r\nТекст статьи.\r\n'
+    const parsed = parseFrontMatter(raw)
+    expect(parsed.data).toEqual({ id: 'accusative', kk: 'Табыс септігі' })
+    expect(parsed.body.trim()).toBe('Текст статьи.')
+    expect(stripFrontMatter(raw)).toBe(parsed.body)
+    expect(stripFrontMatter('Без шапки').trim()).toBe('Без шапки')
+  })
+
+  it('рендерит markdown: таблицы с thead/th, цитаты, списки и жирный', () => {
+    const html = renderMarkdown(
+      'Абзац с **жирным**.\n\n| Слово | Перевод |\n| --- | --- |\n| нан | хлеб |\n\n- один\n- два\n\n> цитата\n\n### Подзаголовок\n',
+    )
+    expect(html).toContain('<div class="table-wrap"><table>')
+    expect(html).toContain('<thead>')
+    expect(html).toContain('<th>Слово</th>')
+    expect(html).toContain('<td>нан</td>')
+    expect(html).toContain('<strong>жирным</strong>')
+    expect(html).toContain('<ul>')
+    expect(html).toContain('<blockquote>')
+    expect(html).toContain('<h3>Подзаголовок</h3>')
+    expect(html).not.toContain('| --- |')
+  })
+
+  it('экранирует сырой HTML из markdown, включая таблицы и скрипты', () => {
+    const html = renderMarkdown(
+      'Текст <script>alert(1)</script> и <b>тег</b>\n\n<div onclick="x">блок</div>\n\n| a | b |\n| --- | --- |\n| <img src=x onerror=1> | 2 |\n',
+    )
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<div onclick')
+    expect(html).not.toContain('<b>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).toContain('&lt;img src=x onerror=1&gt;')
+  })
+
+  it('делает описание из первого абзаца без разметки и укладывается в лимит', () => {
+    const md = '---\nid: x\nkk: X\n---\n\n# Заголовок\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n> Цитата не абзац.\n\nПервый абзац с **жирным** и [ссылкой](https://example.com). Второе предложение.\n\nВторой абзац.\n'
+    expect(makeDescription(md)).toBe('Первый абзац с жирным и ссылкой. Второе предложение.')
+    expect(truncateText('коротко', 160)).toBe('коротко')
+    const long = truncateText('слово '.repeat(80).trim(), 160)
+    expect(long.length).toBeLessThanOrEqual(160)
+    expect(long.endsWith('…')).toBe(true)
+    const described = makeDescription(readGrammar('accusative', 'ru'))
+    expect(described).not.toContain('**')
+    expect(described.length).toBeGreaterThan(40)
+    expect(described.length).toBeLessThanOrEqual(160)
+  })
+})
+
+describe('данные', () => {
+  it('в данных нет HTML-тегов', () => {
+    const hits = []
+    const checkString = (value, where) => {
+      if (typeof value === 'string') {
+        if (/<\/?[a-zA-Z][^>]*>/.test(value)) hits.push(where + ': ' + value.slice(0, 80))
+      } else if (Array.isArray(value)) {
+        value.forEach((item, index) => checkString(item, where + '[' + index + ']'))
+      } else if (value && typeof value === 'object') {
+        for (const [key, item] of Object.entries(value)) checkString(item, where + '.' + key)
+      }
+    }
+    for (const ref of course.grammar) {
+      for (const lang of LANGS) checkString(readGrammar(ref.id, lang), ref.id + '.' + lang + '.md')
+    }
+    checkString(course, 'course.json')
+    checkString(cheatIndex, 'cheatsheets/index.json')
+    for (const [id, sheet] of sheetsById) checkString(sheet, 'cheatsheets/' + id + '.json')
+    expect(hits).toEqual([])
+  })
+
+  it('содержит 28 разделов грамматики и 20 шпаргалок, все темы ссылаются на существующие разделы', () => {
+    expect(course.grammar.length).toBe(28)
+    expect(cheatIndex.items.length).toBe(20)
+    for (const category of course.categories) {
+      for (const id of grammarIdsOf(category)) {
+        expect(grammarIds.has(id), 'тема ' + category.id + ' ссылается на неизвестный раздел ' + id).toBe(true)
+      }
+    }
+  })
+})
+
+describe('страницы', () => {
+  it('собирает 100 страниц: 4 списка, 56 разделов грамматики и 40 шпаргалок', () => {
+    expect(site.pages.length).toBe(100)
+    const counts = site.pages.reduce((acc, page) => {
+      acc[page.kind] = (acc[page.kind] || 0) + 1
+      return acc
+    }, {})
+    expect(counts).toEqual({ 'grammar-list': 2, 'cheat-list': 2, grammar: 56, cheat: 40 })
+    expect(new Set(site.pages.map((page) => page.filePath)).size).toBe(100)
+
+    for (const ref of course.grammar) {
+      for (const lang of LANGS) {
+        const prefix = lang === 'en' ? '/en' : ''
+        const urlPath = prefix + '/grammar/' + ref.id + '/'
+        const page = pagesByPath.get(urlPath)
+        expect(page, 'нет страницы ' + urlPath).toBeTruthy()
+        expect(page.filePath).toBe(urlPath.slice(1) + 'index.html')
+        expect(page.lang).toBe(lang)
+        expect(page.level).toBe(ref.level)
+      }
+    }
+    for (const item of cheatIndex.items) {
+      for (const lang of LANGS) {
+        const prefix = lang === 'en' ? '/en' : ''
+        const urlPath = prefix + '/cheats/' + item.id + '/'
+        const page = pagesByPath.get(urlPath)
+        expect(page, 'нет страницы ' + urlPath).toBeTruthy()
+        expect(page.filePath).toBe(urlPath.slice(1) + 'index.html')
+        expect(page.lang).toBe(lang)
+      }
+    }
+    for (const urlPath of ['/grammar/', '/en/grammar/', '/cheats/', '/en/cheats/']) {
+      expect(pagesByPath.has(urlPath), 'нет списка ' + urlPath).toBe(true)
+    }
+  })
+
+  it('у каждой страницы есть title, description, canonical, hreflang, Open Graph, Twitter и theme-color', () => {
+    for (const page of site.pages) {
+      const html = page.html
+      expect(html.startsWith('<!doctype html>'), page.urlPath).toBe(true)
+      expect(html).toContain('<html lang="' + page.lang + '">')
+      expect(html).toContain('<meta charset="utf-8">')
+      expect(html).toContain('name="viewport"')
+
+      const titleTag = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? ''
+      const description = meta(html, 'description')
+      expect(titleTag.trim().length, 'пустой title у ' + page.urlPath).toBeGreaterThan(20)
+      expect(titleTag).toBe(escapeHtml(page.title))
+      expect(titleTag).toContain('Қазақ тілі')
+      expect(description, 'пустой description у ' + page.urlPath).toBeTruthy()
+      expect(description.trim().length).toBeGreaterThanOrEqual(40)
+      expect(description.length).toBeLessThanOrEqual(200)
+      expect(description).not.toContain('**')
+      expect(description).not.toContain('<')
+      expect(description).toBe(escapeHtml(page.description))
+
+      const canonical = findLink(html, 'canonical')
+      expect(canonical, page.urlPath).toBe(page.canonical)
+      expect(canonical).toBe(SITE_ORIGIN + page.urlPath)
+      const ruHref = findLink(html, 'alternate', 'ru')
+      const enHref = findLink(html, 'alternate', 'en')
+      const defaultHref = findLink(html, 'alternate', 'x-default')
+      expect(ruHref, page.urlPath).toBeTruthy()
+      expect(enHref, page.urlPath).toBeTruthy()
+      expect(defaultHref, page.urlPath).toBeTruthy()
+      expect(defaultHref).toBe(ruHref)
+      expect(ruHref).toBe(page.urlPath.startsWith('/en/') ? SITE_ORIGIN + page.urlPath.slice(3) : SITE_ORIGIN + page.urlPath)
+      expect(enHref).toContain(SITE_ORIGIN + '/en/')
+      expect(page.canonical).toBe(page.lang === 'ru' ? ruHref : enHref)
+
+      expect(meta(html, 'og:title')).toBe(titleTag)
+      expect(meta(html, 'og:description')).toBe(description)
+      expect(meta(html, 'og:type')).toBe(page.kind === 'grammar' || page.kind === 'cheat' ? 'article' : 'website')
+      expect(meta(html, 'og:url')).toBe(page.canonical)
+      expect(meta(html, 'og:image')).toBe(OG_IMAGE)
+      expect(OG_IMAGE).toBe('https://learn.qazaqstan.world/og-image.png')
+      expect(meta(html, 'og:image:width')).toBe('1200')
+      expect(meta(html, 'og:image:height')).toBe('630')
+      expect(meta(html, 'og:image:alt')).toBeTruthy()
+      expect(meta(html, 'twitter:card')).toBe('summary_large_image')
+      expect(meta(html, 'twitter:title')).toBe(titleTag)
+      expect(meta(html, 'twitter:description')).toBe(description)
+      expect(meta(html, 'twitter:image')).toBe(OG_IMAGE)
+      expect(meta(html, 'theme-color')).toBeTruthy()
+    }
+  })
+
+  it('у каждой страницы один h1, хлебные крошки, уровень и lang="kk" у казахских фрагментов', () => {
+    for (const page of site.pages) {
+      const html = page.html
+      expect((html.match(/<h1[\s>]/g) || []).length, 'h1 у ' + page.urlPath).toBe(1)
+      expect(html).toContain('class="breadcrumbs"')
+      expect(html).toContain('aria-current="page"')
+
+      const ref = page.kind === 'grammar' ? course.grammar.find((s) => s.id === page.id) : null
+      const sheet = page.kind === 'cheat' ? sheetsById.get(page.id) : null
+      if (ref) {
+        expect(html).toContain('<p class="kk" lang="kk">' + escapeHtml(ref.kk) + '</p>')
+        expect(html).toContain('>' + ref.level.toUpperCase() + '<')
+        expect((html.match(/lang="kk"/g) || []).length).toBe(2)
+      }
+      if (sheet) {
+        let cells = 0
+        for (const block of sheet.blocks) {
+          if (block.type === 'table') for (const row of block.rows) cells += row.length
+          if (block.type === 'list') cells += block.items.length
+        }
+        expect(html).toContain('<p class="kk" lang="kk">' + escapeHtml(sheet.kk) + '</p>')
+        expect(html).toContain('>' + sheet.level.toUpperCase() + '<')
+        expect(
+          (html.match(/lang="kk"/g) || []).length,
+          'не все казахские ячейки помечены lang="kk" в ' + page.urlPath,
+        ).toBe(2 + cells)
+      }
+    }
+  })
+
+  it('страницы без JavaScript и внешних запросов: только JSON-LD и относительные ассеты', () => {
+    for (const page of site.pages) {
+      const html = page.html
+      const scriptTags = html.match(/<script\b[^>]*>/g) || []
+      const jsonLd = extractJsonLd(html)
+      expect(scriptTags.length, page.urlPath).toBe(jsonLd.length)
+      for (const tag of scriptTags) expect(tag).toBe('<script type="application/ld+json">')
+      expect(html).not.toMatch(/<script[^>]+src=/i)
+      expect(html).not.toMatch(/<img\b/i)
+      expect(html).not.toMatch(/<iframe\b/i)
+      expect(html).not.toContain('@import')
+      expect(html).not.toMatch(/url\(\s*['"]?https?:/i)
+
+      const links = extractLinks(html)
+      for (const tag of links) {
+        if (tag.includes('rel="canonical"') || tag.includes('rel="alternate"')) continue
+        const href = /href="([^"]*)"/.exec(tag)?.[1] ?? ''
+        expect(href.startsWith('http') || href.startsWith('//') || href.startsWith('/'), 'внешний или абсолютный ассет: ' + tag).toBe(false)
+      }
+      for (const anchor of extractAnchors(html)) {
+        expect(anchor.href.startsWith('http') || anchor.href.startsWith('//') || anchor.href.startsWith('/'), 'абсолютная ссылка: ' + anchor.href).toBe(false)
+      }
+      const stylesheet = /<link rel="stylesheet" href="([^"]*)">/.exec(html)?.[1] ?? ''
+      expect(stylesheet.endsWith(CSS_FILE), page.urlPath).toBe(true)
+    }
+  })
+
+  it('JSON-LD валиден: BreadcrumbList и LearningResource/CollectionPage с названием, описанием, языком и уровнем', () => {
+    for (const page of site.pages) {
+      const blocks = extractJsonLd(page.html)
+      expect(blocks.length, page.urlPath).toBe(2)
+      const breadcrumb = blocks.find((block) => block['@type'] === 'BreadcrumbList')
+      const entity = blocks.find((block) => block['@type'] !== 'BreadcrumbList')
+      expect(breadcrumb, page.urlPath).toBeTruthy()
+      expect(Array.isArray(breadcrumb.itemListElement)).toBe(true)
+      expect(breadcrumb.itemListElement.length).toBeGreaterThanOrEqual(2)
+      expect(breadcrumb.itemListElement[0].position).toBe(1)
+      expect(breadcrumb.itemListElement.at(-1).item).toBe(page.canonical)
+      breadcrumb.itemListElement.forEach((item, index) => {
+        expect(item['@type']).toBe('ListItem')
+        expect(item.position).toBe(index + 1)
+        expect(typeof item.name).toBe('string')
+        expect(item.name.length).toBeGreaterThan(0)
+        expect(item.item.startsWith(SITE_ORIGIN + '/')).toBe(true)
+      })
+
+      expect(entity, page.urlPath).toBeTruthy()
+      expect(['LearningResource', 'Article', 'CollectionPage']).toContain(entity['@type'])
+      expect(typeof entity.name).toBe('string')
+      expect(entity.name.length).toBeGreaterThan(0)
+      expect(typeof entity.description).toBe('string')
+      expect(entity.description.length).toBeGreaterThanOrEqual(40)
+      expect(entity.inLanguage).toBe(page.lang)
+      expect(entity.url).toBe(page.canonical)
+      if (page.kind === 'grammar' || page.kind === 'cheat') {
+        expect(['LearningResource', 'Article']).toContain(entity['@type'])
+        expect(entity.educationalLevel, 'нет уровня в JSON-LD у ' + page.urlPath).toBe(page.level.toUpperCase())
+      } else {
+        expect(entity['@type']).toBe('CollectionPage')
+      }
+    }
+  })
+
+  it('все ссылки ведут на существующие страницы или маршруты приложения', () => {
+    for (const page of site.pages) assertLinksResolve(page)
+  })
+
+  it('разделы грамматики: контент из markdown с таблицами, темы, интерактивная версия и соседи', () => {
+    const ordered = course.grammar
+    for (const lang of LANGS) {
+      const prefix = lang === 'en' ? '/en' : ''
+      for (let index = 0; index < ordered.length; index++) {
+        const ref = ordered[index]
+        const page = pagesByPath.get(prefix + '/grammar/' + ref.id + '/')
+        const html = page.html
+        const body = stripFrontMatter(readGrammar(ref.id, lang))
+
+        expect(html).toContain('<h1>' + escapeHtml(ref.title[lang]) + '</h1>')
+        expect(html).not.toContain('id: ' + ref.id)
+        expect(html).not.toContain('**')
+
+        const bodyTables = (body.match(/^\|(?:\s*:?-+:?\s*\|)+[ \t]*$/gm) || []).length
+        expect((html.match(/<table>/g) || []).length, 'таблиц на ' + page.urlPath).toBe(bodyTables)
+        expect((html.match(/<thead>/g) || []).length).toBe(bodyTables)
+        expect((html.match(/<th[\s>]/g) || []).length).toBeGreaterThanOrEqual(bodyTables * 2)
+        expect(html).not.toMatch(/\|\s*---/)
+        const bodyHeadings = (body.match(/^### /gm) || []).length
+        expect((html.match(/<h3[\s>]/g) || []).length).toBe(bodyHeadings)
+
+        // Интерактивная версия в приложении.
+        const appAnchors = extractAnchors(html)
+          .map((anchor) => resolveHref(page.urlPath, anchor.href))
+          .filter((url) => url.pathname === '/' && url.hash.startsWith('#/'))
+        expect(appAnchors.map((url) => url.hash)).toContain('#/grammar/' + ref.id)
+
+        // Уроки тем, где используется раздел (основной или дополнительный).
+        const topics = course.categories.filter((category) => grammarIdsOf(category).includes(ref.id))
+        const lessonHashes = appAnchors.map((url) => url.hash).filter((hash) => hash.startsWith('#/lesson/'))
+        expect(new Set(lessonHashes)).toEqual(new Set(topics.map((category) => '#/lesson/' + category.id + '/1')))
+        for (const category of topics) {
+          expect(html).toContain(escapeHtml(category.name[lang]))
+        }
+
+        // Соседние разделы.
+        const prevHref = anchorByClass(html, 'prev')
+        const nextHref = anchorByClass(html, 'next')
+        if (index > 0) {
+          expect(prevHref, 'нет предыдущего у ' + page.urlPath).toBeTruthy()
+          expect(resolveHref(page.urlPath, prevHref).pathname).toBe(prefix + '/grammar/' + ordered[index - 1].id + '/')
+        } else {
+          expect(prevHref).toBeNull()
+        }
+        if (index + 1 < ordered.length) {
+          expect(nextHref, 'нет следующего у ' + page.urlPath).toBeTruthy()
+          expect(resolveHref(page.urlPath, nextHref).pathname).toBe(prefix + '/grammar/' + ordered[index + 1].id + '/')
+        } else {
+          expect(nextHref).toBeNull()
+        }
+
+        // Ссылки на список, язык-переключатель и соседний языковой вариант.
+        const anchors = extractAnchors(html)
+        const hrefs = anchors.map((anchor) => anchor.href)
+        expect(hrefs).toContain(prefix === '' ? '../../grammar/' : '../../../en/grammar/')
+        const otherLang = lang === 'ru' ? 'en' : 'ru'
+        const switchTag = new RegExp('<a href="([^"]*)" hreflang="' + otherLang + '"').exec(html)
+        expect(switchTag, 'нет переключателя языка на ' + page.urlPath).toBeTruthy()
+        expect(resolveHref(page.urlPath, switchTag[1]).pathname).toBe(
+          (otherLang === 'en' ? '/en' : '') + '/grammar/' + ref.id + '/',
+        )
+      }
+    }
+  })
+
+  it('шпаргалки: summary и все блоки на языке страницы, интерактивная версия и соседи', () => {
+    const ordered = cheatIndex.items
+    for (const lang of LANGS) {
+      const prefix = lang === 'en' ? '/en' : ''
+      for (let index = 0; index < ordered.length; index++) {
+        const item = ordered[index]
+        const sheet = sheetsById.get(item.id)
+        const page = pagesByPath.get(prefix + '/cheats/' + item.id + '/')
+        const html = page.html
+
+        expect(html).toContain('<h1>' + escapeHtml(sheet.title[lang]) + '</h1>')
+        expect(html).toContain('<p class="summary">' + escapeHtml(sheet.summary[lang]) + '</p>')
+
+        let headCells = 0
+        let rows = 0
+        for (const block of sheet.blocks) {
+          expect(html, 'блок не отрендерен в ' + page.urlPath).toContain(renderCheatBlock(block, lang))
+          if (block.type === 'table') {
+            if (block.caption?.[lang]) expect(html).toContain('<h2>' + escapeHtml(block.caption[lang]) + '</h2>')
+            headCells += block.head[lang].length
+            rows += block.rows.length + 1
+            for (const row of block.rows) {
+              for (const cell of row) {
+                expect(html).toContain('<td>')
+                if (typeof cell === 'string') {
+                  expect(html).toContain('lang="kk">' + escapeHtml(cell) + '</span>')
+                } else {
+                  expect(html).toContain(escapeHtml(cell[lang]))
+                }
+              }
+            }
+          }
+          if (block.type === 'note') {
+            expect(html).toContain('<p class="note">' + escapeHtml(block.text[lang]) + '</p>')
+          }
+          if (block.type === 'list') {
+            for (const cell of block.items) {
+              if (typeof cell === 'string') expect(html).toContain('lang="kk">' + escapeHtml(cell) + '</span>')
+              else expect(html).toContain(escapeHtml(cell[lang]))
+            }
+          }
+        }
+        expect((html.match(/<th scope="col">/g) || []).length, 'заголовков таблиц в ' + page.urlPath).toBe(headCells)
+        expect((html.match(/<tr>/g) || []).length, 'строк таблиц в ' + page.urlPath).toBe(rows)
+
+        const appAnchors = extractAnchors(html)
+          .map((anchor) => resolveHref(page.urlPath, anchor.href))
+          .filter((url) => url.pathname === '/' && url.hash.startsWith('#/'))
+        expect(appAnchors.map((url) => url.hash)).toContain('#/cheats/' + sheet.id)
+
+        const prevHref = anchorByClass(html, 'prev')
+        const nextHref = anchorByClass(html, 'next')
+        if (index > 0) expect(resolveHref(page.urlPath, prevHref).pathname).toBe(prefix + '/cheats/' + ordered[index - 1].id + '/')
+        else expect(prevHref).toBeNull()
+        if (index + 1 < ordered.length) {
+          expect(resolveHref(page.urlPath, nextHref).pathname).toBe(prefix + '/cheats/' + ordered[index + 1].id + '/')
+        } else {
+          expect(nextHref).toBeNull()
+        }
+
+        const otherLang = lang === 'ru' ? 'en' : 'ru'
+        const switchTag = new RegExp('<a href="([^"]*)" hreflang="' + otherLang + '"').exec(html)
+        expect(switchTag, 'нет переключателя языка на ' + page.urlPath).toBeTruthy()
+        expect(resolveHref(page.urlPath, switchTag[1]).pathname).toBe(
+          (otherLang === 'en' ? '/en' : '') + '/cheats/' + sheet.id + '/',
+        )
+      }
+    }
+  })
+
+  it('списки: все разделы сгруппированы по уровням, с краткими описаниями', () => {
+    for (const lang of LANGS) {
+      const prefix = lang === 'en' ? '/en' : ''
+
+      const grammarPage = pagesByPath.get(prefix + '/grammar/')
+      const grammarHtml = grammarPage.html
+      expect(grammarHtml).toContain('<h1>' + (lang === 'ru' ? 'Грамматика казахского языка' : 'Kazakh grammar') + '</h1>')
+      const levelTitles = LEVELS.filter((level) => course.grammar.some((section) => section.level === level))
+      const headingPositions = levelTitles.map((level) => {
+        const marker = 'id="level-' + level + '">' + (lang === 'ru' ? 'Уровень ' : 'Level ') + level.toUpperCase() + '</h2>'
+        const position = grammarHtml.indexOf(marker)
+        expect(position, 'нет группы уровня ' + level + ' в ' + grammarPage.urlPath).toBeGreaterThan(-1)
+        return position
+      })
+      expect([...headingPositions].sort((a, b) => a - b)).toEqual(headingPositions)
+      for (const section of course.grammar) {
+        expect(grammarHtml).toContain(escapeHtml(section.title[lang]))
+        expect(grammarHtml).toContain('lang="kk">' + escapeHtml(section.kk) + '</span>')
+        expect(grammarHtml).toContain(escapeHtml(makeDescription(stripFrontMatter(readGrammar(section.id, lang)))))
+      }
+      expect((grammarHtml.match(/lang="kk"/g) || []).length).toBe(1 + course.grammar.length)
+
+      const cheatPage = pagesByPath.get(prefix + '/cheats/')
+      const cheatHtml = cheatPage.html
+      expect(cheatHtml).toContain('<h1>' + (lang === 'ru' ? 'Шпаргалки по казахскому языку' : 'Kazakh cheat sheets') + '</h1>')
+      const cheatLevels = LEVELS.filter((level) => cheatIndex.items.some((item) => item.level === level))
+      for (const level of cheatLevels) {
+        const marker = 'id="level-' + level + '">' + (lang === 'ru' ? 'Уровень ' : 'Level ') + level.toUpperCase() + '</h2>'
+        expect(cheatHtml.indexOf(marker), 'нет группы уровня ' + level + ' в ' + cheatPage.urlPath).toBeGreaterThan(-1)
+      }
+      for (const item of cheatIndex.items) {
+        expect(cheatHtml).toContain(escapeHtml(item.title[lang]))
+        expect(cheatHtml).toContain('lang="kk">' + escapeHtml(item.kk) + '</span>')
+        expect(cheatHtml).toContain(escapeHtml(item.summary[lang]))
+      }
+      expect((cheatHtml.match(/lang="kk"/g) || []).length).toBe(1 + cheatIndex.items.length)
+    }
+  })
+
+  it('ссылки списков ведут на страницы разделов', () => {
+    for (const page of site.pages) {
+      if (page.kind !== 'grammar-list' && page.kind !== 'cheat-list') continue
+      const prefix = page.lang === 'en' ? '/en' : ''
+      const anchors = extractAnchors(page.html)
+      const paths = new Set(anchors.map((anchor) => resolveHref(page.urlPath, anchor.href).pathname))
+      if (page.kind === 'grammar-list') {
+        for (const section of course.grammar) expect(paths.has(prefix + '/grammar/' + section.id + '/')).toBe(true)
+      } else {
+        for (const item of cheatIndex.items) expect(paths.has(prefix + '/cheats/' + item.id + '/')).toBe(true)
+      }
+      // Ссылка на интерактивный список в приложении.
+      const hashes = anchors.map((anchor) => resolveHref(page.urlPath, anchor.href)).map((url) => url.hash)
+      expect(hashes).toContain(page.kind === 'grammar-list' ? '#/grammar' : '#/cheats')
+    }
+  })
+})
+
+describe('sitemap.xml', () => {
+  it('является валидным XML и содержит главную, 4 списка и 96 страниц', () => {
+    expect(() => assertWellFormedXml(site.sitemap)).not.toThrow()
+    expect(site.sitemap.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
+    expect(site.sitemap).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
+    expect(site.sitemap).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"')
+
+    const urlBlocks = [...site.sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1])
+    const locs = urlBlocks.map((block) => /<loc>([^<]+)<\/loc>/.exec(block)?.[1] ?? '')
+    expect(locs.length).toBe(101)
+    expect(new Set(locs).size).toBe(101)
+    expect(locs).toContain(SITE_ORIGIN + '/')
+    expect(locs).toContain(SITE_ORIGIN + '/grammar/')
+    expect(locs).toContain(SITE_ORIGIN + '/en/grammar/')
+    expect(locs).toContain(SITE_ORIGIN + '/cheats/')
+    expect(locs).toContain(SITE_ORIGIN + '/en/cheats/')
+
+    const expected = new Set([SITE_ORIGIN + '/', ...site.pages.map((page) => page.canonical)])
+    expect(new Set(locs)).toEqual(expected)
+
+    // Никакого lastmod: дата сборки не является датой изменения страницы.
+    expect(site.sitemap).not.toContain('<lastmod')
+
+    // Языковые варианты для каждой страницы.
+    for (const page of site.pages) {
+      const block = urlBlocks.find((candidate) => candidate.includes('<loc>' + page.canonical + '</loc>'))
+      expect(block, 'нет записи для ' + page.canonical).toBeTruthy()
+      const alternates = [...block.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"\/>/g)].map(
+        (match) => [match[1], match[2]],
+      )
+      expect(Object.fromEntries(alternates)).toEqual(page.alternates)
+      expect(alternates.map(([hreflang]) => hreflang)).toEqual(['ru', 'en', 'x-default'])
+      expect(page.alternates['x-default']).toBe(page.alternates.ru)
+    }
+  })
+
+  it('проверка XML ловит сломанную разметку', () => {
+    expect(() => assertWellFormedXml('<urlset><url></urlset>')).toThrow()
+    expect(() => assertWellFormedXml('<urlset><loc>a & b</loc></urlset>')).toThrow()
+    expect(() => assertWellFormedXml('<a></a><b></b>')).toThrow()
+    expect(() => assertWellFormedXml('<a')).toThrow()
+    expect(() => assertWellFormedXml('<root><item id="1" id="2"/></root>')).toThrow()
+    expect(() => assertWellFormedXml('<root><item/></root>')).not.toThrow()
+  })
+})
+
+describe('generateSite', () => {
+  let outDir
+  let result
+
+  beforeAll(() => {
+    outDir = mkdtempSync(path.join(tmpdir(), 'kazakh-seo-'))
+    result = generateSite({ dataDir, outDir })
+  })
+
+  afterAll(() => {
+    rmSync(outDir, { recursive: true, force: true })
+  })
+
+  it('пишет 100 index.html, seo.css и sitemap.xml', () => {
+    const files = walkFiles(outDir)
+    expect(files.filter((file) => file.endsWith('/index.html')).length).toBe(100)
+    expect(files.sort()).toEqual(['seo.css', 'sitemap.xml', ...site.pages.map((page) => page.filePath)].sort())
+    expect(result.pages.length).toBe(100)
+    expect(result.files.length).toBe(102)
+  })
+
+  it('каждая страница не больше 60 КБ', () => {
+    for (const page of site.pages) {
+      const file = path.join(outDir, page.filePath)
+      expect(existsSync(file), page.filePath).toBe(true)
+      const size = statSync(file).size
+      expect(size, 'слишком большой файл ' + page.filePath + ': ' + size).toBeLessThanOrEqual(60 * 1024)
+      expect(size).toBeGreaterThan(2000)
+      expect(readFileSync(file, 'utf8')).toBe(page.html)
+    }
+  })
+
+  it('seo.css небольшой, поддерживает тёмную схему и печать', () => {
+    const css = readFileSync(path.join(outDir, CSS_FILE), 'utf8')
+    expect(Buffer.byteLength(css, 'utf8')).toBeLessThanOrEqual(12 * 1024)
+    expect(css).toContain('@media (prefers-color-scheme: dark)')
+    expect(css).toContain('color-scheme: light dark')
+    expect(css).toContain('@media print')
+    expect(css).not.toMatch(/url\(\s*['"]?https?:/)
+  })
+
+  it('относительные ссылки на стили и иконки разрешаются в файлы сборки', () => {
+    for (const page of site.pages) {
+      const html = readFileSync(path.join(outDir, page.filePath), 'utf8')
+      const stylesheet = /<link rel="stylesheet" href="([^"]*)">/.exec(html)?.[1] ?? ''
+      const cssPath = path.posix.normalize(path.posix.join(path.posix.dirname(page.filePath), stylesheet))
+      expect(cssPath, page.filePath).toBe(CSS_FILE)
+      expect(existsSync(path.join(outDir, cssPath))).toBe(true)
+
+      const icon = /<link rel="icon" type="image\/svg\+xml" href="([^"]*)">/.exec(html)?.[1] ?? ''
+      expect(path.posix.normalize(path.posix.join(path.posix.dirname(page.filePath), icon))).toBe('favicon.svg')
+      const touch = /<link rel="apple-touch-icon" href="([^"]*)">/.exec(html)?.[1] ?? ''
+      expect(path.posix.normalize(path.posix.join(path.posix.dirname(page.filePath), touch))).toBe('apple-touch-icon.png')
+    }
+  })
+
+  it('sitemap.xml на диске совпадает с моделью и валиден', () => {
+    const xml = readFileSync(path.join(outDir, 'sitemap.xml'), 'utf8')
+    expect(xml).toBe(site.sitemap)
+    expect(() => assertWellFormedXml(xml)).not.toThrow()
+    expect((xml.match(/<loc>/g) || []).length).toBe(101)
+  })
+})
