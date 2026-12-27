@@ -17,6 +17,7 @@ const readQuiz = (name: string): QuizFile =>
   JSON.parse(readFileSync(fileURLToPath(new URL('../../data/quiz/' + name, import.meta.url)), 'utf8')) as QuizFile
 
 const QUIZ_DIR = fileURLToPath(new URL('../../data/quiz/', import.meta.url))
+const QUIZ_FILES = readdirSync(QUIZ_DIR).filter((f) => f.endsWith('.json'))
 
 function taskOf(item: QuizItem): QuizTask {
   return { key: 'quiz-test', kind: 'quiz', stage: 'grammar', item }
@@ -62,8 +63,18 @@ function optionButtons(html: string): OptionButton[] {
 
 const hasKkClass = (attrs: string) => /class="[^"]*\bkk\b[^"]*"/.test(attrs)
 const hasLangKk = (attrs: string) => /\blang="kk"/.test(attrs)
+const hasAnyLang = (attrs: string) => /\blang=/.test(attrs)
 
-describe('викторина: lang="kk" и класс kk ставятся по каждому варианту', () => {
+/** Наборы вариантов квиза: казахский (ключ kk) или переведённый (ru + en). */
+type TrOptions = { ru: string[]; en: string[] }
+const isKkSet = (item: QuizItem): item is QuizItem & { options: { kk: string[] } } => 'kk' in item.options
+const isTrSet = (item: QuizItem): item is QuizItem & { options: TrOptions } => !('kk' in item.options)
+
+function itemOf<O extends QuizItem['options']>(options: O): QuizItem & { options: O } {
+  return { options, correct: 0, ru: { q: 'Вопрос', why: 'Пояснение' }, en: { q: 'Question', why: 'Explanation' } }
+}
+
+describe('викторина: разметка вариантов зависит от формы набора', () => {
   it('казахские буквы определяются, русские и цифры — нет', () => {
     for (const text of ['кітап туралы', 'Әке', 'сөз', 'Үй', 'қала', 'ғалым', 'ұстаз', 'өзен', 'һава']) {
       expect(hasKazakhLetters(text), text).toBe(true)
@@ -73,68 +84,98 @@ describe('викторина: lang="kk" и класс kk ставятся по �
     }
   })
 
-  it('postposition.json idx 1: русские варианты из options.kk не получают lang="kk" и класс kk', () => {
-    const item = readQuiz('postposition.json').items[1]
-    expect(item?.options).toHaveProperty('kk')
-    const buttons = optionButtons(render(item as QuizItem, 'ru'))
-    expect(buttons).toHaveLength(4)
-    expect(buttons.map((b) => b.text).sort()).toEqual([...((item as QuizItem).options as { kk: string[] }).kk].sort())
-    for (const b of buttons) {
-      expect(b.attrs, b.text).not.toMatch(/\blang=/)
-      expect(hasKkClass(b.attrs), b.text).toBe(false)
+  it('набор options.kk: класс kk у всех вариантов, lang="kk" — только у вариантов с казахскими буквами', () => {
+    // Смесь казахских слов, русских названий, цифр и кириллицы без казахских букв.
+    const item = itemOf({ kk: ['кітап туралы', 'родительный', '25', 'книга'] })
+    for (const lang of ['ru', 'en'] as const) {
+      const buttons = optionButtons(render(item, lang))
+      expect(buttons, lang).toHaveLength(4)
+      for (const b of buttons) {
+        expect(hasKkClass(b.attrs), lang + ': вес набора kk: ' + b.text).toBe(true)
+        expect(hasLangKk(b.attrs), lang + ': lang="kk" по буквам: ' + b.text).toBe(hasKazakhLetters(b.text))
+      }
+      // Русские значения в kk-наборе не читаются казахским голосом.
+      expect(buttons.filter((b) => !hasKazakhLetters(b.text)).every((b) => !hasAnyLang(b.attrs))).toBe(true)
     }
   })
 
-  it('EN-режим: русские значения options.kk тоже без lang="kk"', () => {
-    const item = readQuiz('postposition.json').items[1] as QuizItem
-    for (const b of optionButtons(render(item, 'en'))) {
-      expect(b.attrs, b.text).not.toMatch(/\blang=/)
-      expect(hasKkClass(b.attrs), b.text).toBe(false)
+  it('набор options.kk целиком казахский: все варианты получают класс kk и lang="kk"', () => {
+    const item = itemOf({ kk: ['кітап туралы', 'кітапқа туралы', 'кітапта туралы', 'кітаптың туралы'] })
+    for (const lang of ['ru', 'en'] as const) {
+      const buttons = optionButtons(render(item, lang))
+      expect(buttons, lang).toHaveLength(4)
+      for (const b of buttons) {
+        expect(hasKkClass(b.attrs), b.text).toBe(true)
+        expect(hasLangKk(b.attrs), b.text).toBe(true)
+      }
     }
   })
 
-  it('казахский набор (postposition.json idx 2) весь получает lang="kk" и класс kk', () => {
-    const item = readQuiz('postposition.json').items[2] as QuizItem
-    const buttons = optionButtons(render(item, 'ru'))
-    expect(buttons).toHaveLength(4)
-    for (const b of buttons) {
-      expect(hasLangKk(b.attrs), b.text).toBe(true)
-      expect(hasKkClass(b.attrs), b.text).toBe(true)
+  it('наборы options.ru/en с казахскими буквами в цитатах не размечаются: ни lang, ни класса kk', () => {
+    const item = itemOf({
+      ru: ['после «м», «н», «ң»', 'до урока', '-ып/-іп/-п'],
+      en: ['after «м», «н», «ң»', 'before the lesson', '-ып/-іп/-п'],
+    })
+    for (const lang of ['ru', 'en'] as const) {
+      const buttons = optionButtons(render(item, lang))
+      expect(buttons, lang).toHaveLength(3)
+      expect(buttons.map((b) => b.text).sort(), lang).toEqual(item.options[lang].slice().sort())
+      for (const b of buttons) {
+        expect(hasAnyLang(b.attrs), lang + ': lang у переведённого набора: ' + b.text).toBe(false)
+        expect(hasKkClass(b.attrs), lang + ': класс kk у переведённого набора: ' + b.text).toBe(false)
+      }
     }
   })
 
-  it('смешанный набор размечается по варианту, а не по ключу options.kk', () => {
-    const item: QuizItem = {
-      options: { kk: ['кітап туралы', 'родительный', '25', 'книга'] },
-      correct: 0,
-      ru: { q: 'Вопрос', why: 'Пояснение' },
-      en: { q: 'Question', why: 'Explanation' },
-    }
-    const buttons = optionButtons(render(item, 'ru'))
-    expect(buttons).toHaveLength(4)
-    for (const b of buttons) {
-      const kk = hasKazakhLetters(b.text)
-      expect(hasLangKk(b.attrs), b.text).toBe(kk)
-      expect(hasKkClass(b.attrs), b.text).toBe(kk)
-    }
-  })
-
-  it('все наборы options.kk из data/quiz: разметка совпадает с наличием казахских букв в варианте', () => {
+  it('все наборы options.kk из data/quiz (RU и EN): класс kk у всех вариантов, lang="kk" — по казахским буквам', () => {
+    let items = 0
     let sets = 0
-    for (const name of readdirSync(QUIZ_DIR).filter((f) => f.endsWith('.json'))) {
+    for (const name of QUIZ_FILES) {
       const file = readQuiz(name)
       file.items.forEach((item, idx) => {
-        if (!('kk' in item.options)) return
+        items += 1
+        if (!isKkSet(item)) return
         sets += 1
-        const buttons = optionButtons(render(item, 'ru'))
-        expect(buttons, name + ' idx ' + idx).toHaveLength(item.options.kk.length)
-        for (const b of buttons) {
-          const kk = hasKazakhLetters(b.text)
-          expect(hasLangKk(b.attrs), name + ' idx ' + idx + ': ' + b.text).toBe(kk)
-          expect(hasKkClass(b.attrs), name + ' idx ' + idx + ': ' + b.text).toBe(kk)
+        const where = name + ' idx ' + idx
+        const texts = item.options.kk.slice().sort()
+        for (const lang of ['ru', 'en'] as const) {
+          const buttons = optionButtons(render(item, lang))
+          expect(buttons, where + ' (' + lang + ')').toHaveLength(item.options.kk.length)
+          expect(buttons.map((b) => b.text).sort(), where + ' (' + lang + ')').toEqual(texts)
+          for (const b of buttons) {
+            expect(hasKkClass(b.attrs), where + ' класс kk: ' + b.text).toBe(true)
+            expect(hasLangKk(b.attrs), where + ' lang="kk": ' + b.text).toBe(hasKazakhLetters(b.text))
+          }
         }
       })
     }
+    expect(items).toBeGreaterThanOrEqual(112)
     expect(sets).toBeGreaterThanOrEqual(79)
+  })
+
+  it('все наборы options.ru/en из data/quiz (RU и EN): ни lang, ни класса kk у вариантов', () => {
+    let items = 0
+    let sets = 0
+    for (const name of QUIZ_FILES) {
+      const file = readQuiz(name)
+      file.items.forEach((item, idx) => {
+        items += 1
+        if (!isTrSet(item)) return
+        sets += 1
+        const where = name + ' idx ' + idx
+        for (const lang of ['ru', 'en'] as const) {
+          const expected = item.options[lang].slice().sort()
+          const buttons = optionButtons(render(item, lang))
+          expect(buttons, where + ' (' + lang + ')').toHaveLength(expected.length)
+          expect(buttons.map((b) => b.text).sort(), where + ' (' + lang + ')').toEqual(expected)
+          for (const b of buttons) {
+            expect(hasAnyLang(b.attrs), where + ' (' + lang + '): ' + b.text).toBe(false)
+            expect(hasKkClass(b.attrs), where + ' (' + lang + '): ' + b.text).toBe(false)
+          }
+        }
+      })
+    }
+    expect(items).toBeGreaterThanOrEqual(112)
+    expect(sets).toBeGreaterThanOrEqual(33)
   })
 })

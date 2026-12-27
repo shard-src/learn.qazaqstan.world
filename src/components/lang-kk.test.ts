@@ -119,12 +119,14 @@ describe('разметка lang="kk" в шпаргалках, на главно�
     expect(source).toContain('className="print-reveal text-caption text-muted-foreground" aria-hidden="true">')
   })
 
-  it('занятие: ChoiceView передаёт optionKk для казахских вариантов, QuizView размечает варианты по буквам', () => {
+  it('занятие: ChoiceView передаёт optionKk для казахских вариантов, QuizView различает казахский набор и переведённый', () => {
     const source = flat(read('../pages/Session.tsx'))
     expect(source).toContain('promptKk={!toKk} options={options} optionKk={toKk}')
-    expect(source).toContain('optionKk={hasKazakhLetters}')
-    // Ключ options.kk сам по себе не повод помечать весь набор как казахский (postposition.json idx 1 — русские значения).
-    expect(source).not.toContain("'kk' in task.item.options")
+    expect(source).toContain("const kkSet = 'kk' in task.item.options")
+    expect(source).toContain('optionKk={kkSet ? hasKazakhLetters : false}')
+    expect(source).toContain('optionKkSet={kkSet}')
+    // Форму набора определяет только эта строка: у ru/en-набора ключа kk нет, разметки быть не должно.
+    expect(source.match(/'kk' in task\.item\.options/g) ?? []).toHaveLength(1)
     // Остальные вызовы Options: казахские варианты уже с optionKk, переведённые — без него.
     expect(source).toContain('options={task.options.map((w) => w.kk)} optionKk')
     expect(source).toContain('<Options options={task.options.map((w) => w[lang].w)} correct=')
