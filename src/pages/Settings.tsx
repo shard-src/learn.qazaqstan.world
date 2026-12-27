@@ -43,10 +43,14 @@ interface Notice {
   text: string
 }
 
-/** Общий вид варианта в группах выбора (радио). */
+/**
+ * Общий вид варианта в группах выбора (радио). Зона нажатия — вся строка (min-h-11 ≥ 44 px),
+ * поэтому сам кружок RadioGroupItem 16 px помечен data-touch="exempt" (DESIGN.md, раздел 12).
+ * Фокус с клавиатуры виден на всей строке, а не только на кружке.
+ */
 function optionClass(active: boolean): string {
   return cn(
-    'flex min-h-11 cursor-pointer items-center gap-3 rounded-md border px-4 py-3',
+    'flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input px-4 py-3 has-[:focus-visible]:border-ring has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring',
     active ? 'border-primary bg-accent text-accent-foreground' : 'bg-card hover:bg-accent/60',
   )
 }
@@ -320,7 +324,7 @@ export function SettingsPage() {
             >
               {THEMES.map((mode) => (
                 <Label key={mode} htmlFor={`settings-theme-${mode}`} className={optionClass(state.theme === mode)}>
-                  <RadioGroupItem id={`settings-theme-${mode}`} value={mode} />
+                  <RadioGroupItem id={`settings-theme-${mode}`} value={mode} data-touch="exempt" />
                   <span className="font-medium">{t(`theme.${mode}`)}</span>
                 </Label>
               ))}
@@ -339,7 +343,7 @@ export function SettingsPage() {
             >
               {LANGS.map((code) => (
                 <Label key={code} htmlFor={`settings-lang-${code}`} className={optionClass(lang === code)}>
-                  <RadioGroupItem id={`settings-lang-${code}`} value={code} />
+                  <RadioGroupItem id={`settings-lang-${code}`} value={code} data-touch="exempt" />
                   <span className="font-medium">{t(`progress.lang.${code}`)}</span>
                 </Label>
               ))}
@@ -361,7 +365,7 @@ export function SettingsPage() {
             >
               {goalChoices(state.goal).map((n) => (
                 <Label key={n} htmlFor={`settings-goal-${n}`} className={optionClass(state.goal === n)}>
-                  <RadioGroupItem id={`settings-goal-${n}`} value={String(n)} />
+                  <RadioGroupItem id={`settings-goal-${n}`} value={String(n)} data-touch="exempt" />
                   <span className="num font-medium">{plural(n, 'common.answers')}</span>
                 </Label>
               ))}
@@ -407,7 +411,7 @@ export function SettingsPage() {
                 value={reminders.time}
                 onChange={handleTimeChange}
                 aria-describedby={quiet ? 'settings-reminders-quiet' : undefined}
-                className="h-11 w-36 text-base"
+                className="h-control-lg w-36"
               />
             </div>
             <div className="flex min-w-0 flex-col gap-3">
@@ -426,7 +430,7 @@ export function SettingsPage() {
                     htmlFor={`settings-reminders-day-${day}`}
                     className={optionClass(reminders.days === day)}
                   >
-                    <RadioGroupItem id={`settings-reminders-day-${day}`} value={day} />
+                    <RadioGroupItem id={`settings-reminders-day-${day}`} value={day} data-touch="exempt" />
                     <span className="font-medium">{t(`settings.reminders.days.${day}`)}</span>
                   </Label>
                 ))}
