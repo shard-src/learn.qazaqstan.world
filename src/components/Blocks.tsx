@@ -166,7 +166,7 @@ export function Blocks({ bank, answer, onChange, checked, marks, hidePunct, labe
             <button
               key={id}
               type="button"
-              className="word-block"
+              className="word-block min-w-touch"
               data-block={id}
               data-placed="true"
               data-affix={item.affix ? 'true' : undefined}
@@ -204,7 +204,7 @@ export function Blocks({ bank, answer, onChange, checked, marks, hidePunct, labe
             <button
               key={id}
               type="button"
-              className="word-block"
+              className="word-block min-w-touch"
               data-block={id}
               data-used={used ? 'true' : undefined}
               aria-label={item.text}
