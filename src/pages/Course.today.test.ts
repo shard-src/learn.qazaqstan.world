@@ -61,7 +61,13 @@ describe('главная: состояние блока «Сегодня»', () 
     expect(todayStateOf(state, NOW)).toBe('threat')
   })
 
-  it('пропуск 2+ дней обнуляет серию — return, главное действие — начать снова', () => {
+  it('день 2 после первого урока (серия 1) — обычный день: главное действие — продолжить урок', () => {
+    const state = blankState({ lastDay: YESTERDAY, streak: 1, days: { [YESTERDAY]: 10 } })
+    expect(todayStateOf(state, NOW)).toBe('normal')
+    expect(primaryActionOf('normal', true)).toBe('lesson')
+  })
+
+  it('пропуск 2+ дней обнуляет серию — return, главное действие — начать с тренировки', () => {
     const state = blankState({ lastDay: THREE_DAYS_AGO, streak: 5, days: { [THREE_DAYS_AGO]: 25 } })
     expect(daysSinceLastDay(THREE_DAYS_AGO, NOW)).toBe(3)
     expect(todayStateOf(state, NOW)).toBe('return')
@@ -201,6 +207,11 @@ describe('главная: разметка и тексты состояний', 
     expect(courseMessages['course.today.review'].ru.length).toBeGreaterThan(0)
     expect(courseMessages['course.today.restart'].ru).toContain('{n}')
     expect(courseMessages['course.today.restart'].en).toContain('{n}')
+    // L2: действие возврата говорит о тренировке, а не о сбросе «Начать заново» из «Прогресса».
+    expect(courseMessages['course.today.restart'].ru).toContain('тренировк')
+    expect(courseMessages['course.today.restart'].en).toContain('workout')
+    expect(courseMessages['course.today.restart'].ru).not.toMatch(/заново/i)
+    expect(courseMessages['course.today.restart'].en).not.toMatch(/start over|start again/i)
     expect(courseMessages['course.today.return'].ru).toContain('{n}')
     expect(courseMessages['course.today.return'].en).toContain('{n}')
     expect(courseMessages['course.today.return'].ru).not.toMatch(/пропустили|забросили|виноват/i)
@@ -208,5 +219,50 @@ describe('главная: разметка и тексты состояний', 
     expect(courseMessages['course.inWork'].en).toContain('{words}')
     expect(progressMessages['progress.summary.inWork'].ru).toContain('{words}')
     expect(progressMessages['progress.summary.inWork'].en).toContain('{words}')
+  })
+})
+
+describe('главная: правки пост-слиятельного ревью', () => {
+  it('I1: «В работе» и подсказка об уровне скрыты, пока нет ни одного ответа', () => {
+    const gateStart = courseSrc.indexOf('learned > 0 || inWork > 0 ? (')
+    expect(gateStart).toBeGreaterThanOrEqual(0)
+    const gateEnd = courseSrc.indexOf(') : null}', gateStart)
+    expect(gateEnd).toBeGreaterThan(gateStart)
+    const gated = courseSrc.slice(gateStart, gateEnd)
+    expect(gated).toContain("t('course.inWork'")
+    expect(gated).toContain("t('course.learnedHint')")
+  })
+
+  it('M2: сообщения о возврате и угрозе, а также счётчик повторения — в hero над сгибом, а не в «Сегодня»', () => {
+    const heroStart = courseSrc.indexOf('<section className="clay clay-raised')
+    const todayStart = courseSrc.indexOf('aria-labelledby="course-today-title"')
+    expect(heroStart).toBeGreaterThanOrEqual(0)
+    expect(todayStart).toBeGreaterThan(heroStart)
+    const hero = courseSrc.slice(heroStart, todayStart)
+    const today = courseSrc.slice(todayStart, courseSrc.indexOf('<section', todayStart + 20))
+    expect(hero).toContain('{threat ? (')
+    expect(hero).toContain('{returnAfterBreak ? (')
+    expect(hero).toContain('{dueCount > 0 ? (')
+    expect(today).not.toContain('{threat ? (')
+    expect(today).not.toContain('{returnAfterBreak ? (')
+    expect(today).not.toContain('{dueCount > 0 ? (')
+    // «Повторить» — компактная кнопка рядом со счётчиком, тач-цель не меньше 44 px.
+    expect(hero).toContain('className="min-h-touch shrink-0 px-2 text-primary"')
+  })
+
+  it('L3: сообщение о возврате и текст угрозы объявляются вспомогательным технологиям', () => {
+    for (const marker of ['{threat ? (', '{returnAfterBreak ? (']) {
+      const start = courseSrc.indexOf(marker)
+      expect(start).toBeGreaterThanOrEqual(0)
+      const tag = courseSrc.slice(start, courseSrc.indexOf('<span', start))
+      expect(tag).toContain('role="status"')
+    }
+  })
+
+  it('L6: «сегодня» пересчитывается в полночь и по возвращении на вкладку', () => {
+    expect(courseSrc).toContain('const [dayKey, setDayKey] = useState(() => todayKey())')
+    expect(courseSrc).toContain('const now = useMemo(() => Date.now(), [state, dayKey])')
+    expect(courseSrc).toContain("document.addEventListener('visibilitychange', onVisibility)")
+    expect(courseSrc).toContain('nextMidnight')
   })
 })

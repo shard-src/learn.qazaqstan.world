@@ -37,6 +37,8 @@ export interface DraftSpec {
   lessonIndex: number
   /** Режим тренировки; у урока null. */
   mode: string | null
+  /** «Повторить» с главной: «Карточки» только из слов к повторению; у обычных занятий не задано. */
+  due?: boolean
 }
 
 export interface SessionDraft {
@@ -88,7 +90,13 @@ export function draftPosition(index: number, total: number): number {
 
 /** Одно и то же ли это занятие. */
 export function sameSpec(a: DraftSpec, b: DraftSpec): boolean {
-  return a.kind === b.kind && a.catId === b.catId && a.lessonIndex === b.lessonIndex && a.mode === b.mode
+  return (
+    a.kind === b.kind &&
+    a.catId === b.catId &&
+    a.lessonIndex === b.lessonIndex &&
+    a.mode === b.mode &&
+    (a.due === true) === (b.due === true)
+  )
 }
 
 /**
@@ -246,7 +254,14 @@ function readSpec(value: unknown): DraftSpec | null {
   }
   if (value.kind === 'practice') {
     if (lessonIndex !== -1 || !isStr(value.mode) || !(PRACTICE_MODES as readonly string[]).includes(value.mode)) return null
-    return { kind: 'practice', catId: value.catId, lessonIndex: -1, mode: value.mode }
+    if (value.due !== undefined && typeof value.due !== 'boolean') return null
+    return {
+      kind: 'practice',
+      catId: value.catId,
+      lessonIndex: -1,
+      mode: value.mode,
+      ...(value.due === true ? { due: true } : {}),
+    }
   }
   return null
 }

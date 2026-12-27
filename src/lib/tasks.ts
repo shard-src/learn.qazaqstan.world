@@ -110,6 +110,8 @@ export interface TaskOptions {
   now?: number
   /** Слова ближайшего урока: из них «Тренировка дня» добирает новые слова. */
   nextLessonWords?: readonly Word[]
+  /** «Повторить» с главной: в «Карточках» только слова к повторению, без добора новых. */
+  due?: boolean
 }
 
 const CHOICE_SIZE = 4
@@ -122,6 +124,8 @@ const WEAK_CARDS = 2
 /** Тренировка дня: короткое занятие, 12–15 заданий (~ 3 минуты по 12 с на задание). */
 export const QUICK_MIN_TASKS = 12
 export const QUICK_MAX_TASKS = 15
+/** Сколько карточек-повторений максимум в сессии «Повторить» с главной. */
+export const REVIEW_MAX_TASKS = 20
 /** Сколько слов каждого вида берём в тренировку дня: к повторению, слабых и новых из урока. */
 const QUICK_DUE = 8
 const QUICK_WEAK = 4
@@ -778,6 +782,22 @@ function byLevelPool(mode: PracticeMode, words: readonly Word[], state: AppState
   return wordsForLevel(words, state, mode === 'quick' ? QUICK_WORDS_MIN : MIX_WORDS)
 }
 
+/**
+ * Слова для сессии «Повторить» с главной: только слова с ответами и наступившим сроком
+ * повторения, самые срочные первыми (как в dueIds), не больше REVIEW_MAX_TASKS.
+ * N ≤ лимита — ровно N карточек, N > лимита — лимит самых срочных; новые слова не добираются.
+ */
+function dueReviewIds(words: readonly Word[], state: AppState, now: number): string[] {
+  return words
+    .filter((w) => {
+      const s = state.words[w.id]
+      return !!s && s.n > 0 && s.due <= now
+    })
+    .sort((a, b) => state.words[a.id].due - state.words[b.id].due)
+    .slice(0, REVIEW_MAX_TASKS)
+    .map((w) => w.id)
+}
+
 export function practiceTasks(
   mode: PracticeMode,
   pool: Pool,
@@ -797,7 +817,10 @@ export function practiceTasks(
   if (mode === 'quick') return quickTasks(words, state, rng, opts, typable)
   if (mode === 'cards') {
     const byId = new Map(words.map((w) => [w.id, w] as const))
-    const ids = dueIds(state, words.map((w) => w.id), 20, undefined, rng)
+    // «Повторить» с главной: ровно слова к повторению, без добора новых.
+    const ids = opts.due
+      ? dueReviewIds(words, state, opts.now ?? Date.now())
+      : dueIds(state, words.map((w) => w.id), 20, undefined, rng)
     return ids.flatMap((id) => {
       const w = byId.get(id)
       return w ? [taskCard(w)] : []
