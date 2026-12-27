@@ -1,6 +1,6 @@
 import { CalendarPlus, CircleCheck, CircleX, Download, Info, RotateCcw, Trash, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react'
-import { useI18n } from '@/app/i18n'
+import { useI18n, type I18n } from '@/app/i18n'
 import { useStore } from '@/app/store'
 import { backupFileName, downloadText, exportFileName } from '@/components/download'
 import { goalChoices } from '@/components/progress/model'
@@ -20,11 +20,8 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { useSoundPrefs } from '@/lib/audio'
-import { ICS_FILE_NAME, buildReminderIcs } from '@/lib/ics'
 import {
   REMINDERS_CHANGED_EVENT,
-  isQuietTime,
-  nextReminderAt,
   readLastNotified,
   readReminders,
   writeReminders,
@@ -36,16 +33,24 @@ import type { SoundRate } from '@/lib/prefs'
 import { getPwaState, isIosSafari, isStandaloneApp, promptInstall, subscribePwaState } from '@/pwa/controller'
 import type { Lang, ThemeMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import {
+  calendarReminderNotice,
+  installBlockState,
+  nextReminderHint,
+  reminderTimeChange,
+  remindersView,
+  resolveNotificationToggle,
+  type InstallBlockState,
+  type Notice,
+  type RemindersView,
+} from './settings-state'
 
 const THEMES: readonly ThemeMode[] = ['auto', 'light', 'dark']
 const LANGS: readonly Lang[] = ['ru', 'en']
 const DAYS: readonly ReminderDays[] = ['daily', 'weekdays', 'weekends']
 const SOUND_RATES: readonly SoundRate[] = [0.8, 1]
 
-interface Notice {
-  kind: 'ok' | 'error'
-  text: string
-}
+type Translate = I18n['t']
 
 /**
  * Общий вид варианта в группах выбора (радио). Зона нажатия — вся строка (min-h-11 ≥ 44 px),
@@ -75,24 +80,6 @@ function notificationsSupported(): boolean {
 
 function permissionNow(): NotificationPermission | 'unsupported' {
   return notificationsSupported() ? Notification.permission : 'unsupported'
-}
-
-export type InstallBlockState = 'button' | 'ios-hint' | 'hidden'
-
-/**
- * Что показать в блоке «Приложение на устройстве»: кнопку при отложенном предложении
- * браузера, подсказку про меню Safari на iOS или ничего. Установленное приложение (standalone)
- * и браузеры без предложения блок не показывают — не обещаем того, что браузер не умеет.
- */
-export function installBlockState(input: {
-  installAvailable: boolean
-  standalone: boolean
-  iosSafari: boolean
-}): InstallBlockState {
-  if (input.standalone) return 'hidden'
-  if (input.installAvailable) return 'button'
-  if (input.iosSafari) return 'ios-hint'
-  return 'hidden'
 }
 
 function formatMoment(lang: Lang, ms: number): string {
@@ -135,6 +122,188 @@ function NoticeLine({ notice }: { notice: Notice | null }) {
   )
 }
 
+export interface RemindersSectionProps {
+  t: Translate
+  reminders: ReminderSettings
+  view: RemindersView
+  nextText: string | null
+  notice: Notice | null
+  onTimeChange: (event: ChangeEvent<HTMLInputElement>) => void
+  onDaysChange: (days: ReminderDays) => void
+  onCalendar: () => void
+  onToggle: (checked: boolean) => void
+}
+
+/** Раздел «Напоминания»: время, дни, файл календаря и уведомление в браузере. Без хуков — проверяется рендером. */
+export function RemindersSection({
+  t,
+  reminders,
+  view,
+  nextText,
+  notice,
+  onTimeChange,
+  onDaysChange,
+  onCalendar,
+  onToggle,
+}: RemindersSectionProps) {
+  const { quiet, calendarDisabled, browserVisible, notificationOn, alert } = view
+  return (
+    <section aria-labelledby="settings-reminders-title">
+      <h2 id="settings-reminders-title" className="text-title">
+        {t('settings.reminders.title')}
+      </h2>
+      <p className="mt-1 max-w-prose text-muted-foreground">{t('settings.reminders.lead')}</p>
+      <div className="clay mt-4 flex flex-col gap-3 p-4 sm:gap-6 sm:p-6">
+        <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:gap-8">
+          <div className="flex flex-col items-start gap-2">
+            <label htmlFor="settings-reminders-time" className="text-heading">
+              {t('settings.reminders.time')}
+            </label>
+            <Input
+              id="settings-reminders-time"
+              type="time"
+              value={reminders.time}
+              onChange={onTimeChange}
+              aria-describedby={quiet ? 'settings-reminders-quiet' : undefined}
+              className="h-control-lg w-36"
+            />
+          </div>
+          <div className="flex min-w-0 flex-col gap-2 sm:gap-3">
+            <h3 id="settings-reminders-days-label" className="text-heading">
+              {t('settings.reminders.days')}
+            </h3>
+            <RadioGroup
+              aria-labelledby="settings-reminders-days-label"
+              value={reminders.days}
+              onValueChange={(value) => onDaysChange(value as ReminderDays)}
+              className="grid gap-2 sm:grid-cols-3"
+            >
+              {DAYS.map((day) => (
+                <Label
+                  key={day}
+                  htmlFor={`settings-reminders-day-${day}`}
+                  className={optionClass(reminders.days === day)}
+                >
+                  <RadioGroupItem id={`settings-reminders-day-${day}`} value={day} data-touch="exempt" />
+                  <span className="font-medium">{t(`settings.reminders.days.${day}`)}</span>
+                </Label>
+              ))}
+            </RadioGroup>
+          </div>
+        </div>
+
+        {quiet ? (
+          <p
+            id="settings-reminders-quiet"
+            className="rise flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft px-4 py-3 text-caption"
+          >
+            <Info className="mt-1 size-4 shrink-0 text-warning" aria-hidden="true" />
+            <span>{t('settings.reminders.quiet')}</span>
+          </p>
+        ) : null}
+
+        {/* Календарь — выше уведомлений в браузере: это единственный канал, который работает при закрытом приложении. */}
+        <div className="flex flex-col gap-3 border-t pt-3 sm:pt-6">
+          <h3 className="text-heading">{t('settings.reminders.calendar.title')}</h3>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full sm:w-auto"
+              disabled={calendarDisabled}
+              onClick={onCalendar}
+            >
+              <CalendarPlus className="size-4" aria-hidden="true" />
+              {t('settings.reminders.calendar.add')}
+            </Button>
+          </div>
+          <p className="max-w-prose text-caption text-muted-foreground">{t('settings.reminders.calendar.hint')}</p>
+          <div aria-live="polite" role="status">
+            <NoticeLine notice={notice} />
+          </div>
+        </div>
+
+        {browserVisible ? (
+          <div className="flex flex-col gap-3 border-t pt-3 sm:pt-6">
+            <h3 className="text-heading">{t('settings.reminders.browser.title')}</h3>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <label htmlFor="settings-reminders-enabled" className="cursor-pointer font-medium">
+                  {t('settings.reminders.browser.label')}
+                </label>
+                <p id="settings-reminders-enabled-hint" className="mt-1 text-caption text-muted-foreground">
+                  {t('settings.reminders.browser.hint')}
+                </p>
+              </div>
+              <label
+                htmlFor="settings-reminders-enabled"
+                className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center"
+              >
+                <Switch
+                  id="settings-reminders-enabled"
+                  checked={notificationOn}
+                  aria-describedby="settings-reminders-enabled-hint"
+                  onCheckedChange={onToggle}
+                />
+              </label>
+            </div>
+            {alert !== null ? (
+              <p
+                role="alert"
+                className="rise flex items-start gap-2 rounded-md border border-destructive/40 bg-danger-soft px-4 py-3 text-caption"
+              >
+                <CircleX className="mt-1 size-4 shrink-0 text-destructive" aria-hidden="true" />
+                <span>
+                  {alert === 'denied'
+                    ? t('settings.reminders.browser.denied')
+                    : t('settings.reminders.browser.dismissed')}
+                </span>
+              </p>
+            ) : null}
+            <div aria-live="polite" role="status">
+              {nextText !== null ? (
+                <p className="text-caption text-muted-foreground">{nextText}</p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  )
+}
+
+export interface InstallSectionProps {
+  t: Translate
+  state: InstallBlockState
+}
+
+/** Блок «Приложение на устройстве»: кнопка установки, подсказка iOS или скрыт. Без хуков — проверяется рендером. */
+export function InstallSection({ t, state }: InstallSectionProps) {
+  if (state === 'hidden') return null
+  return (
+    <section aria-labelledby="settings-install-title">
+      <h2 id="settings-install-title" className="text-title">
+        {t('settings.install.title')}
+      </h2>
+      <div className="clay mt-4 flex flex-col gap-4 p-4 sm:p-6">
+        {state === 'button' ? (
+          <>
+            <p className="max-w-prose text-muted-foreground">{t('settings.install.lead')}</p>
+            <div>
+              <Button type="button" className="w-full sm:w-auto" onClick={() => void promptInstall()}>
+                <Download className="size-4" aria-hidden="true" />
+                {t('settings.install.action')}
+              </Button>
+            </div>
+          </>
+        ) : (
+          <p className="max-w-prose text-muted-foreground">{t('settings.install.iosHint')}</p>
+        )}
+      </div>
+    </section>
+  )
+}
+
 /**
  * Страница «Настройки»: оформление, цель дня, пунктуация, напоминания и резервная копия.
  * Перенесена из блока настроек и данных на странице «Прогресс».
@@ -143,7 +312,7 @@ export function SettingsPage() {
   const { state, update, setLang, setTheme, reset, importState, restoreBackup } = useStore()
   const { lang, t, plural } = useI18n()
   const sound = useSoundPrefs()
-  const pwa = useSyncExternalStore(subscribePwaState, getPwaState)
+  const pwa = useSyncExternalStore(subscribePwaState, getPwaState, getPwaState)
 
   const [iosSafari] = useState(() =>
     typeof navigator === 'undefined' ? false : isIosSafari(navigator.userAgent, navigator.maxTouchPoints ?? 0),
@@ -217,69 +386,53 @@ export function SettingsPage() {
   /** Включение уведомлений спрашивает разрешение у браузера; без него напоминание не включаем. */
   async function handleEnabledChange(checked: boolean) {
     setReminderNotice(null)
-    if (!supported) return
-    if (!checked) {
-      setAskResult(null)
-      saveReminders({ ...reminders, enabled: false })
-      return
-    }
-    let result: NotificationPermission = Notification.permission
-    if (result === 'default') {
-      try {
-        result = await Notification.requestPermission()
-      } catch {
-        result = Notification.permission
-      }
-    }
-    setPermission(result)
-    if (result === 'granted') {
-      setAskResult(null)
-      saveReminders({ ...reminders, enabled: true })
-    } else {
-      setAskResult(result === 'denied' ? 'denied' : 'dismissed')
-      saveReminders({ ...reminders, enabled: false })
-    }
+    const outcome = await resolveNotificationToggle({
+      supported,
+      checked,
+      readPermission: () => Notification.permission,
+      requestPermission: () => Notification.requestPermission(),
+    })
+    if (!outcome) return
+    if (outcome.permission !== undefined) setPermission(outcome.permission)
+    setAskResult(outcome.askResult)
+    saveReminders({ ...reminders, enabled: outcome.enabled })
   }
 
   function handleTimeChange(event: ChangeEvent<HTMLInputElement>) {
-    const value = event.target.value
-    // Пустое или недописанное время не сохраняем: поле вернётся к прежнему значению.
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return
-    saveReminders({ ...reminders, time: value })
+    const next = reminderTimeChange(reminders, event.target.value)
+    if (!next) return
+    saveReminders(next)
   }
 
   /** Скачивает файл календаря с повторяющимся напоминанием за 10 минут. */
   function handleCalendar() {
     setReminderNotice(null)
-    const ics = buildReminderIcs(
-      { ...reminders, enabled: true },
-      {
+    setReminderNotice(
+      calendarReminderNotice({
+        reminders,
+        now: Date.now(),
         title: t('settings.reminders.calendar.eventTitle'),
         description: t('settings.reminders.calendar.eventDescription'),
-        now: Date.now(),
-      },
+        failedText: t('settings.reminders.calendar.failed'),
+        downloadedText: t('settings.reminders.calendar.downloaded'),
+      }),
     )
-    if (!ics) {
-      setReminderNotice({ kind: 'error', text: t('settings.reminders.calendar.failed') })
-      return
-    }
-    downloadText(ics, ICS_FILE_NAME, 'text/calendar;charset=utf-8')
-    setReminderNotice({ kind: 'ok', text: t('settings.reminders.calendar.downloaded') })
   }
 
-  const quiet = isQuietTime(reminders.time)
-  const notificationOn = reminders.enabled && permission === 'granted'
+  const view = remindersView({ supported, permission, askResult, reminders })
   // Ближайшее уведомление для подсказки: учитывает цель дня и сегодняшнюю отметку.
-  const nextAt = (() => {
-    if (!notificationOn || quiet) return null
-    const now = Date.now()
-    const today = todayKey(now)
-    const goalDone = todayCount(state, now) >= state.goal
-    return nextReminderAt(reminders, now, {
-      lastNotified: readLastNotified(storageOrNull()),
-      goalMet: (key) => key === today && goalDone,
-    })
-  })()
+  const now = Date.now()
+  const nextAt = nextReminderHint({
+    reminders,
+    notificationOn: view.notificationOn,
+    quiet: view.quiet,
+    now,
+    today: todayKey(now),
+    lastNotified: readLastNotified(storageOrNull()),
+    goalDone: todayCount(state, now) >= state.goal,
+  })
+  const nextText =
+    nextAt !== null ? t('settings.reminders.browser.next', { when: formatNext(lang, nextAt) }) : null
 
   /** Скачивает текущий прогресс в JSON-файл с датой в имени. */
   function handleExport() {
@@ -339,10 +492,6 @@ export function SettingsPage() {
     else setBackupNotice({ kind: 'error', text: t('settings.backup.saveFailed') })
   }
 
-  const blocked =
-    permission === 'denied' ||
-    (permission !== 'granted' && (askResult === 'dismissed' || reminders.enabled))
-
   return (
     <div className="flex flex-col gap-8">
       <header>
@@ -351,153 +500,20 @@ export function SettingsPage() {
       </header>
 
       {/* 1. Напоминания — первыми: файл .ics и уведомление в браузере видны с первого экрана. */}
-      <section aria-labelledby="settings-reminders-title">
-        <h2 id="settings-reminders-title" className="text-title">
-          {t('settings.reminders.title')}
-        </h2>
-        <p className="mt-1 max-w-prose text-muted-foreground">{t('settings.reminders.lead')}</p>
-        <div className="clay mt-4 flex flex-col gap-3 p-4 sm:gap-6 sm:p-6">
-          <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:gap-8">
-            <div className="flex flex-col items-start gap-2">
-              <label htmlFor="settings-reminders-time" className="text-heading">
-                {t('settings.reminders.time')}
-              </label>
-              <Input
-                id="settings-reminders-time"
-                type="time"
-                value={reminders.time}
-                onChange={handleTimeChange}
-                aria-describedby={quiet ? 'settings-reminders-quiet' : undefined}
-                className="h-control-lg w-36"
-              />
-            </div>
-            <div className="flex min-w-0 flex-col gap-2 sm:gap-3">
-              <h3 id="settings-reminders-days-label" className="text-heading">
-                {t('settings.reminders.days')}
-              </h3>
-              <RadioGroup
-                aria-labelledby="settings-reminders-days-label"
-                value={reminders.days}
-                onValueChange={(value) => saveReminders({ ...reminders, days: value as ReminderDays })}
-                className="grid gap-2 sm:grid-cols-3"
-              >
-                {DAYS.map((day) => (
-                  <Label
-                    key={day}
-                    htmlFor={`settings-reminders-day-${day}`}
-                    className={optionClass(reminders.days === day)}
-                  >
-                    <RadioGroupItem id={`settings-reminders-day-${day}`} value={day} data-touch="exempt" />
-                    <span className="font-medium">{t(`settings.reminders.days.${day}`)}</span>
-                  </Label>
-                ))}
-              </RadioGroup>
-            </div>
-          </div>
-
-          {quiet ? (
-            <p
-              id="settings-reminders-quiet"
-              className="rise flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft px-4 py-3 text-caption"
-            >
-              <Info className="mt-1 size-4 shrink-0 text-warning" aria-hidden="true" />
-              <span>{t('settings.reminders.quiet')}</span>
-            </p>
-          ) : null}
-
-          {/* Календарь — выше уведомлений в браузере: это единственный канал, который работает при закрытом приложении. */}
-          <div className="flex flex-col gap-3 border-t pt-3 sm:pt-6">
-            <h3 className="text-heading">{t('settings.reminders.calendar.title')}</h3>
-            <div>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={quiet}
-                onClick={handleCalendar}
-              >
-                <CalendarPlus className="size-4" aria-hidden="true" />
-                {t('settings.reminders.calendar.add')}
-              </Button>
-            </div>
-            <p className="max-w-prose text-caption text-muted-foreground">{t('settings.reminders.calendar.hint')}</p>
-            <div aria-live="polite" role="status">
-              <NoticeLine notice={reminderNotice} />
-            </div>
-          </div>
-
-          {supported ? (
-            <div className="flex flex-col gap-3 border-t pt-3 sm:pt-6">
-              <h3 className="text-heading">{t('settings.reminders.browser.title')}</h3>
-              <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <label htmlFor="settings-reminders-enabled" className="cursor-pointer font-medium">
-                    {t('settings.reminders.browser.label')}
-                  </label>
-                  <p id="settings-reminders-enabled-hint" className="mt-1 text-caption text-muted-foreground">
-                    {t('settings.reminders.browser.hint')}
-                  </p>
-                </div>
-                <label
-                  htmlFor="settings-reminders-enabled"
-                  className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center"
-                >
-                  <Switch
-                    id="settings-reminders-enabled"
-                    checked={notificationOn}
-                    aria-describedby="settings-reminders-enabled-hint"
-                    onCheckedChange={(checked) => void handleEnabledChange(checked)}
-                  />
-                </label>
-              </div>
-              {blocked ? (
-                <p
-                  role="alert"
-                  className="rise flex items-start gap-2 rounded-md border border-destructive/40 bg-danger-soft px-4 py-3 text-caption"
-                >
-                  <CircleX className="mt-1 size-4 shrink-0 text-destructive" aria-hidden="true" />
-                  <span>
-                    {permission === 'denied'
-                      ? t('settings.reminders.browser.denied')
-                      : t('settings.reminders.browser.dismissed')}
-                  </span>
-                </p>
-              ) : null}
-              <div aria-live="polite" role="status">
-                {nextAt !== null ? (
-                  <p className="text-caption text-muted-foreground">
-                    {t('settings.reminders.browser.next', { when: formatNext(lang, nextAt) })}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </section>
+      <RemindersSection
+        t={t}
+        reminders={reminders}
+        view={view}
+        nextText={nextText}
+        notice={reminderNotice}
+        onTimeChange={handleTimeChange}
+        onDaysChange={(days) => saveReminders({ ...reminders, days })}
+        onCalendar={handleCalendar}
+        onToggle={(checked) => void handleEnabledChange(checked)}
+      />
 
       {/* 2. Приложение на устройстве: кнопка при отложенном предложении браузера, подсказка в iOS Safari, иначе скрыто. */}
-      {installState !== 'hidden' ? (
-        <section aria-labelledby="settings-install-title">
-          <h2 id="settings-install-title" className="text-title">
-            {t('settings.install.title')}
-          </h2>
-          <div className="clay mt-4 flex flex-col gap-4 p-4 sm:p-6">
-            {installState === 'button' ? (
-              <>
-                <p className="max-w-prose text-muted-foreground">{t('settings.install.lead')}</p>
-                <div>
-                  <Button type="button" className="w-full sm:w-auto" onClick={() => void promptInstall()}>
-                    <Download className="size-4" aria-hidden="true" />
-                    {t('settings.install.action')}
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <p className="max-w-prose text-muted-foreground">{t('settings.install.iosHint')}</p>
-            )}
-          </div>
-        </section>
-      ) : null}
+      <InstallSection t={t} state={installState} />
 
       {/* 3. Основное: тема, язык, цель дня и скрытие знаков препинания. */}
       <section aria-labelledby="settings-general-title">

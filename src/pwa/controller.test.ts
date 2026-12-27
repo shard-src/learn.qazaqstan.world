@@ -232,28 +232,174 @@ describe('установка приложения: отложенное пред
 })
 
 describe('определение iOS Safari и standalone', () => {
-  const IPHONE_SAFARI =
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
   const IPAD_DESKTOP_UA =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
-  const CHROME_IOS =
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.0.0 Mobile/15E148 Safari/604.1'
-  const FIREFOX_IOS =
-    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/130.0 Mobile/15E148 Safari/605.1.15'
-  const ANDROID_CHROME =
-    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'
 
-  it('iPhone Safari и iPadOS с десктопным UA и касаниями — iOS Safari', () => {
-    expect(isIosSafari(IPHONE_SAFARI)).toBe(true)
-    expect(isIosSafari(IPAD_DESKTOP_UA, 5)).toBe(true)
+  /**
+   * Таблица реальных UA: подсказка «Поделиться → На экран „Домой“» показывается только
+   * в настоящем Safari на iOS/iPadOS. Сторонние браузеры, Opera Touch, in-app webview и
+   * generic webview не считаются iOS Safari, даже если содержат токен Safari/.
+   */
+  const UA_CASES: Array<{ label: string; ua: string; touch?: number; expected: boolean }> = [
+    {
+      label: 'iPhone Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      expected: true,
+    },
+    {
+      label: 'iPad Safari (мобильный UA)',
+      ua: 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+      expected: true,
+    },
+    {
+      label: 'iPod touch Safari',
+      ua: 'Mozilla/5.0 (iPod touch; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1',
+      expected: true,
+    },
+    {
+      label: 'iPadOS 13+ с десктопным UA и касаниями',
+      ua: IPAD_DESKTOP_UA,
+      touch: 5,
+      expected: true,
+    },
+    {
+      label: 'обычный Mac Safari без касаний',
+      ua: IPAD_DESKTOP_UA,
+      touch: 0,
+      expected: false,
+    },
+    {
+      label: 'Android Chrome',
+      ua: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
+      expected: false,
+    },
+    {
+      label: 'Android WebView (wv)',
+      ua: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36',
+      expected: false,
+    },
+    {
+      label: 'Chrome на iOS (CriOS)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0.0.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'Firefox на iOS (FxiOS)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/130.0 Mobile/15E148 Safari/605.1.15',
+      expected: false,
+    },
+    {
+      label: 'Edge на iOS (EdgiOS)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/130.0.2849.62 Mobile/15E148 Safari/605.1.15',
+      expected: false,
+    },
+    {
+      label: 'Opera на iOS (OPiOS)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1 OPIOS/4.0.0',
+      expected: false,
+    },
+    {
+      label: 'Opera Touch (OPT/)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1 OPT/4.2.1',
+      expected: false,
+    },
+    {
+      label: 'Яндекс Браузер на iOS (YaBrowser)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 YaBrowser/24.4.0.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'Google App на iOS (GSA/)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/350.0.710346494 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'DuckDuckGo на iOS',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1 DuckDuckGo/7',
+      expected: false,
+    },
+    {
+      label: 'Vivaldi на iOS',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1 Vivaldi/6.7',
+      expected: false,
+    },
+    {
+      label: 'Facebook in-app webview (FBAN/FBAV)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1 [FBAN/FBIOS;FBAV/460.0.0.49.109;FBBV/123456;FBDV/iPhone14,5]',
+      expected: false,
+    },
+    {
+      label: 'Instagram in-app webview',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1 Instagram 321.0.0.31.113',
+      expected: false,
+    },
+    {
+      label: 'Telegram in-app webview с токеном Telegram',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1 Telegram/10.14',
+      expected: false,
+    },
+    {
+      label: 'Telegram WKWebView (без Safari/Version)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+      expected: false,
+    },
+    {
+      label: 'WeChat in-app webview (MicroMessenger)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1 MicroMessenger/8.0.47',
+      expected: false,
+    },
+    {
+      label: 'LINE in-app webview',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1 Line/14.6.0',
+      expected: false,
+    },
+    {
+      label: 'TikTok in-app webview (BytedanceWebview)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 BytedanceWebview/d8a21c6',
+      expected: false,
+    },
+    {
+      label: 'TikTok in-app webview (musical_ly)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1 musical_ly_34.5.0',
+      expected: false,
+    },
+    {
+      label: 'Chrome на iOS с дополнительным Version/ (токен CriOS всё равно исключает)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 CriOS/130.0.0.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'generic WKWebView без Version/ (только Safari/)',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'webview с неизвестным хвостом после Safari/',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1 CustomApp/1.0',
+      expected: false,
+    },
+    {
+      label: 'generic webview с токеном wv',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1 wv',
+      expected: false,
+    },
+    {
+      label: 'пустая строка',
+      ua: '',
+      expected: false,
+    },
+  ]
+
+  it('iPhone/iPad/iPod Safari и iPadOS с десктопным UA и касаниями — iOS Safari', () => {
+    for (const item of UA_CASES.filter((c) => c.expected)) {
+      expect(isIosSafari(item.ua, item.touch ?? 0), item.label).toBe(true)
+    }
   })
 
-  it('обычный Mac, Android и другие браузеры на iOS — не iOS Safari', () => {
-    expect(isIosSafari(IPAD_DESKTOP_UA, 0)).toBe(false)
-    expect(isIosSafari(ANDROID_CHROME)).toBe(false)
-    expect(isIosSafari(CHROME_IOS)).toBe(false)
-    expect(isIosSafari(FIREFOX_IOS)).toBe(false)
-    expect(isIosSafari('')).toBe(false)
+  it('сторонние браузеры, Opera Touch, in-app и generic webview — не iOS Safari', () => {
+    for (const item of UA_CASES.filter((c) => !c.expected)) {
+      expect(isIosSafari(item.ua, item.touch ?? 0), item.label).toBe(false)
+    }
   })
 
   it('standalone: display-mode, navigator.standalone или ложь', () => {
