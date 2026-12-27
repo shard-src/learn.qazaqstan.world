@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
 import { GameEmpty } from '@/components/games/GameEmpty'
+import { KazakhText } from '@/components/grammar/kazakh'
 import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { Button } from '@/components/ui/button'
 import { pickWords } from '@/lib/games'
@@ -176,7 +177,7 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
         aria-atomic="true"
         className={cn('min-h-5 text-caption text-muted-foreground', state !== 'play' && 'sr-only')}
       >
-        {message}
+        <KazakhText text={message} />
       </p>
 
       {state !== 'play' ? (
