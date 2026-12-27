@@ -50,6 +50,16 @@ describe('checkAnswer', () => {
     expect(res.distance).toBe(1)
   })
 
+  it('close: чистое расхождение в пробелах — не опечатка', () => {
+    const missing = checkAnswer('сәлем әлем', 'сәлемәлем')
+    expect(missing.close).toBe(false)
+    const extra = checkAnswer('сәлем', 'сә лем')
+    expect(extra.ok).toBe(false)
+    expect(extra.close).toBe(false)
+    const misplaced = checkAnswer('сәлем әлем', 'сәл ем әлем')
+    expect(misplaced.close).toBe(false)
+  })
+
   it('дефис и пробел взаимозаменяемы; для дефисного эталона принимается и слитная форма', () => {
     expect(checkAnswer('аты-жөні', 'аты жөні').ok).toBe(true)
     expect(checkAnswer('аты-жөні', 'атыжөні').ok).toBe(true)
@@ -152,12 +162,55 @@ describe('explainAnswer: задания на ввод (type)', () => {
     const missing = explainAnswer(typeTask('сәлем әлем'), 'сәлемәлем')
     expect(missing.kind).toBe('space')
     expect(missing.space).toBe('missing')
+    expect(missing.close).toBe(false)
     const extra = explainAnswer(typeTask('сәлем'), 'сә лем')
     expect(extra.kind).toBe('space')
     expect(extra.space).toBe('extra')
     const misplaced = explainAnswer(typeTask('сәлем әлем'), 'сәл ем әлем')
     expect(misplaced.kind).toBe('space')
     expect(misplaced.space).toBe('misplaced')
+  })
+
+  it('озвончение основы: п/к/қ остаются в основе, а не в окончании', () => {
+    const cases: Array<[string, string, string, string]> = [
+      ['Сұрақ', 'Сұрағы', 'ы', 'possessive'],
+      ['Жауап', 'Жауабы', 'ы', 'possessive'],
+      ['Жауап', 'Жауабым', 'ым', 'possessive'],
+      ['Жауап', 'Жауабыңыз', 'ыңыз', 'possessive'],
+      ['Кітап', 'кітабы', 'ы', 'possessive'],
+      ['Кітап', 'кітабымыз', 'ымыз', 'possessive'],
+      ['Кітап', 'кітабын', 'ын', 'accusative'],
+      ['Мектеп', 'мектебі', 'і', 'possessive'],
+      ['Балалық', 'балалығың', 'ың', 'possessive'],
+    ]
+    for (const [word, answer, ending, grammar] of cases) {
+      const res = explainAnswer(typeTask(word), answer)
+      expect(res.ok).toBe(false)
+      expect(res.kind, word + ' → ' + answer).toBe('ending')
+      expect(res.ending, word + ' → ' + answer).toEqual({ right: '', wrong: ending })
+      expect(res.grammar, word + ' → ' + answer).toBe(grammar)
+      // согласная основы не попадает в нужное окончание
+      expect(res.ending?.right).toBe('')
+    }
+  })
+
+  it('озвончение основы в обратную сторону: форма в эталоне, словарное слово в ответе', () => {
+    const res = explainAnswer(typeTask('сұрағы'), 'сұрақ')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('ending')
+    expect(res.ending).toEqual({ right: 'ы', wrong: '' })
+    expect(res.grammar).toBe('possessive')
+    const twoForms = explainAnswer(typeTask('сұрағымыз'), 'сұрағың')
+    expect(twoForms.kind).toBe('ending')
+    expect(twoForms.ending).toEqual({ right: 'мыз', wrong: 'ң' })
+    expect(twoForms.grammar).toBe('possessive')
+  })
+
+  it('озвончение не превращает согласную основы в окончание', () => {
+    // «сұраған» — другое слово (причастие от сұрау), а не форма «сұрақ» с окончанием -ған
+    const res = explainAnswer(typeTask('сұрақ'), 'сұраған')
+    expect(res.kind).toBe('word')
+    expect(res.ending).toBeUndefined()
   })
 
   it('неверное окончание с разделом грамматики (дательный падеж)', () => {
@@ -314,6 +367,16 @@ describe('explainAnswer: cloze', () => {
     expect(res.kind).toBe('word')
     expect(res.ending).toBeUndefined()
     expect(res.close).toBe(false)
+  })
+
+  it('неверный вариант: форма того же слова с озвончением основы', () => {
+    const forms = [word('кітап'), word('кітабы'), word('дәптер')]
+    const res = explainAnswer(clozeTask(forms, 0), 1)
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('ending')
+    expect(res.ending).toEqual({ right: '', wrong: 'ы' })
+    expect(res.grammar).toBe('possessive')
+    expect(res.ending?.right).toBe('')
   })
 
   it('неверный вариант: опечатка в одну букву сохраняет kind typo и close', () => {

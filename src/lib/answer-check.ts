@@ -58,7 +58,7 @@ export interface AnswerCheckResult {
   actual: string
   /** Ответ набран в неверной раскладке: после перевода из латиницы совпадает с ожидаемым. */
   layout: boolean
-  /** Опечатка в одну букву: неверный ответ с расстоянием Левенштейна ≤ 1 (без layout), длина эталона ≥ 4. */
+  /** Опечатка в одну букву: неверный ответ с расстоянием Левенштейна ≤ 1 (без layout и без расхождения только в пробелах), длина эталона ≥ 4. */
   close: boolean
   /** Расстояние Левенштейна между нормализованными строками. */
   distance: number
@@ -68,7 +68,8 @@ export interface AnswerCheckResult {
  * Проверка введённого ответа. Равенство нормализованных строк по-прежнему решает, верен ли ответ;
  * для эталона из одного дефисного слова («аты-жөні») принимается и слитная форма («атыжөні»).
  * Флаги layout и close — дополнительные сведения: close только для эталона длины ≥ 4, потому что
- * у коротких слов разница в одну букву — это уже другое слово («ит» ≠ «ет»).
+ * у коротких слов разница в одну букву — это уже другое слово («ит» ≠ «ет»), и не при чистом
+ * расхождении в пробелах (пропущен, лишний или переставлен пробел).
  */
 export function checkAnswer(expected: string, answer: string): AnswerCheckResult {
   const exp = normalizeAnswer(expected)
@@ -79,6 +80,8 @@ export function checkAnswer(expected: string, answer: string): AnswerCheckResult
   const glued = (s: string): string => s.replace(/ /g, '')
   const ok = exp.length > 0 && (exp === act || (bareHyphen && glued(exp) === glued(act)))
   const distance = levenshtein(exp, act)
+  // Чистое расхождение в пробелах (пропущен, лишний или переставлен) — не опечатка в букве.
+  const spaceOnly = exp.length > 0 && glued(exp) === glued(act)
   const layout =
     !ok &&
     exp.length > 0 &&
@@ -86,7 +89,7 @@ export function checkAnswer(expected: string, answer: string): AnswerCheckResult
       const mapped = normalizeAnswer(mapLayout(answer, map))
       return mapped.length > 0 && mapped === exp
     })
-  const close = !ok && !layout && distance <= 1 && exp.length >= 4
+  const close = !ok && !layout && !spaceOnly && distance <= 1 && exp.length >= 4
   return { ok, expected: exp, actual: act, layout, close, distance }
 }
 
@@ -207,6 +210,36 @@ function normalizeText(s: string): string {
   return s.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ')
 }
 
+/** Озвончение конечной согласной основы перед гласной: п → б, к → г, қ → ғ. */
+const STEM_VOICING: Record<string, string> = { п: 'б', к: 'г', қ: 'ғ' }
+
+function isVoicingPair(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false
+  return STEM_VOICING[a] === b || STEM_VOICING[b] === a
+}
+
+interface EndingSplit {
+  /** Длина основы до окончаний. */
+  start: number
+  /** Окончание эталона. */
+  right: string
+  /** Окончание ответа. */
+  wrong: string
+}
+
+/**
+ * Делит пару на основу и расходящиеся окончания. Если первое расхождение — озвончение
+ * конечной согласной основы (сұрақ → сұрағы, кітап → кітабы), согласная остаётся в основе
+ * и в окончание не попадает.
+ */
+function endingSplit(expected: string, actual: string): EndingSplit {
+  let p = 0
+  while (p < expected.length && p < actual.length && expected[p] === actual[p]) p++
+  const voiced = isVoicingPair(expected[p], actual[p])
+  const start = voiced ? p + 1 : p
+  return { start, right: expected.slice(start), wrong: actual.slice(start) }
+}
+
 /**
  * Неверное окончание: общий префикс — основа, расходящиеся хвосты — окончания.
  * Окончанием считается только известная форма из словаря окончаний. При расстоянии 1
@@ -215,11 +248,8 @@ function normalizeText(s: string): string {
  * «қақпа → қақпашы» и «дәрігер → дәріхана» — «не то слово», а не «не то окончание».
  */
 function splitEnding(expected: string, actual: string, known: (s: string) => boolean, distance: number): EndingDiff | null {
-  let p = 0
-  while (p < expected.length && p < actual.length && expected[p] === actual[p]) p++
-  if (p < 2) return null
-  const right = expected.slice(p)
-  const wrong = actual.slice(p)
+  const { start, right, wrong } = endingSplit(expected, actual)
+  if (start < 2) return null
   if (!right && !wrong) return null
   if (right.length > 6 || wrong.length > 6) return null
   // Удвоенная последняя буква (сәлем → сәлемм) — опечатка, а не притяжательное -м.
@@ -283,13 +313,10 @@ function classify(expectedRaw: string, actualRaw: string, endingsMap: Map<string
   }
   // «Другая форма» — только если расхождение после общей основы является известным окончанием
   // (такие пары уже разобраны выше). Словообразовательные суффиксы и прочие слова — «не то слово».
-  let p = 0
-  while (p < chk.expected.length && p < chk.actual.length && chk.expected[p] === chk.actual[p]) p++
-  const right = chk.expected.slice(p)
-  const wrong = chk.actual.slice(p)
+  const { start, right, wrong } = endingSplit(chk.expected, chk.actual)
   const isEnding = (s: string): boolean => s.length > 0 && s.length <= 6 && endingsMap.has(s)
   const singleChar = chk.distance <= 1 && (right.length === 1 || wrong.length === 1)
-  const form = p >= 2 && !singleChar && (isEnding(right) || isEnding(wrong))
+  const form = start >= 2 && !singleChar && (isEnding(right) || isEnding(wrong))
   return { ...base, kind: form ? 'form' : 'word' }
 }
 

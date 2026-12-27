@@ -56,6 +56,28 @@ export const lesson = {
   'lesson.extra': { ru: 'Лишнее', en: 'Extra' },
   'lesson.answerIs': { ru: 'Ответ', en: 'Answer' },
   'lesson.quizWhy': { ru: 'Объяснение', en: 'Explanation' },
+
+  // Пояснение ошибки ввода и выбора (answer-check).
+  'lesson.issue.layout': {
+    ru: 'Похоже, ответ набран в другой раскладке — переключите клавиатуру на казахскую.',
+    en: 'Looks like the answer was typed in the wrong layout — switch the keyboard to Kazakh.',
+  },
+  'lesson.issue.typo': {
+    ru: 'Опечатка в одну букву — проверьте написание.',
+    en: 'A one-letter typo — check the spelling.',
+  },
+  'lesson.issue.space.missing': { ru: 'Пропущен пробел.', en: 'A space is missing.' },
+  'lesson.issue.space.extra': { ru: 'Лишний пробел.', en: 'There is an extra space.' },
+  'lesson.issue.space.misplaced': { ru: 'Пробел стоит не на том месте.', en: 'The space is in the wrong place.' },
+  'lesson.issue.ending': { ru: 'Не то окончание.', en: 'Wrong ending.' },
+  'lesson.issue.endingYours': { ru: 'ваше окончание', en: 'your ending' },
+  'lesson.issue.endingRight': { ru: 'нужное окончание', en: 'correct ending' },
+  'lesson.issue.noEnding': { ru: 'без окончания', en: 'no ending' },
+  'lesson.issue.form': { ru: 'Это другая форма слова.', en: 'That is a different form of the word.' },
+  'lesson.issue.word': { ru: 'Это не то слово.', en: 'That is not the right word.' },
+  'lesson.issue.translation': { ru: 'Это не тот перевод.', en: 'That is not the right translation.' },
+  'lesson.issue.choice': { ru: 'Ответ не распознан.', en: 'The answer was not recognized.' },
+  'lesson.issue.empty': { ru: 'Введите ответ.', en: 'Enter an answer.' },
   'lesson.summary.title': { ru: 'Занятие завершено', en: 'Session complete' },
   'lesson.summary.lessonDone': { ru: 'Урок {n} пройден', en: 'Lesson {n} complete' },
   'lesson.summary.accuracy': { ru: 'Точность', en: 'Accuracy' },
