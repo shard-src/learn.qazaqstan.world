@@ -313,9 +313,9 @@ function TestHeader({
           {t('test.exit')}
         </Button>
         {heading ? (
-          <h1 className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</h1>
+          <h1 className="min-w-[8rem] flex-1 text-sm font-medium leading-snug">{title}</h1>
         ) : (
-          <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</span>
+          <span className="min-w-[8rem] flex-1 text-sm font-medium leading-snug">{title}</span>
         )}
         <span
           className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
