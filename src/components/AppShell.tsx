@@ -1,4 +1,4 @@
-import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Star, Sun } from 'lucide-react'
+import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Star, Sun, Trophy } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Link, useRoute } from '@/app/router'
@@ -18,13 +18,16 @@ const NAV = [
   { to: '/grammar', key: 'nav.grammar', icon: GraduationCap },
   { to: '/cheats', key: 'nav.cheats', icon: FileText },
   { to: '/progress', key: 'nav.progress', icon: ChartColumn },
+  { to: '/achievements', key: 'nav.achievements', icon: Trophy },
 ] as const
 
 /** Нижняя панель на телефоне: основные разделы с подписями. */
 const PRIMARY_NAV = NAV.filter((item) => item.to === '/' || item.to === '/practice' || item.to === '/dict' || item.to === '/progress')
 
 /** Остальные разделы — в шторке «Ещё» на телефоне. */
-const MORE_NAV = NAV.filter((item) => item.to === '/levels' || item.to === '/games' || item.to === '/grammar' || item.to === '/cheats')
+const MORE_NAV = NAV.filter(
+  (item) => item.to === '/levels' || item.to === '/games' || item.to === '/grammar' || item.to === '/cheats' || item.to === '/achievements',
+)
 
 function isActive(path: string, to: string): boolean {
   return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
@@ -145,7 +148,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="hidden whitespace-nowrap font-semibold lg:inline xl:hidden">{t('app.name')}</span>
           </Link>
 
-          <nav aria-label={t('nav.label')} className="ml-auto hidden shrink-0 items-center gap-1 md:flex">
+          <nav aria-label={t('nav.label')} className="ml-auto hidden shrink-0 items-center gap-0.5 md:flex">
             {NAV.map((item) => {
               const Icon = item.icon
               const active = isActive(route.path, item.to)
@@ -158,7 +161,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={label}
                   title={label}
                   className={cn(
-                    'flex h-8 items-center gap-2 rounded-md px-2.5 text-sm font-medium whitespace-nowrap',
+                    'flex h-8 items-center gap-2 rounded-md px-2 text-sm font-medium whitespace-nowrap',
                     active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                   )}
                 >
