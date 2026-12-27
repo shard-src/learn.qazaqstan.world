@@ -14,6 +14,7 @@ import {
   isSkipWaitingMessage,
   navigationFetchTimeout,
   offlineNavigationAction,
+  pickNotificationClient,
   planCacheLists,
   selectCachesToDelete,
   serviceWorkerVersionHash,
@@ -401,6 +402,43 @@ describe('isAppShellUrl: адрес оболочки', () => {
     expect(isAppShellUrl('https://learn.example/sub/dative.html', scope)).toBe(false)
     expect(isAppShellUrl('https://learn.example/', scope)).toBe(false)
     expect(isAppShellUrl('https://other.example/sub/', scope)).toBe(false)
+  })
+})
+
+describe('pickNotificationClient: окно для фокуса при клике по уведомлению', () => {
+  const scope = 'https://learn.example/sub/'
+  const focus = () => undefined
+
+  it('выбирает первое окно в области действия', () => {
+    const first = { url: scope + 'index.html', focus }
+    const second = { url: scope + 'grammar/dative/', focus }
+    expect(pickNotificationClient([first, second], scope)).toBe(first)
+  })
+
+  it('пропускает окна вне области действия, чужих источников и без focus', () => {
+    const inside = { url: scope, focus }
+    expect(
+      pickNotificationClient(
+        [
+          { url: 'https://learn.example/other/', focus },
+          { url: 'https://other.example/sub/', focus },
+          { url: 'https://learn.example/submarine/', focus },
+          { url: 'битый адрес', focus },
+          null,
+          { url: scope },
+          inside,
+        ],
+        scope,
+      ),
+    ).toBe(inside)
+  })
+
+  it('без подходящих окон или с битым scope возвращает null', () => {
+    expect(pickNotificationClient([], scope)).toBeNull()
+    expect(pickNotificationClient(null, scope)).toBeNull()
+    expect(pickNotificationClient(undefined, scope)).toBeNull()
+    expect(pickNotificationClient([{ url: 'https://learn.example/', focus }], scope)).toBeNull()
+    expect(pickNotificationClient([{ url: scope, focus }], 'битый scope')).toBeNull()
   })
 })
 

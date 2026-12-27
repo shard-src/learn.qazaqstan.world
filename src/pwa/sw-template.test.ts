@@ -66,6 +66,11 @@ class FakeRequest {
 
 type FetchHandler = (url: string) => Promise<FakeResponse> | FakeResponse
 
+interface FakeWindowClient {
+  url: string
+  focus?: () => Promise<unknown>
+}
+
 interface SwHarnessOptions {
   version?: string
   precache?: string[]
@@ -74,6 +79,7 @@ interface SwHarnessOptions {
   fetch?: FetchHandler
   failOn?: string[]
   navigator?: Record<string, unknown>
+  windows?: FakeWindowClient[]
 }
 
 function contentTypeFor(url: string): string {
@@ -134,10 +140,24 @@ function createSw(options: SwHarnessOptions = {}) {
   }
   const handlers: Record<string, Array<(event: unknown) => void>> = {}
   let skipped = false
+  const windows = options.windows ?? []
+  const openWindowCalls: string[] = []
+  const matchAllCalls: Array<Record<string, unknown>> = []
   const self = {
     registration: { scope: SCOPE },
     navigator: options.navigator ?? { onLine: false },
-    clients: { claim: async () => undefined },
+    clients: {
+      claim: async () => undefined,
+      matchAll: async (query: Record<string, unknown> = {}) => {
+        matchAllCalls.push(query)
+        if (query.type !== undefined && query.type !== 'window') return []
+        return windows
+      },
+      openWindow: async (url: string) => {
+        openWindowCalls.push(url)
+        return null
+      },
+    },
     skipWaiting: () => {
       skipped = true
     },
@@ -201,12 +221,30 @@ function createSw(options: SwHarnessOptions = {}) {
     if (!box.response) throw new Error('fetch не перехвачен')
     return box.response
   }
+  // Клик по уведомлению: событие notificationclick с уведомлением и waitUntil.
+  const clickNotification = async (): Promise<{ closed: boolean }> => {
+    const notification = {
+      closed: false,
+      close: () => {
+        notification.closed = true
+      },
+    }
+    const waits: Array<Promise<unknown>> = []
+    for (const fn of handlers.notificationclick ?? []) {
+      fn({ notification, waitUntil: (p: Promise<unknown>) => waits.push(p) })
+    }
+    await Promise.all(waits)
+    return notification
+  }
   return {
     install: () => waitEvents('install'),
     activate: () => waitEvents('activate'),
     navigate,
     fetchAsset,
+    clickNotification,
     cacheMap,
+    openWindowCalls,
+    matchAllCalls,
     setFetch: (fn: FetchHandler) => {
       fetchHandler = fn
     },
@@ -321,5 +359,72 @@ describe('шаблон service worker: установка, навигация и
     expect(current?.get(SCOPE + 'index.html')?.body).toBe('<html>old</html>')
     expect(current?.get(SCOPE + 'assets/app.js')?.body).toBe('app')
     expect(sw.cacheMap.has(shellCacheName('old'))).toBe(false)
+  })
+})
+
+describe('шаблон service worker: клик по уведомлению напоминания', () => {
+  it('фокусирует уже открытое окно приложения и закрывает уведомление', async () => {
+    let focused = false
+    const sw = createSw({
+      windows: [
+        {
+          url: SCOPE + 'index.html',
+          focus: async () => {
+            focused = true
+          },
+        },
+      ],
+    })
+    const notification = await sw.clickNotification()
+    expect(focused).toBe(true)
+    expect(notification.closed).toBe(true)
+    expect(sw.openWindowCalls).toEqual([])
+    expect(sw.matchAllCalls).toEqual([{ type: 'window', includeUncontrolled: true }])
+  })
+
+  it('без открытых окон открывает приложение в корне области действия (подпапка), а не в /', async () => {
+    const sw = createSw({ windows: [] })
+    const notification = await sw.clickNotification()
+    expect(sw.openWindowCalls).toEqual([SCOPE])
+    expect(sw.openWindowCalls).not.toContain('https://learn.example/')
+    expect(notification.closed).toBe(true)
+  })
+
+  it('окна вне области действия и чужих источников не фокусируются — открывается приложение', async () => {
+    let focused = false
+    const sw = createSw({
+      windows: [
+        {
+          url: 'https://learn.example/other/',
+          focus: async () => {
+            focused = true
+          },
+        },
+        {
+          url: 'https://other.example/sub/',
+          focus: async () => {
+            focused = true
+          },
+        },
+      ],
+    })
+    await sw.clickNotification()
+    expect(focused).toBe(false)
+    expect(sw.openWindowCalls).toEqual([SCOPE])
+  })
+
+  it('если существующее окно не удалось сфокусировать, открывается новое окно приложения', async () => {
+    const sw = createSw({
+      windows: [
+        {
+          url: SCOPE,
+          focus: async () => {
+            throw new Error('focus failed')
+          },
+        },
+      ],
+    })
+    await sw.clickNotification()
+    expect(sw.openWindowCalls).toEqual([SCOPE])
   })
 })

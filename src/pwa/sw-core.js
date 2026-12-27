@@ -251,6 +251,38 @@ export function isSkipWaitingMessage(data) {
 }
 
 /**
+ * Окно для фокуса при клике по уведомлению: только клиенты в области действия service worker
+ * (сайт может стоять в подпапке, а matchAll с includeUncontrolled отдаёт все окна источника).
+ * Возвращает первый подходящий клиент с методом focus или null.
+ * @param {Array<{ url?: string, focus?: () => unknown } | null | undefined> | null | undefined} clients
+ * @param {string} scope
+ * @returns {{ url?: string, focus?: () => unknown } | null}
+ */
+export function pickNotificationClient(clients, scope) {
+  if (!Array.isArray(clients)) return null
+  let scopeUrl
+  try {
+    scopeUrl = new URL(scope)
+  } catch {
+    return null
+  }
+  const scopePath = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : scopeUrl.pathname + '/'
+  for (const client of clients) {
+    if (!client || typeof client.url !== 'string') continue
+    if (typeof client.focus !== 'function') continue
+    try {
+      const target = new URL(client.url)
+      if (target.origin !== scopeUrl.origin) continue
+      if (!target.pathname.startsWith(scopePath)) continue
+    } catch {
+      continue
+    }
+    return client
+  }
+  return null
+}
+
+/**
  * Убирает export из ESM-исходника, чтобы вставить его в классический service worker.
  * @param {string} source
  * @returns {string}

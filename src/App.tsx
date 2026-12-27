@@ -15,6 +15,7 @@ import {
   readLastNotified,
   readReminders,
 } from '@/lib/reminders'
+import { completeReminderShow, showReminderNotification, type ReminderNotifyEnv } from '@/lib/notify-sw'
 import { todayCount, todayKey } from '@/lib/store'
 import { CoursePage } from '@/pages/Course'
 
@@ -63,33 +64,6 @@ function remindersStorage(): Storage | null {
     return window.localStorage
   } catch {
     return null
-  }
-}
-
-/**
- * Показывает уведомление: напрямую через Notification, а если браузер не даёт создать его
- * (в Chrome для Android уведомления возможны только через service worker) — через
- * ServiceWorkerRegistration.showNotification. Возвращает true, если уведомление показано.
- */
-async function showReminder(title: string, options: NotificationOptions, onClose: () => void): Promise<boolean> {
-  try {
-    const notification = new Notification(title, options)
-    notification.onclick = () => {
-      window.focus()
-      notification.close()
-    }
-    notification.onclose = onClose
-    return true
-  } catch {
-    // Конструктор недоступен (Android) или браузер не дал показать — пробуем через service worker.
-  }
-  try {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false
-    const registration = await navigator.serviceWorker.ready
-    await registration.showNotification(title, options)
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -152,23 +126,36 @@ function ReminderWatcher() {
           schedule()
           return
         }
-        void showReminder(
-          tRef.current('settings.reminders.notification.title'),
+        // Показ ограничен по времени (таймаут ожидания готовности service worker), а schedule()
+        // в completeReminderShow вызывается всегда, в том числе при ошибке или таймауте показа:
+        // цепочка таймеров не зависает. День отмечается только при успешном показе.
+        const env: ReminderNotifyEnv = {
+          createNotification: (text, opts) => new Notification(text, opts),
+          serviceWorker: typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null,
+          focusWindow: () => window.focus(),
+        }
+        void completeReminderShow(
+          () =>
+            showReminderNotification(
+              tRef.current('settings.reminders.notification.title'),
+              {
+                body: tRef.current('settings.reminders.notification.body'),
+                tag: 'kazakh-trainer-reminder',
+                lang: langRef.current,
+              },
+              env,
+              () => schedule(),
+            ),
           {
-            body: tRef.current('settings.reminders.notification.body'),
-            tag: 'kazakh-trainer-reminder',
-            lang: langRef.current,
+            onShown: () => {
+              // День отмечаем только если уведомление действительно показано.
+              markNotified(remindersStorage(), day)
+              // Подсказка «Следующее напоминание» на странице настроек пересчитывается после показа.
+              window.dispatchEvent(new Event(REMINDERS_CHANGED_EVENT))
+            },
+            schedule,
           },
-          () => schedule(),
-        ).then((shown) => {
-          // День отмечаем только если уведомление действительно показано.
-          if (shown) {
-            markNotified(remindersStorage(), day)
-            // Подсказка «Следующее напоминание» на странице настроек пересчитывается после показа.
-            window.dispatchEvent(new Event(REMINDERS_CHANGED_EVENT))
-          }
-          schedule()
-        })
+        )
       }, Math.min(Math.max(0, at - Date.now()), MAX_TIMEOUT))
     }
 
