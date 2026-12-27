@@ -7,6 +7,7 @@ function read(rel: string): string {
 }
 
 const shellSrc = read('./AppShell.tsx')
+const headerMenuSrc = read('./shell/HeaderMenu.tsx')
 const toastSrc = read('./AchievementsToast.tsx')
 const css = read('../index.css')
 
@@ -86,13 +87,41 @@ describe('тач-цели шапки и вход в настройки', () => {
     expect(set.has('place-items-center')).toBe(true)
   })
 
-  it('на узких экранах плашка серии скрыта, чтобы шапка не переполнялась на 360 px', () => {
-    // Плашка серии: hidden до sm и flex с 640 px. Показ с 360 px (min-[360px]:flex) ломал раскладку.
+  it('на узких экранах и на планшете плашка серии скрыта, чтобы шапка не переполнялась', () => {
+    // Плашка серии: hidden до sm, снова скрыта на планшете (md–lg) и видна с lg. Показ с 360 px
+    // (min-[360px]:flex) ломал раскладку, а на 768–1023 место нужно навигации с подписями.
     const set = tagClasses(/<Link\s+to="\/progress"\s+className="([^"]+)"\s+title=\{`\$\{streakText\}/)
     expect(set.has('hidden')).toBe(true)
     expect(set.has('sm:flex')).toBe(true)
+    expect(set.has('md:hidden')).toBe(true)
+    expect(set.has('lg:flex')).toBe(true)
     expect(set.has('flex')).toBe(false)
     expect(tokens([...set].join(' ')).some((token) => /^min-\[.*\]:flex$/.test(token))).toBe(false)
+  })
+
+  it('настройки доступны из шапки в один клик: ссылка с доступным именем', () => {
+    const header = shellSrc.slice(shellSrc.indexOf('<header'), shellSrc.indexOf('</header>'))
+    expect(header).toContain('to="/settings"')
+    expect(header).toContain("aria-label={t('nav.settings')}")
+    expect(header).toContain('<Settings')
+    const set = tagClasses(
+      /<Link\s+to="\/settings"\s+aria-label=\{t\('nav\.settings'\)\}\s+title=\{t\('nav\.settings'\)\}\s+className="([^"]+)"/,
+    )
+    expect(set.has('hidden')).toBe(true)
+    expect(set.has('size-11')).toBe(true)
+    expect(set.has('place-items-center')).toBe(true)
+    expect(set.has('md:grid')).toBe(true)
+  })
+
+  it('навигация в шапке — текстовые подписи, без иконок; «Уровни» скрыты только до lg', () => {
+    expect(shellSrc).toMatch(
+      /const HEADER_NAV[^\n]*= \[[\s\S]*?\{ to: '\/', key: 'nav\.course' \}[\s\S]*?\{ to: '\/levels', key: 'nav\.levels', fromLg: true \}[\s\S]*?\{ to: '\/practice', key: 'nav\.practice' \}[\s\S]*?\{ to: '\/dict', key: 'nav\.dict' \}[\s\S]*?\{ to: '\/progress', key: 'nav\.progress' \}[\s\S]*?\]/,
+    )
+    const nav = shellSrc.slice(shellSrc.indexOf("<nav aria-label={t('nav.label')}"), shellSrc.indexOf('</nav>'))
+    expect(nav).toContain('{label}')
+    expect(nav).not.toContain('<Icon')
+    expect(nav).toContain('md:flex')
+    expect(shellSrc).toContain("item.fromLg && 'hidden lg:flex'")
   })
 
   it('настройки доступны из шторки «Ещё»', () => {
@@ -106,9 +135,34 @@ describe('индикатор заморозки в шапке', () => {
   it('состояния различаются формой значка, а не только цветом', () => {
     expect(shellSrc).toContain("data-freeze-state={freezeOk ? 'available' : 'used'}")
     expect(shellSrc).toMatch(/\{freezeOk \? null : \(/)
+    // Перечёркнутая снежинка показывает статус без текста до lg; с lg статус пишется словами.
     const slash = shellSrc.match(/data-freeze-slash="true"[\s\S]*?className="([^"]*)"/)
     expect(slash).not.toBeNull()
-    expect(slash?.[1]).toMatch(/\bsm:hidden\b/)
+    expect(slash?.[1]).toMatch(/\blg:hidden\b/)
+    expect(slash?.[1]).not.toMatch(/\bsm:hidden\b/)
+  })
+})
+
+describe('меню «Ещё» в шапке', () => {
+  it('построено на Radix DropdownMenu: кнопка-триггер, пункты-ссылки высотой 44 px', () => {
+    // aria-haspopup, aria-expanded, закрытие по Escape и возврат фокуса даёт Radix Trigger/Content.
+    expect(headerMenuSrc).toContain("import { DropdownMenu } from 'radix-ui'")
+    expect(headerMenuSrc).toContain('<DropdownMenu.Root>')
+    expect(headerMenuSrc).toContain('<DropdownMenu.Trigger asChild>')
+    expect(headerMenuSrc).toContain('<button')
+    expect(headerMenuSrc).toContain('type="button"')
+    expect(headerMenuSrc).toContain('<DropdownMenu.Content')
+    expect(headerMenuSrc).toContain('<DropdownMenu.Item')
+    expect(headerMenuSrc).toContain('asChild')
+    expect(headerMenuSrc).toContain('<Link to={item.to}')
+    expect(headerMenuSrc).toContain('min-h-11')
+    expect(headerMenuSrc).toContain('data-[highlighted]:bg-accent')
+    expect(headerMenuSrc).toContain("t('nav.more')")
+  })
+
+  it('в шапке меню содержит разделы вне основной строки и настройки', () => {
+    expect(shellSrc).toMatch(/const HEADER_MENU[^\n]*= \[[\s\S]*?to: '\/levels'[\s\S]*?to: '\/settings'[\s\S]*?\]/)
+    expect(shellSrc).toContain('<HeaderMenu items={menuItems} />')
   })
 })
 

@@ -1,9 +1,10 @@
-import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Settings, Snowflake, Star, Sun, Trophy } from 'lucide-react'
+import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Settings, Snowflake, Star, Sun, Trophy, type LucideIcon } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Link, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Ring } from '@/components/Ring'
+import { HeaderMenu, type HeaderMenuItem } from '@/components/shell/HeaderMenu'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { currentStreak, freezeDaysLeft, todayCount } from '@/lib/store'
 import type { Lang } from '@/lib/types'
@@ -24,7 +25,7 @@ const NAV = [
 /** Нижняя панель на телефоне: основные разделы с подписями. */
 const PRIMARY_NAV = NAV.filter((item) => item.to === '/' || item.to === '/practice' || item.to === '/dict' || item.to === '/progress')
 
-/** Настройки — в шторке «Ещё» на телефоне; на десктопе вход есть в шапке «Прогресса». */
+/** Настройки — в шторке «Ещё» на телефоне; на планшете и десктопе — отдельной кнопкой в шапке. */
 const SETTINGS_ITEM = { to: '/settings', key: 'nav.settings', icon: Settings } as const
 
 /** Остальные разделы — в шторке «Ещё» на телефоне. */
@@ -33,6 +34,28 @@ const MORE_NAV = [
     (item) => item.to === '/levels' || item.to === '/games' || item.to === '/grammar' || item.to === '/cheats' || item.to === '/achievements',
   ),
   SETTINGS_ITEM,
+]
+
+/**
+ * Горизонтальная навигация в шапке (md+): у каждого пункта видимая подпись на всех ширинах.
+ * На 768–1023 помещаются четыре основных раздела; «Уровни» добавляются с lg.
+ */
+const HEADER_NAV: readonly { to: string; key: string; fromLg?: boolean }[] = [
+  { to: '/', key: 'nav.course' },
+  { to: '/levels', key: 'nav.levels', fromLg: true },
+  { to: '/practice', key: 'nav.practice' },
+  { to: '/dict', key: 'nav.dict' },
+  { to: '/progress', key: 'nav.progress' },
+]
+
+/** Меню «Ещё» в шапке: разделы, не попавшие в основную строку, и настройки. */
+const HEADER_MENU: readonly { to: string; key: string; icon: LucideIcon; className?: string }[] = [
+  { to: '/levels', key: 'nav.levels', icon: Gauge, className: 'lg:hidden' },
+  { to: '/games', key: 'nav.games', icon: Gamepad2 },
+  { to: '/grammar', key: 'nav.grammar', icon: GraduationCap },
+  { to: '/cheats', key: 'nav.cheats', icon: FileText },
+  { to: '/achievements', key: 'nav.achievements', icon: Trophy },
+  { to: '/settings', key: 'nav.settings', icon: Settings },
 ]
 
 function isActive(path: string, to: string): boolean {
@@ -107,18 +130,18 @@ function Stats() {
           {today}/{state.goal}
         </span>
       </Link>
-      {/* Плашка серии показывается с 640 px: на 360 px вместе с зонами нажатия 44 px
-          она переполняла шапку и обрезала кнопку темы. */}
+      {/* Плашка серии показывается с 640 px и снова с 1024 px: на 360 px и на планшете
+          (768–1023) место в шапке нужно навигации с подписями. */}
       <Link
         to="/progress"
-        className="hidden h-8 items-center gap-1 rounded-full border bg-card px-1.5 text-caption sm:flex sm:gap-1.5 sm:px-2 xl:gap-1 xl:px-1.5"
+        className="hidden h-8 items-center gap-1 rounded-full border bg-card px-1.5 text-caption sm:flex sm:gap-1.5 sm:px-2 md:hidden lg:flex xl:gap-1 xl:px-1.5"
         title={`${streakText} · ${freezeText}`}
         aria-label={`${streakText} · ${freezeText}`}
       >
         <Flame className="size-4 text-gold" aria-hidden="true" />
         <span className="num font-medium">{streak}</span>
-        {/* На узких экранах статус заморозки различается и формой значка: доступна — снежинка,
-            использована — перечёркнутая снежинка; текст статуса добавляется с 640 px. */}
+        {/* Статус заморозки различается и формой значка: доступна — снежинка,
+            использована — перечёркнутая снежинка; текст статуса добавляется с 1024 px. */}
         <span
           className="relative inline-grid shrink-0 place-items-center"
           aria-hidden="true"
@@ -128,11 +151,11 @@ function Stats() {
           {freezeOk ? null : (
             <span
               data-freeze-slash="true"
-              className="pointer-events-none absolute top-1/2 left-1/2 h-[1.5px] w-[18px] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-muted-foreground sm:hidden"
+              className="pointer-events-none absolute top-1/2 left-1/2 h-[1.5px] w-[18px] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-muted-foreground lg:hidden"
             />
           )}
         </span>
-        <span className={cn('hidden text-caption sm:inline', freezeOk ? 'text-foreground' : 'text-muted-foreground')}>
+        <span className={cn('hidden text-caption lg:inline', freezeOk ? 'text-foreground' : 'text-muted-foreground')}>
           {freezeShort}
         </span>
       </Link>
@@ -158,6 +181,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const dark = useIsDark()
   const [moreOpen, setMoreOpen] = useState(false)
   const moreActive = MORE_NAV.some((item) => isActive(route.path, item.to))
+  const menuItems: HeaderMenuItem[] = HEADER_MENU.map((item) => ({
+    to: item.to,
+    key: item.key,
+    icon: item.icon,
+    className: item.className,
+    active: isActive(route.path, item.to),
+  }))
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -174,7 +204,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
 
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md print-hide">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 px-4 sm:gap-3 sm:px-6 xl:gap-2">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
           <Link
             to="/"
             aria-label={t('app.name')}
@@ -186,12 +216,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               Қ
             </span>
-            <span className="hidden whitespace-nowrap font-semibold lg:inline xl:hidden">{t('app.name')}</span>
+            <span className="hidden whitespace-nowrap font-semibold lg:inline">{t('app.name')}</span>
           </Link>
 
-          <nav aria-label={t('nav.label')} className="ml-auto hidden shrink-0 items-center gap-0.5 md:flex xl:gap-0">
-            {NAV.map((item) => {
-              const Icon = item.icon
+          <nav aria-label={t('nav.label')} className="ml-auto hidden min-w-0 items-center gap-0.5 md:flex">
+            {HEADER_NAV.map((item) => {
               const active = isActive(route.path, item.to)
               const label = t(item.key)
               return (
@@ -199,21 +228,20 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={item.to}
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
-                  aria-label={label}
-                  title={label}
                   className={cn(
-                    'flex h-8 items-center gap-2 rounded-md px-1.5 text-sm font-medium whitespace-nowrap xl:px-1 xl:tracking-tight',
-                    active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                    'flex h-9 items-center rounded-md px-2 text-label font-medium whitespace-nowrap hover:bg-accent/60 hover:text-foreground',
+                    active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground',
+                    item.fromLg && 'hidden lg:flex',
                   )}
                 >
-                  <Icon className="size-4 xl:hidden" aria-hidden="true" />
-                  <span className="hidden xl:inline">{label}</span>
+                  {label}
                 </Link>
               )
             })}
+            <HeaderMenu items={menuItems} />
           </nav>
 
-          <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-2 xl:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1 md:ml-2">
             <Stats />
             <LangSwitch />
             <button
@@ -225,6 +253,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               {dark ? <Moon className="size-4" aria-hidden="true" /> : <Sun className="size-4" aria-hidden="true" />}
             </button>
+            <Link
+              to="/settings"
+              aria-label={t('nav.settings')}
+              title={t('nav.settings')}
+              className="hidden size-11 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground md:grid"
+            >
+              <Settings className="size-4" aria-hidden="true" />
+            </Link>
           </div>
         </div>
       </header>

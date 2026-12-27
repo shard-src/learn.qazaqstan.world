@@ -5,10 +5,12 @@ import { useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
 import { useStore } from '@/app/store'
 import { NamedIcon } from '@/components/Icon'
-import { Onboarding } from '@/components/Onboarding'
+import { Onboarding, needsOnboarding } from '@/components/Onboarding'
 import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
 import { grammarRefsOf } from '@/components/grammar/list'
+import { LevelSwitch, defaultLevelTab, type LevelTab } from '@/components/home/LevelSwitch'
+import { topicLabel, topicName } from '@/components/home/topic'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { draftPosition, readDraft } from '@/lib/draft'
@@ -63,6 +65,14 @@ export function CoursePage() {
   const course = useCourse()
   const { state } = useStore()
   const { lang, t, plural } = useI18n()
+
+  // Онбординг показывает главную вместо hero: на первом экране остаётся ровно один главный CTA.
+  const [onboardingOpen, setOnboardingOpen] = useState(() => needsOnboarding(state))
+  // Вкладка уровней: выбранный уровень профиля, у новичка — A1; «Все уровни» — отдельный явный выбор.
+  const [levelTab, setLevelTab] = useState<LevelTab>(() => defaultLevelTab(state.level))
+  useEffect(() => {
+    setLevelTab(defaultLevelTab(state.level))
+  }, [state.level])
 
   const perCategory = course.lessonSize * course.lessonsPerCategory
   const totalWords = course.categories.length * perCategory
@@ -120,7 +130,7 @@ export function CoursePage() {
   if (draftValid && draft) {
     if (draft.spec.kind === 'lesson' && draftCat) {
       continueTo = '/lesson/' + draftCat.id + '/' + (draft.spec.lessonIndex + 1)
-      continueLabel = t('course.today.continueLesson', { n: draft.spec.lessonIndex + 1, cat: draftCat.name[lang] })
+      continueLabel = t('course.today.continueLesson', { n: draft.spec.lessonIndex + 1, cat: topicName(draftCat.name[lang]) })
       continueMeta = t('course.today.draftProgress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length })
     } else if (draft.spec.kind === 'practice' && draft.spec.mode) {
       continueTo = '/practice/' + draft.spec.mode + '/' + draft.spec.catId
@@ -129,75 +139,82 @@ export function CoursePage() {
     }
   } else if (next && nextCat) {
     continueTo = '/lesson/' + next.catId + '/' + (next.lessonIndex + 1)
-    continueLabel = t(started ? 'course.continue' : 'course.start', { n: next.lessonIndex + 1, cat: nextCat.name[lang] })
+    continueLabel = t(started ? 'course.continue' : 'course.start', { n: next.lessonIndex + 1, cat: topicName(nextCat.name[lang]) })
   }
 
+  const levelTabs = levelTab === 'all' ? LEVEL_IDS : [levelTab]
+
   return (
-    <div className="flex flex-col gap-8">
-      <Onboarding />
-
-      <section className="clay clay-raised grid gap-6 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8">
-        <div className="flex flex-col items-center gap-2">
-          <Ring value={learned} max={totalWords} label={t('course.learned')} valueClassName="text-title" />
-          <p className="text-caption text-muted-foreground">{t('course.learnedOf', { n: totalWords })}</p>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          <div>
-            <h1 className="text-display">{t('app.name')}</h1>
-            <p className="mt-1 text-muted-foreground">
-              {t('course.lead', {
-                cats: course.categories.length,
-                lessons: course.categories.length * course.lessonsPerCategory,
-                words: totalWords,
-              })}
-            </p>
+    <div className="flex flex-col gap-6">
+      {onboardingOpen ? (
+        <Onboarding onDone={() => setOnboardingOpen(false)} />
+      ) : (
+        <section className="clay clay-raised grid gap-6 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8">
+          <div className="flex flex-col items-center gap-2">
+            <Ring value={learned} max={totalWords} label={t('course.learned')} valueClassName="text-title" />
+            <p className="text-caption text-muted-foreground">{t('course.learnedOf', { n: totalWords })}</p>
           </div>
 
-          <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-            <span>{t('levels.current')}:</span>
-            {state.level ? (
-              <Badge variant="secondary">
-                {state.level.toUpperCase()} · {t('level.name.' + state.level)}
-              </Badge>
-            ) : (
-              <Link to="/levels" className="text-primary underline underline-offset-4">
-                {t('course.pickLevel')}
-              </Link>
-            )}
-          </p>
-
-          <div className="grid grid-cols-3 gap-3">
-            <StatTile value={`${accuracy(state)}%`} label={t('course.accuracy')} />
-            <StatTile value={streak} label={plural(streak, 'course.streakDays')} />
-            <StatTile value={`${today} / ${goal}`} label={t('course.goal')} />
-          </div>
-
-          {continueTo ? (
-            <div className="flex flex-col items-start gap-1">
-              <Button
-                size="lg"
-                className="h-auto max-w-full whitespace-normal py-2 text-left"
-                onClick={() => navigate(continueTo as string)}
-              >
-                {continueLabel}
-                <ArrowRight className="size-4" aria-hidden="true" />
-              </Button>
-              {/* Черновик важнее следующего урока: подпись та же, что в «Сегодня» и в интро. */}
-              {continueMeta ? (
-                <span className="num text-caption text-muted-foreground">{continueMeta}</span>
-              ) : (
-                // Оценка времени до старта: ожидание совпадает с реальностью.
-                <span className="text-caption text-muted-foreground">{t('course.lessonTime')}</span>
-              )}
+          <div className="flex flex-col gap-4">
+            <div>
+              <h1 className="text-display">{t('app.name')}</h1>
+              <p className="mt-1 text-muted-foreground">
+                {t('course.lead', {
+                  cats: course.categories.length,
+                  lessons: course.categories.length * course.lessonsPerCategory,
+                  words: totalWords,
+                })}
+              </p>
             </div>
-          ) : (
-            <Button size="lg" className="h-auto max-w-full self-start whitespace-normal py-2 text-left" onClick={() => navigate('/practice')}>
-              {t('course.allDone')}
-            </Button>
-          )}
-        </div>
-      </section>
+
+            <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+              <span>{t('levels.current')}:</span>
+              {state.level ? (
+                <Badge variant="secondary">
+                  {state.level.toUpperCase()} · {t('level.name.' + state.level)}
+                </Badge>
+              ) : (
+                <Link to="/levels" className="text-primary underline underline-offset-4">
+                  {t('course.pickLevel')}
+                </Link>
+              )}
+            </p>
+
+            <div className="grid grid-cols-3 gap-3">
+              <StatTile value={`${accuracy(state)}%`} label={t('course.accuracy')} />
+              <StatTile value={streak} label={plural(streak, 'course.streakDays')} />
+              <StatTile value={`${today} / ${goal}`} label={t('course.goal')} />
+            </div>
+
+            {continueTo ? (
+              <div className="flex flex-col items-start gap-1">
+                <Button
+                  size="lg"
+                  className="h-auto max-w-full whitespace-normal py-2 text-left"
+                  onClick={() => navigate(continueTo as string)}
+                >
+                  {continueLabel}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+                {/* Черновик важнее следующего урока: подпись та же, что в «Сегодня» и в интро. */}
+                {continueMeta ? (
+                  <span className="num text-caption text-muted-foreground">{continueMeta}</span>
+                ) : (
+                  // Оценка времени до старта: ожидание совпадает с реальностью.
+                  <span className="text-caption text-muted-foreground">{t('course.lessonTime')}</span>
+                )}
+              </div>
+            ) : (
+              <Button size="lg" className="h-auto max-w-full self-start whitespace-normal py-2 text-left" onClick={() => navigate('/practice')}>
+                {t('course.allDone')}
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Переключатель уровней: выбранный уровень или осознанный выбор «Все уровни». */}
+      <LevelSwitch value={levelTab} onChange={setLevelTab} />
 
       <section className="clay flex flex-col gap-4 p-5 sm:p-6" aria-labelledby="course-today-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -247,7 +264,7 @@ export function CoursePage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
-            {/* Короткая тренировка: с главной запускается в один клик и продолжается из своего черновика. */}
+            {/* Короткая тренировка — вторичное действие: главный CTA на экране один (в hero или онбординге). */}
             <div className="flex flex-col gap-1 sm:items-end">
               <Button
                 variant="outline"
@@ -260,21 +277,6 @@ export function CoursePage() {
               </Button>
               {quickMeta ? <span className="num text-caption text-muted-foreground">{quickMeta}</span> : null}
             </div>
-            {continueTo ? (
-              <div className="flex flex-col gap-1 sm:items-end">
-                <Button
-                  size="lg"
-                  className="h-auto max-w-full whitespace-normal py-2 text-left"
-                  onClick={() => navigate(continueTo as string)}
-                >
-                  {continueLabel}
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Button>
-                {continueMeta ? <span className="num text-caption text-muted-foreground">{continueMeta}</span> : null}
-              </div>
-            ) : (
-              <p className="text-caption text-muted-foreground">{t('course.today.nothing')}</p>
-            )}
           </div>
         </div>
         {freezeFired ? (
@@ -298,7 +300,7 @@ export function CoursePage() {
         ) : null}
       </section>
 
-      {LEVEL_IDS.map((levelId) => (
+      {levelTabs.map((levelId) => (
         <section key={levelId}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-title">
@@ -308,7 +310,7 @@ export function CoursePage() {
               {t('course.levelMore')}
             </Link>
           </div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {course.categories
               .map((cat, index) => ({ cat, index }))
               .filter((item) => item.cat.level === levelId)
@@ -354,9 +356,7 @@ function TopicCard({
           <NamedIcon name={cat.icon} className="size-5" />
         </span>
         <div className="min-w-0">
-          <h3 className="text-heading">
-            {index + 1}. {cat.name[lang]}
-          </h3>
+          <h3 className="text-heading">{topicLabel(index, cat.name[lang])}</h3>
           <p className="kk text-caption text-muted-foreground" lang="kk">
             {cat.kk}
           </p>

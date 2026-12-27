@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { splitSentence } from './explain.js'
 import { DAY, blankState } from './store'
 import {
+  CATEGORY_LEVELS,
   checkMorph,
   checkSentence,
   clozeGap,
+  DEFAULT_LEVEL,
   estimateMinutes,
   isSentenceOk,
   lessonTasks,
@@ -21,6 +25,7 @@ import {
   shuffle,
   uniquelyTranslated,
   wordKeys,
+  wordsForLevel,
 } from './tasks'
 import type { ChoiceTask, MorphTask, PracticeMode, SentenceTask, Task } from './tasks'
 import type { CategoryData, Course, MorphItem, Pool, QuizItem, Word, WordEntry } from './types'
@@ -1134,5 +1139,168 @@ describe('уникальность key', () => {
     const keys = tasks.map((t) => t.key)
     expect(new Set(keys).size).toBe(keys.length)
     for (const k of keys) expect(k.length).toBeGreaterThan(0)
+  })
+})
+
+
+// --- Уровни в «Тренировке дня» и «Миксе» ------------------------------------
+
+/** Слова темы с уникальными казахскими словами и переводами: темы не конфликтуют между собой. */
+function themeWords(catId: string, n: number): Word[] {
+  const out: Word[] = []
+  for (let i = 0; i < n; i++) {
+    const kk = catId + 'сөз' + i
+    out.push({
+      id: catId + ':' + kk,
+      catId,
+      kk,
+      ex: 'Мен ' + kk + ' жақсы көрдім',
+      ru: { w: catId + ' слово ' + i, ex: 'Перевод ' + catId + ' ' + i + ' ' + kk },
+      en: { w: catId + ' word ' + i, ex: 'Example ' + catId + ' ' + i + ' ' + kk },
+    })
+  }
+  return out
+}
+
+/** id всех слов, использованных в заданиях: само слово, варианты ответа и пары. */
+function usedWordIds(tasks: readonly Task[]): string[] {
+  const ids: string[] = []
+  for (const t of tasks) {
+    if (t.kind === 'choice' || t.kind === 'cloze' || t.kind === 'translate' || t.kind === 'listen') {
+      ids.push(t.word.id, ...t.options.map((o) => o.id))
+    } else if (t.kind === 'card' || t.kind === 'type' || t.kind === 'sentence') {
+      ids.push(t.word.id)
+    } else if (t.kind === 'match') {
+      ids.push(...t.words.map((w) => w.id))
+    }
+  }
+  return ids
+}
+
+describe('уровни: «Тренировка дня» и «Микс» берут слова только выбранного уровня', () => {
+  it('карта уровней тем в tasks.ts совпадает с data/course.json, уровень по умолчанию — A1', () => {
+    const data = JSON.parse(
+      readFileSync(fileURLToPath(new URL('../../data/course.json', import.meta.url)), 'utf8'),
+    ) as { categories: { id: string; level: string }[] }
+    const expected = Object.fromEntries(data.categories.map((cat) => [cat.id, cat.level]))
+    expect(CATEGORY_LEVELS).toEqual(expected)
+    expect(Object.keys(CATEGORY_LEVELS)).toHaveLength(27)
+    expect(DEFAULT_LEVEL).toBe('a1')
+  })
+
+  it('пустой профиль: quick и mix используют только слова A1', () => {
+    const pool: Pool = {
+      words: [...themeWords('greetings', 12), ...themeWords('city', 8), ...themeWords('culture', 8)],
+      morph: [],
+      quiz: [],
+    }
+    for (const seed of [1, 2, 3, 5]) {
+      const quick = practiceTasks('quick', pool, blankState(), mulberry32(seed))
+      expect(quick.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+      const quickIds = usedWordIds(quick)
+      expect(quickIds.length).toBeGreaterThan(0)
+      for (const id of quickIds) expect(id.startsWith('greetings:'), 'quick: слово не из A1 ' + id).toBe(true)
+
+      const mix = practiceTasks('mix', pool, blankState(), mulberry32(seed))
+      expect(mix.length).toBeGreaterThan(0)
+      const mixIds = usedWordIds(mix)
+      expect(mixIds.length).toBeGreaterThan(0)
+      for (const id of mixIds) expect(id.startsWith('greetings:'), 'mix: слово не из A1 ' + id).toBe(true)
+    }
+  })
+
+  it('выбран уровень B1: quick и mix берут только слова B1', () => {
+    const state = blankState({ level: 'b1' })
+    const pool: Pool = {
+      words: [...themeWords('greetings', 12), ...themeWords('city', 12), ...themeWords('culture', 12)],
+      morph: [],
+      quiz: [],
+    }
+    for (const seed of [1, 2, 4]) {
+      for (const mode of ['quick', 'mix'] as const) {
+        const tasks = practiceTasks(mode, pool, state, mulberry32(seed))
+        expect(tasks.length, mode + ': пустая тренировка').toBeGreaterThan(0)
+        const ids = usedWordIds(tasks)
+        expect(ids.length).toBeGreaterThan(0)
+        for (const id of ids) expect(id.startsWith('culture:'), mode + ': слово не из B1 ' + id).toBe(true)
+      }
+    }
+  })
+
+  it('слов B1 не хватает: добираем с ближайшего нижнего уровня A2 и никогда не берём выше', () => {
+    const state = blankState({ level: 'b1' })
+    const words = [
+      ...themeWords('politics', 12),
+      ...themeWords('economy', 12),
+      ...themeWords('greetings', 12),
+      ...themeWords('city', 12),
+      ...themeWords('culture', 3),
+    ]
+    const filtered = wordsForLevel(words, state, 8)
+    expect(filtered.map((w) => w.id)).toEqual(
+      [...themeWords('culture', 3), ...themeWords('city', 12)].map((w) => w.id),
+    )
+    const pool: Pool = { words, morph: [], quiz: [] }
+    const allowed = new Set(filtered.map((w) => w.id))
+    for (const seed of [1, 2, 3]) {
+      for (const mode of ['quick', 'mix'] as const) {
+        const tasks = practiceTasks(mode, pool, state, mulberry32(seed))
+        expect(tasks.length, mode + ': пустая тренировка').toBeGreaterThan(0)
+        const ids = usedWordIds(tasks)
+        for (const id of ids) expect(allowed.has(id), mode + ': лишнее слово ' + id).toBe(true)
+        expect(ids.some((id) => id.startsWith('city:')), mode + ': нет добора из A2').toBe(true)
+      }
+    }
+  })
+
+  it('уровень A1 — самый нижний: выше него слова не берутся, даже если их мало', () => {
+    const words = [...themeWords('city', 12), ...themeWords('greetings', 3)]
+    const filtered = wordsForLevel(words, blankState(), 8)
+    expect(filtered).toHaveLength(3)
+    expect(filtered.every((w) => w.catId === 'greetings')).toBe(true)
+    const pool: Pool = { words, morph: [], quiz: [] }
+    for (const mode of ['quick', 'mix'] as const) {
+      const tasks = practiceTasks(mode, pool, blankState(), mulberry32(2))
+      expect(tasks.length, mode + ': пустая тренировка').toBeGreaterThan(0)
+      for (const id of usedWordIds(tasks)) expect(id.startsWith('greetings:'), mode + ': слово выше A1 ' + id).toBe(true)
+    }
+  })
+
+  it('если не хватает и A2, добираем с A1, но не выше выбранного уровня', () => {
+    const words = [
+      ...themeWords('economy', 12),
+      ...themeWords('greetings', 4),
+      ...themeWords('city', 2),
+      ...themeWords('culture', 3),
+    ]
+    const filtered = wordsForLevel(words, blankState({ level: 'b1' }), 8)
+    const levels = new Set(filtered.map((w) => w.catId))
+    expect(levels).toEqual(new Set(['culture', 'city', 'greetings']))
+    expect(levels.has('economy')).toBe(false)
+    expect(filtered.length).toBeGreaterThanOrEqual(8)
+  })
+
+  it('слова следующего урока с другого уровня не подмешиваются в тренировку выбранного уровня', () => {
+    const state = blankState({ level: 'b1' })
+    const pool: Pool = {
+      words: [...themeWords('greetings', 12), ...themeWords('city', 12), ...themeWords('culture', 12)],
+      morph: [],
+      quiz: [],
+    }
+    const nextLessonWords = themeWords('greetings', 10)
+    const tasks = practiceTasks('quick', pool, state, mulberry32(3), { nextLessonWords })
+    expect(tasks.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+    const ids = usedWordIds(tasks)
+    expect(ids.length).toBeGreaterThan(0)
+    for (const id of ids) expect(id.startsWith('culture:'), 'quick: лишнее слово ' + id).toBe(true)
+  })
+
+  it('выбранная тема (одна категория) не фильтруется по уровню профиля', () => {
+    const pool: Pool = { words: themeWords('city', 12), morph: [], quiz: [] }
+    for (const mode of ['quick', 'mix'] as const) {
+      const tasks = practiceTasks(mode, pool, blankState({ level: 'c1' }), mulberry32(2))
+      expect(tasks.length, mode + ': пустая тренировка').toBeGreaterThan(0)
+      for (const id of usedWordIds(tasks)) expect(id.startsWith('city:'), mode + ': лишнее слово ' + id).toBe(true)
+    }
   })
 })

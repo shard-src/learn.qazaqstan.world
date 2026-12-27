@@ -67,6 +67,10 @@ export const practice = {
     ru: 'Тема задаёт, из каких слов и правил соберутся задания.',
     en: 'The topic decides which words and rules the tasks are built from.',
   },
+  'practice.levelNote': {
+    ru: 'Тренировка дня и микс берут слова уровня {level}.',
+    en: 'Workout of the day and mix use words of level {level}.',
+  },
   'practice.loading': { ru: 'Готовим задания…', en: 'Preparing tasks…' },
   'practice.empty': { ru: 'Для выбранной темы нет заданий', en: 'No tasks for this topic' },
   'practice.weak.empty': { ru: 'Слабых слов пока нет', en: 'No weak words yet' },

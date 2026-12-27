@@ -1,6 +1,7 @@
 // Конструкторы заданий и проверка ответов. Чистые функции без DOM и React.
 
-import type { AppState, CategoryData, Course, Lang, MorphItem, Pool, QuizItem, Word, WordEntry } from './types'
+import type { AppState, CategoryData, Course, Lang, LevelId, MorphItem, Pool, QuizItem, Word, WordEntry } from './types'
+import { levelIndex } from './levels'
 import { dueIds } from './store'
 import { splitSentence } from './explain.js'
 
@@ -129,6 +130,47 @@ const QUICK_NEW = 8
 const QUICK_WORDS_MIN = 8
 /** Сколько карточек-знакомств идёт в начале тренировки дня. */
 const QUICK_CARDS = 2
+
+/** Уровень по умолчанию, если ученик ещё не выбрал свой: новичок начинает с A1. */
+export const DEFAULT_LEVEL: LevelId = 'a1'
+
+/** Сколько слов нужно «Миксу»: если в выбранном уровне их меньше, добираем с ближайшего нижнего. */
+const MIX_WORDS = 12
+
+/**
+ * Уровень каждой темы курса — копия поля level из data/course.json.
+ * Нужна здесь, чтобы «Тренировка дня» и «Микс» отбирали слова по уровню без загрузки данных курса;
+ * совпадение с data/course.json проверяет тест в tasks.test.ts.
+ */
+export const CATEGORY_LEVELS: Record<string, LevelId> = {
+  greetings: 'a1',
+  family: 'a1',
+  home: 'a1',
+  food: 'a1',
+  clothes: 'a1',
+  time: 'a1',
+  nature: 'a1',
+  animals: 'a1',
+  verbs: 'a1',
+  sport: 'a1',
+  city: 'a2',
+  school: 'a2',
+  work: 'a2',
+  body: 'a2',
+  shopping: 'a2',
+  travel: 'a2',
+  words: 'a2',
+  culture: 'b1',
+  tech: 'b1',
+  feelings: 'b1',
+  health: 'b1',
+  education: 'b1',
+  economy: 'b2',
+  law: 'b2',
+  media: 'b2',
+  politics: 'c1',
+  literature: 'c1',
+}
 
 /** Примерное время одного задания в секундах: по нему оценивается длительность занятия. */
 export const SECONDS_PER_TASK = 12
@@ -628,8 +670,10 @@ function quickWords(words: readonly Word[], state: AppState, rng: () => number, 
     if (weakCount >= QUICK_WEAK) break
     if (add(w)) weakCount += 1
   }
-  // Новые слова: из слов ближайшего урока, которые ещё не встречались в ответах.
-  const lessonWords = opts.nextLessonWords && opts.nextLessonWords.length > 0 ? opts.nextLessonWords : words
+  // Новые слова: из слов ближайшего урока, которые ещё не встречались в ответах. Если слов урока
+  // нет в пуле (другая тема или уровень после отбора), новые слова берём из самого пула.
+  const lessonSource = opts.nextLessonWords && opts.nextLessonWords.length > 0 ? opts.nextLessonWords : null
+  const lessonWords = lessonSource && lessonSource.some((w) => byId.has(w.id)) ? lessonSource : words
   let added = 0
   for (const w of lessonWords) {
     if (added >= QUICK_NEW) break
@@ -696,6 +740,44 @@ function quickTasks(
   return shuffle(tasks, rng)
 }
 
+/**
+ * Слова для тренировки выбранного уровня: сначала все слова уровня из профиля (у новичка — A1),
+ * затем, если их меньше need, слова ближайшего нижнего уровня и так до A1. Слова более высоких
+ * уровней не берутся никогда. Порядок слов внутри уровня сохраняется.
+ */
+export function wordsForLevel(words: readonly Word[], state: AppState, need: number): Word[] {
+  const target = levelIndex(state.level ?? DEFAULT_LEVEL)
+  if (target < 0) return []
+  const byLevel = new Map<number, Word[]>()
+  for (const word of words) {
+    const level = CATEGORY_LEVELS[word.catId]
+    if (!level) continue
+    const index = levelIndex(level)
+    if (index < 0 || index > target) continue
+    const list = byLevel.get(index)
+    if (list) list.push(word)
+    else byLevel.set(index, [word])
+  }
+  const out: Word[] = []
+  for (let index = target; index >= 0 && out.length < need; index--) {
+    const list = byLevel.get(index)
+    if (list) out.push(...list)
+  }
+  return out
+}
+
+/**
+ * Пул для «Тренировки дня» и «Микса»: при выбранной теме (одна категория) и для пула
+ * с неизвестными темами фильтр по уровню не применяется — слова остаются как есть.
+ */
+function byLevelPool(mode: PracticeMode, words: readonly Word[], state: AppState): readonly Word[] {
+  if (mode !== 'quick' && mode !== 'mix') return words
+  const categories = new Set(words.map((w) => w.catId))
+  if (categories.size <= 1) return words
+  for (const id of categories) if (!(id in CATEGORY_LEVELS)) return words
+  return wordsForLevel(words, state, mode === 'quick' ? QUICK_WORDS_MIN : MIX_WORDS)
+}
+
 export function practiceTasks(
   mode: PracticeMode,
   pool: Pool,
@@ -703,7 +785,9 @@ export function practiceTasks(
   rng: () => number = Math.random,
   opts: TaskOptions = {},
 ): Task[] {
-  const words = pool.words
+  // «Тренировка дня» и «Микс» собираются из слов выбранного уровня (у новичка — A1),
+  // а если слов уровня не хватает — с ближайшего нижнего; выше выбранного уровня не берём.
+  const words = byLevelPool(mode, pool.words, state)
   const typable = uniquelyTranslated(words)
   const pick = (n: number, filter?: (w: Word) => boolean): Word[] =>
     shuffle(filter ? words.filter(filter) : words, rng).slice(0, n)
