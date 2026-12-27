@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { LEVEL_IDS } from '@/lib/levels'
 import { wordStatus } from '@/lib/store'
 
-/** Сколько слов показываем за раз: все 2000 слов рисовать сразу нельзя. */
+/** Сколько слов показываем за раз: все 2700 слов рисовать сразу нельзя. */
 const PAGE = 60
 
 /** Страница «Словарь»: поиск, фильтры по теме и статусу, порционная выдача слов. */
@@ -31,10 +31,14 @@ export function DictionaryPage() {
   const { lang, t, plural } = useI18n()
   const route = useRoute()
 
-  const { data, loading, error, retry } = useAsync(() => dataClient.allCategories(), [])
-
-  const words = useMemo(() => (data ? data.flatMap((c) => c.words) : []), [data])
   const categoryIds = useMemo(() => course.categories.map((c) => c.id), [course])
+  // Словарь берёт только слова тем: без морфем и викторин — вместо трёх файлов на тему один.
+  const { data, loading, error, retry } = useAsync(
+    (signal) => dataClient.words(categoryIds, signal),
+    [categoryIds],
+  )
+
+  const words = useMemo(() => data ?? [], [data])
   const levels = useMemo(() => new Map(course.categories.map((c) => [c.id, c.level] as const)), [course])
   const filters = useMemo(() => parseDictRoute(route.segments, categoryIds), [route.segments, categoryIds])
 

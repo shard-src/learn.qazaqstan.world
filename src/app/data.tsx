@@ -29,20 +29,22 @@ export function DataProvider({ children, fallback }: { children: ReactNode; fall
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
 
   useEffect(() => {
+    const controller = new AbortController()
     let alive = true
     setStatus('loading')
-    dataClient.course().then(
+    dataClient.course(controller.signal).then(
       (c) => {
         if (!alive) return
         setCourse(c)
         setStatus('ready')
       },
       () => {
-        if (alive) setStatus('error')
+        if (alive && !controller.signal.aborted) setStatus('error')
       },
     )
     return () => {
       alive = false
+      controller.abort()
     }
   }, [attempt])
 
@@ -65,26 +67,29 @@ export interface AsyncState<T> {
 
 /**
  * Загрузка данных по требованию. `deps` определяет, когда запрос повторяется;
- * `load` читается из замыкания на момент запуска.
+ * `load` читается из замыкания на момент запуска и получает AbortSignal:
+ * при размонтировании или смене `deps` запрос отменяется, а состояние не обновляется.
  */
-export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> {
+export function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, deps: readonly unknown[]): AsyncState<T> {
   const [state, setState] = useState<AsyncState<T>>({ data: null, loading: true, error: false, retry: () => {} })
   const [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
 
   useEffect(() => {
+    const controller = new AbortController()
     let alive = true
     setState((s) => ({ ...s, loading: true, error: false }))
-    load().then(
+    load(controller.signal).then(
       (data) => {
         if (alive) setState({ data, loading: false, error: false, retry })
       },
       () => {
-        if (alive) setState({ data: null, loading: false, error: true, retry })
+        if (alive && !controller.signal.aborted) setState({ data: null, loading: false, error: true, retry })
       },
     )
     return () => {
       alive = false
+      controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, attempt])

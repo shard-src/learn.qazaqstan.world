@@ -44,6 +44,12 @@ export const common = {
     en: 'Could not reset progress — try reloading the page.',
   },
   'common.back': { ru: 'Назад', en: 'Back' },
+  'common.notFound.title': { ru: 'Страница не найдена', en: 'Page not found' },
+  'common.notFound.lead': {
+    ru: 'Такого адреса нет или он устарел. Откройте курс или вернитесь назад.',
+    en: 'This address does not exist or is out of date. Open the course or go back.',
+  },
+  'common.notFound.course': { ru: 'К курсу', en: 'Go to course' },
   'common.next': { ru: 'Дальше', en: 'Next' },
   'common.finish': { ru: 'Завершить', en: 'Finish' },
   'common.all': { ru: 'Все', en: 'All' },
