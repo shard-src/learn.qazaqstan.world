@@ -18,6 +18,7 @@ import {
   QUICK_MAX_TASKS,
   QUICK_MIN_TASKS,
   quizOptions,
+  REVIEW_MAX_TASKS,
   searchWords,
   SECONDS_PER_TASK,
   sentenceItem,
@@ -28,7 +29,7 @@ import {
   wordsForLevel,
 } from './tasks'
 import type { ChoiceTask, MorphTask, PracticeMode, SentenceTask, Task } from './tasks'
-import type { CategoryData, Course, MorphItem, Pool, QuizItem, Word, WordEntry } from './types'
+import type { CategoryData, Course, MorphItem, Pool, QuizItem, Word, WordEntry, WordState } from './types'
 
 /** Детерминированный генератор случайных чисел для тестов. */
 function mulberry32(seed: number): () => number {
@@ -532,6 +533,62 @@ describe('practiceTasks', () => {
     expect(ids.slice(0, 3)).toEqual([wordsA[1].id, wordsA[0].id, wordsA[3].id])
     expect(ids[19]).toBe(wordsA[20].id)
     expect(ids).not.toContain(wordsA[2].id)
+    expect(new Set(ids).size).toBe(20)
+  })
+
+  it('cards с признаком «только к повторению»: N ≤ 20 — ровно N карточек, новые не добираются', () => {
+    const NOW = 1_000_000
+    const picked = [wordsA[5], wordsA[1], wordsA[9], wordsA[3], wordsA[7]]
+    const words: Record<string, WordState> = {}
+    picked.forEach((w, i) => {
+      words[w.id] = { l: 2, n: 3, c: 2, w: 1, due: NOW - 1000 + i * 10, t: 1 }
+    })
+    const state = blankState({ words })
+    const tasks = practiceTasks('cards', poolA, state, mulberry32(1), { due: true, now: NOW })
+    expect(tasks).toHaveLength(5)
+    expect(tasks.every((t) => t.kind === 'card')).toBe(true)
+    // Порядок — по возрастанию due, как в dueIds.
+    expect(tasks.map((t) => (t.kind === 'card' ? t.word.id : ''))).toEqual(picked.map((w) => w.id))
+    // Новые слова не добавились: в сессии только слова к повторению.
+    expect(tasks.map((t) => (t.kind === 'card' ? t.word.id : ''))).not.toContain(wordsA[0].id)
+  })
+
+  it('cards с признаком «только к повторению»: N > 20 — 20 самых срочных', () => {
+    const NOW = 5_000_000
+    const picked = wordsA.slice(0, 25)
+    const words: Record<string, WordState> = {}
+    picked.forEach((w, i) => {
+      words[w.id] = { l: 1, n: 2, c: 1, w: 1, due: NOW - (25 - i) * 1000, t: 1 }
+    })
+    const state = blankState({ words })
+    const tasks = practiceTasks('cards', poolA, state, mulberry32(2), { due: true, now: NOW })
+    expect(tasks).toHaveLength(REVIEW_MAX_TASKS)
+    const ids = tasks.map((t) => (t.kind === 'card' ? t.word.id : ''))
+    // Первые 20 по сроку (самые ранние due), остальные 5 — не попали.
+    expect(ids).toEqual(picked.slice(0, 20).map((w) => w.id))
+    for (const missed of picked.slice(20)) expect(ids).not.toContain(missed.id)
+  })
+
+  it('cards с признаком «только к повторению»: без просроченных слов сессия пустая, новых не берёт', () => {
+    expect(practiceTasks('cards', poolA, blankState(), mulberry32(3), { due: true, now: 1000 })).toEqual([])
+    const future = blankState({
+      words: { [wordsA[0].id]: { l: 2, n: 3, c: 2, w: 1, due: 2000, t: 1 } },
+    })
+    expect(practiceTasks('cards', poolA, future, mulberry32(3), { due: true, now: 1000 })).toEqual([])
+  })
+
+  it('обычный режим «Карточки» без признака не изменился: 20 заданий с добором новых', () => {
+    const NOW = 1_000_000
+    const state = blankState({
+      words: {
+        [wordsA[5].id]: { l: 2, n: 3, c: 2, w: 1, due: NOW - 1000, t: 1 },
+        [wordsA[1].id]: { l: 2, n: 3, c: 2, w: 1, due: NOW - 2000, t: 1 },
+      },
+    })
+    const normal = practiceTasks('cards', poolA, state, mulberry32(1), { now: NOW })
+    expect(normal).toHaveLength(20)
+    const ids = normal.map((t) => (t.kind === 'card' ? t.word.id : ''))
+    expect(ids.slice(0, 2)).toEqual([wordsA[1].id, wordsA[5].id])
     expect(new Set(ids).size).toBe(20)
   })
 

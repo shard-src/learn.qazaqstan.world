@@ -60,15 +60,16 @@ export type TodayState = 'fresh' | 'normal' | 'threat' | 'return'
 
 /**
  * Состояние блока «Сегодня»:
- * - threat — сегодня ответов ещё нет, а серия жива;
+ * - threat — сегодня ответов ещё нет, а серия уже набрана (2+ дня);
  * - return — серия обнулилась, последний ответ был 2+ дня назад;
  * - fresh — ответов ещё не было;
- * - normal — обычный день.
+ * - normal — обычный день (в том числе второй день после первого урока: серия 1 день).
  */
 export function todayStateOf(state: AppState, now: number = Date.now()): TodayState {
   const streak = currentStreak(state, now)
   const today = todayCount(state, now)
-  if (today === 0 && streak > 0) return 'threat'
+  // Серия в 1 день ещё не «под угрозой»: главным действием остаётся продолжение урока.
+  if (today === 0 && streak >= 2) return 'threat'
   if (streak === 0 && state.lastDay !== '' && daysSinceLastDay(state.lastDay, now) >= 2) return 'return'
   if (!state.lastDay) return 'fresh'
   return 'normal'
@@ -171,7 +172,25 @@ export function CoursePage() {
   const next = nextLesson(state, course)
   const nextCat = next ? course.categories.find((c) => c.id === next.catId) : undefined
   const started = state.xp > 0 || Object.keys(state.words).length > 0
-  const now = Date.now()
+  // «Сегодня» пересчитывается в полночь и по возвращении на вкладку: открытая всю ночь
+  // главная не держит вчерашние состояние дня, серию и счётчик (как на «Прогрессе»).
+  const [dayKey, setDayKey] = useState(() => todayKey())
+  const now = useMemo(() => Date.now(), [state, dayKey])
+  useEffect(() => {
+    const refresh = () => setDayKey(todayKey())
+    const d = new Date()
+    // Таймер — на секунду позже полуночи, чтобы дата уже сменилась.
+    const nextMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 1).getTime()
+    const timer = window.setTimeout(refresh, Math.max(1000, nextMidnight - Date.now()))
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [dayKey])
   const streak = currentStreak(state, now)
   const today = todayCount(state, now)
   const freezeLeft = freezeDaysLeft(state, now)
@@ -259,18 +278,24 @@ export function CoursePage() {
       {onboardingOpen ? (
         <Onboarding onDone={() => setOnboardingOpen(false)} />
       ) : (
-        <section className="clay clay-raised grid gap-6 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8">
-          <div className="flex flex-col items-center gap-2">
+        <section className="clay clay-raised grid gap-4 p-4 sm:gap-6 sm:p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8">
+          {/* На мобильном прогресс слов идёт после действия: на первом экране главное — кнопка и «Сегодня». */}
+          <div className="order-2 flex flex-col items-center gap-2 md:order-none">
             <Ring value={learned} max={totalWords} label={t('course.learned')} valueClassName="text-title" />
             <p className="text-caption text-muted-foreground">{t('course.learnedOf', { n: totalWords })}</p>
-            <p className="num text-caption text-muted-foreground">
-              {t('course.inWork', { words: plural(inWork, 'common.words') })}
-            </p>
-            <p className="max-w-[34ch] text-center text-caption text-muted-foreground">{t('course.learnedHint')}</p>
+            {/* До первого ответа не показываем «В работе: 0 слов» и подсказку — на старте не шумим. */}
+            {learned > 0 || inWork > 0 ? (
+              <>
+                <p className="num text-caption text-muted-foreground">
+                  {t('course.inWork', { words: plural(inWork, 'common.words') })}
+                </p>
+                <p className="max-w-[34ch] text-center text-caption text-muted-foreground">{t('course.learnedHint')}</p>
+              </>
+            ) : null}
           </div>
 
-          <div className="flex flex-col gap-4">
-            <div>
+          <div className="order-1 flex min-w-0 flex-col gap-4 md:order-none">
+            <div className="order-1 md:order-none">
               <h1 className="text-display" lang="kk">{t('app.name')}</h1>
               <p className="mt-1 text-muted-foreground">
                 {t('course.lead', {
@@ -281,7 +306,29 @@ export function CoursePage() {
               </p>
             </div>
 
-            <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+            {threat ? (
+              <p
+                role="status"
+                className="order-2 flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-caption md:order-none"
+              >
+                <AlarmClock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+                <span>
+                  {plural(streak, 'course.today.threat')}
+                  {freezeOk ? ` ${t('course.today.threatFreeze')}` : ''}
+                </span>
+              </p>
+            ) : null}
+            {returnAfterBreak ? (
+              <p
+                role="status"
+                className="order-2 flex items-start gap-2 rounded-md border border-primary/40 bg-accent px-3 py-2 text-caption text-accent-foreground md:order-none"
+              >
+                <RotateCcw className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>{t('course.today.return', { n: quickMinutes })}</span>
+              </p>
+            ) : null}
+
+            <p className="order-5 flex flex-wrap items-center gap-2 text-caption text-muted-foreground md:order-none">
               <span>{t('levels.current')}:</span>
               {state.level ? (
                 <Badge variant="secondary">
@@ -294,13 +341,13 @@ export function CoursePage() {
               )}
             </p>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="order-6 grid grid-cols-3 gap-3 md:order-none">
               <StatTile value={`${accuracy(state)}%`} label={t('course.accuracy')} />
               <StatTile value={streak} label={plural(streak, 'course.streakDays')} />
               <StatTile value={`${today} / ${goal}`} label={t('course.goal')} />
             </div>
 
-            <div className="flex flex-col items-start gap-3">
+            <div className="order-3 flex flex-col items-start gap-3 md:order-none">
               {quickPrimary ? (
                 <div className="flex flex-col items-start gap-1">
                   {/* Угрожаемый день или возврат: главное действие — короткая тренировка ~ 3 мин. */}
@@ -354,6 +401,24 @@ export function CoursePage() {
                 </Button>
               )}
             </div>
+
+            {dueCount > 0 ? (
+              <div className="order-4 flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-1.5 md:order-none">
+                <p className="flex min-w-0 items-center gap-2 text-caption">
+                  <RotateCcw className="size-4 shrink-0 text-warning" aria-hidden="true" />
+                  <span>{t('course.today.due', { words: plural(dueCount, 'common.words') })}</span>
+                </p>
+                {/* Повторение — компактное вторичное действие рядом со счётчиком: главная кнопка одна. */}
+                <Button
+                  variant="ghost"
+                  className="min-h-touch shrink-0 px-2 text-primary"
+                  onClick={() => navigate('/practice/cards/all')}
+                >
+                  {t('course.today.review')}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            ) : null}
           </div>
         </section>
       )}
@@ -430,24 +495,6 @@ export function CoursePage() {
             </div>
           ) : null}
         </div>
-        {dueCount > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
-            <p className="flex min-w-0 items-center gap-2 text-caption">
-              <RotateCcw className="size-4 shrink-0 text-warning" aria-hidden="true" />
-              <span>{t('course.today.due', { words: plural(dueCount, 'common.words') })}</span>
-            </p>
-            {/* Повторение — вторичное действие: главная кнопка остаётся одна. */}
-            <Button
-              variant="outline"
-              size="lg"
-              className="h-auto max-w-full whitespace-normal py-2 text-left"
-              onClick={() => navigate('/practice/cards/all')}
-            >
-              {t('course.today.review')}
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Button>
-          </div>
-        ) : null}
         {freezeFired ? (
           <p className="flex items-start gap-2 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-caption">
             <Snowflake className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
@@ -458,21 +505,6 @@ export function CoursePage() {
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           {freezeAnnouncement}
         </div>
-        {threat ? (
-          <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-caption">
-            <AlarmClock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-            <span>
-              {plural(streak, 'course.today.threat')}
-              {freezeOk ? ` ${t('course.today.threatFreeze')}` : ''}
-            </span>
-          </p>
-        ) : null}
-        {returnAfterBreak ? (
-          <p className="flex items-start gap-2 rounded-md border border-primary/40 bg-accent px-3 py-2 text-caption text-accent-foreground">
-            <RotateCcw className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-            <span>{t('course.today.return', { n: quickMinutes })}</span>
-          </p>
-        ) : null}
       </section>
 
       {levelTabs.map((levelId) => (

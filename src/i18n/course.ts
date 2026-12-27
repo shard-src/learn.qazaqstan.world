@@ -67,7 +67,7 @@ export const course = {
   'course.today.continueLesson': { ru: 'Продолжить: урок {n} · {cat}', en: 'Continue: lesson {n} · {cat}' },
   'course.today.continuePractice': { ru: 'Продолжить тренировку', en: 'Continue practice' },
   'course.today.quick': { ru: 'Тренировка дня · ~ {n} мин', en: 'Workout of the day · ~ {n} min' },
-  'course.today.restart': { ru: 'Начать снова · ~ {n} мин', en: 'Start again · ~ {n} min' },
+  'course.today.restart': { ru: 'Начать с тренировки · ~ {n} мин', en: 'Start with a workout · ~ {n} min' },
   'course.today.due': { ru: 'К повторению сегодня: {words}', en: 'To review today: {words}' },
   'course.today.review': { ru: 'Повторить', en: 'Review' },
   'course.lessonTime': { ru: '~ 10–15 мин', en: '~ 10–15 min' },

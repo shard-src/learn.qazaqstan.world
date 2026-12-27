@@ -150,6 +150,14 @@ describe('константы черновика', () => {
     expect(sameSpec(practice, { ...practice, mode: 'cards' })).toBe(false)
     expect(sameSpec(SPEC, practice)).toBe(false)
   })
+
+  it('sameSpec различает сессию «Повторить» с главной и обычные «Карточки»', () => {
+    const cards: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'cards' }
+    const review: DraftSpec = { ...cards, due: true }
+    expect(sameSpec(review, { ...review })).toBe(true)
+    expect(sameSpec(cards, review)).toBe(false)
+    expect(sameSpec(cards, { ...cards, due: false })).toBe(true)
+  })
 })
 
 describe('счётчик позиции черновика', () => {
@@ -200,6 +208,28 @@ describe('чтение и запись', () => {
     const draft = makeDraft({ spec: practice, retry: true, mistakes: ['card-1'], results: { 'card-1': false } })
     expect(saveDraft(draft, storage)).toBe(true)
     expect(readDraft(T0, storage)).toEqual(draft)
+  })
+
+  it('черновик сессии повторения с главной сохраняется и восстанавливается', () => {
+    const storage = memoryStorage()
+    const spec: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'cards', due: true }
+    const draft = makeDraft({ spec })
+    expect(saveDraft(draft, storage)).toBe(true)
+    expect(readDraft(T0 + 1000, storage)).toEqual(draft)
+    expect(mayReplaceDraft(readDraft(T0 + 1000, storage), { ...spec }, 0)).toBe(true)
+    expect(mayReplaceDraft(readDraft(T0 + 1000, storage), { ...spec, due: undefined }, 0)).toBe(false)
+  })
+
+  it('старый черновик обычных «Карточек» без признака due читается как раньше', () => {
+    const storage = memoryStorage()
+    const spec: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'cards' }
+    const draft = makeDraft({ spec })
+    expect(saveDraft(draft, storage)).toBe(true)
+    const loaded = readDraft(T0, storage)
+    expect(loaded).toEqual(draft)
+    expect(loaded?.spec.due).toBeUndefined()
+    // Мусорный признак due не проходит проверку схемы.
+    expect(normalizeDraft({ ...draft, spec: { ...spec, due: 'yes' } }, T0)).toBeNull()
   })
 
   it('черновик режима weak проходит normalizeDraft', () => {
