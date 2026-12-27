@@ -173,18 +173,23 @@ export function CoursePage() {
             <StatTile value={`${today} / ${goal}`} label={t('course.goal')} />
           </div>
 
-          {next && nextCat ? (
+          {continueTo ? (
             <div className="flex flex-col items-start gap-1">
               <Button
                 size="lg"
                 className="h-auto max-w-full whitespace-normal py-2 text-left"
-                onClick={() => navigate(`/lesson/${next.catId}/${next.lessonIndex + 1}`)}
+                onClick={() => navigate(continueTo as string)}
               >
-                {t(started ? 'course.continue' : 'course.start', { n: next.lessonIndex + 1, cat: nextCat.name[lang] })}
+                {continueLabel}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
-              {/* Оценка времени до старта: ожидание совпадает с реальностью. */}
-              <span className="text-caption text-muted-foreground">{t('course.lessonTime')}</span>
+              {/* Черновик важнее следующего урока: подпись та же, что в «Сегодня» и в интро. */}
+              {continueMeta ? (
+                <span className="num text-caption text-muted-foreground">{continueMeta}</span>
+              ) : (
+                // Оценка времени до старта: ожидание совпадает с реальностью.
+                <span className="text-caption text-muted-foreground">{t('course.lessonTime')}</span>
+              )}
             </div>
           ) : (
             <Button size="lg" className="h-auto max-w-full self-start whitespace-normal py-2 text-left" onClick={() => navigate('/practice')}>

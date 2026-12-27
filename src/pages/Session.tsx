@@ -121,8 +121,12 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const [session, setSession] = useState<Session | null>(null)
   const [grammarId, setGrammarId] = useState<string | null>(null)
   const [confirmExit, setConfirmExit] = useState(false)
+  const [confirmRestart, setConfirmRestart] = useState(false)
   const [cheer, setCheer] = useState(false)
   const exitOpenerRef = useRef<HTMLElement | null>(null)
+  const restartOpenerRef = useRef<HTMLElement | null>(null)
+  const restartConfirmedRef = useRef(false)
+  const mainRef = useRef<HTMLElement>(null)
 
   const today = todayCount(state)
   const goal = state.goal
@@ -317,6 +321,17 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     )
   }, [spec])
 
+  // «Начать заново» при уже данных ответах спрашивает подтверждение: сброс черновика необратим.
+  const requestRestart = useCallback(() => {
+    if (session && session.ok + session.bad > 0) {
+      const active = document.activeElement
+      restartOpenerRef.current = active instanceof HTMLElement ? active : null
+      setConfirmRestart(true)
+      return
+    }
+    restart()
+  }, [session, restart])
+
   // Вступление урока, открытое кнопкой посреди задания, и возврат из него к тому же заданию.
   const closeIntro = useCallback(() => setSession((s) => (s ? { ...s, intro: false } : s)), [])
   const openIntro = useCallback(() => setSession((s) => (s ? { ...s, intro: true } : s)), [])
@@ -355,7 +370,9 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   }, [spec, session])
 
   const exit = useCallback(() => navigate(kind === 'lesson' ? '/' : '/practice'), [kind])
-  const needsExitConfirm = !!session && !session.finished && !session.intro
+  // Выход из задания подтверждается всегда, из вступления — только когда ответы уже есть:
+  // без ответов терять нечего.
+  const needsExitConfirm = !!session && !session.finished && (!session.intro || session.ok + session.bad > 0)
   const requestExit = useCallback(() => {
     if (needsExitConfirm) {
       const active = document.activeElement
@@ -463,6 +480,9 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   // Заголовок шапки — единственный h1 страницы, когда в содержимом своего h1 нет
   // (интро, итог и ошибка загрузки рисуют h1 сами).
   const contentHasH1 = !!error || (!!session && (session.finished || (session.intro && !!category)))
+  // У тренировки, «Тренировки дня» и повтора ошибок урок не зачитывается заново — текст выхода нейтральный.
+  const exitConfirmText =
+    spec?.kind === 'practice' || session?.retry ? t('lesson.exitConfirm.neutralText') : t('lesson.exitConfirm.text')
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -479,7 +499,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         onGrammar={setGrammarId}
       />
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
+      <main ref={mainRef} tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 outline-hidden sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('lesson.loadError')}</h1>
@@ -510,7 +530,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
                 ? { index: session.index, total: session.tasks.length }
                 : null
             }
-            onStart={restart}
+            onStart={requestRestart}
             onResume={closeIntro}
             onExit={requestExit}
           />
@@ -543,6 +563,45 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         </div>
       ) : null}
 
+      <Dialog open={confirmRestart} onOpenChange={(open) => { if (!open) setConfirmRestart(false) }}>
+        <DialogContent
+          showCloseButton={false}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            if (restartConfirmedRef.current) {
+              restartConfirmedRef.current = false
+              // «Начать заново»: фокус — в начало нового занятия, а не на body.
+              window.requestAnimationFrame(() => {
+                const target = mainRef.current?.querySelector<HTMLElement>('[data-autofocus]') ?? mainRef.current
+                target?.focus({ preventScroll: true })
+              })
+              return
+            }
+            restartOpenerRef.current?.focus({ preventScroll: true })
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('lesson.restartConfirm.title')}</DialogTitle>
+            <DialogDescription>{t('lesson.restartConfirm.text')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmRestart(false)}>
+              {t('lesson.restartConfirm.cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                restartConfirmedRef.current = true
+                setConfirmRestart(false)
+                restart()
+              }}
+            >
+              {t('lesson.restartConfirm.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={confirmExit} onOpenChange={(open) => { if (!open) setConfirmExit(false) }}>
         <DialogContent
           showCloseButton={false}
@@ -553,7 +612,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         >
           <DialogHeader>
             <DialogTitle>{t('lesson.exitConfirm.title')}</DialogTitle>
-            <DialogDescription>{t('lesson.exitConfirm.text')}</DialogDescription>
+            <DialogDescription>{exitConfirmText}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmExit(false)}>
@@ -643,9 +702,9 @@ function SessionHeader({
           {t('lesson.exit')}
         </Button>
         {heading ? (
-          <h1 className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</h1>
+          <h1 className="min-w-[8rem] flex-1 text-sm font-medium leading-snug">{title}</h1>
         ) : (
-          <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</span>
+          <span className="min-w-[8rem] flex-1 text-sm font-medium leading-snug">{title}</span>
         )}
         <span
           className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
@@ -1317,6 +1376,8 @@ function TypeView({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
+          inputMode="text"
+          enterKeyHint="done"
           placeholder={t('lesson.type.placeholder')}
         />
         {checked ? null : (
@@ -1994,7 +2055,7 @@ function Summary({
           <ul className="mt-2 flex flex-col gap-1 text-sm">
             {shownReview.map((line, i) => (
               <li key={i} className="flex items-start gap-2">
-                <SpeakButton text={line.kk} />
+                <SpeakButton text={line.kk} className="min-h-11 min-w-11" />
                 <span className="min-w-0 break-words">
                   <span className="kk" lang="kk">{line.kk}</span> — {line.text}
                 </span>
@@ -2011,10 +2072,13 @@ function Summary({
 
       <div className="flex flex-wrap items-center justify-center gap-3">
         {session.mistakes.length > 0 ? (
-          <Button onClick={onRetryMistakes}>{t('lesson.summary.retry')}</Button>
+          <Button className="min-h-11" onClick={onRetryMistakes}>
+            {t('lesson.summary.retry')}
+          </Button>
         ) : null}
         {hasNextLesson ? (
           <Button
+            className="min-h-11"
             variant={session.mistakes.length > 0 ? 'outline' : 'default'}
             onClick={() => navigate(`/lesson/${spec.catId}/${spec.number + 1}`)}
           >
@@ -2022,12 +2086,12 @@ function Summary({
           </Button>
         ) : null}
         {total > 0 ? (
-          <Button variant="outline" onClick={onAgain}>
+          <Button className="min-h-11" variant="outline" onClick={onAgain}>
             {t('lesson.summary.again')}
           </Button>
         ) : null}
         {share ? <ShareButton share={share} /> : null}
-        <Button variant="ghost" onClick={onExit}>
+        <Button className="min-h-11" variant="ghost" onClick={onExit}>
           {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
         </Button>
       </div>

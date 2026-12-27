@@ -146,7 +146,7 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
                   — {word[lang].ex}
                 </p>
               </div>
-              <SpeakButton text={word.kk} />
+              <SpeakButton text={word.kk} className="min-h-11 min-w-11" />
             </li>
           ))}
         </ul>
@@ -166,36 +166,14 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
       </div>
 
       {draft && onResume ? (
-        <div className="flex flex-col gap-3 rounded-md border bg-card p-4">
-          <div>
-            <p className="font-medium">{t('lesson.draft.title')}</p>
-            <p className="text-caption text-muted-foreground">
-              {t('lesson.draft.text')} ·{' '}
-              {t('lesson.draft.progress', { i: draftPosition(draft.index, draft.total), n: draft.total })}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button size="lg" className="min-h-11" onClick={onResume}>
-              {t('lesson.draft.continue')}
-            </Button>
-            <Button variant="outline" size="lg" className="min-h-11" onClick={onStart}>
-              {t('lesson.draft.restart')}
-            </Button>
-            <Button variant="ghost" className="min-h-11" onClick={onExit}>
-              {t('lesson.summary.toCourse')}
-            </Button>
-          </div>
+        <div className="flex flex-col gap-1 rounded-md border bg-card p-4">
+          <p className="font-medium">{t('lesson.draft.title')}</p>
+          <p className="text-caption text-muted-foreground">
+            {t('lesson.draft.text')} ·{' '}
+            {t('lesson.draft.progress', { i: draftPosition(draft.index, draft.total), n: draft.total })}
+          </p>
         </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button size="lg" className="min-h-11" onClick={onStart}>
-            {t('lesson.intro.start')}
-          </Button>
-          <Button variant="ghost" className="min-h-11" onClick={onExit}>
-            {t('lesson.summary.toCourse')}
-          </Button>
-        </div>
-      )}
+      ) : null}
 
       {/* Выбор запоминается: следующие уроки откроются сразу с задания. */}
       <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start text-caption text-muted-foreground">
@@ -210,6 +188,32 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
         />
         <span>{t('lesson.intro.skip')}</span>
       </label>
+
+      {/* Основное действие закреплено внизу экрана: до него не нужно прокручивать план, слова и теорию. */}
+      <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-center gap-3 rounded-b-xl border-t bg-background/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-8 sm:-mb-8 sm:px-8">
+        {draft && onResume ? (
+          <>
+            <Button size="lg" className="min-h-11" onClick={onResume}>
+              {t('lesson.draft.continue')}
+            </Button>
+            <Button variant="outline" size="lg" className="min-h-11" onClick={onStart}>
+              {t('lesson.draft.restart')}
+            </Button>
+            <Button variant="ghost" className="min-h-11" onClick={onExit}>
+              {t('lesson.summary.toCourse')}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button size="lg" className="min-h-11" onClick={onStart}>
+              {t('lesson.intro.start')}
+            </Button>
+            <Button variant="ghost" className="min-h-11" onClick={onExit}>
+              {t('lesson.summary.toCourse')}
+            </Button>
+          </>
+        )}
+      </div>
     </section>
   )
 }
