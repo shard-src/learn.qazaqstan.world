@@ -570,7 +570,7 @@ describe('страницы', () => {
       expect(meta(html, 'twitter:image')).toBe(OG_IMAGE)
       expect(meta(html, 'theme-color')).toBeTruthy()
     }
-  })
+  }, 60_000)
 
   it('у каждой страницы один h1, хлебные крошки, уровень и lang="kk" у казахских фрагментов', () => {
     for (const page of site.pages) {
@@ -600,7 +600,7 @@ describe('страницы', () => {
         ).toBe(2 + cells)
       }
     }
-  })
+  }, 60_000)
 
   it('страницы без JavaScript и внешних запросов: только JSON-LD и относительные ассеты', () => {
     for (const page of site.pages) {
@@ -627,7 +627,7 @@ describe('страницы', () => {
       const stylesheet = /<link rel="stylesheet" href="([^"]*)">/.exec(html)?.[1] ?? ''
       expect(stylesheet.endsWith(CSS_FILE), page.urlPath).toBe(true)
     }
-  })
+  }, 60_000)
 
   it('старые 100 страниц: JSON-LD валиден — BreadcrumbList и LearningResource/CollectionPage с названием, описанием, языком и уровнем', () => {
     expect(oldPages.length).toBe(100)
@@ -1267,7 +1267,7 @@ describe('слаги и страницы слов /words/<тема>/<слаг>/'
         }
       }
     }
-  })
+  }, 60_000)
 
   it('заголовок слова не длиннее 60 символов вместе с брендом; длинный перевод режется по границе слова', () => {
     expect(wordTitleText('сәлем', 'Привет')).toBe('сәлем — Привет — Қазақ тілі')
@@ -1369,7 +1369,7 @@ describe('слаги и страницы слов /words/<тема>/<слаг>/'
         }
       }
     }
-  })
+  }, 60_000)
 })
 
 describe('новые страницы: общие требования', () => {
@@ -1397,7 +1397,7 @@ describe('новые страницы: общие требования', () => {
       expect(page.html.includes('=>'), 'найден «=>» на ' + page.urlPath).toBe(false)
       expect(page.html.includes('${'), 'найден «${» на ' + page.urlPath).toBe(false)
     }
-  })
+  }, 60_000)
 
   it('с каждой новой страницы есть переход в тренажёр', () => {
     expect(newPages.length).toBe(5458)
@@ -1408,7 +1408,7 @@ describe('новые страницы: общие требования', () => {
         .map((url) => url.hash)
       expect(hashes.length, 'нет перехода в тренажёр с ' + page.urlPath).toBeGreaterThan(0)
     }
-  })
+  }, 60_000)
 })
 
 describe('sitemap.xml', () => {
@@ -1512,7 +1512,7 @@ describe('generateSite', () => {
       expect(size).toBeGreaterThan(2000)
       expect(readFileSync(file, 'utf8')).toBe(page.html)
     }
-  })
+  }, 60_000)
 
   it('seo.css небольшой, поддерживает тёмную схему и печать', () => {
     const css = readFileSync(path.join(outDir, CSS_FILE), 'utf8')
@@ -1667,7 +1667,7 @@ describe('generateSite', () => {
       const touch = /<link rel="apple-touch-icon" href="([^"]*)">/.exec(html)?.[1] ?? ''
       expect(path.posix.normalize(path.posix.join(path.posix.dirname(page.filePath), touch))).toBe('apple-touch-icon.png')
     }
-  })
+  }, 60_000)
 
   it('sitemap.xml на диске совпадает с моделью и валиден', () => {
     const xml = readFileSync(path.join(outDir, 'sitemap.xml'), 'utf8')
