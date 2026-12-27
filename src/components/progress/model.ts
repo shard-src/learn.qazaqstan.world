@@ -4,7 +4,7 @@ import { plural, pluralForm, translate } from '@/app/i18n'
 import type { DayPoint } from '@/components/DayChart'
 import { LEVEL_IDS } from '@/lib/levels'
 import { DAY, LEARNED_LEVEL, STEPS, isLearned, lessonId, todayKey, wordStatus } from '@/lib/store'
-import type { AppState, Course, Lang, LevelId } from '@/lib/types'
+import type { AppState, Course, Lang, LevelId, Word } from '@/lib/types'
 
 /** Готовые варианты дневной цели. normalizeState зажимает цель в диапазон 1–200. */
 export const GOAL_OPTIONS = [10, 20, 40, 80] as const
@@ -175,7 +175,7 @@ export function reviewForecast(state: AppState, course: Course, lang: Lang, now:
 export interface WeakWord {
   id: string
   catId: string
-  /** Казахское слово из id. */
+  /** Казахское слово из словаря курса; если слова нет — часть id после двоеточия. */
   kk: string
   /** Сколько раз ошиблись. */
   wrong: number
@@ -185,12 +185,21 @@ export interface WeakWord {
   pct: number
 }
 
+/** Категория курса может нести словарь слов темы с исходным написанием kk. */
+type CategoryWithWords = Course['categories'][number] & { words?: readonly Word[] }
+
 /**
  * Слова с ошибками: сначала с большим числом ошибок, при равенстве — с худшей точностью.
  * Слова без ошибок и слова из тем вне курса пропускаются.
  */
 export function weakWords(state: AppState, course: Course, limit = 8): WeakWord[] {
   const cats = new Set(course.categories.map((cat) => cat.id))
+  // Исходное написание kk берём из словаря слов темы: в id слова оно хранится в нижнем регистре.
+  // Слова вне словаря курса показываются как раньше — суффиксом id после двоеточия.
+  const kkById = new Map<string, string>()
+  for (const cat of course.categories as readonly CategoryWithWords[]) {
+    for (const w of cat.words ?? []) kkById.set(w.id.toLowerCase(), w.kk)
+  }
   const out: WeakWord[] = []
   for (const id of Object.keys(state.words)) {
     const sep = id.indexOf(':')
@@ -198,7 +207,7 @@ export function weakWords(state: AppState, course: Course, limit = 8): WeakWord[
     const word = state.words[id]
     if (!cats.has(catId) || word.w <= 0 || word.n <= 0) continue
     const pct = Math.min(100, Math.max(0, Math.round((word.c / word.n) * 100)))
-    out.push({ id, catId, kk: id.slice(sep + 1), wrong: word.w, answers: word.n, pct })
+    out.push({ id, catId, kk: kkById.get(id.toLowerCase()) ?? id.slice(sep + 1), wrong: word.w, answers: word.n, pct })
   }
   out.sort(
     (a, b) => b.wrong - a.wrong || a.pct - b.pct || b.answers - a.answers || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
