@@ -254,6 +254,62 @@ function walkFiles(dir, base = dir) {
   return result
 }
 
+// --- Разбор CSS для проверок seo.css ---
+
+/** Тело блока с указанным заголовком (@media …) с учётом вложенных фигурных скобок. */
+function cssBlock(css, prelude) {
+  const start = css.indexOf(prelude)
+  if (start === -1) return ''
+  const open = css.indexOf('{', start + prelude.length)
+  if (open === -1) return ''
+  let depth = 0
+  for (let i = open; i < css.length; i++) {
+    if (css[i] === '{') depth++
+    else if (css[i] === '}') {
+      depth--
+      if (depth === 0) return css.slice(open + 1, i)
+    }
+  }
+  return ''
+}
+
+/** Правила CSS из фрагмента: селекторы и объявления; комментарии отбрасываются. */
+function cssRules(fragment) {
+  const rules = []
+  const clean = fragment.replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const match of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selectors = match[1]
+      .split(',')
+      .map((part) => part.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+    if (selectors.some((selector) => selector.startsWith('@'))) continue
+    const declarations = {}
+    for (const part of match[2].split(';')) {
+      const colon = part.indexOf(':')
+      if (colon === -1) continue
+      declarations[part.slice(0, colon).trim()] = part.slice(colon + 1).replace(/\s+/g, ' ').trim()
+    }
+    rules.push({ selectors, declarations })
+  }
+  return rules
+}
+
+/** Объявления правил с точным набором селекторов: порядок свойств и пробелы не важны. */
+function declarationsOf(fragment, selectors) {
+  const wanted = selectors.slice().sort().join(',')
+  const merged = {}
+  for (const rule of cssRules(fragment)) {
+    if (rule.selectors.slice().sort().join(',') === wanted) Object.assign(merged, rule.declarations)
+  }
+  return merged
+}
+
+/** Правила селектора в CSS вне блока @media (max-width: 480px). */
+function baseCss(css) {
+  const start = css.indexOf('@media (max-width: 480px)')
+  return start === -1 ? css : css.slice(0, start)
+}
+
 // --- Тесты ---
 
 describe('вспомогательные функции', () => {
@@ -1397,11 +1453,50 @@ describe('generateSite', () => {
     // На старых страницах грамматики блок «Темы курса» при печати по-прежнему скрыт.
     expect(css).toContain('.site-header, .site-footer, .breadcrumbs, .pager, .cta, .topics { display: none; }')
     expect(css).not.toMatch(/url\(\s*['"]?https?:/)
-    // Тач-цели CTA и ссылок подвала — не меньше 44 px, таблицы переносят длинные слова.
-    expect(css).toMatch(/\.button \{ display: inline-flex; align-items: center; min-height: 44px;/)
-    expect(css).toMatch(/\.footer-nav a \{[^}]*min-height: 44px;/)
-    expect(css).toMatch(/th, td \{[^}]*overflow-wrap: anywhere;/)
-    expect(css).toMatch(/table \{ font-size: \.85rem; \}/)
+  })
+
+  it('тач-цели и таблицы: свойства проверяются по отдельности, порядок объявлений не важен', () => {
+    const css = readFileSync(path.join(outDir, CSS_FILE), 'utf8')
+    const base = baseCss(css)
+    const narrow = cssBlock(css, '@media (max-width: 480px)')
+    expect(narrow.length).toBeGreaterThan(0)
+
+    // CTA, ссылки подвала и шапки — не меньше 44 px по высоте.
+    const button = declarationsOf(base, ['.button'])
+    expect(button.display).toBe('inline-flex')
+    expect(button['align-items']).toBe('center')
+    expect(button['min-height']).toBe('44px')
+
+    const footerLink = declarationsOf(base, ['.footer-nav a'])
+    expect(footerLink['min-height']).toBe('44px')
+
+    const navLink = declarationsOf(base, ['.site-nav a'])
+    expect(navLink.display).toBe('inline-flex')
+    expect(navLink['align-items']).toBe('center')
+    expect(navLink['min-height']).toBe('44px')
+
+    // Таблицы: длинные слова переносятся, а на узких экранах ячейки уже и с меньшим кеглем.
+    const cell = declarationsOf(base, ['th', 'td'])
+    expect(cell['overflow-wrap']).toBe('anywhere')
+    expect(cell.padding).toBe('8px 10px')
+
+    // На узких экранах перенос — break-word: anywhere обнуляет min-content колонки, таблица сжимает её
+    // уже самого длинного слова и рвёт обычные слова по буквам. break-word оставляет страховку для токенов.
+    const narrowCell = declarationsOf(narrow, ['th', 'td'])
+    expect(narrowCell.padding).toBe('8px 4px')
+    expect(narrowCell['overflow-wrap']).toBe('break-word')
+    expect(Number.parseFloat(declarationsOf(narrow, ['table'])['font-size'] ?? '')).toBeCloseTo(0.8, 5)
+  })
+
+  it('хлебные крошки на узких экранах: ссылка с зоной нажатия не меньше 44 px', () => {
+    const css = readFileSync(path.join(outDir, CSS_FILE), 'utf8')
+    const narrow = cssBlock(css, '@media (max-width: 480px)')
+    const crumbLink = declarationsOf(narrow, ['.breadcrumbs a'])
+    expect(crumbLink.display).toBe('inline-flex')
+    expect(crumbLink['align-items']).toBe('center')
+    expect(crumbLink['min-height']).toBe('44px')
+    // На десктопе вид не меняется: вне медиазапроса правила для ссылок крошек нет.
+    expect(declarationsOf(baseCss(css), ['.breadcrumbs a'])['min-height']).toBeUndefined()
   })
 
   it('относительные ссылки на стили и иконки разрешаются в файлы сборки', () => {
