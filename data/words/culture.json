@@ -1,7 +1,7 @@
 {
   "id": "culture",
   "words": [
-    {"kk": "Наурыз", "ex": "Наурызды бүкіл ел тойлайды.", "ru": {"w": "Наурыз (праздник весны)", "ex": "Наурыз празднует вся страна."}, "en": {"w": "Nauryz (spring holiday)", "ex": "The whole country celebrates Nauryz."}},
+    {"kk": "Ораза айт", "ex": "Ораза айтта бүкіл отбасы жиналады.", "ru": {"w": "Ораза айт (праздник разговения)", "ex": "На Ораза айт собирается вся семья."}, "en": {"w": "Oraza Ait (Eid al-Fitr)", "ex": "The whole family gathers on Oraza Ait."}},
     {"kk": "Жаңа жыл", "ex": "Жаңа жылды бәрі жақсы көреді.", "ru": {"w": "Новый год", "ex": "Новый год все любят."}, "en": {"w": "New Year", "ex": "Everyone loves New Year."}},
     {"kk": "Той", "ex": "Олардың тойы үлкен болды.", "ru": {"w": "Торжество, свадьба", "ex": "Их свадьба была большой."}, "en": {"w": "celebration, wedding", "ex": "Their wedding was big."}},
     {"kk": "Мереке", "ex": "Бүгін бізде үлкен мереке.", "ru": {"w": "Праздник", "ex": "Сегодня у нас большой праздник."}, "en": {"w": "holiday", "ex": "Today we have a big holiday."}},
