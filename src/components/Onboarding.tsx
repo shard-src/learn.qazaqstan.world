@@ -7,7 +7,7 @@ import { useStore } from '@/app/store'
 import { Button } from '@/components/ui/button'
 import { LEVEL_IDS } from '@/lib/levels'
 import { goalOptions, readSkipIntro, saveSkipIntro } from '@/lib/prefs'
-import { GOAL_MAX, GOAL_MIN } from '@/lib/store'
+import { GOAL_MAX, GOAL_MIN, setLevel } from '@/lib/store'
 import type { AppState } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -95,6 +95,8 @@ export function Onboarding() {
     markSeen()
     setVisible(false)
     saveSkipIntro(skipIntro)
+    // «Начать с A1» — первый шаг курса: уровень A1 выставляем, только если он ещё не выбран.
+    update((s) => (s.level ? s : setLevel(s, 'a1')))
     const to = firstLessonPath()
     if (to) navigate(to + (skipIntro ? '?start=1' : '?intro=1'))
   }

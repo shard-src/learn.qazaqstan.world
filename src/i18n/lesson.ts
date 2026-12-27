@@ -155,8 +155,8 @@ export const lesson = {
   'lesson.exitConfirm.testTitle': { ru: 'Выйти из теста?', en: 'Leave the test?' },
   'lesson.exitConfirm.gameTitle': { ru: 'Выйти из игры?', en: 'Leave the game?' },
   'lesson.exitConfirm.text': {
-    ru: 'Занятие ещё не завершено. Если выйти сейчас, результат не будет засчитан.',
-    en: 'The session is not finished. If you leave now, the result will not be counted.',
+    ru: 'Занятие ещё не завершено. Ответы и дневная статистика уже учтены, но урок не будет отмечен пройденным.',
+    en: 'The session is not finished. Your answers and daily stats are already counted, but the lesson will not be marked as completed.',
   },
   'lesson.exitConfirm.testText': {
     ru: 'Тест ещё не завершён. Если выйти сейчас, ответы не будут засчитаны.',
@@ -175,6 +175,14 @@ export const lesson = {
     ru: 'Можно вернуться к тому же заданию или начать заново.',
     en: 'You can return to the same task or start over.',
   },
+  // Подтверждение «Начать заново», когда в занятии уже есть ответы.
+  'lesson.restartConfirm.title': { ru: 'Начать занятие заново?', en: 'Start the session over?' },
+  'lesson.restartConfirm.text': {
+    ru: 'Ответы этого занятия и черновик будут сброшены. Дневная статистика и XP уже учтены и останутся.',
+    en: 'This session’s answers and draft will be discarded. Daily stats and XP are already counted and will stay.',
+  },
+  'lesson.restartConfirm.cancel': { ru: 'Отмена', en: 'Cancel' },
+  'lesson.restartConfirm.confirm': { ru: 'Начать заново', en: 'Start over' },
   'lesson.draft.continue': { ru: 'Продолжить', en: 'Continue' },
   'lesson.draft.restart': { ru: 'Начать заново', en: 'Start over' },
   'lesson.draft.progress': { ru: 'Задание {i} из {n}', en: 'Task {i} of {n}' },

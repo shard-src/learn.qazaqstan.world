@@ -203,3 +203,42 @@ describe('занятие: объявление панели объяснений
     expect(grade).toContain('message ??')
   })
 })
+
+
+describe('занятие: шапка при двузначном счётчике', () => {
+  it('заголовок шапки не сжимается уже 8rem, поэтому плашки переносятся на следующую строку', () => {
+    expect(flatSrc).toMatch(/<h1 className="min-w-\[8rem\] flex-1[^"]*">\{title\}<\/h1>/)
+    expect(flatSrc).toMatch(/<span className="min-w-\[8rem\] flex-1[^"]*">\{title\}<\/span>/)
+  })
+})
+
+describe('занятие: подтверждения и поле ввода', () => {
+  it('«Начать заново» спрашивает подтверждение, когда ответы уже есть', () => {
+    expect(flatSrc).toContain('const requestRestart = useCallback(() => {')
+    expect(flatSrc).toContain('if (session && session.ok + session.bad > 0) {')
+    expect(flatSrc).toContain('setConfirmRestart(true)')
+    expect(flatSrc).toContain("t('lesson.restartConfirm.title')")
+    expect(flatSrc).toContain("t('lesson.restartConfirm.confirm')")
+    expect(flatSrc).toContain('onStart={requestRestart}')
+  })
+
+  it('выход из вступления подтверждается, когда ответы уже есть', () => {
+    expect(flatSrc).toContain(
+      'const needsExitConfirm = !!session && !session.finished && (!session.intro || session.ok + session.bad > 0)',
+    )
+  })
+
+  it('поле ввода просит текстовую клавиатуру и кнопку «Готово»', () => {
+    const input = tagsOf(flatSrc, 'Input').find((tag) => tag.includes('id="type-answer"'))
+    expect(input, 'нет поля #type-answer').toBeDefined()
+    expect(input).toContain('inputMode="text"')
+    expect(input).toContain('enterKeyHint="done"')
+  })
+
+  it('кнопки экрана итога — тач-цели не меньше 44 px', () => {
+    const summary = flatSrc.slice(flatSrc.indexOf('function Summary({'))
+    const buttons = tagsOf(summary, 'Button')
+    expect(buttons.length).toBeGreaterThanOrEqual(7)
+    for (const tag of buttons) expect(tag, 'тач-цель: ' + tag.slice(0, 120)).toContain('min-h-11')
+  })
+})
