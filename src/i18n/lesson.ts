@@ -158,6 +158,11 @@ export const lesson = {
     ru: 'Занятие ещё не завершено. Ответы и дневная статистика уже учтены, но урок не будет отмечен пройденным.',
     en: 'The session is not finished. Your answers and daily stats are already counted, but the lesson will not be marked as completed.',
   },
+  // Тренировка, «Тренировка дня» и повтор ошибок: урок здесь не зачитывается заново.
+  'lesson.exitConfirm.neutralText': {
+    ru: 'Ответы и дневная статистика уже учтены, но занятие не будет завершено.',
+    en: 'Your answers and daily stats are already counted, but the session will not be completed.',
+  },
   'lesson.exitConfirm.testText': {
     ru: 'Тест ещё не завершён. Если выйти сейчас, ответы не будут засчитаны.',
     en: 'The test is not finished. If you leave now, your answers will not be counted.',

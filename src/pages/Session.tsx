@@ -125,6 +125,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const [cheer, setCheer] = useState(false)
   const exitOpenerRef = useRef<HTMLElement | null>(null)
   const restartOpenerRef = useRef<HTMLElement | null>(null)
+  const restartConfirmedRef = useRef(false)
+  const mainRef = useRef<HTMLElement>(null)
 
   const today = todayCount(state)
   const goal = state.goal
@@ -478,6 +480,9 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   // Заголовок шапки — единственный h1 страницы, когда в содержимом своего h1 нет
   // (интро, итог и ошибка загрузки рисуют h1 сами).
   const contentHasH1 = !!error || (!!session && (session.finished || (session.intro && !!category)))
+  // У тренировки, «Тренировки дня» и повтора ошибок урок не зачитывается заново — текст выхода нейтральный.
+  const exitConfirmText =
+    spec?.kind === 'practice' || session?.retry ? t('lesson.exitConfirm.neutralText') : t('lesson.exitConfirm.text')
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -494,7 +499,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         onGrammar={setGrammarId}
       />
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
+      <main ref={mainRef} tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 outline-hidden sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('lesson.loadError')}</h1>
@@ -563,6 +568,15 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
           showCloseButton={false}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
+            if (restartConfirmedRef.current) {
+              restartConfirmedRef.current = false
+              // «Начать заново»: фокус — в начало нового занятия, а не на body.
+              window.requestAnimationFrame(() => {
+                const target = mainRef.current?.querySelector<HTMLElement>('[data-autofocus]') ?? mainRef.current
+                target?.focus({ preventScroll: true })
+              })
+              return
+            }
             restartOpenerRef.current?.focus({ preventScroll: true })
           }}
         >
@@ -577,7 +591,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             <Button
               variant="destructive"
               onClick={() => {
-                restartOpenerRef.current = null
+                restartConfirmedRef.current = true
                 setConfirmRestart(false)
                 restart()
               }}
@@ -598,7 +612,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         >
           <DialogHeader>
             <DialogTitle>{t('lesson.exitConfirm.title')}</DialogTitle>
-            <DialogDescription>{t('lesson.exitConfirm.text')}</DialogDescription>
+            <DialogDescription>{exitConfirmText}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmExit(false)}>
@@ -2041,7 +2055,7 @@ function Summary({
           <ul className="mt-2 flex flex-col gap-1 text-sm">
             {shownReview.map((line, i) => (
               <li key={i} className="flex items-start gap-2">
-                <SpeakButton text={line.kk} />
+                <SpeakButton text={line.kk} className="min-h-11 min-w-11" />
                 <span className="min-w-0 break-words">
                   <span className="kk" lang="kk">{line.kk}</span> — {line.text}
                 </span>

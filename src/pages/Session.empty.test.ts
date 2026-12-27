@@ -204,11 +204,14 @@ describe('занятие: объявление панели объяснений
   })
 })
 
-
 describe('занятие: шапка при двузначном счётчике', () => {
   it('заголовок шапки не сжимается уже 8rem, поэтому плашки переносятся на следующую строку', () => {
-    expect(flatSrc).toMatch(/<h1 className="min-w-\[8rem\] flex-1[^"]*">\{title\}<\/h1>/)
-    expect(flatSrc).toMatch(/<span className="min-w-\[8rem\] flex-1[^"]*">\{title\}<\/span>/)
+    for (const name of ['h1', 'span']) {
+      const m = flatSrc.match(new RegExp('<' + name + '\\b[^>]*>\\{title\\}</' + name + '>'))
+      expect(m, 'заголовок ' + name).not.toBeNull()
+      const cls = (((m as RegExpMatchArray)[0].match(/className="([^"]*)"/) ?? ['', ''])[1] || '').split(/\s+/)
+      expect(cls, 'заголовок ' + name).toEqual(expect.arrayContaining(['min-w-[8rem]', 'flex-1']))
+    }
   })
 })
 
@@ -222,10 +225,23 @@ describe('занятие: подтверждения и поле ввода', ()
     expect(flatSrc).toContain('onStart={requestRestart}')
   })
 
+  it('после подтверждения «Начать заново» фокус уходит в начало занятия, а не на body', () => {
+    expect(flatSrc).toContain('restartConfirmedRef.current = true')
+    expect(flatSrc).toContain("querySelector<HTMLElement>('[data-autofocus]')")
+    expect(flatSrc).toContain('mainRef.current')
+  })
+
   it('выход из вступления подтверждается, когда ответы уже есть', () => {
     expect(flatSrc).toContain(
       'const needsExitConfirm = !!session && !session.finished && (!session.intro || session.ok + session.bad > 0)',
     )
+  })
+
+  it('в тренировке и повторе ошибок диалог выхода — нейтральный текст про занятие', () => {
+    expect(flatSrc).toMatch(/spec\?\.kind === 'practice' \|\| session\?\.retry/)
+    expect(flatSrc).toContain("t('lesson.exitConfirm.neutralText')")
+    expect(flatSrc).toContain("t('lesson.exitConfirm.text')")
+    expect(flatSrc).toContain('<DialogDescription>{exitConfirmText}</DialogDescription>')
   })
 
   it('поле ввода просит текстовую клавиатуру и кнопку «Готово»', () => {
@@ -235,10 +251,17 @@ describe('занятие: подтверждения и поле ввода', ()
     expect(input).toContain('enterKeyHint="done"')
   })
 
-  it('кнопки экрана итога — тач-цели не меньше 44 px', () => {
+  it('кнопки экрана итога и озвучка — тач-цели не меньше 44 px', () => {
     const summary = flatSrc.slice(flatSrc.indexOf('function Summary({'))
     const buttons = tagsOf(summary, 'Button')
     expect(buttons.length).toBeGreaterThanOrEqual(7)
     for (const tag of buttons) expect(tag, 'тач-цель: ' + tag.slice(0, 120)).toContain('min-h-11')
+    // Кнопка озвучки в «Словах для повторения»: size-8 из SpeakButton перекрывается min-h/min-w.
+    const speaks = tagsOf(summary, 'SpeakButton')
+    expect(speaks.length).toBeGreaterThanOrEqual(1)
+    for (const tag of speaks) {
+      const cls = ((tag.match(/className="([^"]*)"/) ?? ['', ''])[1] || '').split(/\s+/)
+      expect(cls, 'озвучка: ' + tag.slice(0, 120)).toEqual(expect.arrayContaining(['min-h-11', 'min-w-11']))
+    }
   })
 })
