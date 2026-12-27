@@ -157,7 +157,7 @@ export function CoursePage() {
 
           <div className="flex flex-col gap-4">
             <div>
-              <h1 className="text-display">{t('app.name')}</h1>
+              <h1 className="text-display" lang="kk">{t('app.name')}</h1>
               <p className="mt-1 text-muted-foreground">
                 {t('course.lead', {
                   cats: course.categories.length,

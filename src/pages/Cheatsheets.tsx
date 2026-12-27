@@ -83,7 +83,7 @@ export function CheatsheetsPage() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{item.title[lang]}</span>
-                      <span className="kk block text-caption text-muted-foreground">{item.kk}</span>
+                      <span className="kk block text-caption text-muted-foreground" lang="kk">{item.kk}</span>
                     </span>
                     <Badge variant="secondary">{item.level.toUpperCase()}</Badge>
                   </span>
@@ -172,7 +172,7 @@ export function CheatsheetPage({ id }: { id: string }) {
           </span>
           <div className="min-w-0">
             <h1 className="text-title">{sheet.title[lang]}</h1>
-            <p className="kk text-muted-foreground">{sheet.kk}</p>
+            <p className="kk text-muted-foreground" lang="kk">{sheet.kk}</p>
           </div>
           <Badge variant="secondary" className="ml-auto">
             {sheet.level.toUpperCase()}
@@ -243,11 +243,11 @@ interface CellProps {
 /** Ячейка: казахское слово и перевод; в режиме самопроверки перевод открывается нажатием. */
 function Cell({ cell, id, lang, hide, shown, onReveal }: CellProps) {
   const { t } = useI18n()
-  if (typeof cell === 'string') return <span className="kk">{cell}</span>
+  if (typeof cell === 'string') return <span className="kk" lang="kk">{cell}</span>
   if (!hide || shown.has(id)) {
     return (
       <span>
-        <span className="kk block">{cell.kk}</span>
+        <span className="kk block" lang="kk">{cell.kk}</span>
         <span className="block text-caption text-muted-foreground">{cell[lang]}</span>
       </span>
     )
@@ -256,15 +256,15 @@ function Cell({ cell, id, lang, hide, shown, onReveal }: CellProps) {
     <button
       type="button"
       onClick={() => onReveal(id)}
-      aria-label={t('cheats.reveal') + ': ' + cell.kk}
       className="flex w-full flex-col items-start gap-0.5 rounded-sm text-left"
     >
-      <span className="kk">{cell.kk}</span>
+      <span className="sr-only">{t('cheats.reveal')}: </span>
+      <span className="kk" lang="kk">{cell.kk}</span>
       <span className="text-caption text-muted-foreground print-hide" aria-hidden="true">
         •••
       </span>
       {/* Перевод всегда в разметке: на экране его заменяет многоточие, при печати он виден. */}
-      <span className="print-reveal text-caption text-muted-foreground">{cell[lang]}</span>
+      <span className="print-reveal text-caption text-muted-foreground" aria-hidden="true">{cell[lang]}</span>
     </button>
   )
 }
@@ -422,7 +422,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
           className="flex flex-col gap-4 print-hide"
         >
           <div>
-            <p className="kk text-display">
+            <p className="kk text-display" lang="kk">
               {stem}
               <span
                 className={cn(
@@ -471,7 +471,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
               {result?.layout ? <p className="mt-1 text-caption">{t('cheats.drillLayout')}</p> : null}
               {result?.close ? <p className="mt-1 text-caption">{t('cheats.drillClose')}</p> : null}
               <p className="mt-1">
-                <span className="kk">{item.q.replace('___', item.a)}</span> — {item[lang]}
+                <span className="kk" lang="kk">{item.q.replace('___', item.a)}</span> — {item[lang]}
               </p>
             </FeedbackPanel>
           ) : null}
@@ -484,7 +484,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           {items.map((it, i) => (
             <li key={i}>
-              <span className="kk">{it.q.replace('___', it.a)}</span> — {it[lang]}
+              <span className="kk" lang="kk">{it.q.replace('___', it.a)}</span> — {it[lang]}
             </li>
           ))}
         </ol>

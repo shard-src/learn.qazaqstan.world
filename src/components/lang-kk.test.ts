@@ -20,8 +20,11 @@ const ZONE = [
   './games/RevealGame.tsx',
   './games/SortGame.tsx',
   './games/SpeedGame.tsx',
+  '../pages/Cheatsheets.tsx',
+  '../pages/Course.tsx',
   '../pages/LevelTest.tsx',
   '../pages/Levels.tsx',
+  '../pages/Session.tsx',
 ]
 
 /** Файлы моей зоны, в которых только русский интерфейс: казахских текстовых узлов нет. */
@@ -91,5 +94,51 @@ describe('разметка lang="kk" в моей зоне', () => {
       const src = read(rel)
       expect(src, rel).not.toMatch(/lang=["']kk["']/)
     }
+  })
+})
+
+/** Исходник без привязки к переносам строк: проверки структуры не зависят от форматирования. */
+function flat(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
+}
+
+describe('разметка lang="kk" в шпаргалках, на главной и в занятии', () => {
+  it('заголовок главной «Қазақ тілі» помечен lang="kk", хотя у него нет класса kk', () => {
+    const course = read('../pages/Course.tsx')
+    expect(flat(course)).toContain('<h1 className="text-display" lang="kk">{t(\'app.name\')}</h1>')
+  })
+
+  it('шпаргалка: кнопка самопроверки отдаёт казахское слово узлом lang="kk", а подсказку — отдельно', () => {
+    const cheats = read('../pages/Cheatsheets.tsx')
+    const source = flat(cheats)
+    // Строка aria-label не умеет lang внутри: подсказка и слово разведены по узлам.
+    expect(source).not.toContain("aria-label={t('cheats.reveal')")
+    expect(source).toContain("<span className=\"sr-only\">{t('cheats.reveal')}: </span>")
+    expect(source).toContain('<span className="kk" lang="kk">{cell.kk}</span>')
+    expect(source).toContain('className="print-reveal text-caption text-muted-foreground" aria-hidden="true">')
+  })
+
+  it('занятие: ChoiceView передаёт optionKk для казахских вариантов, QuizView — для options.kk', () => {
+    const source = flat(read('../pages/Session.tsx'))
+    expect(source).toContain('promptKk={!toKk} options={options} optionKk={toKk}')
+    expect(source).toContain("optionKk={'kk' in task.item.options}")
+    // Остальные вызовы Options: казахские варианты уже с optionKk, переведённые — без него.
+    expect(source).toContain('options={task.options.map((w) => w.kk)} optionKk')
+    expect(source).toContain('<Options options={task.options.map((w) => w[lang].w)} correct=')
+    expect(source).toContain('<Options options={task.options.map((w) => w[lang].ex)} correct=')
+  })
+
+  it('занятие: имя карточки — казахское слово в узле lang="kk" и подсказка на языке интерфейса', () => {
+    const session = read('../pages/Session.tsx')
+    const source = flat(session)
+    expect(session).not.toMatch(/aria-label=\{flipped \?/)
+    expect(source).toContain("<span className=\"sr-only\"> {flipped ? ( word[lang].w ) : ( <> <span lang=\"kk\">{word.kk}</span>. {t('lesson.card.tapToFlip')} </> )} </span>")
+    // Видимые стороны карточки скрыты от скринридера: имя кнопки собирается из sr-only узла.
+    expect(source).toContain(
+      'className="flip-face card-fit clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center" aria-hidden="true"',
+    )
+    expect(source).toContain(
+      'className="flip-face flip-back card-fit clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center" aria-hidden="true"',
+    )
   })
 })
