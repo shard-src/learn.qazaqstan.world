@@ -49,10 +49,16 @@ export const course = {
     en: 'How many answers per day you want to give: daily progress and your streak follow it.',
   },
   'onboarding.startA1': { ru: 'Начать первый урок', en: 'Start the first lesson' },
-  'onboarding.intro': { ru: 'Вступление к уроку', en: 'Lesson overview' },
   'onboarding.takeTest': { ru: 'Пройти тест уровня', en: 'Take the level test' },
   'onboarding.pickTestLevel': { ru: 'Выберите уровень теста', en: 'Choose the test level' },
-  'onboarding.skip': { ru: 'Пропустить', en: 'Skip' },
+  'onboarding.skipAria': { ru: 'Пропустить онбординг', en: 'Skip onboarding' },
+  // Живой пример карточки-перевёртыша на первом экране: «сәлем» ⇄ «Привет».
+  'onboarding.demo.label': { ru: 'Пример карточки', en: 'Sample card' },
+  'onboarding.demo.word': { ru: 'сәлем', en: 'сәлем' },
+  'onboarding.demo.translation': { ru: 'Привет', en: 'Hello' },
+  'onboarding.demo.flip': { ru: 'Перевернуть', en: 'Flip' },
+  'onboarding.demo.tap': { ru: 'Нажмите, чтобы увидеть перевод', en: 'Tap to see the translation' },
+  'onboarding.demo.meaning': { ru: 'Перевод', en: 'Translation' },
 
   // Блок «Сегодня» на главной.
   'course.today.title': { ru: 'Сегодня', en: 'Today' },

@@ -1,12 +1,13 @@
-import { ArrowRight, BookOpen, Gauge } from 'lucide-react'
+import { ArrowRight, Gauge, X } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate } from '@/app/router'
 import { useStore } from '@/app/store'
+import { DemoCard } from '@/components/onboarding/DemoCard'
 import { Button } from '@/components/ui/button'
 import { LEVEL_IDS } from '@/lib/levels'
-import { goalOptions, readSkipIntro, saveSkipIntro } from '@/lib/prefs'
+import { goalOptions, readSkipIntroChoice, saveSkipIntro } from '@/lib/prefs'
 import { GOAL_MAX, GOAL_MIN, setLevel } from '@/lib/store'
 import type { AppState } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -47,14 +48,14 @@ export function needsOnboarding(state: AppState): boolean {
   return !hasSeen() && !hasProgress(state)
 }
 
-/** Первый запуск: короткое объяснение, цель дня и выбор пути. Показывается один раз. */
+/** Первый запуск: живой пример карточки, цель дня и старт первого урока. Показывается один раз. */
 export function Onboarding({ onDone }: { onDone?: () => void } = {}) {
   const course = useCourse()
   const { state, update } = useStore()
   const { t, plural } = useI18n()
   const [visible, setVisible] = useState(() => needsOnboarding(state))
-  // «Не показывать вступление» — выбор по умолчанию, запоминается между визитами.
-  const [skipIntro, setSkipIntro] = useState(() => readSkipIntro())
+  // Вступление показываем новому пользователю; сохранённый выбор (в том числе из вступления урока) важнее умолчания.
+  const [skipIntro, setSkipIntro] = useState(() => readSkipIntroChoice() ?? false)
   const [testOpen, setTestOpen] = useState(false)
   const groupRef = useRef<HTMLDivElement>(null)
 
@@ -90,13 +91,13 @@ export function Onboarding({ onDone }: { onDone?: () => void } = {}) {
     groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to]?.focus()
   }
 
-  /** Первый урок первого уровня A1: к нему ведут обе кнопки старта. */
+  /** Первый урок первого уровня A1: к нему ведёт главная кнопка старта. */
   const firstLessonPath = (): string | null => {
     const first = course.categories.find((c) => c.level === 'a1') ?? course.categories[0]
     return first ? '/lesson/' + first.id + '/1' : null
   }
 
-  // Главная кнопка: сразу первое задание. Вступление — только если пользователь снял галочку.
+  // Главная кнопка: выбор запоминается; новому пользователю открываем вступление, остальным — сразу первое задание.
   const startA1 = () => {
     markSeen()
     setVisible(false)
@@ -104,15 +105,16 @@ export function Onboarding({ onDone }: { onDone?: () => void } = {}) {
     saveSkipIntro(skipIntro)
     // «Начать с A1» — первый шаг курса: уровень A1 выставляем, только если он ещё не выбран.
     update((s) => (s.level ? s : setLevel(s, 'a1')))
-    const to = firstLessonPath()
-    if (to) navigate(to + (skipIntro ? '?start=1' : '?intro=1'))
+    if (skipIntro) {
+      const to = firstLessonPath()
+      if (to) navigate(to + '?start=1')
+    } else {
+      openIntro()
+    }
   }
 
-  // Отдельная кнопка: открыть вступление урока (план, слова, теория), не меняя выбор по умолчанию.
+  // Вступление первого урока (план, слова, теория): открывается по умолчанию для нового пользователя.
   const openIntro = () => {
-    markSeen()
-    setVisible(false)
-    onDone?.()
     const to = firstLessonPath()
     if (to) navigate(to + '?intro=1')
   }
@@ -125,98 +127,111 @@ export function Onboarding({ onDone }: { onDone?: () => void } = {}) {
   }
 
   return (
-    <section className="clay clay-raised flex flex-col gap-4 p-4 sm:gap-5 sm:p-8" aria-labelledby="onboarding-title">
-      <div className="flex flex-col gap-2">
-        <h1 id="onboarding-title" className="text-title">
-          {t('onboarding.title')}
-        </h1>
-        <p className="max-w-[70ch] text-muted-foreground">{t('onboarding.lead')}</p>
-      </div>
+    <section
+      className="clay clay-raised relative p-4 sm:p-8"
+      aria-labelledby="onboarding-title"
+      data-onboarding="card"
+    >
+      {/* Закрыть онбординг без старта — тихая иконка в правом верхнем углу, а не в ряду действий. */}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="absolute top-2 right-2 size-11 sm:top-4 sm:right-4"
+        aria-label={t('onboarding.skipAria')}
+        onClick={close}
+      >
+        <X className="size-5" aria-hidden="true" />
+      </Button>
 
-      <div>
-        <h2 id="onboarding-goal" className="text-heading">
-          {t('onboarding.goalTitle')}
-        </h2>
-        <p className="mt-1 hidden text-caption text-muted-foreground sm:block">{t('onboarding.goalHint')}</p>
-        <div
-          ref={groupRef}
-          role="radiogroup"
-          aria-labelledby="onboarding-goal"
-          className="mt-2 flex flex-wrap gap-2"
-          onKeyDown={onGoalKeyDown}
-        >
-          {choices.map((n, i) => {
-            const active = state.goal === n
-            return (
-              <button
-                key={n}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                tabIndex={i === tabStop ? 0 : -1}
-                onClick={() => chooseGoal(n)}
-                className={cn(
-                  'flex min-h-11 min-w-11 items-center justify-center rounded-md border px-2.5 text-caption font-medium',
-                  active ? 'border-primary bg-accent text-accent-foreground' : 'hover:bg-accent/60',
-                )}
-              >
-                <span className="num">{plural(n, 'common.answers')}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-6">
+        <header className="flex min-w-0 flex-col gap-2 pr-12 lg:col-start-1 lg:row-start-1 lg:pr-0" data-onboarding="header">
+          <h1 id="onboarding-title" className="text-title">
+            {t('onboarding.title')}
+          </h1>
+          <p className="max-w-[70ch] text-muted-foreground">{t('onboarding.lead')}</p>
+        </header>
 
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start text-sm text-muted-foreground">
-        <input
-          type="checkbox"
-          className="size-4 shrink-0 accent-primary"
-          checked={skipIntro}
-          onChange={(e) => {
-            setSkipIntro(e.target.checked)
-            saveSkipIntro(e.target.checked)
-          }}
-        />
-        <span>{t('lesson.intro.skip')}</span>
-      </label>
+        {/* Живой пример: на мобильном — компактной строкой над целью дня, на десктопе — в правой колонке. */}
+        <DemoCard />
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-        {/* Один главный CTA на экран онбординга: остальные действия — вторичные. */}
-        <Button size="lg" className="w-full sm:w-auto" onClick={startA1}>
-          {t('onboarding.startA1')}
-          <ArrowRight className="size-4" aria-hidden="true" />
-        </Button>
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <Button variant="outline" size="lg" onClick={openIntro}>
-            <BookOpen className="size-4" aria-hidden="true" />
-            {t('onboarding.intro')}
-          </Button>
-          <Button variant="outline" size="lg" aria-expanded={testOpen} onClick={() => setTestOpen((v) => !v)}>
-            <Gauge className="size-4" aria-hidden="true" />
-            {t('onboarding.takeTest')}
-          </Button>
-          <Button variant="ghost" onClick={close}>
-            {t('onboarding.skip')}
-          </Button>
-        </div>
-      </div>
-
-      {/* Тест уровня открывается сразу с выбора уровня, без захода на страницу «Уровни». */}
-      {testOpen ? (
-        <div className="flex flex-col gap-2 rounded-md border bg-card p-3">
-          <p id="onboarding-test-level" className="text-caption text-muted-foreground">
-            {t('onboarding.pickTestLevel')}
-          </p>
-          <div role="group" aria-labelledby="onboarding-test-level" className="flex flex-wrap gap-2">
-            {LEVEL_IDS.map((id) => (
-              <Button key={id} variant="outline" onClick={() => startTest(id)}>
-                <span className="num">{id.toUpperCase()}</span>
-                <span className="text-caption text-muted-foreground">{t('level.name.' + id)}</span>
-              </Button>
-            ))}
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:col-start-1 lg:row-start-2" data-onboarding="form">
+          <div>
+            <h2 id="onboarding-goal" className="text-heading">
+              {t('onboarding.goalTitle')}
+            </h2>
+            <p className="mt-1 hidden text-caption text-muted-foreground sm:block">{t('onboarding.goalHint')}</p>
+            <div
+              ref={groupRef}
+              role="radiogroup"
+              aria-labelledby="onboarding-goal"
+              className="mt-2 flex flex-wrap gap-2"
+              onKeyDown={onGoalKeyDown}
+            >
+              {choices.map((n, i) => {
+                const active = state.goal === n
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    tabIndex={i === tabStop ? 0 : -1}
+                    onClick={() => chooseGoal(n)}
+                    className={cn(
+                      'flex min-h-11 min-w-11 items-center justify-center rounded-md border px-2.5 text-caption font-medium',
+                      active ? 'border-primary bg-accent text-accent-foreground' : 'hover:bg-accent/60',
+                    )}
+                  >
+                    <span className="num">{plural(n, 'common.answers')}</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
+
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start text-label text-muted-foreground">
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-primary"
+              checked={skipIntro}
+              onChange={(e) => {
+                setSkipIntro(e.target.checked)
+                saveSkipIntro(e.target.checked)
+              }}
+            />
+            <span>{t('lesson.intro.skip')}</span>
+          </label>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+            {/* Один главный CTA на экран онбординга: остальные действия — вторичные. */}
+            <Button size="lg" className="w-full sm:w-auto" onClick={startA1}>
+              {t('onboarding.startA1')}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+            <Button variant="outline" size="lg" aria-expanded={testOpen} onClick={() => setTestOpen((v) => !v)}>
+              <Gauge className="size-4" aria-hidden="true" />
+              {t('onboarding.takeTest')}
+            </Button>
+          </div>
+
+          {/* Тест уровня открывается сразу с выбора уровня, без захода на страницу «Уровни». */}
+          {testOpen ? (
+            <div className="flex flex-col gap-2 rounded-md border bg-card p-3">
+              <p id="onboarding-test-level" className="text-caption text-muted-foreground">
+                {t('onboarding.pickTestLevel')}
+              </p>
+              <div role="group" aria-labelledby="onboarding-test-level" className="flex flex-wrap gap-2">
+                {LEVEL_IDS.map((id) => (
+                  <Button key={id} variant="outline" onClick={() => startTest(id)}>
+                    <span className="num">{id.toUpperCase()}</span>
+                    <span className="text-caption text-muted-foreground">{t('level.name.' + id)}</span>
+                  </Button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+      </div>
     </section>
   )
 }
