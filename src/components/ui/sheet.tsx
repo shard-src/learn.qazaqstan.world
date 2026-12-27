@@ -87,10 +87,11 @@ function SheetContent({
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
+  // pr-16 (64 px): кнопка закрытия — right-3 (12) + 44 px на сенсорных = 56 px, зазор ≥ 8 px.
   return (
     <div
       data-slot="sheet-header"
-      className={cn("flex flex-col gap-1.5 p-4 pr-14", className)}
+      className={cn("flex flex-col gap-1.5 p-4 pr-16", className)}
       {...props}
     />
   )

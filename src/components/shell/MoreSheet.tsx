@@ -53,7 +53,7 @@ export function MoreSheet({
         }}
         className="max-h-[80dvh] gap-0 overflow-y-auto pb-[env(safe-area-inset-bottom)]"
       >
-        <SheetHeader className="pr-10 pb-2">
+        <SheetHeader className="pb-2">
           <SheetTitle>{t('nav.moreTitle')}</SheetTitle>
           <SheetDescription className="sr-only">{t('nav.moreLead')}</SheetDescription>
         </SheetHeader>
@@ -68,7 +68,9 @@ export function MoreSheet({
                   aria-current={active ? 'page' : undefined}
                   onClick={() => onOpenChange(false)}
                   className={cn(
-                    'flex min-h-12 items-center gap-3 rounded-lg px-3 text-base font-medium',
+                    // Строка шторки — 48 px (--size-row) на всех ширинах: на сенсорных глобальное
+                    // правило 44 px читает --size-touch, поэтому локально поднимаем переменную.
+                    'flex min-h-row items-center gap-3 rounded-lg px-3 text-base font-medium [--size-touch:var(--size-row)]',
                     active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60',
                   )}
                 >

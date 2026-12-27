@@ -52,6 +52,14 @@ describe('границы и движение', () => {
     expect(dialogSrc).not.toMatch(/\bduration-200\b/)
   })
 
+  it('шапка шторки оставляет зазор ≥ 8 px между заголовком и кнопкой закрытия', () => {
+    // Кнопка закрытия: right-3 (12 px) + 44 px на сенсорных = 56 px от правого края;
+    // pr-16 (64 px) оставляет 8 px на сенсорных и 12 px на десктопе (кнопка 40 px).
+    expect(sheetSrc).toContain('p-4 pr-16')
+    expect(sheetSrc).toContain('right-3')
+    expect(sheetSrc).toContain('size-10')
+  })
+
   it('DialogTitle и SheetTitle — из типографической шкалы (text-heading)', () => {
     const dialogTitle = dialogSrc.slice(dialogSrc.indexOf('function DialogTitle'), dialogSrc.indexOf('function DialogDescription'))
     expect(dialogTitle).toContain('text-heading')

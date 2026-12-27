@@ -3,6 +3,7 @@ import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { cn } from '@/lib/utils'
 import type { HeaderMenuItem } from './HeaderMenu'
+import { isTypeaheadChar, typeaheadIndex } from './menu-typeahead'
 
 /** Фокусируемые элементы для перехода по Tab/Shift+Tab от кнопки-триггера. */
 const FOCUSABLE =
@@ -40,6 +41,8 @@ export function HeaderMenuContent({
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
   const [highlighted, setHighlighted] = useState(initialFocus === 'last' ? items.length - 1 : 0)
+  /** Последний символ typeahead: повторное нажатие того же символа идёт к следующему совпадению. */
+  const lastCharRef = useRef('')
 
   // Позиция у правого края триггера; если снизу не помещается — над ним.
   useLayoutEffect(() => {
@@ -146,21 +149,47 @@ export function HeaderMenuContent({
     if (list.length === 0) return
     const current = list.indexOf(document.activeElement as HTMLElement)
     if (event.key === 'ArrowDown') {
+      lastCharRef.current = ''
       event.preventDefault()
       focusItem(current < 0 ? 0 : current + 1)
     } else if (event.key === 'ArrowUp') {
+      lastCharRef.current = ''
       event.preventDefault()
       focusItem(current < 0 ? list.length - 1 : current - 1)
     } else if (event.key === 'Home') {
+      lastCharRef.current = ''
       event.preventDefault()
       focusItem(0)
     } else if (event.key === 'End') {
+      lastCharRef.current = ''
       event.preventDefault()
       focusItem(list.length - 1)
     } else if (event.key === 'Tab') {
+      lastCharRef.current = ''
       event.preventDefault()
       focusAdjacentToTrigger(event.shiftKey)
       onClose(false)
+    } else if (event.ctrlKey || event.altKey || event.metaKey) {
+      // Сочетания с модификаторами — не typeahead (Ctrl+G и т. п. работают как обычно).
+      lastCharRef.current = ''
+    } else if (event.key.length === 1) {
+      // Печатный символ переводит фокус к пункту, название которого начинается с него.
+      // Пробел не перехватываем — он активирует текущий пункт.
+      if (!isTypeaheadChar(event.key)) {
+        lastCharRef.current = ''
+        return
+      }
+      const char = event.key.toLowerCase()
+      const next = typeaheadIndex(
+        list.map((el) => el.textContent?.trim() ?? ''),
+        current,
+        char,
+        lastCharRef.current === char,
+      )
+      lastCharRef.current = char
+      if (next < 0) return
+      event.preventDefault()
+      focusItem(next)
     }
   }
 
@@ -194,7 +223,9 @@ export function HeaderMenuContent({
             onFocus={() => setHighlighted(index)}
             onClick={() => onClose(true)}
             className={cn(
-              'flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 text-label outline-hidden select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground',
+              // Пункт меню — 48 px (--size-row) на всех ширинах: на сенсорных глобальное
+              // правило 44 px читает --size-touch, поэтому локально поднимаем переменную.
+              'flex min-h-row cursor-pointer items-center gap-3 rounded-md px-3 text-label outline-hidden select-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground [--size-touch:var(--size-row)]',
               item.className,
             )}
           >
