@@ -2,6 +2,7 @@
 // Каждая сборка выдаёт задания с новыми ключами, поэтому сравниваем их по смыслу —
 // по подписи: вид задания и слово, предложение, морфема или вопрос, с которым оно работает.
 
+import { DRAFT_VERSION, draftAfterAnswer, type DraftSpec, type SessionDraft } from '@/lib/draft'
 import { STAGES, type Task } from '@/lib/tasks'
 
 /** Сколько раз пересобирать пул, чтобы набрать новые задания. */
@@ -62,6 +63,56 @@ export function restoreSeen(
   for (const signature of saved.seen ?? []) next.add(signature)
   for (const task of saved.tasks) next.add(taskSignature(task))
   return next
+}
+
+/** Поля текущего занятия, из которых собирается черновик. */
+export interface DraftSource {
+  spec: DraftSpec
+  tasks: Task[]
+  index: number
+  ok: number
+  bad: number
+  /** Ключи уже ошибочных заданий. */
+  mistakes: readonly string[]
+  results: Record<string, boolean>
+  startedAt: number
+  xp0: number
+  retry: boolean
+}
+
+/** Ответ на текущее задание: черновик после ответа сдвигает позицию на следующее. */
+export interface DraftAnswer {
+  taskKey: string
+  good: boolean
+}
+
+/**
+ * Черновик занятия для сохранения: снимок занятия и подписи пройденного сеанса (seen).
+ * Одна функция на оба места сохранения — между заданиями (без ответа) и сразу после ответа:
+ * так seen не может потеряться в одном из них. Возвращает черновик, готовый к saveDraftFor.
+ */
+export function draftForSave(
+  source: DraftSource,
+  seen: ReadonlySet<string>,
+  savedAt: number,
+  answer?: DraftAnswer,
+): SessionDraft {
+  const fields = {
+    spec: source.spec,
+    tasks: source.tasks,
+    index: source.index,
+    ok: source.ok,
+    bad: source.bad,
+    mistakes: [...source.mistakes],
+    results: source.results,
+    startedAt: source.startedAt,
+    xp0: source.xp0,
+    retry: source.retry,
+    seen: Array.from(seen),
+    savedAt,
+  }
+  if (answer) return draftAfterAnswer({ ...fields, taskKey: answer.taskKey, good: answer.good })
+  return { v: DRAFT_VERSION, ...fields }
 }
 
 /**

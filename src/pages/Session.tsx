@@ -33,8 +33,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  DRAFT_VERSION,
-  draftAfterAnswer,
   mayReplaceDraft,
   sameSpec,
   type DraftSpec,
@@ -60,7 +58,7 @@ import {
 import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
-import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages, restoreSeen } from './session/repeat'
+import { REPEAT_ATTEMPTS, addSeenTasks, draftForSave, freshTasks, orderByStages, restoreSeen } from './session/repeat'
 import { levelMixPool } from './session/level'
 import { summaryActions } from './session-summary'
 
@@ -395,21 +393,24 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     for (const [key, value] of Object.entries(session.results)) {
       if (keys.has(key)) results[key] = value
     }
-    saveDraftFor({
-      v: DRAFT_VERSION,
-      spec: currentSpec,
-      savedAt: Date.now(),
-      tasks: session.tasks,
-      index: session.index,
-      ok: session.ok,
-      bad: session.bad,
-      mistakes: session.mistakes.map((task) => task.key),
-      results,
-      startedAt: session.startedAt,
-      xp0: session.xp0,
-      retry: session.retry,
-      seen: Array.from(seenTasksRef.current),
-    })
+    saveDraftFor(
+      draftForSave(
+        {
+          spec: currentSpec,
+          tasks: session.tasks,
+          index: session.index,
+          ok: session.ok,
+          bad: session.bad,
+          mistakes: session.mistakes.map((task) => task.key),
+          results,
+          startedAt: session.startedAt,
+          xp0: session.xp0,
+          retry: session.retry,
+        },
+        seenTasksRef.current,
+        Date.now(),
+      ),
+    )
   }, [spec, session])
 
   const exit = useCallback(() => navigate(kind === 'lesson' ? '/' : '/practice'), [kind])
@@ -443,22 +444,23 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     // Сразу сохраняем черновик уже со следующим заданием: перезагрузка до «Дальше»
     // не должна открыть оплаченное задание заново и начислить XP и статистику ещё раз.
     saveDraftFor(
-      draftAfterAnswer({
-        spec: toDraftSpec(spec),
-        tasks: session.tasks,
-        index: session.index,
-        ok: session.ok,
-        bad: session.bad,
-        mistakes: session.mistakes.map((item) => item.key),
-        results: session.results,
-        taskKey: task.key,
-        good: ok,
-        startedAt: session.startedAt,
-        xp0: session.xp0,
-        retry: session.retry,
-        seen: Array.from(seenTasksRef.current),
-        savedAt: Date.now(),
-      }),
+      draftForSave(
+        {
+          spec: toDraftSpec(spec),
+          tasks: session.tasks,
+          index: session.index,
+          ok: session.ok,
+          bad: session.bad,
+          mistakes: session.mistakes.map((item) => item.key),
+          results: session.results,
+          startedAt: session.startedAt,
+          xp0: session.xp0,
+          retry: session.retry,
+        },
+        seenTasksRef.current,
+        Date.now(),
+        { taskKey: task.key, good: ok },
+      ),
     )
   }
 

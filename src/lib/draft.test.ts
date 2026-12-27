@@ -716,6 +716,73 @@ describe('черновик хранит подписи пройденных за
     expect(normalizeDraft(makeDraft({ seen: [] }), T0 + 1000)?.seen).toEqual([])
   })
 
+  it('seen сверх MAX_SEEN обрезается при ответе и при слиянии, новые подписи остаются', () => {
+    const base = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true } })
+    const over = Array.from({ length: MAX_SEEN + 5 }, (_, i) => 'sig-' + i)
+    const after = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 2,
+      ok: 2,
+      bad: 0,
+      mistakes: [],
+      results: base.results,
+      taskKey: 'type-3',
+      good: true,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: false,
+      seen: over,
+      savedAt: T0 + 1000,
+    })
+    const afterSeen = after.seen ?? []
+    expect(afterSeen).toHaveLength(MAX_SEEN)
+    expect(afterSeen[0]).toBe('sig-5')
+    expect(afterSeen[afterSeen.length - 1]).toBe('sig-' + (MAX_SEEN + 4))
+    // обрезанный черновик валиден для схемы, а не отбрасывается при чтении
+    expect(normalizeDraft(after, T0 + 2000)).not.toBeNull()
+
+    const left = makeDraft({
+      index: 2,
+      ok: 2,
+      bad: 0,
+      results: { 'card-1': true, 'choice-2': true },
+      seen: Array.from({ length: MAX_SEEN }, (_, i) => 'a-' + i),
+      savedAt: T0,
+    })
+    const right = makeDraft({
+      index: 3,
+      ok: 3,
+      bad: 0,
+      results: { 'card-1': true, 'choice-2': true, 'type-3': true },
+      seen: ['b-1', 'b-2'],
+      savedAt: T0 + 1000,
+    })
+    const merged = mergeDrafts(left, right)
+    expect(merged.seen ?? []).toHaveLength(MAX_SEEN)
+    // обрезка — та же, что в cleanSeen: без дублей, последние MAX_SEEN из объединения
+    // (победитель right, затем проигравший left)
+    const combined = Array.from(new Set([...(right.seen ?? []), ...(left.seen ?? [])]))
+    expect(merged.seen).toEqual(combined.slice(-MAX_SEEN))
+    expect(normalizeDraft(merged, T0 + 2000)).not.toBeNull()
+  })
+
+  it('saveDraft очищает seen перед записью: лишние обрезаются, дубли убираются, черновик читается', () => {
+    const storage = memoryStorage()
+    const over = Array.from({ length: MAX_SEEN + 3 }, (_, i) => 'sig-' + i)
+    expect(saveDraft(makeDraft({ seen: over }), storage)).toBe(true)
+    const raw = JSON.parse(String(storage.data.get(DRAFT_KEY))) as { seen?: string[] }
+    expect(raw.seen).toHaveLength(MAX_SEEN)
+    expect(raw.seen?.[0]).toBe('sig-3')
+    const loaded = readDraft(T0 + 1000, storage)
+    expect(loaded?.seen).toHaveLength(MAX_SEEN)
+    expect(loaded?.seen?.[0]).toBe('sig-3')
+
+    const dups = memoryStorage()
+    expect(saveDraft(makeDraft({ seen: ['sig:x', 'sig:x', 'sig:y'] }), dups)).toBe(true)
+    expect(readDraft(T0 + 1000, dups)?.seen).toEqual(['sig:x', 'sig:y'])
+  })
+
   it('draftAfterAnswer сохраняет seen, а без него не добавляет поле', () => {
     const base = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true } })
     const after = draftAfterAnswer({

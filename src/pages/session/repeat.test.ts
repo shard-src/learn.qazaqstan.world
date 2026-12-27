@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
+import { DRAFT_VERSION, normalizeDraft } from '@/lib/draft'
 import { lessonTasks, type Task } from '@/lib/tasks'
 import type { CategoryData, Course, MorphItem, QuizItem, Word } from '@/lib/types'
-import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages, restoreSeen, taskSignature, taskSignatures } from './repeat'
+import {
+  REPEAT_ATTEMPTS,
+  addSeenTasks,
+  draftForSave,
+  freshTasks,
+  orderByStages,
+  restoreSeen,
+  taskSignature,
+  taskSignatures,
+} from './repeat'
 
 function word(n: number): Word {
   const kk = 'сөз' + n
@@ -229,6 +239,82 @@ describe('повтор занятия: восстановление seen из ч
     }
     // лимит повтора прежний — длина полного занятия, а не черновика повтора ошибок
     expect(fresh.length).toBeLessThanOrEqual(lesson.length)
+  })
+})
+
+describe('повтор занятия: снимок черновика для сохранения (draftForSave)', () => {
+  const SPEC = { kind: 'lesson' as const, catId: 'greetings', lessonIndex: 0, mode: null }
+  const task1: Task = { key: 'card-1', kind: 'card', stage: 'words', word: word(1) }
+  const task2: Task = { key: 'type-2', kind: 'type', stage: 'check', word: word(2) }
+  const extra = 'quiz:другой вопрос'
+  const seen = new Set([extra, taskSignature(task1)])
+  const source = {
+    spec: SPEC,
+    tasks: [task1, task2],
+    index: 1,
+    ok: 1,
+    bad: 0,
+    mistakes: [],
+    results: { 'card-1': true },
+    startedAt: 1_000,
+    xp0: 10,
+    retry: true,
+  }
+
+  it('между заданиями сохраняет занятие и seen сеанса в черновик, который читается схемой', () => {
+    const draft = draftForSave(source, seen, 2_000)
+    expect(draft.v).toBe(DRAFT_VERSION)
+    expect(draft.spec).toEqual(SPEC)
+    expect(draft.tasks).toEqual([task1, task2])
+    expect(draft.index).toBe(1)
+    expect(draft.ok).toBe(1)
+    expect(draft.bad).toBe(0)
+    expect(draft.mistakes).toEqual([])
+    expect(draft.results).toEqual({ 'card-1': true })
+    expect(draft.startedAt).toBe(1_000)
+    expect(draft.xp0).toBe(10)
+    expect(draft.retry).toBe(true)
+    expect(draft.savedAt).toBe(2_000)
+    expect(draft.seen).toEqual([extra, taskSignature(task1)])
+    expect(normalizeDraft(JSON.parse(JSON.stringify(draft)), 2_000 + 10)).toEqual(draft)
+  })
+
+  it('сразу после ответа сдвигает позицию и сохраняет seen, не теряя его и не мутируя набор', () => {
+    const before = new Set(seen)
+    const draft = draftForSave(source, seen, 2_500, { taskKey: 'type-2', good: false })
+    expect(draft.index).toBe(2)
+    expect(draft.ok).toBe(1)
+    expect(draft.bad).toBe(1)
+    expect(draft.mistakes).toEqual(['type-2'])
+    expect(draft.results).toEqual({ 'card-1': true, 'type-2': false })
+    expect(draft.seen).toEqual([extra, taskSignature(task1)])
+    expect(seen).toEqual(before)
+    expect(normalizeDraft(JSON.parse(JSON.stringify(draft)), 2_500 + 10)).toEqual(draft)
+  })
+
+  it('снимок повтора ошибок после перезагрузки не даёт повторить задания урока (регрессия)', () => {
+    const lesson = lessonTasks(COURSE, data(), 0, seeded(1))
+    const mistakes = lesson.filter((task) => task.kind === 'card').slice(0, 2)
+    const sessionSeen = addSeenTasks(addSeenTasks(new Set<string>(), lesson), mistakes)
+    const snapshot = draftForSave(
+      { spec: SPEC, tasks: mistakes, index: 0, ok: 0, bad: 0, mistakes: [], results: {}, startedAt: 1_000, xp0: 10, retry: true },
+      sessionSeen,
+      2_000,
+    )
+    const reloaded = normalizeDraft(JSON.parse(JSON.stringify(snapshot)), 2_000 + 10)
+    expect(reloaded).not.toBeNull()
+    const restored = restoreSeen(new Set(), reloaded!)
+    const fresh = freshTasks(
+      (attempt) => lessonTasks(COURSE, data(), 0, seeded(attempt + 2)),
+      restored,
+      REPEAT_ATTEMPTS,
+      lesson.length,
+    )
+    expect(fresh.length).toBeGreaterThan(0)
+    for (const task of fresh) {
+      expect(taskSignatures(lesson).has(taskSignature(task))).toBe(false)
+      expect(taskSignatures(mistakes).has(taskSignature(task))).toBe(false)
+    }
   })
 })
 

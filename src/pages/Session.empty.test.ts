@@ -37,6 +37,24 @@ function tagsOf(text: string, name: string): string[] {
   return tags
 }
 
+/** Аргументы каждого вызова name(...) в нормализованном исходнике, с учётом вложенных скобок. */
+function callArgs(text: string, name: string): string[] {
+  const calls: string[] = []
+  const re = new RegExp('\\b' + name + '\\(', 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    let depth = 0
+    let i = m.index + m[0].length - 1
+    for (; i < text.length; i++) {
+      const ch = text[i]
+      if (ch === '(') depth += 1
+      else if (ch === ')' && --depth === 0) break
+    }
+    calls.push(text.slice(m.index + m[0].length, i))
+  }
+  return calls
+}
+
 const flatSrc = flat(src)
 
 describe('занятие: пустое состояние итога', () => {
@@ -112,8 +130,14 @@ describe('занятие: возврат к черновику сразу с з�
   it('черновик пишется и очищается в ключе своего занятия', () => {
     expect(flatSrc).toContain('if (!saved || sameSpec(saved.spec, draftSpec)) clearDraftFor(draftSpec)')
     expect(flatSrc).toContain('mayReplaceDraft(readDraftFor(currentSpec), currentSpec')
-    expect(flatSrc).toMatch(/saveDraftFor\(\s*\{ v: DRAFT_VERSION/)
-    expect(flatSrc).toMatch(/saveDraftFor\(\s*draftAfterAnswer\(/)
+    // Оба сохранения (между заданиями и сразу после ответа) собирают черновик общей функцией
+    // draftForSave и передают ей текущий seenTasksRef.current; поведение сборщика — в repeat.test.ts.
+    const saves = callArgs(flatSrc, 'saveDraftFor')
+    expect(saves).toHaveLength(2)
+    for (const args of saves) {
+      expect(args).toMatch(/\bdraftForSave\(/)
+      expect(args).toMatch(/\bseenTasksRef\.current\b/)
+    }
     expect(flatSrc).toContain('clearFinishedDraftFor(toDraftSpec(spec))')
     // Мимо маршрутизации занятие общий ключ не читает и не чистит.
     expect(flatSrc).not.toMatch(/\breadDraft\(\)/)
@@ -253,7 +277,7 @@ describe('занятие: компактная шапка', () => {
     const repeatImport = flatSrc.match(/import \{([^}]*)\} from '\.\/session\/repeat'/)
     expect(repeatImport, 'нет импорта из ./session/repeat').not.toBeNull()
     const imported = (repeatImport as RegExpMatchArray)[1] ?? ''
-    for (const name of ['REPEAT_ATTEMPTS', 'addSeenTasks', 'freshTasks', 'orderByStages', 'restoreSeen']) {
+    for (const name of ['REPEAT_ATTEMPTS', 'addSeenTasks', 'draftForSave', 'freshTasks', 'orderByStages', 'restoreSeen']) {
       expect(imported, 'нет импорта ' + name).toMatch(new RegExp('\\b' + name + '\\b'))
     }
     expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)')
@@ -297,9 +321,9 @@ describe('занятие: «Пройти ещё раз» помнит задан
   it('старт, восстановление из черновика и повтор ошибок пополняют seenTasksRef, а не сбрасывают его', () => {
     expect(start).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, tasks)')
     expect(start).not.toContain('seenTasksRef.current = new Set()')
-    // Восстановление из черновика идёт через restoreSeen: она берёт и seen черновика, и подписи
-    // его заданий, поэтому после перезагрузки не теряются задания до «Работы над ошибками».
-    expect(restore).toMatch(/seenTasksRef\.current\s*=\s*restoreSeen\(/)
+    // Восстановление из черновика отдано общей restoreSeen (её поведение — в repeat.test.ts):
+    // restore() вызывает её с черновиком, не оставляя seen только из saved.tasks.
+    expect(restore).toMatch(/restoreSeen\(/)
     expect(restore).toMatch(/restoreSeen\([^)]*\bsaved\b/)
     expect(restore).not.toContain('seenTasksRef.current = new Set()')
     // Повтор ошибок подменяет session.tasks ошибками — их подписи тоже остаются в seen.
