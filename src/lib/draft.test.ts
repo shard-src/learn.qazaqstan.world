@@ -5,6 +5,7 @@ import {
   DRAFT_VERSION,
   clearDraft,
   draftAfterAnswer,
+  draftPosition,
   mayReplaceDraft,
   normalizeDraft,
   readDraft,
@@ -138,6 +139,25 @@ describe('константы черновика', () => {
     expect(sameSpec(practice, { ...practice })).toBe(true)
     expect(sameSpec(practice, { ...practice, mode: 'cards' })).toBe(false)
     expect(sameSpec(SPEC, practice)).toBe(false)
+  })
+})
+
+describe('счётчик позиции черновика', () => {
+  it('показывает номер текущего задания, пока идут задания', () => {
+    expect(draftPosition(0, 68)).toBe(1)
+    expect(draftPosition(1, 68)).toBe(2)
+    expect(draftPosition(67, 68)).toBe(68)
+  })
+
+  it('после последнего ответа не выходит за общее число заданий', () => {
+    expect(draftPosition(68, 68)).toBe(68)
+    expect(draftPosition(100, 68)).toBe(68)
+    expect(draftPosition(1, 1)).toBe(1)
+    expect(draftPosition(1, 0)).toBe(0)
+  })
+
+  it('отрицательный индекс не даёт номер меньше первого', () => {
+    expect(draftPosition(-1, 10)).toBe(1)
   })
 })
 
