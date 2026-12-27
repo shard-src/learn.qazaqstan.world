@@ -13,5 +13,44 @@
     { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    {
+      "src": "./screenshots/home-narrow.png",
+      "sizes": "360x800",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Главная: прогресс и старт урока"
+    },
+    {
+      "src": "./screenshots/home-wide.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Главная: курс и тренировка дня"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Тренировка дня",
+      "short_name": "Тренировка",
+      "description": "Короткая тренировка из заданий дня",
+      "url": "./#/practice/quick/all",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Курс",
+      "short_name": "Курс",
+      "description": "Уроки курса и текущий прогресс",
+      "url": "./#/",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Словарь",
+      "short_name": "Словарь",
+      "description": "Поиск по словам с примерами и переводом",
+      "url": "./#/dict",
+      "icons": [{ "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
   ]
 }
