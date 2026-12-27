@@ -62,4 +62,26 @@ export const course = {
     ru: 'Все уроки курса пройдены — можно повторить слова в тренажёре.',
     en: 'Every lesson is complete — review words in practice.',
   },
+  // Подсказка «серия под угрозой»: сегодня ещё нет ответов, а серия жива.
+  'course.today.threat.one': {
+    ru: 'Серия {n} день под угрозой — ответьте сегодня, иначе она сгорит.',
+    en: '{n}-day streak at risk — answer today or it will burn out.',
+  },
+  'course.today.threat.few': {
+    ru: 'Серия {n} дня под угрозой — ответьте сегодня, иначе она сгорит.',
+    en: '{n}-day streak at risk — answer today or it will burn out.',
+  },
+  'course.today.threat.many': {
+    ru: 'Серия {n} дней под угрозой — ответьте сегодня, иначе она сгорит.',
+    en: '{n}-day streak at risk — answer today or it will burn out.',
+  },
+  'course.today.threatFreeze': {
+    ru: 'Заморозка доступна: один пропущенный день её не сожжёт.',
+    en: 'A streak freeze is available: one missed day will not break it.',
+  },
+  // Спокойное сообщение в день, когда заморозка закрыла пропущенный день.
+  'course.today.freezeFired': {
+    ru: 'Заморозка сработала: день пропущен, серия сохранена.',
+    en: 'Streak freeze worked: a day was missed, and your streak is saved.',
+  },
 } satisfies Record<string, Record<Lang, string>>

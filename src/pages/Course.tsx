@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Flame } from 'lucide-react'
+import { AlarmClock, ArrowRight, Check, Flame, Snowflake } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { draftPosition, readDraft } from '@/lib/draft'
 import { LEVEL_IDS } from '@/lib/levels'
-import { accuracy, currentStreak, isLearned, lessonId, nextLesson, todayCount } from '@/lib/store'
+import { accuracy, currentStreak, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount } from '@/lib/store'
 import type { Category } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -41,8 +41,16 @@ export function CoursePage() {
   const next = nextLesson(state, course)
   const nextCat = next ? course.categories.find((c) => c.id === next.catId) : undefined
   const started = state.xp > 0 || Object.keys(state.words).length > 0
-  const streak = currentStreak(state)
-  const today = todayCount(state)
+  const now = Date.now()
+  const streak = currentStreak(state, now)
+  const today = todayCount(state, now)
+  const freezeLeft = freezeDaysLeft(state, now)
+  const freezeOk = freezeLeft === 0
+  const freezeText = freezeOk ? t('stats.freeze.available') : plural(freezeLeft, 'stats.freeze.used')
+  // Подсказка «серия под угрозой»: сегодня ещё нет ответов, а серия жива.
+  const threat = today === 0 && streak > 0
+  // Заморозка сработала сегодня: вчерашний пропуск закрыт ею, серия сохранена.
+  const freezeFired = freezeFiredToday(state, now)
   const goal = state.goal
   const met = today >= goal
   const left = Math.max(0, goal - today)
@@ -135,13 +143,28 @@ export function CoursePage() {
           <h2 id="course-today-title" className="text-heading">
             {t('course.today.title')}
           </h2>
-          <span
-            className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption"
-            title={t('course.today.streak', { value: plural(streak, 'course.streakDays') })}
-          >
-            <Flame className="size-4 text-gold" aria-hidden="true" />
-            <span className="num font-medium">{t('course.today.streak', { value: plural(streak, 'course.streakDays') })}</span>
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption"
+              title={t('course.today.streak', { value: plural(streak, 'course.streakDays') })}
+            >
+              <Flame className="size-4 text-gold" aria-hidden="true" />
+              <span className="num font-medium">{t('course.today.streak', { value: plural(streak, 'course.streakDays') })}</span>
+            </span>
+            <span
+              className={cn(
+                'flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption',
+                freezeOk ? 'text-foreground' : 'text-muted-foreground',
+              )}
+              title={freezeText}
+            >
+              <Snowflake
+                className={cn('size-4 shrink-0', freezeOk ? 'text-primary' : 'text-muted-foreground')}
+                aria-hidden="true"
+              />
+              <span>{freezeText}</span>
+            </span>
+          </div>
         </div>
         <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="flex items-center gap-3">
@@ -178,6 +201,24 @@ export function CoursePage() {
             <p className="text-caption text-muted-foreground sm:ml-auto">{t('course.today.nothing')}</p>
           )}
         </div>
+        {freezeFired ? (
+          <p
+            role="status"
+            className="flex items-start gap-2 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-caption"
+          >
+            <Snowflake className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+            <span>{t('course.today.freezeFired')}</span>
+          </p>
+        ) : null}
+        {threat ? (
+          <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-caption">
+            <AlarmClock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+            <span>
+              {plural(streak, 'course.today.threat')}
+              {freezeOk ? ` ${t('course.today.threatFreeze')}` : ''}
+            </span>
+          </p>
+        ) : null}
       </section>
 
       {LEVEL_IDS.map((levelId) => (

@@ -19,6 +19,24 @@ export const common = {
   'stats.days.one': { ru: '{n} день', en: '{n} day' },
   'stats.days.few': { ru: '{n} дня', en: '{n} days' },
   'stats.days.many': { ru: '{n} дней', en: '{n} days' },
+  // Заморозка серии: одна на 7 суток, закрывает один пропущенный день.
+  'stats.freeze.available': { ru: 'Заморозка серии: доступна', en: 'Streak freeze: available' },
+  'stats.freeze.used.one': {
+    ru: 'Заморозка использована, следующая через {n} дн.',
+    en: 'Freeze used, next one in {n} day',
+  },
+  'stats.freeze.used.few': {
+    ru: 'Заморозка использована, следующая через {n} дн.',
+    en: 'Freeze used, next one in {n} days',
+  },
+  'stats.freeze.used.many': {
+    ru: 'Заморозка использована, следующая через {n} дн.',
+    en: 'Freeze used, next one in {n} days',
+  },
+  'stats.freeze.short.available': { ru: 'доступна', en: 'available' },
+  'stats.freeze.short.one': { ru: 'через {n} дн.', en: 'in {n} day' },
+  'stats.freeze.short.few': { ru: 'через {n} дн.', en: 'in {n} days' },
+  'stats.freeze.short.many': { ru: 'через {n} дн.', en: 'in {n} days' },
   'theme.toggle': { ru: 'Переключить тему', en: 'Switch theme' },
   'theme.light': { ru: 'Светлая', en: 'Light' },
   'theme.dark': { ru: 'Тёмная', en: 'Dark' },

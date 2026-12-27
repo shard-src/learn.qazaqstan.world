@@ -24,6 +24,10 @@ import {
   ensureUnrecognized,
   exportState,
   finishGame,
+  FREEZE_PERIOD,
+  freezeAvailable,
+  freezeDaysLeft,
+  freezeFiredToday,
   gameBest,
   gradeNoWord,
   gradeWord,
@@ -49,6 +53,7 @@ import {
   todayKey,
   wordStatus,
 } from './store'
+import { longestStreak, unlockedAchievements } from './achievements'
 import { buildLevelTest } from './leveltest'
 import type { AppState, Course, LevelTest, LevelTestItem, Word, WordState } from './types'
 
@@ -102,6 +107,7 @@ describe('константы и blankState', () => {
       streak: 0,
       lastDay: '',
       days: {},
+      freeze: null,
       words: {},
       lessons: {},
       c: 0,
@@ -304,7 +310,9 @@ describe('дни, счётчик за сегодня и серия', () => {
     expect(s.days).toEqual({ [D1]: 1, [D2]: 1 })
     expect(currentStreak(s, T0 + DAY)).toBe(2)
     expect(currentStreak(s, T0 + 2 * DAY)).toBe(2)
-    expect(currentStreak(s, T0 + 3 * DAY)).toBe(0)
+    // Один пропущенный день сохраняет доступная заморозка, второй пропуск подряд сжигает серию.
+    expect(currentStreak(s, T0 + 3 * DAY)).toBe(2)
+    expect(currentStreak(s, T0 + 4 * DAY)).toBe(0)
   })
 
   it('пропуск дня сбрасывает серию до единицы', () => {
@@ -314,8 +322,299 @@ describe('дни, счётчик за сегодня и серия', () => {
     expect(s.lastDay).toBe('2026-01-13')
     expect(currentStreak(s, T0 + 3 * DAY)).toBe(1)
     expect(currentStreak(s, T0 + 4 * DAY)).toBe(1)
-    expect(currentStreak(s, T0 + 5 * DAY)).toBe(0)
+    // Один следующий пропуск закрывает доступная заморозка, ещё один пропуск — сжигает серию.
+    expect(currentStreak(s, T0 + 5 * DAY)).toBe(1)
+    expect(currentStreak(s, T0 + 6 * DAY)).toBe(0)
     expect(currentStreak(blankState(), T0)).toBe(0)
+  })
+})
+
+describe('заморозка серии', () => {
+  const D = (offset: number): string => todayKey(T0 + offset * DAY)
+  // Серия 5 дней с последним ответом 2 дня назад и доступной заморозкой.
+  const missedOne = (patch: Partial<AppState> = {}): AppState =>
+    blankState({ streak: 5, lastDay: D(-2), days: { [D(-2)]: 3, [D(-3)]: 2 }, ...patch })
+
+  it('заморозка доступна, пока не использована: daysLeft = 0', () => {
+    const s = missedOne()
+    expect(freezeAvailable(s, T0)).toBe(true)
+    expect(freezeDaysLeft(s, T0)).toBe(0)
+    expect(freezeFiredToday(s, T0)).toBe(false)
+  })
+
+  it('пропуск одного дня при доступной заморозке сохраняет серию, ответ тратит заморозку', () => {
+    const s = missedOne()
+    expect(currentStreak(s, T0)).toBe(5)
+    const next = gradeNoWord(s, true, T0)
+    expect(next.streak).toBe(6)
+    expect(next.lastDay).toBe(D(0))
+    expect(next.days).toEqual({ [D(-3)]: 2, [D(-2)]: 3, [D(0)]: 1 })
+    // Пропущенный вчера день не получил ни одного ответа.
+    expect(next.days[D(-1)]).toBeUndefined()
+    expect(next.freeze).toEqual({ day: D(-1), at: T0 })
+    expect(freezeAvailable(next, T0)).toBe(false)
+    expect(freezeDaysLeft(next, T0)).toBe(7)
+    expect(freezeFiredToday(next, T0)).toBe(true)
+    expect(currentStreak(next, T0)).toBe(6)
+    // Сообщение «заморозка сработала» показывается только в день возвращения.
+    expect(freezeFiredToday(next, T0 + DAY)).toBe(false)
+  })
+
+  it('ответ после пропуска через gradeWord не мутирует входное состояние', () => {
+    const s = missedOne()
+    const snapshot = JSON.stringify(s)
+    const next = gradeWord(s, 'w', true, T0)
+    expect(JSON.stringify(s)).toBe(snapshot)
+    expect(s.freeze).toBeNull()
+    expect(next.streak).toBe(6)
+    expect(next.freeze).toEqual({ day: D(-1), at: T0 })
+  })
+
+  it('пропуск одного дня без доступной заморозки сжигает серию', () => {
+    const used = { day: D(-4), at: T0 - 2 * DAY }
+    const s = missedOne({ freeze: used })
+    expect(freezeAvailable(s, T0)).toBe(false)
+    expect(currentStreak(s, T0)).toBe(0)
+    const next = gradeNoWord(s, true, T0)
+    expect(next.streak).toBe(1)
+    expect(next.lastDay).toBe(D(0))
+    // Прежняя заморозка остаётся использованной: окно 7 суток продолжает идти.
+    expect(next.freeze).toEqual(used)
+    expect(next.days[D(-1)]).toBeUndefined()
+  })
+
+  it('пропуск двух дней подряд сжигает серию даже при доступной заморозке', () => {
+    const s = blankState({ streak: 5, lastDay: D(-3), days: { [D(-3)]: 2 } })
+    expect(currentStreak(s, T0)).toBe(0)
+    const next = gradeNoWord(s, true, T0)
+    expect(next.streak).toBe(1)
+    expect(next.lastDay).toBe(D(0))
+    // Заморозка не тратится: один пропуск она закрыть не смогла, запас остался.
+    expect(next.freeze).toBeNull()
+    expect(next.days[D(-2)]).toBeUndefined()
+    expect(next.days[D(-1)]).toBeUndefined()
+    expect(freezeAvailable(next, T0)).toBe(true)
+  })
+
+  it('сегодня и вчера: серия жива, заморозка не тратится', () => {
+    const today = blankState({ streak: 5, lastDay: D(0), days: { [D(0)]: 1 } })
+    expect(currentStreak(today, T0)).toBe(5)
+    const afterToday = gradeNoWord(today, true, T0)
+    expect(afterToday.streak).toBe(5)
+    expect(afterToday.freeze).toBeNull()
+
+    const yesterday = blankState({ streak: 5, lastDay: D(-1), days: { [D(-1)]: 3 } })
+    expect(currentStreak(yesterday, T0)).toBe(5)
+    const afterYesterday = gradeNoWord(yesterday, true, T0)
+    expect(afterYesterday.streak).toBe(6)
+    expect(afterYesterday.lastDay).toBe(D(0))
+    expect(afterYesterday.freeze).toBeNull()
+    expect(freezeAvailable(afterYesterday, T0)).toBe(true)
+  })
+
+  it('окно 7 суток: пока не прошло 7 суток — недоступна, ровно через 7 суток — доступна', () => {
+    const s = blankState({ streak: 5, lastDay: D(-2), freeze: { day: D(-5), at: T0 }, days: {} })
+    expect(freezeAvailable(s, T0)).toBe(false)
+    expect(freezeDaysLeft(s, T0)).toBe(7)
+    expect(freezeDaysLeft(s, T0 + 2 * DAY)).toBe(5)
+    expect(freezeDaysLeft(s, T0 + 3 * DAY)).toBe(4)
+    expect(freezeDaysLeft(s, T0 + 6 * DAY)).toBe(1)
+    expect(freezeDaysLeft(s, T0 + 7 * DAY - 1)).toBe(1)
+    expect(freezeAvailable(s, T0 + 7 * DAY - 1)).toBe(false)
+    expect(freezeDaysLeft(s, T0 + 7 * DAY)).toBe(0)
+    expect(freezeAvailable(s, T0 + 7 * DAY)).toBe(true)
+    expect(freezeDaysLeft(s, T0 + 8 * DAY)).toBe(0)
+  })
+
+  it('граница ровно на 7-й день: пропуск снова закрывается, заморозка тратится повторно', () => {
+    const now = T0 + FREEZE_PERIOD
+    const s = blankState({
+      streak: 5,
+      lastDay: todayKey(now - 2 * DAY),
+      freeze: { day: todayKey(T0 - DAY), at: T0 },
+      days: {},
+    })
+    expect(currentStreak(s, now - 1)).toBe(0)
+    expect(currentStreak(s, now)).toBe(5)
+    const next = gradeNoWord(s, true, now)
+    expect(next.streak).toBe(6)
+    expect(next.freeze).toEqual({ day: todayKey(now - DAY), at: now })
+    expect(freezeDaysLeft(next, now)).toBe(7)
+  })
+
+  it('использована 2 дня назад: серия 0, следующая доступна через 5 суток', () => {
+    const now = T0
+    const at = now - 2 * DAY
+    const used = { day: todayKey(at - DAY), at }
+    const s = blankState({ streak: 5, lastDay: todayKey(now - 2 * DAY), freeze: used, days: {} })
+    expect(currentStreak(s, now)).toBe(0)
+    expect(freezeAvailable(s, now)).toBe(false)
+    expect(freezeDaysLeft(s, now)).toBe(5)
+    expect(freezeFiredToday(s, now)).toBe(false)
+    expect(gradeNoWord(s, true, now).freeze).toEqual(used)
+  })
+
+  it('currentStreak — чистая функция: состояние не меняется, результат детерминирован', () => {
+    const s = missedOne()
+    const snapshot = JSON.stringify(s)
+    Object.freeze(s)
+    Object.freeze(s.days)
+    for (let i = 0; i < 3; i++) expect(currentStreak(s, T0)).toBe(5)
+    // Если сегодня не ответить, на следующий день серия сгорает даже с доступной заморозкой.
+    expect(currentStreak(s, T0 + DAY)).toBe(0)
+    expect(currentStreak(s, T0)).toBe(5)
+    expect(JSON.stringify(s)).toBe(snapshot)
+    expect(s.freeze).toBeNull()
+    expect(freezeAvailable(s, T0)).toBe(true)
+    expect(freezeDaysLeft(s, T0)).toBe(0)
+    expect(freezeFiredToday(s, T0)).toBe(false)
+    expect(JSON.stringify(s)).toBe(snapshot)
+  })
+
+  it('заморозка не тратится и не срабатывает без живой серии (streak = 0)', () => {
+    const s = blankState({ streak: 0, lastDay: D(-2), days: { [D(-2)]: 1 } })
+    expect(currentStreak(s, T0)).toBe(0)
+    const next = gradeNoWord(s, true, T0)
+    expect(next.streak).toBe(1)
+    expect(next.freeze).toBeNull()
+  })
+
+  it('достижения streak7/streak30: замороженный день доводит серию до порога и не откатывает её', () => {
+    const s = blankState({ streak: 6, lastDay: D(-2), days: { [D(-3)]: 4, [D(-2)]: 4 } })
+    const next = gradeNoWord(s, true, T0)
+    expect(next.streak).toBe(7)
+    expect(unlockedAchievements(next).has('streak7')).toBe(true)
+    // Пропущенный день не попал в историю days, но state.streak вырос и достижение открыто.
+    expect(next.days[D(-1)]).toBeUndefined()
+    expect(longestStreak(next)).toBe(7)
+  })
+
+  it('normalizeState: старое сохранение без поля заморозки даёт «не использована»', () => {
+    const old: Record<string, unknown> = { ...blankState() }
+    delete old.freeze
+    const s = normalizeState(old)
+    expect(s?.freeze).toBeNull()
+    expect(normalizeState(s)?.freeze).toBeNull()
+  })
+
+  it('normalizeState: валидное поле заморозки сохраняется, экспорт и импорт его не теряют', () => {
+    const s = blankState({ freeze: { day: D(-1), at: T0 } })
+    expect(normalizeState(s)?.freeze).toEqual({ day: D(-1), at: T0 })
+    expect(normalizeState(JSON.parse(exportState(s)))).toEqual(s)
+    expect(JSON.parse(exportState(s)).freeze).toEqual({ day: D(-1), at: T0 })
+  })
+
+  it('normalizeState: битое или чужое поле заморозки даёт «не использована»', () => {
+    const bad: unknown[] = [
+      '2026-01-09',
+      42,
+      true,
+      [],
+      {},
+      null,
+      { day: D(-1) },
+      { day: D(-1), at: 'вчера' },
+      { day: D(-1), at: NaN },
+      { day: D(-1), at: Infinity },
+      { day: D(-1), at: -1 },
+      { day: '2026-13-01', at: T0 },
+      { day: '2026-02-30', at: T0 },
+      { day: '2026-1-9', at: T0 },
+      { day: 42, at: T0 },
+      { at: T0 },
+    ]
+    for (const freeze of bad) {
+      const s = normalizeState({ ...blankState(), freeze })
+      expect(s?.freeze, JSON.stringify(freeze)).toBeNull()
+    }
+    const ok = normalizeState({ ...blankState(), freeze: { day: D(-1), at: T0, extra: 'x' } })
+    expect(ok?.freeze).toEqual({ day: D(-1), at: T0 })
+  })
+
+  it('старое сохранение в хранилище без поля заморозки читается как раньше', () => {
+    const old: Record<string, unknown> = { ...blankState(), streak: 4, lastDay: D(-1) }
+    delete old.freeze
+    const mem = memoryStorage({ [STORE_KEY]: JSON.stringify(old) })
+    const s = loadState(mem)
+    expect(s.freeze).toBeNull()
+    expect(s.streak).toBe(4)
+    expect(currentStreak(s, T0)).toBe(4)
+  })
+
+  it('сброс и «начать заново» очищают заморозку', () => {
+    const current = blankState({ lang: 'en', freeze: { day: D(-1), at: T0 }, streak: 5, lastDay: D(-2) })
+    const resetMem = memoryStorage()
+    saveState(current, resetMem)
+    const reset = applyChange({
+      kind: 'reset',
+      current,
+      lastRaw: resetMem.getItem(STORE_KEY),
+      unrecognized: false,
+      raw: null,
+      storage: resetMem,
+    })
+    expect(reset.saved).toBe(true)
+    expect(reset.state.freeze).toBeNull()
+    expect(loadState(resetMem).freeze).toBeNull()
+
+    const startMem = memoryStorage()
+    saveState(current, startMem)
+    const started = applyChange({
+      kind: 'startOver',
+      current,
+      lastRaw: startMem.getItem(STORE_KEY),
+      unrecognized: false,
+      raw: null,
+      storage: startMem,
+    })
+    expect(started.saved).toBe(true)
+    expect(started.state.freeze).toBeNull()
+    expect(loadState(startMem).freeze).toBeNull()
+  })
+
+  it('импорт старого файла без заморозки даёт «не использована», использованная уходит в бэкап', () => {
+    const current = blankState({ lang: 'en', freeze: { day: D(-1), at: T0 }, streak: 5, lastDay: D(-2) })
+    const mem = memoryStorage()
+    saveState(current, mem)
+    const oldRaw: Record<string, unknown> = { ...current }
+    delete oldRaw.freeze
+    const imported = parseImport(JSON.stringify(oldRaw))
+    expect(imported.freeze).toBeNull()
+    const outcome = applyChange({
+      kind: 'import',
+      current,
+      lastRaw: mem.getItem(STORE_KEY),
+      unrecognized: false,
+      raw: null,
+      imported,
+      storage: mem,
+    })
+    expect(outcome.saved).toBe(true)
+    expect(outcome.state.freeze).toBeNull()
+    expect(outcome.state.streak).toBe(5)
+    expect(JSON.parse(readBackup(mem) ?? '{}').freeze).toEqual({ day: D(-1), at: T0 })
+  })
+
+  it('импорт файла с заморозкой сохраняет её, бэкап и хранилище согласованы', () => {
+    const current = blankState()
+    const mem = memoryStorage()
+    const file = blankState({ streak: 5, lastDay: D(-2), freeze: { day: D(-1), at: T0 - 2 * DAY } })
+    saveState(current, mem)
+    const parsed = parseImport(exportState(file))
+    expect(parsed.freeze).toEqual({ day: D(-1), at: T0 - 2 * DAY })
+    const outcome = applyChange({
+      kind: 'import',
+      current,
+      lastRaw: mem.getItem(STORE_KEY),
+      unrecognized: false,
+      raw: null,
+      imported: parsed,
+      storage: mem,
+    })
+    expect(outcome.saved).toBe(true)
+    expect(outcome.state.freeze).toEqual({ day: D(-1), at: T0 - 2 * DAY })
+    expect(loadState(mem).freeze).toEqual({ day: D(-1), at: T0 - 2 * DAY })
+    expect(JSON.parse(readBackup(mem) ?? '{}').freeze).toBeNull()
   })
 })
 
@@ -452,6 +751,7 @@ describe('normalizeState', () => {
       words: { 'greetings:сәлем': old.words['greetings:Сәлем'] },
       lang: 'ru',
       hidePunct: true,
+      freeze: null,
       level: null,
       tests: {},
       games: {},
@@ -574,6 +874,7 @@ describe('normalizeState', () => {
       streak: 0,
       lastDay: '',
       days: { [D1]: 3 },
+      freeze: null,
       words: { good: { l: STEPS.length - 1, n: 2, c: 1, w: 1, due: 500, t: 400 } },
       lessons: { ok: { done: false, best: 100 }, less: { done: true, best: 0 } },
       c: 1,
