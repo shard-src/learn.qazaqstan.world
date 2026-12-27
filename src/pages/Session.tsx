@@ -8,6 +8,7 @@ import { useStore } from '@/app/store'
 import { Blocks, type BlockItem } from '@/components/Blocks'
 import { ExplainPanel, FeedbackPanel, type Explanation } from '@/components/ExplainPanel'
 import { GrammarSheet } from '@/components/GrammarSheet'
+import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
 import { LessonIntro } from '@/components/LessonIntro'
 import { SpeakButton, speak, useKazakhVoice } from '@/components/SpeakButton'
@@ -236,7 +237,10 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             <Button onClick={retry}>{t('common.retry')}</Button>
           </div>
         ) : busy || !session || !explainer ? (
-          <Skeleton className="h-72 w-full rounded-xl" />
+          <div role="status">
+            <span className="sr-only">{t('common.loading')}</span>
+            <Skeleton className="h-72 w-full rounded-xl" aria-hidden="true" />
+          </div>
         ) : session.finished ? (
           <Summary
             session={session}
@@ -793,6 +797,7 @@ function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
 function TypeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'type' }> } & ViewProps) {
   const { lang, t } = useI18n()
   const [value, setValue] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
   const word = task.word
 
   const submit = (e: FormEvent) => {
@@ -810,19 +815,26 @@ function TypeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
         <p className="break-words text-title">{word[lang].w}</p>
       </div>
 
-      <Input
-        id="type-answer"
-        data-autofocus
-        className="kk h-12 text-lg"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        disabled={checked}
-        autoComplete="off"
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        placeholder={t('lesson.type.placeholder')}
-      />
+      <div className="flex flex-col gap-2">
+        <Input
+          id="type-answer"
+          ref={inputRef}
+          data-autofocus
+          className="kk h-12 text-lg"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          disabled={checked}
+          lang="kk"
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder={t('lesson.type.placeholder')}
+        />
+        {checked ? null : (
+          <KazakhKeyboard inputRef={inputRef} onInsert={setValue} label={t('lesson.keyboard.label')} />
+        )}
+      </div>
 
       {checked ? (
         <>
