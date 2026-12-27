@@ -1,0 +1,259 @@
+// Чистые функции service worker и сборки списков кэша.
+// Файл без зависимостей: его импортируют тесты и vite.config.ts, а шаблон service worker
+// (sw-template.js) получает этот код без ESM-обёртки — плагин сборки снимает export.
+
+/** Префикс версионируемых кэшей оболочки: при обновлении приложения старые удаляются. */
+export const SHELL_CACHE_PREFIX = 'kazakh-trainer-shell-'
+
+/** Кэш данных: переживает обновления оболочки, чтобы не качать заново ~2 МБ файлов data/**. */
+export const DATA_CACHE = 'kazakh-trainer-data-v1'
+
+/** Кэш статических страниц (SEO), открытых онлайн: офлайн они открываются из него. */
+export const PAGES_CACHE = 'kazakh-trainer-pages-v1'
+
+/** Файл курса нужен для загрузки приложения — он в precache оболочки. */
+export const COURSE_FILE = 'data/course.json'
+
+/** Общий CSS статических SEO-страниц (создаётся scripts/build-seo.mjs после vite build). */
+export const SEO_CSS_FILE = 'seo.css'
+
+/** Таймауты ожидания сети service worker (мс), когда в кэше уже есть копия. */
+export const NAV_TIMEOUT_MS = 2000
+export const DATA_TIMEOUT_MS = 3000
+
+/** Таймаут навигации на адрес без копии в кэше (непосещённая SEO-страница): ждём сеть дольше. */
+export const NAV_TIMEOUT_UNVISITED_MS = 8000
+
+/**
+ * Файлы оболочки из корня сайта. Перечислены по именам, чтобы не задеть
+ * 404.html, og-image.png, robots.txt, sitemap.xml, sw.js, seo.css и SEO-страницы.
+ */
+export const PRECACHE_ROOT_FILES = [
+  'index.html',
+  'manifest.webmanifest',
+  'favicon.svg',
+  'icon-192.png',
+  'icon-512.png',
+  'icon-maskable-512.png',
+  'apple-touch-icon.png',
+]
+
+/**
+ * Делит файлы сборки (относительные пути из dist) на два списка:
+ * precache — оболочка для установки, warm — остальные данные для фоновой догрузки.
+ * @param {string[]} files
+ * @returns {{ precache: string[], warm: string[] }}
+ */
+export function planCacheLists(files) {
+  const roots = new Set(PRECACHE_ROOT_FILES)
+  const precache = new Set()
+  const warm = new Set()
+  for (const raw of files) {
+    const file = raw.replace(/\\/g, '/').replace(/^\.?\/+/, '')
+    if (roots.has(file) || file === COURSE_FILE) {
+      precache.add(file)
+    } else if (file.startsWith('assets/')) {
+      if (!file.endsWith('.map')) precache.add(file)
+    } else if (file.startsWith('data/')) {
+      warm.add(file)
+    }
+  }
+  const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+  return { precache: [...precache].sort(byName), warm: [...warm].sort(byName) }
+}
+
+/**
+ * Имя кэша оболочки для конкретной версии сборки.
+ * @param {string} version
+ * @returns {string}
+ */
+export function shellCacheName(version) {
+  return SHELL_CACHE_PREFIX + version
+}
+
+/**
+ * Какие кэши удалить при активации новой версии: все прежние кэши оболочки,
+ * кроме текущего. Кэш данных, кэш страниц и чужие кэши не трогаем.
+ * @param {string[]} names
+ * @param {string} currentShell
+ * @returns {string[]}
+ */
+export function selectCachesToDelete(names, currentShell) {
+  return names.filter((name) => name.startsWith(SHELL_CACHE_PREFIX) && name !== currentShell)
+}
+
+/**
+ * Классифицирует запрос для обработчика fetch:
+ * 'non-get' — не GET, 'cross-origin' — чужой источник, 'navigation' — переход по адресу,
+ * 'data' — файлы data/**, 'shell' — оболочка (assets/**, seo.css, файлы precache),
+ * 'other' — остальное.
+ * @param {{ url: string, method?: string, mode?: string, scope: string, precache?: Set<string> | string[] }} input
+ * @returns {'non-get' | 'cross-origin' | 'navigation' | 'data' | 'shell' | 'other'}
+ */
+export function classifyRequest({ url, method = 'GET', mode = 'cors', scope, precache }) {
+  if (String(method).toUpperCase() !== 'GET') return 'non-get'
+  let target
+  let scopeUrl
+  try {
+    target = new URL(url)
+    scopeUrl = new URL(scope)
+  } catch {
+    return 'other'
+  }
+  if (target.origin !== scopeUrl.origin) return 'cross-origin'
+  if (mode === 'navigate') return 'navigation'
+  const scopePath = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : scopeUrl.pathname + '/'
+  if (!target.pathname.startsWith(scopePath)) return 'other'
+  const relative = target.pathname.slice(scopePath.length)
+  if (relative === SEO_CSS_FILE) return 'shell'
+  if (relative.startsWith('data/')) return 'data'
+  if (relative.startsWith('assets/')) return 'shell'
+  const known = precache instanceof Set ? precache : new Set(precache || [])
+  if (known.has(relative)) return 'shell'
+  return 'other'
+}
+
+/**
+ * Ожидаемый тип ответа для файла data/**: грамматика лежит в Markdown (data/grammar/*.md),
+ * остальные файлы — JSON.
+ * @param {string} url
+ * @returns {'data' | 'markdown'}
+ */
+export function dataResponseKind(url) {
+  try {
+    return new URL(url).pathname.toLowerCase().endsWith('.md') ? 'markdown' : 'data'
+  } catch {
+    return 'data'
+  }
+}
+
+/**
+ * Можно ли сохранить ответ в кэш: только успешный ответ своего источника (basic)
+ * и подходящего типа. Каптив-порталы отвечают 200 HTML на любой адрес — такой ответ
+ * отдаём пользователю, но кэш им не портим.
+ * kind: 'data' — JSON, 'markdown' — Markdown (грамматика), 'page' — HTML,
+ * 'shell' — статика (не HTML).
+ * @param {{ ok?: boolean, type?: string, contentType?: string | null } | null | undefined} meta
+ * @param {'data' | 'markdown' | 'page' | 'shell'} kind
+ * @returns {boolean}
+ */
+export function shouldCacheResponse(meta, kind) {
+  if (!meta || meta.ok !== true) return false
+  if (meta.type !== 'basic') return false
+  const mime = String(meta.contentType || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase()
+  if (kind === 'data') return mime === 'application/json' || mime.endsWith('+json')
+  if (kind === 'markdown') return mime === 'text/markdown' || mime === 'text/x-markdown' || mime === 'text/plain'
+  if (kind === 'page') return mime === 'text/html' || mime === 'application/xhtml+xml'
+  if (kind === 'shell') return mime !== 'text/html' && mime !== 'application/xhtml+xml'
+  return false
+}
+
+/**
+ * Нужно ли догружать данные в фоне: есть сеть, нет экономии трафика и не 2G.
+ * @param {{ onLine?: boolean, connection?: { saveData?: boolean, effectiveType?: string } } | null | undefined} nav
+ * @returns {boolean}
+ */
+export function shouldWarmData(nav) {
+  if (!nav) return false
+  if (nav.onLine === false) return false
+  const connection = nav.connection
+  if (connection) {
+    if (connection.saveData === true) return false
+    if (connection.effectiveType === 'slow-2g' || connection.effectiveType === '2g') return false
+  }
+  return true
+}
+
+/**
+ * Адрес приложения-оболочки: корень области действия или index.html.
+ * @param {string} url
+ * @param {string} scope
+ * @returns {boolean}
+ */
+export function isAppShellUrl(url, scope) {
+  try {
+    const target = new URL(url)
+    const scopeUrl = new URL(scope)
+    if (target.origin !== scopeUrl.origin) return false
+    const scopePath = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : scopeUrl.pathname + '/'
+    return target.pathname === scopePath || target.pathname === scopePath + 'index.html'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Что отдать при навигации, когда сеть не ответила (или 5xx) и точного совпадения
+ * в кэшах нет:
+ * 'index' — кэшированный index.html для оболочки (корень или index.html);
+ * 'redirect' — редирект на корень области для вложенного адреса: при base: './'
+ * относительные assets/ от вложенного пути не найдутся и приложение открылось бы пустым;
+ * 'error' — index.html в кэше оболочки отсутствует.
+ * @param {string} url
+ * @param {string} scope
+ * @param {boolean} indexCached
+ * @returns {'index' | 'redirect' | 'error'}
+ */
+export function offlineNavigationAction(url, scope, indexCached) {
+  if (isAppShellUrl(url, scope)) return indexCached ? 'index' : 'error'
+  return 'redirect'
+}
+
+/**
+ * Таймаут network-first для data/**: копия в кэше (DATA_CACHE или SHELL_CACHE) есть —
+ * 3 с, и при таймауте отдаётся кэш; копии нет — 0 (service worker не обрывает запрос:
+ * его отменяет клиентский таймаут 15 с, иначе медленная сеть давала бы ложную ошибку).
+ * @param {boolean} hasCache
+ * @returns {number} миллисекунды или 0 — без таймаута
+ */
+export function dataFetchTimeout(hasCache) {
+  return hasCache ? DATA_TIMEOUT_MS : 0
+}
+
+/**
+ * Таймаут онлайн-навигации: точная копия в кэшах (оболочка или посещённая страница) есть —
+ * 2 с, и при таймауте отдаётся копия; копии нет (непосещённая SEO-страница) — 8 с, чтобы
+ * медленный, но живой сервер успел ответить до редиректа на корень области. Мгновенный
+ * отказ сети (офлайн) по-прежнему сразу уходит в фолбэк.
+ * @param {boolean} hasCache
+ * @returns {number}
+ */
+export function navigationFetchTimeout(hasCache) {
+  return hasCache ? NAV_TIMEOUT_MS : NAV_TIMEOUT_UNVISITED_MS
+}
+
+/**
+ * Сообщение от приложения с просьбой активировать новую версию.
+ * @param {unknown} data
+ * @returns {boolean}
+ */
+export function isSkipWaitingMessage(data) {
+  return Boolean(data && typeof data === 'object' && /** @type {{ type?: unknown }} */ (data).type === 'SKIP_WAITING')
+}
+
+/**
+ * Убирает export из ESM-исходника, чтобы вставить его в классический service worker.
+ * @param {string} source
+ * @returns {string}
+ */
+export function stripModuleExports(source) {
+  return source.replace(/^export\s+(?=(?:const|let|var|function|async\s+function|class)\b)/gm, '')
+}
+
+/**
+ * Собирает итоговый sw.js: константы сборки, код ядра и тело обработчиков.
+ * @param {{ version: string, precache: string[], warm: string[], core: string, template: string }} input
+ * @returns {string}
+ */
+export function buildServiceWorkerScript({ version, precache, warm, core, template }) {
+  const header = [
+    '// Сгенерировано при сборке плагином service-worker (vite.config.ts). Не редактируйте вручную.',
+    'const SW_VERSION = ' + JSON.stringify(version),
+    'const PRECACHE = ' + JSON.stringify(precache),
+    'const WARM = ' + JSON.stringify(warm),
+  ].join('\n')
+  return header + '\n\n' + stripModuleExports(core) + '\n\n' + template + '\n'
+}

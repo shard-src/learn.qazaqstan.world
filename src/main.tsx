@@ -10,6 +10,8 @@ import { StoreProvider, useStore } from './app/store'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { SaveStatusBanner } from './components/SaveStatusBanner'
 import { Button } from './components/ui/button'
+import { PwaBanner } from './pwa/PwaBanner'
+import { startPwa } from './pwa/controller'
 
 function BootScreen({ status, onRetry }: { status: 'loading' | 'ready' | 'error'; onRetry: () => void }) {
   const { t } = useI18n()
@@ -43,12 +45,16 @@ function Boot({ children }: { children: React.ReactNode }) {
   return (
     <I18nProvider lang={state.lang}>
       <SaveStatusBanner />
+      <PwaBanner />
       <DataProvider fallback={(status, retry) => <BootScreen status={status} onRetry={retry} />}>
         {children}
       </DataProvider>
     </I18nProvider>
   )
 }
+
+// Только продакшен-сборка: в dev service worker не регистрируется и плашка не появляется.
+startPwa()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

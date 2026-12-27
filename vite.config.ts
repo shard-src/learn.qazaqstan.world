@@ -1,10 +1,12 @@
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { Resvg } from '@resvg/resvg-js'
+import { buildServiceWorkerScript, planCacheLists } from './src/pwa/sw-core.js'
 
 /**
  * Копирует data/ в dist/data/, чтобы сайт читал JSON и Markdown как обычные файлы.
@@ -24,7 +26,8 @@ function copyData(): Plugin {
 /**
  * Рендерит PNG-картинки для шаринга и иконок из SVG-исходников в src/assets/
  * и кладёт их в dist/: og-image.png (1200×630), icon-192.png, icon-512.png,
- * apple-touch-icon.png (180×180). Бинарные файлы в репозитории не хранятся.
+ * apple-touch-icon.png (180×180), icon-maskable-512.png (512×512). Бинарные файлы
+ * в репозитории не хранятся.
  */
 function socialImages(): Plugin {
   return {
@@ -64,6 +67,70 @@ function socialImages(): Plugin {
       render('icon.svg', 'icon-192.png', 192)
       render('icon.svg', 'icon-512.png', 512)
       render('icon.svg', 'apple-touch-icon.png', 180)
+      render('icon-maskable.svg', 'icon-maskable-512.png', 512)
+    },
+  }
+}
+
+/** Все файлы каталога рекурсивно, пути через «/» относительно dist. */
+function listFiles(dir: string, prefix = ''): string[] {
+  const files: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+    if (entry.isDirectory()) files.push(...listFiles(path.join(dir, entry.name), rel))
+    else if (entry.isFile()) files.push(rel)
+  }
+  return files
+}
+
+/**
+ * Версия кэша оболочки: текст логики service worker (sw-core.js и sw-template.js),
+ * содержимое файлов оболочки (кроме PNG-иконок: они рендерятся шрифтами ОС и различаются
+ * между машинами) и список данных для фоновой догрузки. Изменение логики SW или оболочки
+ * меняет версию; сборка из одного и того же исходника даёт одну и ту же версию.
+ */
+function serviceWorkerVersion(
+  outDir: string,
+  precache: string[],
+  warm: string[],
+  core: string,
+  template: string,
+): string {
+  const hash = createHash('sha256')
+  hash.update(core)
+  hash.update('\0')
+  hash.update(template)
+  hash.update('\0')
+  for (const file of precache) {
+    hash.update(file)
+    hash.update('\0')
+    if (!/\.(png|jpe?g|webp|ico)$/i.test(file)) {
+      hash.update(readFileSync(path.join(outDir, file)))
+      hash.update('\0')
+    }
+  }
+  hash.update(JSON.stringify(warm))
+  return hash.digest('hex').slice(0, 12)
+}
+
+/**
+ * Генерирует dist/sw.js из src/pwa/sw-template.js и src/pwa/sw-core.js: подставляет
+ * версию, precache оболочки и список фоновой догрузки данных. Должен идти последним:
+ * порядок closeBundle совпадает с порядком плагинов — после copyData и socialImages.
+ */
+function serviceWorker(): Plugin {
+  return {
+    name: 'service-worker',
+    apply: 'build',
+    closeBundle() {
+      const root = fileURLToPath(new URL('.', import.meta.url))
+      const outDir = path.join(root, 'dist')
+      if (!existsSync(outDir)) return
+      const { precache, warm } = planCacheLists(listFiles(outDir))
+      const core = readFileSync(path.join(root, 'src', 'pwa', 'sw-core.js'), 'utf8')
+      const template = readFileSync(path.join(root, 'src', 'pwa', 'sw-template.js'), 'utf8')
+      const version = serviceWorkerVersion(outDir, precache, warm, core, template)
+      writeFileSync(path.join(outDir, 'sw.js'), buildServiceWorkerScript({ version, precache, warm, core, template }))
     },
   }
 }
@@ -71,7 +138,7 @@ function socialImages(): Plugin {
 export default defineConfig({
   // Относительные пути: сборка работает в любой подпапке, в том числе на GitHub Pages.
   base: './',
-  plugins: [react(), tailwindcss(), copyData(), socialImages()],
+  plugins: [react(), tailwindcss(), copyData(), socialImages(), serviceWorker()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
