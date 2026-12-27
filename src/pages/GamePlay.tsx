@@ -1,4 +1,4 @@
-import { ArrowLeft, Flame, Infinity as InfinityIcon, Trophy } from 'lucide-react'
+import { ArrowLeft, Flame, Infinity as InfinityIcon, SlidersHorizontal, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -7,6 +7,7 @@ import { useStore } from '@/app/store'
 import { Ring } from '@/components/Ring'
 import { ShareButton } from '@/components/share/ShareButton'
 import { StatTile } from '@/components/StatTile'
+import { GameEmpty } from '@/components/games/GameEmpty'
 import { AssembleGame } from '@/components/games/AssembleGame'
 import { EndingsGame } from '@/components/games/EndingsGame'
 import { FindGame } from '@/components/games/FindGame'
@@ -23,6 +24,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -40,11 +42,7 @@ interface GameResult {
   best: boolean
   /** Итог бесконечного режима: счёт — накопленный объём. */
   endless: boolean
-}
-
-/** Партия, на которой достигнут лимит: итог и объём для бесконечного режима. */
-interface Party {
-  result: GameResult
+  /** Объём партии: с него стартует бесконечный режим. */
   volume: number
 }
 
@@ -77,12 +75,18 @@ export function GamePlayPage() {
   const [total, setTotal] = useState(0)
   const [live, setLive] = useState(0)
   const [xp, setXp] = useState(0)
-  const [limit, setLimit] = useState<Party | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [leave, setLeave] = useState<Leave | null>(null)
   const liveRef = useRef(0)
-  const stayRef = useRef<HTMLButtonElement>(null)
+  const againRef = useRef<HTMLButtonElement>(null)
+  const settingsRef = useRef<HTMLButtonElement>(null)
   const leaveOpenerRef = useRef<HTMLElement | null>(null)
   const [cheer, setCheer] = useState(false)
+
+  // Итог открывается сразу после последнего раунда: фокус — на главном действии.
+  useEffect(() => {
+    if (result) againRef.current?.focus({ preventScroll: true })
+  }, [result])
 
   const today = todayCount(state)
   const goal = state.goal
@@ -101,7 +105,6 @@ export function GamePlayPage() {
 
   const reset = useCallback(() => {
     setResult(null)
-    setLimit(null)
     setLeave(null)
     setEndless(false)
     setTotal(0)
@@ -126,12 +129,12 @@ export function GamePlayPage() {
       if (!meta) return
       const prev = gameBest(state, meta.id, rounds)
       const best = prev === undefined || (meta.lowerIsBetter ? score < prev : score > prev)
-      const party: GameResult = { score, xp: Math.max(0, Math.round(gain)), best, endless: false }
+      const party: GameResult = { score, xp: Math.max(0, Math.round(gain)), best, endless: false, volume }
       update((s) => finishGame(s, meta.id, score, gain, Date.now(), { rounds, lowerIsBetter: meta.lowerIsBetter }))
       setXp((n) => n + party.xp)
       if (!endless) {
-        // Первый лимит: спрашиваем, уйти с результатом или продолжить без ограничений.
-        setLimit({ result: party, volume })
+        // Последний раунд партии: сразу экран итога, без подтверждения выхода.
+        setResult(party)
         return
       }
       // Бесконечный режим: объём партий копится, рекорд обновляется после каждой партии.
@@ -145,21 +148,17 @@ export function GamePlayPage() {
     [meta, rounds, state, update, endless, total],
   )
 
+  // Бесконечный режим продолжает счёт с итога партии и идёт, пока игрок не выйдет.
   const continueEndless = () => {
-    if (!limit || !meta) return
+    if (!result || result.endless || !meta) return
+    const start = result.volume
     setEndless(true)
-    setTotal(limit.volume)
-    update((s) => saveEndless(s, meta.id, limit.volume))
+    setTotal(start)
+    update((s) => saveEndless(s, meta.id, start))
     liveRef.current = 0
     setLive(0)
-    setLimit(null)
+    setResult(null)
     setRound((n) => n + 1)
-  }
-
-  const leaveAtLimit = () => {
-    if (!limit) return
-    setResult(limit.result)
-    setLimit(null)
   }
 
   const again = () => {
@@ -176,10 +175,12 @@ export function GamePlayPage() {
 
   // Незавершённая партия (обычная или бесконечная) спрашивает подтверждения: счёт не должен пропасть.
   const playing =
-    !!meta && !result && !limit && !loading && !error && (!meta.words || (data?.length ?? 0) >= 4)
+    !!meta && !result && !loading && !error && (!meta.words || (data?.length ?? 0) >= 4)
   const rememberOpener = () => {
     const active = document.activeElement
-    leaveOpenerRef.current = active instanceof HTMLElement ? active : null
+    const el = active instanceof HTMLElement && active.isConnected ? active : null
+    // Выбор в диалоге настроек закроет его: тогда фокус вернётся на кнопку настроек.
+    leaveOpenerRef.current = el && !el.closest('[role="dialog"]') ? el : settingsRef.current
   }
 
   const requestExit = () => {
@@ -213,7 +214,7 @@ export function GamePlayPage() {
       const best = score > (state.games[meta.id]?.endless ?? 0)
       update((s) => saveEndless(s, meta.id, score))
       if (leave.kind === 'exit') {
-        setResult({ score, xp, best, endless: true })
+        setResult({ score, xp, best, endless: true, volume: score })
         return
       }
     } else if (leave.kind === 'exit') {
@@ -226,7 +227,7 @@ export function GamePlayPage() {
 
   if (!meta) {
     return (
-      <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
+      <main id="main" className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
         <div className="clay flex flex-col items-start gap-4 p-6">
           <h1 className="text-title">{t('games.notFound')}</h1>
           <Button onClick={() => navigate('/games')}>{t('games.toGames')}</Button>
@@ -247,7 +248,6 @@ export function GamePlayPage() {
   else if (meta.id === 'reveal') game = <RevealGame key={key} {...props} />
 
   const volume = total + live
-  const limitScore = limit?.result.score ?? 0
   // Рекорд для шаринга: у бесконечного режима — объём, у партии — лучший счёт за это число раундов.
   const shareRecord = !result
     ? 0
@@ -261,89 +261,140 @@ export function GamePlayPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-          <Button variant="ghost" size="sm" onClick={requestExit}>
+      <header className="sticky top-0 z-20 h-header border-b bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex h-full max-w-3xl items-center gap-2 px-4 sm:px-6">
+          <Button variant="ghost" size="sm" className="shrink-0" onClick={requestExit}>
             <ArrowLeft className="size-4" aria-hidden="true" />
             {t('games.exit')}
           </Button>
           {!result && !error ? (
-            <h1 className="min-w-0 text-sm font-medium">{t('games.name.' + meta.id)}</h1>
+            <h1 className="min-w-0 flex-1 truncate text-label font-medium">{t('games.name.' + meta.id)}</h1>
           ) : (
-            <span className="min-w-0 text-sm font-medium">{t('games.name.' + meta.id)}</span>
+            <span className="min-w-0 flex-1 truncate text-label font-medium">{t('games.name.' + meta.id)}</span>
           )}
-          {endless ? (
-            <Badge variant="secondary">
-              <InfinityIcon aria-hidden="true" />
-              {t('games.endlessOn')}: {volume} {plural(volume, meta.endlessUnit)}
-            </Badge>
+          {!result && !error ? (
+            <span
+              className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-2 py-1 text-caption"
+              title={
+                endless
+                  ? `${t('games.endlessOn')}: ${volume} ${plural(volume, meta.endlessUnit)}`
+                  : `${t('games.score')}: ${live}`
+              }
+            >
+              {endless ? (
+                <>
+                  <InfinityIcon className="size-4" aria-hidden="true" />
+                  <span className="sr-only">{t('games.endlessOn')}: </span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">{t('games.score')}:</span>
+              )}
+              <span className="num font-medium">{endless ? volume : live}</span>
+            </span>
           ) : null}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <span
-              className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
-              title={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })}
-            >
-              <Ring
-                value={Math.min(today, goal)}
-                max={goal}
-                size={20}
-                stroke={4}
-                label={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')}
-                showValue={false}
-              />
-              <span className="num font-medium">
-                {over ? today : `${today}/${goal}`}
-              </span>
-            </span>
-            <span
-              className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
-              title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
-              role="img"
-              aria-label={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
-            >
-              <Flame className="size-4 text-gold" aria-hidden="true" />
-              <span className="num font-medium">{streak}</span>
-            </span>
-            <Label htmlFor="game-rounds" className="text-caption text-muted-foreground">
-              {t('games.rounds')}
-            </Label>
-            <Select value={String(rounds)} onValueChange={(value) => requestRounds(Number(value))}>
-              <SelectTrigger id="game-rounds" className="h-9 w-32">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {meta.rounds.map((n) => (
-                  <SelectItem key={n} value={String(n)}>
-                    {n} {plural(n, meta.roundUnit)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {selectable ? (
-              <>
-                <Label htmlFor="game-level" className="text-caption text-muted-foreground">
-                  {t('games.level')}
-                </Label>
-                <Select value={scope} onValueChange={requestLevel}>
-                  <SelectTrigger id="game-level" className="h-9 w-36">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t('games.allLevels')}</SelectItem>
-                    {LEVEL_IDS.map((id) => (
-                      <SelectItem key={id} value={id}>
-                        {id.toUpperCase()}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </>
-            ) : null}
-          </div>
+          {!error ? (
+            <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+              <DialogTrigger asChild>
+                <Button
+                  ref={settingsRef}
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0"
+                  aria-label={t('games.settings')}
+                  title={t('games.settings')}
+                >
+                  <SlidersHorizontal className="size-4" aria-hidden="true" />
+                </Button>
+              </DialogTrigger>
+              <DialogContent showCloseButton={false}>
+                <DialogHeader>
+                  <DialogTitle>{t('games.settings')}</DialogTitle>
+                  <DialogDescription>{t('games.settingsHint')}</DialogDescription>
+                </DialogHeader>
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="game-rounds" className="text-caption text-muted-foreground">
+                      {t('games.rounds')}
+                    </Label>
+                    <Select
+                      value={String(rounds)}
+                      onValueChange={(value) => {
+                        setSettingsOpen(false)
+                        requestRounds(Number(value))
+                      }}
+                    >
+                      <SelectTrigger id="game-rounds" className="h-9 w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {meta.rounds.map((n) => (
+                          <SelectItem key={n} value={String(n)}>
+                            {n} {plural(n, meta.roundUnit)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {selectable ? (
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="game-level" className="text-caption text-muted-foreground">
+                        {t('games.level')}
+                      </Label>
+                      <Select
+                        value={scope}
+                        onValueChange={(value) => {
+                          setSettingsOpen(false)
+                          requestLevel(value)
+                        }}
+                      >
+                        <SelectTrigger id="game-level" className="h-9 w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">{t('games.allLevels')}</SelectItem>
+                          {LEVEL_IDS.map((id) => (
+                            <SelectItem key={id} value={id}>
+                              {id.toUpperCase()}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : null}
+                  <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground">
+                    <span
+                      className="flex items-center gap-1.5"
+                      title={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })}
+                    >
+                      <Ring
+                        value={Math.min(today, goal)}
+                        max={goal}
+                        size={20}
+                        stroke={4}
+                        label={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')}
+                        showValue={false}
+                      />
+                      <span className="num font-medium text-foreground">{over ? today : `${today}/${goal}`}</span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Flame className="size-4 text-gold" aria-hidden="true" />
+                      <span className="num font-medium text-foreground">{streak}</span>
+                      <span>{plural(streak, 'stats.days')}</span>
+                    </span>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setSettingsOpen(false)}>
+                    {t('common.close')}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          ) : null}
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
+      <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('games.loadError')}</h1>
@@ -395,7 +446,14 @@ export function GamePlayPage() {
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <Button onClick={again}>{t('games.again')}</Button>
+              <Button ref={againRef} onClick={again}>
+                {t('games.again')}
+              </Button>
+              {!result.endless ? (
+                <Button variant="outline" onClick={continueEndless}>
+                  {t('games.endlessStart')}
+                </Button>
+              ) : null}
               <ShareButton
                 share={gameShare(lang, {
                   game: t('games.name.' + meta.id),
@@ -411,40 +469,11 @@ export function GamePlayPage() {
             </div>
           </section>
         ) : meta.words && (data?.length ?? 0) < 4 ? (
-          <p className="text-muted-foreground">{t('games.noWords')}</p>
+          <GameEmpty gameId={meta.id} />
         ) : (
           game
         )}
       </main>
-
-      {/* Лимит раундов: закрыть можно только выбором кнопки. */}
-      <Dialog open={!!limit}>
-        <DialogContent
-          showCloseButton={false}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          onPointerDownOutside={(e) => e.preventDefault()}
-          onInteractOutside={(e) => e.preventDefault()}
-          onOpenAutoFocus={(e) => {
-            e.preventDefault()
-            stayRef.current?.focus()
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{t('games.limit.title')}</DialogTitle>
-            <DialogDescription>
-              {t('games.limit.text', { score: limitScore, unit: plural(limitScore, meta.unit) })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={leaveAtLimit}>
-              {t('games.limit.leave')}
-            </Button>
-            <Button ref={stayRef} onClick={continueEndless}>
-              {t('games.limit.stay')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Выход из незавершённой партии: закрытие диалога означает «остаться». */}
       <Dialog open={!!leave} onOpenChange={(open) => { if (!open) setLeave(null) }}>
@@ -452,7 +481,14 @@ export function GamePlayPage() {
           showCloseButton={false}
           onCloseAutoFocus={(e) => {
             e.preventDefault()
-            leaveOpenerRef.current?.focus({ preventScroll: true })
+            // Выход из бесконечного режима показывает итог: фокус — на его главном действии.
+            if (againRef.current?.isConnected) {
+              againRef.current.focus({ preventScroll: true })
+              return
+            }
+            const opener = leaveOpenerRef.current
+            if (opener?.isConnected) opener.focus({ preventScroll: true })
+            else settingsRef.current?.focus({ preventScroll: true })
           }}
         >
           <DialogHeader>

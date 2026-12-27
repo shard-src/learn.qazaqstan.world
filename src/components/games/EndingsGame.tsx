@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
+import { GameEmpty } from '@/components/games/GameEmpty'
 import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -31,6 +32,10 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
   const [ok, setOk] = useState(0)
+  const stageRef = useRef<HTMLElement>(null)
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const pendingFocus = useRef(false)
+  const started = useRef(false)
 
   const item = items[index]
   const options = useMemo(() => shuffle(item ? [item.ending, ...item.wrong] : []), [item])
@@ -47,12 +52,30 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
   const next = () => {
     if (picked === null) return
     if (!last) {
+      pendingFocus.current = true
       setIndex(index + 1)
       setPicked(null)
       return
     }
     finish(ok, ok * 5, ok)
   }
+
+  // С клавиатуры раунд начинается с первого варианта (после загрузки данных), после ответа фокус — на «Дальше».
+  useEffect(() => {
+    if (!item || started.current) return
+    started.current = true
+    stageRef.current?.querySelector<HTMLElement>('button[data-option="1"]')?.focus({ preventScroll: true })
+  }, [item])
+
+  useEffect(() => {
+    if (picked !== null) nextRef.current?.focus({ preventScroll: true })
+  }, [picked])
+
+  useEffect(() => {
+    if (!pendingFocus.current) return
+    pendingFocus.current = false
+    stageRef.current?.querySelector<HTMLElement>('button[data-option="1"]')?.focus({ preventScroll: true })
+  }, [index])
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -69,9 +92,16 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
     return () => window.removeEventListener('keydown', on)
   })
 
-  if (loading) return <Skeleton className="h-72 w-full rounded-xl" />
+  if (loading) {
+    return (
+      <div role="status">
+        <span className="sr-only">{t('common.loading')}</span>
+        <Skeleton className="h-72 w-full rounded-xl" aria-hidden="true" />
+      </div>
+    )
+  }
 
-  if (error || !item) {
+  if (error) {
     return (
       <div className="clay flex flex-col items-start gap-4 p-6">
         {/* h2, а не h1: заголовок игры в шапке GamePlay уже h1, на экране должен быть один h1. */}
@@ -81,6 +111,8 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
     )
   }
 
+  if (!item) return <GameEmpty gameId="endings" />
+
   const good = picked !== null && options[picked] === item.ending
   const verdict = good ? t('lesson.correct') : t('lesson.wrong')
   // «Верно!» уже с восклицательным знаком — не добавляем вторую точку.
@@ -89,7 +121,7 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
   const shift = stemShift(item)
 
   return (
-    <section className="clay flex flex-col gap-6 p-5 sm:p-8">
+    <section ref={stageRef} className="clay flex flex-col gap-6 p-5 sm:p-8">
       <div className="flex items-center justify-between gap-3">
         <Badge variant="secondary">{t('games.name.endings')}</Badge>
         <span className="num text-caption text-muted-foreground">
@@ -146,7 +178,9 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
             </p>
           </FeedbackPanel>
           <div>
-            <Button onClick={next}>{last ? t('common.finish') : t('common.next')}</Button>
+            <Button ref={nextRef} onClick={next}>
+              {last ? t('common.finish') : t('common.next')}
+            </Button>
           </div>
         </>
       ) : null}
