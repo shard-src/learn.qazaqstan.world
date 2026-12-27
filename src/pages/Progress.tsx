@@ -237,7 +237,7 @@ export function ProgressPage() {
   // Переводы слов с ошибками: подгружаем только темы, в которых такие слова есть.
   const weakCats = Array.from(new Set(weak.map((item) => item.catId))).sort()
   const weakKey = weakCats.join(',')
-  const { data: weakData } = useAsync(() => dataClient.words(weakCats), [weakKey])
+  const { data: weakData } = useAsync((signal) => dataClient.words(weakCats, signal), [weakKey])
   const weakById = new Map((weakData ?? []).map((item) => [item.id, item]))
 
   /** Скачивает состояние в JSON-файл с датой в имени. */

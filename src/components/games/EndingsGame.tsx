@@ -26,7 +26,7 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
   const course = useCourse()
   const finish = useFinish(onFinish)
   const report = useScore(onScore)
-  const { data, loading, error, retry } = useAsync(() => dataClient.endingsDrill(), [])
+  const { data, loading, error, retry } = useAsync((signal) => dataClient.endingsDrill(signal), [])
   const items = useMemo(() => shuffle(data?.items ?? []).slice(0, rounds), [data, rounds])
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)

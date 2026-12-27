@@ -23,7 +23,7 @@ interface GrammarArticleProps {
 export function GrammarArticle({ section, number, categories, prev, next, onBack }: GrammarArticleProps) {
   const { lang, t } = useI18n()
   const { data, loading, error, retry } = useAsync(
-    () => dataClient.grammar(section.id, lang),
+    (signal) => dataClient.grammar(section.id, lang, signal),
     [section.id, lang],
   )
 

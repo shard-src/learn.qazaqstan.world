@@ -29,7 +29,6 @@ export const course = {
   'course.lessonNext': { ru: 'следующий', en: 'next' },
   'course.lessonNew': { ru: 'новый', en: 'new' },
   'course.learnedCount': { ru: 'изучено {n} из {total}', en: '{n} of {total} learned' },
-  'course.grammar': { ru: 'Грамматика: {title}', en: 'Grammar: {title}' },
 
   // Онбординг первого запуска на главной.
   'onboarding.title': { ru: 'Добро пожаловать в тренажёр казахского языка', en: 'Welcome to the Kazakh trainer' },

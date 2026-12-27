@@ -23,7 +23,7 @@ const FILTERS: readonly ('all' | LevelId)[] = ['all', ...LEVEL_IDS]
 
 /** Раздел «Шпаргалки»: список памяток с фильтром по уровню. */
 export function CheatsheetsPage() {
-  const { data, loading, error, retry } = useAsync(() => dataClient.cheatsheetIndex(), [])
+  const { data, loading, error, retry } = useAsync((signal) => dataClient.cheatsheetIndex(signal), [])
   const { lang, t, plural } = useI18n()
   const [level, setLevel] = useState<'all' | LevelId>('all')
   const items = (data?.items ?? []).filter((item) => level === 'all' || item.level === level)
@@ -97,11 +97,11 @@ export function CheatsheetsPage() {
 
 /** Одна шпаргалка: блоки, режим самопроверки и тренажёр с пропусками. */
 export function CheatsheetPage({ id }: { id: string }) {
-  const { data, loading, error, retry } = useAsync(async () => {
-    const index = await dataClient.cheatsheetIndex()
+  const { data, loading, error, retry } = useAsync(async (signal) => {
+    const index = await dataClient.cheatsheetIndex(signal)
     // Неизвестный id не запрашиваем: по такому адресу может лежать другой файл (например, index).
     if (!index.items.some((item) => item.id === id)) return { sheet: null, index }
-    const sheet = await dataClient.cheatsheet(id)
+    const sheet = await dataClient.cheatsheet(id, signal)
     return { sheet, index }
   }, [id])
   const { lang, t } = useI18n()

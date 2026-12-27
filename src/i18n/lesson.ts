@@ -178,6 +178,11 @@ export const lesson = {
   'lesson.daily.goalLabel': { ru: 'Цель дня', en: 'Daily goal' },
   'lesson.daily.streak': { ru: 'Серия: {value}', en: 'Streak: {value}' },
   'lesson.daily.progress': { ru: 'Сегодня: {today} из {goal}', en: 'Today: {today} of {goal}' },
+  'lesson.daily.progressOver': { ru: 'Ответов сегодня: {today}', en: 'Answers today: {today}' },
+  'lesson.daily.goalAriaOver': {
+    ru: 'Цель дня выполнена: ответов {today}',
+    en: 'Daily goal reached: {today} answers',
+  },
   'lesson.daily.left': { ru: 'До цели дня осталось: {answers}', en: 'Left to daily goal: {answers}' },
   'lesson.daily.met': { ru: 'Цель дня выполнена', en: 'Daily goal reached' },
   'lesson.daily.cheer': { ru: 'Цель дня выполнена! Так держать.', en: 'Daily goal reached! Keep it up.' },

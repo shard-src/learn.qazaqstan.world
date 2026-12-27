@@ -43,6 +43,7 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
   const today = todayCount(state)
   const goal = state.goal
   const streak = currentStreak(state)
+  const over = today > goal
   const [all, setAll] = useState(false)
   const sections = grammarRefsOf(course.grammar, category)
   const plan = planOf(tasks)
@@ -60,17 +61,19 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
         <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
           <span
             className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1"
-            title={t('lesson.daily.goal', { today, goal })}
+            title={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })}
           >
             <Ring
               value={Math.min(today, goal)}
               max={goal}
               size={20}
               stroke={4}
-              label={t('lesson.daily.goalLabel')}
+              label={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')}
               showValue={false}
             />
-            <span className="num">{t('lesson.daily.progress', { today, goal })}</span>
+            <span className="num">
+              {over ? t('lesson.daily.progressOver', { today }) : t('lesson.daily.progress', { today, goal })}
+            </span>
           </span>
           <span
             className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1"
@@ -183,9 +186,15 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
 function LessonTheory({ section }: { section: GrammarRef }) {
   const { lang, t } = useI18n()
   const [open, setOpen] = useState(false)
-  const { data, loading, error } = useAsync(() => dataClient.grammar(section.id, lang), [section.id, lang])
+  // Текст грузим при первом раскрытии: закрытая теория не тратит запрос.
+  const [asked, setAsked] = useState(false)
+  const { data, loading, error, retry } = useAsync(
+    (signal) => (asked ? dataClient.grammar(section.id, lang, signal) : Promise.resolve(null)),
+    [section.id, lang, asked],
+  )
   const label = section.title[lang]
   const toggle = open ? t('lesson.intro.theoryHide') : t('lesson.intro.theoryShow')
+  const busy = asked && loading
 
   return (
     <div>
@@ -194,13 +203,20 @@ function LessonTheory({ section }: { section: GrammarRef }) {
         <span className="text-caption font-normal text-muted-foreground">· {label}</span>
       </h2>
       {error ? (
-        <p className="mt-2 text-caption text-muted-foreground">{t('lesson.intro.theoryError')}</p>
-      ) : loading ? (
-        <Skeleton className="mt-3 h-24 w-full" />
-      ) : open ? (
-        <div className="mt-3 rounded-md border bg-card p-4">
-          <Markdown text={data ?? ''} />
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <p className="text-caption text-muted-foreground">{t('lesson.intro.theoryError')}</p>
+          <Button variant="outline" size="sm" onClick={retry}>
+            {t('common.retry')}
+          </Button>
         </div>
+      ) : open ? (
+        busy || data === null ? (
+          <Skeleton className="mt-3 h-24 w-full" />
+        ) : (
+          <div className="mt-3 rounded-md border bg-card p-4">
+            <Markdown text={data} />
+          </div>
+        )
       ) : null}
       {error ? null : (
         <Button
@@ -209,8 +225,11 @@ function LessonTheory({ section }: { section: GrammarRef }) {
           className="mt-3"
           aria-expanded={open}
           aria-label={`${toggle} · ${label}`}
-          disabled={loading}
-          onClick={() => setOpen((v) => !v)}
+          disabled={busy}
+          onClick={() => {
+            if (!open) setAsked(true)
+            setOpen((v) => !v)
+          }}
         >
           {toggle}
         </Button>

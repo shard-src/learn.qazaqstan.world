@@ -64,9 +64,9 @@ export function GamePlayPage() {
   const selectable = !!meta?.words && rawId !== 'sort'
   const rounds = meta ? resolveRounds(meta.id, state.gameRounds[meta.id]) : 0
 
-  const { data, loading, error, retry } = useAsync(async () => {
+  const { data, loading, error, retry } = useAsync(async (signal) => {
     if (!meta?.words) return []
-    return dataClient.words(categoryIds(course, scope))
+    return dataClient.words(categoryIds(course, scope), signal)
   }, [rawId, scope])
 
   const [round, setRound] = useState(0)
@@ -86,6 +86,7 @@ export function GamePlayPage() {
   const goal = state.goal
   const streak = currentStreak(state)
   const met = today >= goal
+  const over = today > goal
   const prevMetRef = useRef(met)
   useEffect(() => {
     const was = prevMetRef.current
@@ -264,14 +265,14 @@ export function GamePlayPage() {
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span
               className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
-              title={t('lesson.daily.goal', { today, goal })}
+              title={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })}
             >
               <Ring
                 value={Math.min(today, goal)}
                 max={goal}
                 size={20}
                 stroke={4}
-                label={t('lesson.daily.goalLabel')}
+                label={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')}
                 showValue={false}
               />
               <span className="num font-medium">
@@ -361,10 +362,12 @@ export function GamePlayPage() {
                     max={goal}
                     size={28}
                     stroke={5}
-                    label={t('lesson.daily.goalLabel')}
+                    label={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')}
                     showValue={false}
                   />
-                  <span className="num">{t('lesson.daily.progress', { today, goal })}</span>
+                  <span className="num">
+                    {over ? t('lesson.daily.progressOver', { today }) : t('lesson.daily.progress', { today, goal })}
+                  </span>
                 </span>
                 <span className="flex items-center gap-1.5 text-muted-foreground">
                   <Flame className="size-4 text-gold" aria-hidden="true" />
