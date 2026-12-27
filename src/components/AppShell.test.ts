@@ -144,25 +144,77 @@ describe('индикатор заморозки в шапке', () => {
 })
 
 describe('меню «Ещё» в шапке', () => {
-  it('построено на Radix DropdownMenu: кнопка-триггер, пункты-ссылки высотой 44 px', () => {
-    // aria-haspopup, aria-expanded, закрытие по Escape и возврат фокуса даёт Radix Trigger/Content.
-    expect(headerMenuSrc).toContain("import { DropdownMenu } from 'radix-ui'")
-    expect(headerMenuSrc).toContain('<DropdownMenu.Root>')
-    expect(headerMenuSrc).toContain('<DropdownMenu.Trigger asChild>')
+  const menuContentSrc = read('./shell/HeaderMenuContent.tsx')
+
+  it('триггер остаётся в главном чанке, содержимое грузится ленивым чанком', () => {
+    // Radix DropdownMenu + floating-ui (~128 kB) не должны попадать в главный чанк.
+    expect(headerMenuSrc).not.toContain("from 'radix-ui'")
+    expect(headerMenuSrc).toContain("import('./HeaderMenuContent')")
+    expect(headerMenuSrc).toContain('lazy(')
+    expect(headerMenuSrc).toContain('<Suspense')
+    expect(menuContentSrc).toContain('role="menu"')
+    expect(menuContentSrc).toContain('role="menuitem"')
+  })
+
+  it('кнопка-триггер несёт aria-haspopup и aria-expanded', () => {
     expect(headerMenuSrc).toContain('<button')
     expect(headerMenuSrc).toContain('type="button"')
-    expect(headerMenuSrc).toContain('<DropdownMenu.Content')
-    expect(headerMenuSrc).toContain('<DropdownMenu.Item')
-    expect(headerMenuSrc).toContain('asChild')
-    expect(headerMenuSrc).toContain('<Link to={item.to}')
-    expect(headerMenuSrc).toContain('min-h-11')
-    expect(headerMenuSrc).toContain('data-[highlighted]:bg-accent')
+    expect(headerMenuSrc).toContain('aria-haspopup="menu"')
+    expect(headerMenuSrc).toContain('aria-expanded={open}')
     expect(headerMenuSrc).toContain("t('nav.more')")
+  })
+
+  it('пункты — ссылки высотой 44 px с подсветкой, фокус на первом пункте после открытия', () => {
+    expect(menuContentSrc).toContain('<Link')
+    expect(menuContentSrc).toContain('to={item.to}')
+    expect(menuContentSrc).toContain('min-h-11')
+    expect(menuContentSrc).toContain('data-[highlighted]:bg-accent')
+    // Фокус — только на видимых пунктах (на lg+ «Уровни» скрыты) и после позиционирования меню,
+    // иначе контейнер ещё скрыт через visibility: hidden и focus() не срабатывает.
+    expect(menuContentSrc).toContain('getClientRects().length > 0')
+    expect(menuContentSrc).toContain('visibleItems()[0]?.focus()')
+    expect(menuContentSrc).toContain('if (!pos || focusedOnce.current) return')
+  })
+
+  it('Escape закрывает меню и возвращает фокус на кнопку, стрелки двигают фокус', () => {
+    expect(menuContentSrc).toContain("event.key !== 'Escape'")
+    expect(menuContentSrc).toContain('onClose(true)')
+    expect(menuContentSrc).toContain("'ArrowDown'")
+    expect(menuContentSrc).toContain("'ArrowUp'")
+    expect(headerMenuSrc).toContain('triggerRef.current?.focus()')
   })
 
   it('в шапке меню содержит разделы вне основной строки и настройки', () => {
     expect(shellSrc).toMatch(/const HEADER_MENU[^\n]*= \[[\s\S]*?to: '\/levels'[\s\S]*?to: '\/settings'[\s\S]*?\]/)
     expect(shellSrc).toContain('<HeaderMenu items={menuItems} />')
+  })
+})
+
+describe('шторка «Ещё» в нижней навигации', () => {
+  const moreSheetSrc = read('./shell/MoreSheet.tsx')
+
+  it('кнопка «Ещё» остаётся в главном чанке, шторка грузится ленивым чанком', () => {
+    expect(shellSrc).not.toContain("from '@/components/ui/sheet'")
+    expect(shellSrc).toContain("import('@/components/shell/MoreSheet')")
+    expect(shellSrc).toContain('aria-haspopup="dialog"')
+    expect(shellSrc).toContain('aria-expanded={moreOpen}')
+    expect(shellSrc).toContain("t('nav.more')")
+  })
+
+  it('шторка сохраняет Radix Sheet, заголовок и строки-ссылки не ниже 48 px', () => {
+    expect(moreSheetSrc).toContain("from '@/components/ui/sheet'")
+    expect(moreSheetSrc).toContain('<Sheet open={open} onOpenChange={onOpenChange}>')
+    expect(moreSheetSrc).toContain('<SheetTitle>{t(\'nav.moreTitle\')}</SheetTitle>')
+    expect(moreSheetSrc).toContain('min-h-12')
+    expect(moreSheetSrc).toContain("t('nav.moreLead')")
+  })
+
+  it('шторка возвращает фокус на кнопку «Ещё» после закрытия', () => {
+    // Radix Dialog без SheetTrigger сам фокус не возвращает: возвращаем его на кнопку вручную.
+    expect(moreSheetSrc).toContain('onCloseAutoFocus')
+    expect(moreSheetSrc).toContain('returnFocusRef?.current?.focus()')
+    expect(shellSrc).toContain('ref={moreBtnRef}')
+    expect(shellSrc).toContain('returnFocusRef={moreBtnRef}')
   })
 })
 

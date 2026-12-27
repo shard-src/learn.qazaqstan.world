@@ -1,22 +1,11 @@
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
 import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
-import { useStore } from '@/app/store'
 import { AchievementsToast } from '@/components/AchievementsToast'
 import { AppShell } from '@/components/AppShell'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isGameId } from '@/lib/games'
-import {
-  REMINDERS_CHANGED_EVENT,
-  REMINDERS_KEY,
-  canNotifyAt,
-  markNotified,
-  nextReminderAt,
-  readLastNotified,
-  readReminders,
-} from '@/lib/reminders'
-import { completeReminderShow, showReminderNotification, type ReminderNotifyEnv } from '@/lib/notify-sw'
-import { todayCount, todayKey } from '@/lib/store'
+import { removeBootSplash } from '@/lib/boot-splash'
 import { CoursePage } from '@/pages/Course'
 
 // Главная остаётся в основном чанке, остальные страницы грузятся по требованию.
@@ -34,6 +23,10 @@ const ProgressPage = lazy(() => import('@/pages/Progress').then((m) => ({ defaul
 const SettingsPage = lazy(() => import('@/pages/Settings').then((m) => ({ default: m.SettingsPage })))
 const AchievementsPage = lazy(() => import('@/pages/Achievements').then((m) => ({ default: m.AchievementsPage })))
 const NotFoundPage = lazy(() => import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage })))
+// Напоминание о занятии не нужно первому экрану: watcher, reminders и notify-sw грузятся отдельным чанком.
+const ReminderWatcher = lazy(() =>
+  import('@/components/ReminderWatcher').then((m) => ({ default: m.ReminderWatcher })),
+)
 
 /** Скелетон на время загрузки чанка страницы. */
 function PageSkeleton({ focused = false }: { focused?: boolean }) {
@@ -55,133 +48,13 @@ function PageSkeleton({ focused = false }: { focused?: boolean }) {
   )
 }
 
-/** Наибольшая задержка setTimeout, которую браузеры принимают без переполнения (~24,8 суток). */
-const MAX_TIMEOUT = 2_147_483_647
-
-/** localStorage может бросать в приватном режиме — напоминания тогда просто не работают. */
-function remindersStorage(): Storage | null {
-  try {
-    return window.localStorage
-  } catch {
-    return null
-  }
-}
-
-/**
- * Напоминание, пока приложение открыто: таймер на ближайшее разрешённое время.
- * Не больше одного уведомления в день, не показывается при выполненной цели дня и ночью
- * (22:00–08:00). Таймер перезапускается при возвращении на вкладку, смене настроек
- * и после закрытия уведомления. Без разрешения браузера ничего не показывает.
- */
-function ReminderWatcher() {
-  const { state } = useStore()
-  const { lang, t } = useI18n()
-  const stateRef = useRef(state)
-  stateRef.current = state
-  const langRef = useRef(lang)
-  langRef.current = lang
-  const tRef = useRef(t)
-  tRef.current = t
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return
-    let timer: number | undefined
-    let stopped = false
-
-    const schedule = () => {
-      window.clearTimeout(timer)
-      if (stopped) return
-      const store = remindersStorage()
-      const settings = readReminders(store)
-      if (!settings.enabled || Notification.permission !== 'granted') return
-      const now = Date.now()
-      const today = todayKey(now)
-      const current = stateRef.current
-      const at = nextReminderAt(settings, now, {
-        lastNotified: readLastNotified(store),
-        goalMet: (key) => key === today && todayCount(current, now) >= current.goal,
-      })
-      if (at === null) return
-      timer = window.setTimeout(() => {
-        if (stopped) return
-        const firedAt = Date.now()
-        // Таймер мог сработать позже назначенного: после сна ноутбука, троттлинга фоновой
-        // вкладки или пробуждения утром. В тихие часы и в чужие сутки уведомление не показываем,
-        // а переназначаем напоминание: иначе оно разбудило бы ночью и «съело» дневное.
-        if (!canNotifyAt(at, firedAt)) {
-          schedule()
-          return
-        }
-        const day = todayKey(firedAt)
-        const fresh = readReminders(remindersStorage())
-        const latest = stateRef.current
-        // Перепроверяем перед показом: пользователь мог выключить напоминание,
-        // выполнить цель дня или уже получить уведомление сегодня.
-        if (
-          !fresh.enabled ||
-          Notification.permission !== 'granted' ||
-          readLastNotified(remindersStorage()) === day ||
-          todayCount(latest, firedAt) >= latest.goal
-        ) {
-          schedule()
-          return
-        }
-        // Показ ограничен по времени (таймаут ожидания готовности service worker), а schedule()
-        // в completeReminderShow вызывается всегда, в том числе при ошибке или таймауте показа:
-        // цепочка таймеров не зависает. День отмечается только при успешном показе.
-        const env: ReminderNotifyEnv = {
-          createNotification: (text, opts) => new Notification(text, opts),
-          serviceWorker: typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null,
-          focusWindow: () => window.focus(),
-        }
-        void completeReminderShow(
-          () =>
-            showReminderNotification(
-              tRef.current('settings.reminders.notification.title'),
-              {
-                body: tRef.current('settings.reminders.notification.body'),
-                tag: 'kazakh-trainer-reminder',
-                lang: langRef.current,
-              },
-              env,
-              () => schedule(),
-            ),
-          {
-            onShown: () => {
-              // День отмечаем только если уведомление действительно показано.
-              markNotified(remindersStorage(), day)
-              // Подсказка «Следующее напоминание» на странице настроек пересчитывается после показа.
-              window.dispatchEvent(new Event(REMINDERS_CHANGED_EVENT))
-            },
-            schedule,
-          },
-        )
-      }, Math.min(Math.max(0, at - Date.now()), MAX_TIMEOUT))
-    }
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') schedule()
-    }
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === REMINDERS_KEY) schedule()
-    }
-    schedule()
-    window.addEventListener(REMINDERS_CHANGED_EVENT, schedule)
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('storage', onStorage)
-    return () => {
-      stopped = true
-      window.clearTimeout(timer)
-      window.removeEventListener(REMINDERS_CHANGED_EVENT, schedule)
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('storage', onStorage)
-    }
-  }, [state, lang, t])
-
-  return null
-}
-
 export default function App() {
+  // Заставка из index.html снимается в том же кадре (до отрисовки), где React впервые показал приложение:
+  // без вспышки пустого экрана и без сдвига макета.
+  useLayoutEffect(() => {
+    removeBootSplash()
+  }, [])
+
   const route = useRoute()
   const { t } = useI18n()
   const first = route.segments[0]
@@ -262,7 +135,9 @@ export default function App() {
   return (
     <>
       {session || focused ? content : <AppShell>{content}</AppShell>}
-      <ReminderWatcher />
+      <Suspense fallback={null}>
+        <ReminderWatcher />
+      </Suspense>
       <AchievementsToast />
     </>
   )

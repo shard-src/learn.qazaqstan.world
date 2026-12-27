@@ -120,6 +120,28 @@ function serviceWorkerVersion(
 }
 
 /**
+ * CSS-бандл не блокирует первую отрисовку: заставка из index.html рисуется сразу по получении HTML,
+ * а стили приложения подключаются, как только догрузятся (preload as=style → stylesheet).
+ * CSS (≈21 kB gzip) в разы меньше главного JS-чанка, поэтому к отрисовке приложения он уже готов.
+ */
+function asyncCss(): Plugin {
+  return {
+    name: 'async-css',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        return html.replace(
+          /<link rel="stylesheet"([^>]*?)href="([^"]+)"([^>]*)>/g,
+          (_match, before: string, href: string, after: string) =>
+            `<link rel="preload" as="style"${before}href="${href}"${after} onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet"${before}href="${href}"${after}></noscript>`,
+        )
+      },
+    },
+  }
+}
+
+/**
  * Генерирует dist/sw.js из src/pwa/sw-template.js и src/pwa/sw-core.js: подставляет
  * версию, precache оболочки и список фоновой догрузки данных. Должен идти последним:
  * порядок closeBundle совпадает с порядком плагинов — после copyData и socialImages.
@@ -147,7 +169,7 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   // Относительные пути: сборка работает в любой подпапке, в том числе на GitHub Pages.
   base: './',
-  plugins: [react(), tailwindcss(), copyData(), socialImages(), serviceWorker()],
+  plugins: [react(), tailwindcss(), copyData(), socialImages(), serviceWorker(), asyncCss()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

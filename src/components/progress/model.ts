@@ -18,9 +18,7 @@ export function goalChoices(current: number): number[] {
 }
 
 /** Имя файла экспорта с локальной датой. */
-export function exportFileName(now: number = Date.now()): string {
-  return `kazakh-progress-${todayKey(now)}.json`
-}
+export { exportFileName } from '@/lib/export-name'
 
 export interface WordSummary {
   /** Всего слов в курсе: темы × уроков в теме × слов в уроке. */

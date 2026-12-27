@@ -1,3 +1,7 @@
+// Деление предложения на блоки живёт в отдельном модуле — его использует главная (tasks.ts).
+import { splitSentence } from './split-sentence.js';
+export { splitSentence };
+
 // Типы описаны в JSDoc. Файл намеренно не помечен `// @ts-check`: движок проверен отдельно
 // (tools/explain_check.py, 2654 запуска в headless Edge), а строгая проверка типов даёт здесь
 // только шум. В проекте TypeScript берёт из этого файла выведенные типы.
@@ -89,32 +93,6 @@ export function finalMark(prompt) {
 /** Добавляет знак в конце, если собранный текст сам не кончается знаком. */
 function withFinalMark(text, prompt) {
   return /[.!?]$/.test(text) ? text : text + finalMark(prompt);
-}
-
-const TAIL = /^(.*?)([^\p{L}\p{N}]+)$/u;
-
-/**
- * Делит предложение на блоки и прячет знаки препинания.
- * Возвращает [{text, punct}]: text — что видно в блоке, punct — что проявится после проверки.
- * Отдельный блок-тире приклеивается к предыдущему слову и тоже прячется.
- */
-export function splitSentence(text) {
-  const out = [];
-  for (const part of String(text).trim().split(/\s+/)) {
-    const m = part.match(TAIL);
-    const word = m ? m[1] : part;
-    const punct = m ? m[2] : '';
-    if (!word && out.length) {
-      out[out.length - 1].punct += ' ' + punct;
-      continue;
-    }
-    if (!word) {
-      out.push({ text: part, punct: '' });
-      continue;
-    }
-    out.push({ text: word, punct });
-  }
-  return out;
 }
 
 const sameSeq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);

@@ -204,7 +204,8 @@ describe('главная: тренировка дня и время урока',
   })
 
   it('оценка времени видна до старта урока: у кнопки и в подсказках уроков', () => {
-    expect(course).toContain("{t('course.lessonTime')}")
+    // На главной «≈» заменяется на «~» из латинского подмножества шрифта: см. approx() в Course.tsx.
+    expect(course).toContain("{approx(t('course.lessonTime'))}")
     expect(course).toContain(
       "aria-label={`${t('course.lessonAria', { n: li + 1, cat: cat.name[lang] })}${status}, ${t('course.lessonTime')}`}",
     )

@@ -3,7 +3,7 @@
 import type { AppState, CategoryData, Course, Lang, LevelId, MorphItem, Pool, QuizItem, Word, WordEntry } from './types'
 import { levelIndex } from './levels'
 import { dueIds } from './store'
-import { splitSentence } from './explain.js'
+import { splitSentence } from './split-sentence.js'
 
 /** Этапы занятия: от знакомства со словами до проверки. */
 export type StageId = 'words' | 'context' | 'sentences' | 'morph' | 'grammar' | 'check'
