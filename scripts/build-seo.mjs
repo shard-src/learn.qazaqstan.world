@@ -1,0 +1,1082 @@
+// Генератор статических SEO-страниц разделов грамматики и шпаргалок.
+// Запускается после `vite build`: читает data/ и пишет в dist/ готовые HTML-страницы
+// без JavaScript и внешних запросов, общий CSS и sitemap.xml.
+// Чистые функции экспортируются для тестов (scripts/build-seo.test.mjs).
+
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { Marked } from 'marked'
+
+export const SITE_ORIGIN = 'https://learn.qazaqstan.world'
+export const SITE_NAME = 'Қазақ тілі'
+export const OG_IMAGE = SITE_ORIGIN + '/og-image.png'
+export const LANGS = ['ru', 'en']
+export const LEVELS = ['a1', 'a2', 'b1', 'b2', 'c1']
+export const CSS_FILE = 'seo.css'
+
+// --- Экранирование ---
+
+export function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function escapeXml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+/** JSON для вставки в <script>: валидный JSON и без последовательностей, закрывающих тег. */
+function serializeJsonLd(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+}
+
+// --- Markdown ---
+
+const markdownParser = new Marked({
+  gfm: true,
+  breaks: false,
+  renderer: {
+    // Сырой HTML из данных не выполняется: теги экранируются, как в приложении.
+    html(token) {
+      return escapeHtml(token.raw)
+    },
+  },
+})
+
+/** Markdown → HTML. Таблицы получают обёртку для горизонтальной прокрутки на узких экранах. */
+export function renderMarkdown(markdown) {
+  const html = markdownParser.parse(String(markdown), { async: false })
+  return String(html)
+    .replace(/<table>/g, '<div class="table-wrap"><table>')
+    .replace(/<\/table>/g, '</table></div>')
+}
+
+/** YAML-шапка вида key: value; возвращает данные шапки и тело без неё. */
+export function parseFrontMatter(text) {
+  const source = String(text).replace(/^\uFEFF/, '')
+  const match = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*\r?\n?/.exec(source)
+  if (!match) return { data: {}, body: source }
+  const data = {}
+  for (const line of match[1].split(/\r?\n/)) {
+    const pair = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line.trim())
+    if (pair) data[pair[1]] = pair[2].trim().replace(/^["']|["']$/g, '')
+  }
+  return { data, body: source.slice(match[0].length) }
+}
+
+export function stripFrontMatter(text) {
+  return parseFrontMatter(text).body
+}
+
+function stripInlineMarkdown(text) {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/_([^_]+)_/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Первый текстовый абзац статьи без markdown-разметки: заголовки, таблицы, цитаты и списки пропускаются. */
+export function firstParagraphText(markdown) {
+  const body = stripFrontMatter(markdown)
+  const paragraphs = []
+  let current = []
+  const flush = () => {
+    if (current.length) {
+      paragraphs.push(current.join(' '))
+      current = []
+    }
+  }
+  for (const rawLine of body.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line) {
+      flush()
+      continue
+    }
+    if (
+      line.startsWith('#') ||
+      line.startsWith('|') ||
+      line.startsWith('>') ||
+      /^([-*+]|\d+[.)])\s/.test(line)
+    ) {
+      flush()
+      continue
+    }
+    current.push(line)
+  }
+  flush()
+  return stripInlineMarkdown(paragraphs[0] ?? '')
+}
+
+/** Обрезает текст до max знаков: по концу предложения, если он близко, иначе по границе слова. */
+export function truncateText(value, max = 160) {
+  const text = String(value).replace(/\s+/g, ' ').trim()
+  if (text.length <= max) return text
+  const minSentence = Math.min(80, Math.floor(max / 2))
+  let boundary = -1
+  for (const match of text.matchAll(/[.!?…](?=\s)/g)) {
+    const end = match.index + 1
+    if (end > max) break
+    const next = text.slice(end).trimStart()[0] ?? ''
+    if (end >= minSentence && (!next || /[A-ZА-ЯЁӘҒҚҢӨҰҮҺІ0-9«"“]/.test(next))) boundary = end
+  }
+  if (boundary > 0) return text.slice(0, boundary).trim()
+  const cut = text.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  const body = space > Math.floor(max / 2) ? cut.slice(0, space) : cut
+  return body.replace(/[\s,;:—–-]+$/, '') + '…'
+}
+
+/** Описание для meta: первый абзац статьи, ужатый до max знаков. */
+export function makeDescription(markdown, max = 160) {
+  return truncateText(firstParagraphText(markdown), max)
+}
+
+// --- Адреса ---
+
+export function absoluteUrl(urlPath) {
+  return SITE_ORIGIN + urlPath
+}
+
+export function grammarPath(lang, id) {
+  return (lang === 'en' ? '/en' : '') + '/grammar/' + id + '/'
+}
+
+export function grammarListPath(lang) {
+  return (lang === 'en' ? '/en' : '') + '/grammar/'
+}
+
+export function cheatPath(lang, id) {
+  return (lang === 'en' ? '/en' : '') + '/cheats/' + id + '/'
+}
+
+export function cheatListPath(lang) {
+  return (lang === 'en' ? '/en' : '') + '/cheats/'
+}
+
+/** Путь файла относительно dist/ для адреса страницы с завершающей косой. */
+export function filePathFor(urlPath) {
+  return urlPath.replace(/^\/+/, '') + 'index.html'
+}
+
+/** Префикс пути к корню сайта из каталога страницы: '../../' для /grammar/accusative/. */
+export function rootPrefix(urlPath) {
+  return '../'.repeat(urlPath.split('/').filter(Boolean).length)
+}
+
+/** Относительная ссылка с одной страницы на другую (обе — пути от корня с завершающей косой). */
+export function relativeUrl(fromPath, toPath) {
+  return rootPrefix(fromPath) + toPath.replace(/^\/+/, '')
+}
+
+/** Ссылка на хеш-маршрут приложения с текущей страницы: '../../#/lesson/cat/1'. */
+export function appHref(fromPath, route) {
+  return rootPrefix(fromPath) + '#' + route
+}
+
+// --- Тексты страниц ---
+
+function pluralRu(n, one, few, many) {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return one
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few
+  return many
+}
+
+function pluralEn(n, singular, plural = singular + 's') {
+  return n === 1 ? singular : plural
+}
+
+const TEXT = {
+  ru: {
+    home: 'Главная',
+    grammar: 'Грамматика',
+    cheats: 'Шпаргалки',
+    levels: 'Уровни',
+    trainer: 'Тренажёр',
+    breadcrumbs: 'Хлебные крошки',
+    siteNav: 'Разделы сайта',
+    footerNav: 'Навигация',
+    footerNote:
+      'Қазақ тілі — тренажёр казахского языка: слова, уроки, грамматика, тесты и игры. Прогресс хранится в браузере.',
+    switchLabel: 'English',
+    levelHeading: (level) => `Уровень ${level}`,
+    grammarH1: 'Грамматика казахского языка',
+    grammarListTitle: (n) =>
+      `Грамматика казахского языка: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} по уровням A1–C1 | ${SITE_NAME}`,
+    grammarListDescription: (n) =>
+      `Справочник по грамматике казахского языка: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} с примерами и таблицами — падежи, времена, притяжательность, синтаксис и другие темы по уровням A1–C1.`,
+    grammarListLead: (n) =>
+      `Справочник по грамматике курса: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} с примерами и таблицами, сгруппированные по уровням A1–C1. У каждого раздела есть краткое описание и ссылка на интерактивную версию.`,
+    grammarOpenApp: 'Открыть интерактивную грамматику',
+    grammarDetailSuffix: 'грамматика казахского языка',
+    grammarResourceType: 'Справочная статья',
+    openGrammar: 'Открыть раздел в тренажёре',
+    topicsTitle: 'Темы курса с этим разделом',
+    noTopics: 'Отдельный раздел, не привязанный к теме курса',
+    toLesson: (cat) => `Урок: ${cat}`,
+    prevSection: 'Предыдущий раздел',
+    nextSection: 'Следующий раздел',
+    pagerGrammar: 'Соседние разделы',
+    cheatsH1: 'Шпаргалки по казахскому языку',
+    cheatsListTitle: (n) =>
+      `Шпаргалки по казахскому языку: ${n} ${pluralRu(n, 'памятка', 'памятки', 'памяток')} по уровням A1–C1 | ${SITE_NAME}`,
+    cheatsListDescription: (n) =>
+      `Шпаргалки по казахскому языку: ${n} ${pluralRu(n, 'короткая памятка', 'короткие памятки', 'коротких памяток')} с таблицами, примерами и переводом — алфавит, падежи, времена, фразы и другие темы по уровням A1–C1.`,
+    cheatsListLead: (n) =>
+      `Короткие памятки по казахскому языку: ${n} ${pluralRu(n, 'шпаргалка', 'шпаргалки', 'шпаргалок')} с таблицами, списками и переводом, сгруппированные по уровням A1–C1.`,
+    cheatsOpenApp: 'Открыть интерактивные шпаргалки',
+    cheatDetailSuffix: 'шпаргалка по казахскому языку',
+    cheatResourceType: 'Шпаргалка',
+    openCheat: 'Открыть шпаргалку в тренажёре',
+    prevCheat: 'Предыдущая шпаргалка',
+    nextCheat: 'Следующая шпаргалка',
+    pagerCheats: 'Соседние шпаргалки',
+    ogImageAlt: 'Қазақ тілі — тренажёр казахского языка: 2700 слов, уроки, грамматика, тесты, игры',
+    locale: 'ru_RU',
+    localeAlt: 'en_US',
+  },
+  en: {
+    home: 'Home',
+    grammar: 'Grammar',
+    cheats: 'Cheat sheets',
+    levels: 'Levels',
+    trainer: 'Trainer',
+    breadcrumbs: 'Breadcrumbs',
+    siteNav: 'Site sections',
+    footerNav: 'Navigation',
+    footerNote:
+      'Қазақ тілі is a Kazakh language trainer: words, lessons, grammar, tests and games. Your progress is stored in the browser.',
+    switchLabel: 'Русский',
+    levelHeading: (level) => `Level ${level}`,
+    grammarH1: 'Kazakh grammar',
+    grammarListTitle: (n) => `Kazakh grammar: ${n} ${pluralEn(n, 'section')} by levels A1–C1 | ${SITE_NAME}`,
+    grammarListDescription: (n) =>
+      `Kazakh grammar reference: ${n} ${pluralEn(n, 'section')} with examples and tables — cases, tenses, possessives, syntax and more, grouped by CEFR levels A1–C1.`,
+    grammarListLead: (n) =>
+      `Course grammar reference: ${n} ${pluralEn(n, 'section')} with examples and tables, grouped by levels A1–C1. Each section has a short summary and a link to the interactive version.`,
+    grammarOpenApp: 'Open interactive grammar',
+    grammarDetailSuffix: 'Kazakh grammar',
+    grammarResourceType: 'Grammar reference',
+    openGrammar: 'Open this section in the trainer',
+    topicsTitle: 'Course topics using this section',
+    noTopics: 'Standalone section, not tied to a course topic',
+    toLesson: (cat) => `Lesson: ${cat}`,
+    prevSection: 'Previous section',
+    nextSection: 'Next section',
+    pagerGrammar: 'Neighbouring sections',
+    cheatsH1: 'Kazakh cheat sheets',
+    cheatsListTitle: (n) => `Kazakh cheat sheets: ${n} reference sheets by levels A1–C1 | ${SITE_NAME}`,
+    cheatsListDescription: (n) =>
+      `Kazakh cheat sheets: ${n} short reference pages with tables, examples and translations — alphabet, cases, tenses, phrases and more, by levels A1–C1.`,
+    cheatsListLead: (n) =>
+      `Short Kazakh reference sheets: ${n} ${pluralEn(n, 'cheat sheet')} with tables, lists and translations, grouped by levels A1–C1.`,
+    cheatsOpenApp: 'Open interactive cheat sheets',
+    cheatDetailSuffix: 'Kazakh cheat sheet',
+    cheatResourceType: 'Cheat sheet',
+    openCheat: 'Open this cheat sheet in the trainer',
+    prevCheat: 'Previous cheat sheet',
+    nextCheat: 'Next cheat sheet',
+    pagerCheats: 'Neighbouring cheat sheets',
+    ogImageAlt: 'Қазақ тілі — Kazakh language trainer: 2,700 words, lessons, grammar, tests and games',
+    locale: 'en_US',
+    localeAlt: 'ru_RU',
+  },
+}
+
+// --- Данные ---
+
+export function loadSiteData(dataDir) {
+  const course = JSON.parse(readFileSync(path.join(dataDir, 'course.json'), 'utf8'))
+  const cheatIndex = JSON.parse(readFileSync(path.join(dataDir, 'cheatsheets', 'index.json'), 'utf8'))
+
+  const grammar = course.grammar.map((ref) => {
+    const body = {}
+    for (const lang of LANGS) {
+      const file = path.join(dataDir, 'grammar', `${ref.id}.${lang}.md`)
+      const parsed = parseFrontMatter(readFileSync(file, 'utf8'))
+      if (parsed.data.id && parsed.data.id !== ref.id) {
+        throw new Error(`build-seo: id в шапке ${file} не совпадает с course.json (${ref.id})`)
+      }
+      body[lang] = parsed.body.trim()
+    }
+    return { ...ref, body }
+  })
+
+  const cheatsheets = cheatIndex.items.map((item) => {
+    const file = path.join(dataDir, 'cheatsheets', `${item.id}.json`)
+    const sheet = JSON.parse(readFileSync(file, 'utf8'))
+    if (sheet.id !== item.id) {
+      throw new Error(`build-seo: id в ${file} не совпадает с index.json (${item.id})`)
+    }
+    return sheet
+  })
+
+  return { course, grammar, cheatIndex: cheatIndex.items, cheatsheets }
+}
+
+/** Разделы грамматики темы: основной и дополнительные, без повторов (как в приложении). */
+export function grammarIdsOf(category) {
+  const ids = [category.grammar]
+  for (const id of category.grammarExtra ?? []) {
+    if (!ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
+// --- Общая оболочка страницы ---
+
+function makeAlternates(ruPath, enPath) {
+  return {
+    ru: absoluteUrl(ruPath),
+    en: absoluteUrl(enPath),
+    'x-default': absoluteUrl(ruPath),
+  }
+}
+
+function breadcrumbLd(crumbs) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map((crumb, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: crumb.name,
+      item: absoluteUrl(crumb.path),
+    })),
+  }
+}
+
+function renderPage({ lang, urlPath, switchPath, title, description, canonical, alternates, ogType, crumbs, jsonLd, main }) {
+  const t = TEXT[lang]
+  const prefix = rootPrefix(urlPath)
+  const otherLang = lang === 'ru' ? 'en' : 'ru'
+  const escapeAttr = (value) => escapeHtml(value)
+
+  const crumbsHtml = `<nav class="breadcrumbs" aria-label="${escapeAttr(t.breadcrumbs)}"><ol>${crumbs
+    .map((crumb, i) =>
+      i === crumbs.length - 1
+        ? `<li aria-current="page">${escapeHtml(crumb.name)}</li>`
+        : `<li><a href="${escapeAttr(crumb.href)}">${escapeHtml(crumb.name)}</a></li>`,
+    )
+    .join('')}</ol></nav>`
+
+  const ldScripts = jsonLd
+    .map((item) => `<script type="application/ld+json">${serializeJsonLd(item)}</script>`)
+    .join('\n  ')
+
+  return `<!doctype html>
+<html lang="${lang}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeAttr(description)}">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f7f9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12171d" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="${escapeAttr(canonical)}">
+  <link rel="alternate" hreflang="ru" href="${escapeAttr(alternates.ru)}">
+  <link rel="alternate" hreflang="en" href="${escapeAttr(alternates.en)}">
+  <link rel="alternate" hreflang="x-default" href="${escapeAttr(alternates['x-default'])}">
+  <meta property="og:title" content="${escapeAttr(title)}">
+  <meta property="og:description" content="${escapeAttr(description)}">
+  <meta property="og:type" content="${ogType}">
+  <meta property="og:url" content="${escapeAttr(canonical)}">
+  <meta property="og:site_name" content="${escapeAttr(SITE_NAME)}">
+  <meta property="og:locale" content="${t.locale}">
+  <meta property="og:locale:alternate" content="${t.localeAlt}">
+  <meta property="og:image" content="${escapeAttr(OG_IMAGE)}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:alt" content="${escapeAttr(t.ogImageAlt)}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${escapeAttr(title)}">
+  <meta name="twitter:description" content="${escapeAttr(description)}">
+  <meta name="twitter:image" content="${escapeAttr(OG_IMAGE)}">
+  <link rel="icon" type="image/svg+xml" href="${escapeAttr(prefix)}favicon.svg">
+  <link rel="apple-touch-icon" href="${escapeAttr(prefix)}apple-touch-icon.png">
+  <link rel="stylesheet" href="${escapeAttr(prefix + CSS_FILE)}">
+  ${ldScripts}
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="${escapeAttr(prefix)}"><span lang="kk">${escapeHtml(SITE_NAME)}</span></a>
+      <nav class="site-nav" aria-label="${escapeAttr(t.siteNav)}">
+        <a href="${escapeAttr(relativeUrl(urlPath, grammarListPath(lang)))}">${escapeHtml(t.grammar)}</a>
+        <a href="${escapeAttr(relativeUrl(urlPath, cheatListPath(lang)))}">${escapeHtml(t.cheats)}</a>
+        <a href="${escapeAttr(relativeUrl(urlPath, switchPath))}" hreflang="${otherLang}" lang="${otherLang}">${escapeHtml(t.switchLabel)}</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    ${crumbsHtml}
+    ${main}
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p class="footer-note">${escapeHtml(t.footerNote)}</p>
+      <nav class="footer-nav" aria-label="${escapeAttr(t.footerNav)}">
+        <a href="${escapeAttr(prefix)}">${escapeHtml(t.home)}</a>
+        <a href="${escapeAttr(prefix + '#/')}">${escapeHtml(t.trainer)}</a>
+        <a href="${escapeAttr(prefix + '#/grammar')}">${escapeHtml(t.grammar)}</a>
+        <a href="${escapeAttr(prefix + '#/cheats')}">${escapeHtml(t.cheats)}</a>
+        <a href="${escapeAttr(prefix + '#/levels')}">${escapeHtml(t.levels)}</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
+`
+}
+
+function renderPager({ ariaLabel, prev, next }) {
+  if (!prev && !next) return ''
+  const link = (item, cls) =>
+    `<a class="pager-link ${cls}" href="${escapeHtml(item.href)}"><span class="pager-label">${escapeHtml(item.label)}</span><span class="pager-title">${escapeHtml(item.title)}</span></a>`
+  return `<nav class="pager" aria-label="${escapeHtml(ariaLabel)}">${prev ? link(prev, 'prev') : ''}${next ? link(next, 'next') : ''}</nav>`
+}
+
+// --- Страницы ---
+
+export function buildGrammarPage(data, ref, lang) {
+  const t = TEXT[lang]
+  const index = data.grammar.findIndex((g) => g.id === ref.id)
+  if (index < 0) throw new Error(`build-seo: раздел ${ref.id} не найден в course.json`)
+  const number = index + 1
+  const urlPath = grammarPath(lang, ref.id)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(grammarPath('ru', ref.id), grammarPath('en', ref.id))
+  const description = makeDescription(ref.body[lang])
+  if (!description) throw new Error(`build-seo: пустое описание у раздела грамматики ${ref.id} (${lang})`)
+  const title = `${ref.title[lang]} — ${t.grammarDetailSuffix} | ${SITE_NAME}`
+  const prefix = rootPrefix(urlPath)
+
+  const topics = data.course.categories.filter((category) => grammarIdsOf(category).includes(ref.id))
+  const topicsHtml = topics.length
+    ? `<ul class="topic-list">${topics
+        .map(
+          (category) =>
+            `<li><a href="${escapeHtml(appHref(urlPath, '/lesson/' + category.id + '/1'))}">${escapeHtml(t.toLesson(category.name[lang]))}</a></li>`,
+        )
+        .join('')}</ul>`
+    : `<p class="muted">${escapeHtml(t.noTopics)}</p>`
+
+  const prev = index > 0 ? data.grammar[index - 1] : null
+  const next = index + 1 < data.grammar.length ? data.grammar[index + 1] : null
+  const pagerHtml = renderPager({
+    ariaLabel: t.pagerGrammar,
+    prev: prev
+      ? {
+          href: relativeUrl(urlPath, grammarPath(lang, prev.id)),
+          label: t.prevSection,
+          title: `${index}. ${prev.title[lang]}`,
+        }
+      : null,
+    next: next
+      ? {
+          href: relativeUrl(urlPath, grammarPath(lang, next.id)),
+          label: t.nextSection,
+          title: `${number + 1}. ${next.title[lang]}`,
+        }
+      : null,
+  })
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.grammar, href: relativeUrl(urlPath, grammarListPath(lang)), path: grammarListPath(lang) },
+    { name: ref.title[lang], href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'LearningResource',
+      name: ref.title[lang],
+      description,
+      inLanguage: lang,
+      educationalLevel: ref.level.toUpperCase(),
+      learningResourceType: t.grammarResourceType,
+      url: canonical,
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
+    },
+  ]
+
+  const main = `<article class="card">
+      <header class="page-head">
+        <p class="badges"><span class="badge badge-level">${ref.level.toUpperCase()}</span><span class="badge">${escapeHtml(t.grammar)}</span></p>
+        <h1>${escapeHtml(ref.title[lang])}</h1>
+        <p class="kk" lang="kk">${escapeHtml(ref.kk)}</p>
+      </header>
+      <div class="prose">
+${renderMarkdown(ref.body[lang])}
+      </div>
+      <p class="cta"><a class="button" href="${escapeHtml(appHref(urlPath, '/grammar/' + ref.id))}">${escapeHtml(t.openGrammar)}</a></p>
+    </article>
+    <section class="topics" aria-labelledby="topics-title">
+      <h2 id="topics-title">${escapeHtml(t.topicsTitle)}</h2>
+      ${topicsHtml}
+    </section>
+    ${pagerHtml}`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: grammarPath(otherLangOf(lang), ref.id),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'article',
+    crumbs,
+    jsonLd,
+    main,
+  })
+
+  return {
+    kind: 'grammar',
+    lang,
+    id: ref.id,
+    number,
+    level: ref.level,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
+export function buildCheatPage(data, sheet, lang) {
+  const t = TEXT[lang]
+  const index = data.cheatIndex.findIndex((item) => item.id === sheet.id)
+  if (index < 0) throw new Error(`build-seo: шпаргалка ${sheet.id} не найдена в index.json`)
+  const urlPath = cheatPath(lang, sheet.id)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(cheatPath('ru', sheet.id), cheatPath('en', sheet.id))
+  const description = String(sheet.summary?.[lang] ?? '').trim()
+  if (!description) throw new Error(`build-seo: пустое описание у шпаргалки ${sheet.id} (${lang})`)
+  const title = `${sheet.title[lang]} — ${t.cheatDetailSuffix} | ${SITE_NAME}`
+  const prefix = rootPrefix(urlPath)
+
+  const blocksHtml = sheet.blocks.map((block) => renderCheatBlock(block, lang)).join('\n')
+
+  const prevItem = index > 0 ? data.cheatIndex[index - 1] : null
+  const nextItem = index + 1 < data.cheatIndex.length ? data.cheatIndex[index + 1] : null
+  const pagerHtml = renderPager({
+    ariaLabel: t.pagerCheats,
+    prev: prevItem
+      ? {
+          href: relativeUrl(urlPath, cheatPath(lang, prevItem.id)),
+          label: t.prevCheat,
+          title: prevItem.title[lang],
+        }
+      : null,
+    next: nextItem
+      ? {
+          href: relativeUrl(urlPath, cheatPath(lang, nextItem.id)),
+          label: t.nextCheat,
+          title: nextItem.title[lang],
+        }
+      : null,
+  })
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.cheats, href: relativeUrl(urlPath, cheatListPath(lang)), path: cheatListPath(lang) },
+    { name: sheet.title[lang], href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'LearningResource',
+      name: sheet.title[lang],
+      description,
+      inLanguage: lang,
+      educationalLevel: sheet.level.toUpperCase(),
+      learningResourceType: t.cheatResourceType,
+      url: canonical,
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
+    },
+  ]
+
+  const main = `<article class="card">
+      <header class="page-head">
+        <p class="badges"><span class="badge badge-level">${escapeHtml(sheet.level.toUpperCase())}</span><span class="badge">${escapeHtml(t.cheats)}</span></p>
+        <h1>${escapeHtml(sheet.title[lang])}</h1>
+        <p class="kk" lang="kk">${escapeHtml(sheet.kk)}</p>
+        <p class="summary">${escapeHtml(description)}</p>
+      </header>
+      <div class="cheat-blocks">
+${blocksHtml}
+      </div>
+      <p class="cta"><a class="button" href="${escapeHtml(appHref(urlPath, '/cheats/' + sheet.id))}">${escapeHtml(t.openCheat)}</a></p>
+    </article>
+    ${pagerHtml}`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: cheatPath(otherLangOf(lang), sheet.id),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'article',
+    crumbs,
+    jsonLd,
+    main,
+  })
+
+  return {
+    kind: 'cheat',
+    lang,
+    id: sheet.id,
+    level: sheet.level,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
+function otherLangOf(lang) {
+  return lang === 'ru' ? 'en' : 'ru'
+}
+
+function renderCheatCell(cell, lang) {
+  if (typeof cell === 'string') return `<span lang="kk">${escapeHtml(cell)}</span>`
+  const kk = cell.kk ?? ''
+  const translation = cell[lang] ?? cell.ru ?? cell.en ?? ''
+  return `<span class="cell-kk" lang="kk">${escapeHtml(kk)}</span><span class="cell-tr">${escapeHtml(translation)}</span>`
+}
+
+export function renderCheatBlock(block, lang) {
+  if (block.type === 'note') {
+    return `<p class="note">${escapeHtml(block.text[lang] ?? '')}</p>`
+  }
+  if (block.type === 'list') {
+    const items = block.items.map((item) => `<li>${renderCheatCell(item, lang)}</li>`).join('')
+    return `<ul class="cheat-list">${items}</ul>`
+  }
+  if (block.type === 'table') {
+    const caption = block.caption?.[lang]
+    const head = (block.head[lang] ?? []).map((title) => `<th scope="col">${escapeHtml(title)}</th>`).join('')
+    const rows = block.rows
+      .map((row) => `<tr>${row.map((cell) => `<td>${renderCheatCell(cell, lang)}</td>`).join('')}</tr>`)
+      .join('')
+    return `<section class="cheat-block">${caption ? `<h2>${escapeHtml(caption)}</h2>` : ''}<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div></section>`
+  }
+  throw new Error('build-seo: неизвестный тип блока шпаргалки: ' + String(block?.type))
+}
+
+export function buildGrammarListPage(data, lang) {
+  const t = TEXT[lang]
+  const urlPath = grammarListPath(lang)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(grammarListPath('ru'), grammarListPath('en'))
+  const count = data.grammar.length
+  const title = t.grammarListTitle(count)
+  const description = t.grammarListDescription(count)
+  const prefix = rootPrefix(urlPath)
+
+  const groupsHtml = LEVELS.map((level) => {
+    const items = data.grammar.filter((section) => section.level === level)
+    if (!items.length) return ''
+    const itemsHtml = items
+      .map((section) => {
+        const href = relativeUrl(urlPath, grammarPath(lang, section.id))
+        return `<li class="item">
+          <a class="item-link" href="${escapeHtml(href)}">
+            <span class="item-head"><span class="item-title">${escapeHtml(section.title[lang])}</span><span class="badge badge-level">${escapeHtml(section.level.toUpperCase())}</span></span>
+            <span class="kk" lang="kk">${escapeHtml(section.kk)}</span>
+          </a>
+          <p class="item-desc">${escapeHtml(makeDescription(section.body[lang]))}</p>
+        </li>`
+      })
+      .join('\n        ')
+    return `<section class="level-group" aria-labelledby="level-${level}">
+        <h2 id="level-${level}">${escapeHtml(t.levelHeading(level.toUpperCase()))}</h2>
+        <ul class="card-list">
+        ${itemsHtml}
+        </ul>
+      </section>`
+  })
+    .filter(Boolean)
+    .join('\n      ')
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.grammar, href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: t.grammarH1,
+      description,
+      inLanguage: lang,
+      url: canonical,
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
+    },
+  ]
+
+  const main = `<header class="page-head">
+        <h1>${escapeHtml(t.grammarH1)}</h1>
+        <p class="lead">${escapeHtml(t.grammarListLead(count))}</p>
+        <p class="list-links"><a href="${escapeHtml(appHref(urlPath, '/grammar'))}">${escapeHtml(t.grammarOpenApp)}</a></p>
+      </header>
+      ${groupsHtml}`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: grammarListPath(otherLangOf(lang)),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'website',
+    crumbs,
+    jsonLd,
+    main,
+  })
+
+  return {
+    kind: 'grammar-list',
+    lang,
+    id: null,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
+export function buildCheatListPage(data, lang) {
+  const t = TEXT[lang]
+  const urlPath = cheatListPath(lang)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(cheatListPath('ru'), cheatListPath('en'))
+  const count = data.cheatIndex.length
+  const title = t.cheatsListTitle(count)
+  const description = t.cheatsListDescription(count)
+  const prefix = rootPrefix(urlPath)
+
+  const groupsHtml = LEVELS.map((level) => {
+    const items = data.cheatIndex.filter((item) => item.level === level)
+    if (!items.length) return ''
+    const itemsHtml = items
+      .map((item) => {
+        const href = relativeUrl(urlPath, cheatPath(lang, item.id))
+        return `<li class="item">
+          <a class="item-link" href="${escapeHtml(href)}">
+            <span class="item-head"><span class="item-title">${escapeHtml(item.title[lang])}</span><span class="badge badge-level">${escapeHtml(item.level.toUpperCase())}</span></span>
+            <span class="kk" lang="kk">${escapeHtml(item.kk)}</span>
+          </a>
+          <p class="item-desc">${escapeHtml(item.summary[lang])}</p>
+        </li>`
+      })
+      .join('\n        ')
+    return `<section class="level-group" aria-labelledby="level-${level}">
+        <h2 id="level-${level}">${escapeHtml(t.levelHeading(level.toUpperCase()))}</h2>
+        <ul class="card-list">
+        ${itemsHtml}
+        </ul>
+      </section>`
+  })
+    .filter(Boolean)
+    .join('\n      ')
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.cheats, href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: t.cheatsH1,
+      description,
+      inLanguage: lang,
+      url: canonical,
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
+    },
+  ]
+
+  const main = `<header class="page-head">
+        <h1>${escapeHtml(t.cheatsH1)}</h1>
+        <p class="lead">${escapeHtml(t.cheatsListLead(count))}</p>
+        <p class="list-links"><a href="${escapeHtml(appHref(urlPath, '/cheats'))}">${escapeHtml(t.cheatsOpenApp)}</a></p>
+      </header>
+      ${groupsHtml}`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: cheatListPath(otherLangOf(lang)),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'website',
+    crumbs,
+    jsonLd,
+    main,
+  })
+
+  return {
+    kind: 'cheat-list',
+    lang,
+    id: null,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
+// --- Sitemap и сборка ---
+
+/** Карта сайта: главная, 4 списка и 96 страниц разделов. lastmod не ставим: дата сборки — не дата изменения. */
+export function renderSitemap(pages) {
+  const entries = [
+    { loc: absoluteUrl('/'), alternates: null },
+    ...pages.map((page) => ({ loc: page.canonical, alternates: page.alternates })),
+  ]
+  const urls = entries.map(({ loc, alternates }) => {
+    const lines = [`    <loc>${escapeXml(loc)}</loc>`]
+    if (alternates) {
+      lines.push(`    <xhtml:link rel="alternate" hreflang="ru" href="${escapeXml(alternates.ru)}"/>`)
+      lines.push(`    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(alternates.en)}"/>`)
+      lines.push(`    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(alternates['x-default'])}"/>`)
+    }
+    return `  <url>\n${lines.join('\n')}\n  </url>`
+  })
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls.join('\n')}
+</urlset>
+`
+}
+
+/** Собирает все страницы и sitemap из data/, ничего не записывая на диск. */
+export function buildSite({ dataDir }) {
+  const data = loadSiteData(dataDir)
+  const pages = []
+  for (const lang of LANGS) pages.push(buildGrammarListPage(data, lang))
+  for (const lang of LANGS) pages.push(buildCheatListPage(data, lang))
+  for (const ref of data.grammar) {
+    for (const lang of LANGS) pages.push(buildGrammarPage(data, ref, lang))
+  }
+  const sheetsById = new Map(data.cheatsheets.map((sheet) => [sheet.id, sheet]))
+  for (const item of data.cheatIndex) {
+    const sheet = sheetsById.get(item.id)
+    if (!sheet) throw new Error(`build-seo: нет файла шпаргалки ${item.id}.json`)
+    for (const lang of LANGS) pages.push(buildCheatPage(data, sheet, lang))
+  }
+  const sitemap = renderSitemap(pages)
+  return { pages, sitemap, data }
+}
+
+/** Записывает страницы, sitemap.xml и общий seo.css в outDir. */
+export function generateSite({ dataDir, outDir }) {
+  const { pages, sitemap } = buildSite({ dataDir })
+  mkdirSync(outDir, { recursive: true })
+  const files = []
+  for (const page of pages) {
+    const file = path.join(outDir, page.filePath)
+    mkdirSync(path.dirname(file), { recursive: true })
+    writeFileSync(file, page.html, 'utf8')
+    files.push(page.filePath)
+  }
+  writeFileSync(path.join(outDir, CSS_FILE), SEO_CSS, 'utf8')
+  writeFileSync(path.join(outDir, 'sitemap.xml'), sitemap, 'utf8')
+  files.push(CSS_FILE, 'sitemap.xml')
+  return { pages, sitemap, files }
+}
+
+// --- Стили: один общий файл, без внешних шрифтов и картинок ---
+
+export const SEO_CSS = `:root {
+  color-scheme: light dark;
+  --bg: #f4f7f9;
+  --card: #fdfefe;
+  --fg: #1c222b;
+  --muted: #5a6573;
+  --border: #d5dce3;
+  --accent: #e1f2f7;
+  --accent-fg: #0c5361;
+  --primary: #0d7e93;
+  --primary-fg: #f7fbfc;
+  --code-bg: #eef2f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12171d;
+    --card: #1b2129;
+    --fg: #e8edf2;
+    --muted: #9aa5b1;
+    --border: #38414d;
+    --accent: #12313a;
+    --accent-fg: #c7ecf4;
+    --primary: #45b3c8;
+    --primary-fg: #0c161a;
+    --code-bg: #232b34;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+img { max-width: 100%; height: auto; }
+a { color: var(--primary); text-underline-offset: 2px; }
+a:hover { color: var(--fg); }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.wrap { width: 100%; max-width: 820px; margin: 0 auto; padding: 0 16px; }
+.site-header { border-bottom: 1px solid var(--border); background: var(--card); }
+.header-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 12px; padding-bottom: 12px; }
+.brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--fg); }
+.site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 0.95rem; }
+.site-nav a { white-space: nowrap; }
+main.wrap { padding-top: 20px; padding-bottom: 36px; }
+.breadcrumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0 0 14px; padding: 0; font-size: 0.875rem; color: var(--muted); }
+.breadcrumbs li { min-width: 0; }
+.breadcrumbs li + li::before { content: "/"; margin: 0 8px; color: var(--muted); }
+.breadcrumbs a { color: var(--muted); }
+.breadcrumbs [aria-current="page"] { color: var(--fg); overflow-wrap: anywhere; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px 18px; }
+.page-head { margin-bottom: 14px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.02em; }
+h1 { margin: 0 0 6px; font-size: 1.75rem; line-height: 1.25; }
+h2 { margin: 26px 0 10px; font-size: 1.3rem; line-height: 1.3; }
+h3 { margin: 22px 0 8px; font-size: 1.1rem; }
+p { margin: 0 0 12px; }
+.kk { color: var(--muted); }
+.lead, .summary { color: var(--muted); max-width: 70ch; }
+.prose { margin-top: 8px; }
+.prose > :first-child { margin-top: 0; }
+.prose ul, .prose ol { margin: 0 0 12px; padding-left: 22px; }
+.prose li { margin-bottom: 4px; }
+.prose blockquote { margin: 14px 0; padding: 8px 14px; border-left: 4px solid var(--primary); background: var(--accent); border-radius: 0 8px 8px 0; }
+.prose blockquote p:last-child { margin-bottom: 0; }
+.prose strong { font-weight: 650; }
+.table-wrap { width: 100%; max-width: 100%; overflow-x: auto; margin: 14px 0; border: 1px solid var(--border); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+th, td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+thead th { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) { background: var(--bg); }
+code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-size: 0.92em; }
+.cta { margin: 20px 0 0; }
+.button { display: inline-block; padding: 9px 16px; border-radius: 10px; background: var(--primary); color: var(--primary-fg); text-decoration: none; font-weight: 600; }
+.button:hover { color: var(--primary-fg); filter: brightness(1.08); }
+.topics { margin-top: 22px; }
+.topics h2 { margin-top: 0; }
+.topic-list { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+.topic-list a { display: inline-block; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); text-decoration: none; font-size: 0.9rem; }
+.topic-list a:hover { background: var(--accent); }
+.muted { color: var(--muted); }
+.pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.pager-link { display: flex; flex-direction: column; gap: 2px; flex: 1 1 220px; min-width: 0; max-width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); text-decoration: none; color: var(--fg); }
+.pager-link.next { text-align: right; }
+.pager-label { font-size: 0.8rem; color: var(--muted); }
+.pager-title { font-weight: 600; }
+.cheat-block { margin-top: 22px; }
+.cheat-block h2 { margin-top: 0; }
+.cheat-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 14px 0; padding: 0; }
+.cheat-list li { min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.cell-kk { display: block; font-weight: 600; }
+.cell-tr { display: block; color: var(--muted); font-size: 0.9em; }
+.note { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--primary); border-radius: 0 8px 8px 0; background: var(--accent); color: var(--accent-fg); }
+.level-group { margin-top: 26px; }
+.level-group h2 { margin-top: 0; }
+.card-list { list-style: none; display: grid; gap: 10px; margin: 0; padding: 0; }
+.card-list .item { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.item-link { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-decoration: none; color: var(--fg); }
+.item-link:hover .item-title { text-decoration: underline; }
+.item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.item-title { font-weight: 600; }
+.item-desc { margin: 6px 0 0; color: var(--muted); font-size: 0.92rem; }
+.list-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 0; font-size: 0.95rem; }
+.site-footer { border-top: 1px solid var(--border); padding: 18px 0 28px; color: var(--muted); font-size: 0.9rem; }
+.footer-note { margin: 0; }
+.footer-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+@media (max-width: 480px) {
+  body { font-size: 16px; }
+  h1 { font-size: 1.5rem; }
+  .card { padding: 16px 14px; }
+  .cheat-list { grid-template-columns: 1fr; }
+  .pager-link { flex-basis: 100%; }
+  .pager-link.next { text-align: left; }
+}
+@media print {
+  body { background: #fff; color: #000; font-size: 11pt; }
+  .site-header, .site-footer, .breadcrumbs, .pager, .cta, .topics { display: none; }
+  .wrap { max-width: none; padding: 0; }
+  .card { border: 0; border-radius: 0; padding: 0; background: #fff; }
+  a { color: #000; }
+  .table-wrap { overflow: visible; border: 1px solid #999; }
+  table { font-size: 9.5pt; }
+  tr, blockquote, .note { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+}
+`
+
+// --- Запуск из командной строки ---
+
+const isMain = Boolean(process.argv[1]) && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
+if (isMain) {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const result = generateSite({ dataDir: path.join(root, 'data'), outDir: path.join(root, 'dist') })
+  console.log(`build-seo: страниц ${result.pages.length}, адресов в sitemap ${result.pages.length + 1}`)
+}

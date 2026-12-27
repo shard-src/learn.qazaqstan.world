@@ -59,6 +59,10 @@ npm run preview  # посмотреть собранную версию
 
 Тексты интерфейса — в `src/i18n/`.
 
+## Статические страницы
+
+После `vite build` скрипт `scripts/build-seo.mjs` собирает из `data/` статические страницы разделов грамматики и шпаргалок на русском и английском: `/grammar/<id>/`, `/cheats/<id>/`, списки `/grammar/` и `/cheats/` и их английские версии под `/en/`. Там же генерируется `dist/sitemap.xml` с языковыми вариантами (`hreflang`). Страницы открываются без JavaScript и внешних запросов, стили — один общий `dist/seo.css`, ссылки относительные, поэтому сборка работает в подпапке. Тесты генератора — `scripts/build-seo.test.mjs`.
+
 ## Стек
 
 React 19, TypeScript 7, Vite 8, Tailwind CSS 4, shadcn/ui (Radix), шрифт Onest (самохостинг). Маршрутизация по хэшу и относительные пути — сборка работает в любой подпапке.
@@ -89,5 +93,7 @@ Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 
 The site is published at **https://learn.qazaqstan.world** (custom domain, GitHub Pages).
 
 Deployment: the included GitHub Actions workflow builds and publishes `dist/` on every push to `main`. Enable it once: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and set the custom domain in **Settings → Pages → Custom domain**. Every pull request and push to `main` is also checked by `.github/workflows/ci.yml` (`npm ci`, type check, tests and build).
+
+The build also generates static SEO pages for grammar sections and cheat sheets (`/grammar/<id>/`, `/cheats/<id>/`, `/grammar/`, `/cheats/` and their `/en/` versions) plus `dist/sitemap.xml`; see `scripts/build-seo.mjs`.
 
 Note: Kazakh texts and translations were prepared with AI and have not been verified by a native speaker. Mapping topics and grammar sections to levels is a methodological decision of the project, not an official КАЗТЕСТ classification; the 70 % pass mark is a trainer rule as well. Speech uses browser voices; a Kazakh voice (`kk-KZ`) is not available in every browser.
