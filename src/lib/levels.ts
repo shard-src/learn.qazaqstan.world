@@ -17,8 +17,3 @@ export function nextLevel(id: LevelId): LevelId | null {
   const i = levelIndex(id)
   return i >= 0 && i < LEVEL_IDS.length - 1 ? LEVEL_IDS[i + 1] : null
 }
-
-/** Уровень не ниже указанного. */
-export function levelAtLeast(id: LevelId, min: LevelId): boolean {
-  return levelIndex(id) >= levelIndex(min)
-}

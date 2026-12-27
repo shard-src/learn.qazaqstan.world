@@ -2,7 +2,7 @@
 // который спит, когда всё успокоилось. Адаптировано из living-ui (kirodotdev/KiroCrew), MIT.
 // Оригинальные блоки: loop, follow, spring, settle, smooth, burst (см. living-ui/LICENSE-anatomy.md).
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 export type Tick = (dt: number, calm: boolean) => boolean
 
@@ -134,20 +134,6 @@ export function burst(age: number, rise = 0.08, fall = 0.13): number {
   const t = Math.min(1, age / rise)
   const level = t * t * (3 - 2 * t) * Math.exp(Math.min(0, rise - age) / fall)
   return age > rise && level < 1e-3 ? 0 : level
-}
-
-/** true, если система просит уменьшить движение; обновляется при смене настройки. */
-export function useReducedMotion(): boolean {
-  const [calm, setCalm] = useState(() => !!reduceQuery()?.matches)
-  useEffect(() => {
-    const mq = reduceQuery()
-    if (!mq) return
-    const on = () => setCalm(mq.matches)
-    on()
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return calm
 }
 
 /**

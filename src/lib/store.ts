@@ -46,6 +46,10 @@ const DEFAULT_GOAL = 20
 /** Разумный диапазон цели дня: значения из файла и старого сохранения зажимаются в него. */
 export const GOAL_MIN = 1
 export const GOAL_MAX = 200
+/** Максимальная метка времени, которую принимает Date: |ms| > 8.64e15 даёт Invalid Date и RangeError. */
+export const MAX_TIME = 8_640_000_000_000_000
+/** Верхняя граница опыта и счётчиков: огромные числа из файла не должны ломать арифметику. */
+export const MAX_COUNT = 1_000_000_000
 
 /** Новое пустое состояние; поля из overrides заменяют значения по умолчанию. */
 export function blankState(overrides: Partial<AppState> = {}): AppState {
@@ -89,16 +93,29 @@ function finite(value: unknown): number | null {
 
 function nonNegative(value: unknown, fallback = 0): number {
   const n = finite(value)
-  return n !== null && n >= 0 ? n : fallback
+  return n !== null && n >= 0 ? Math.min(MAX_COUNT, n) : fallback
+}
+
+/** Целый неотрицательный счётчик в пределах разумного максимума. */
+function count(value: unknown, fallback = 0): number {
+  const n = finite(value)
+  if (n === null || n < 0) return fallback
+  return Math.min(MAX_COUNT, Math.trunc(n))
+}
+
+/** Метка времени, которую безопасно передать в new Date(): [0, MAX_TIME]. */
+function validTime(value: unknown): number | null {
+  const n = finite(value)
+  return n !== null && n >= 0 && n <= MAX_TIME ? n : null
 }
 
 function readDays(value: unknown): Record<string, number> {
   const out: Record<string, number> = {}
   if (!isDict(value)) return out
   for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(value, key) || !isSafeKey(key)) continue
+    if (!Object.hasOwn(value, key) || !isSafeKey(key) || !isDayKey(key)) continue
     const n = finite(value[key])
-    if (n !== null && n >= 0) out[key] = n
+    if (n !== null && n >= 0) out[key] = Math.min(MAX_COUNT, Math.trunc(n))
   }
   return out
 }
@@ -109,14 +126,14 @@ function readWordState(value: unknown): WordState | null {
   const n = finite(value.n)
   const c = finite(value.c)
   const w = finite(value.w)
-  const due = finite(value.due)
-  const t = finite(value.t)
+  const due = validTime(value.due)
+  const t = validTime(value.t)
   if (l === null || n === null || c === null || w === null || due === null || t === null) return null
   return {
     l: Math.min(STEPS.length - 1, Math.max(0, Math.trunc(l))),
-    n: Math.max(0, Math.trunc(n)),
-    c: Math.max(0, Math.trunc(c)),
-    w: Math.max(0, Math.trunc(w)),
+    n: count(n),
+    c: count(c),
+    w: count(w),
     due,
     t,
   }
@@ -127,7 +144,7 @@ function readWordState(value: unknown): WordState | null {
  * Проверка isSafeKey идёт и для исходного, и для приведённого ключа: «__PROTO__»
  * после приведения стал бы «__proto__». Если две формы одного ключа совпали,
  * записи сливаются детерминированно: берётся запись с более поздним t, при равенстве —
- * с большим l; счётчики n, c, w складываются, l и due — от выбранной записи.
+ * с большим l; счётчики n, c, w складываются с ограничением MAX_COUNT, l и due — от выбранной записи.
  */
 function readWords(value: unknown): Record<string, WordState> {
   const out: Record<string, WordState> = {}
@@ -146,9 +163,9 @@ function readWords(value: unknown): Record<string, WordState> {
     const win = ws.t > prev.t || (ws.t === prev.t && ws.l > prev.l) ? ws : prev
     out[key] = {
       l: win.l,
-      n: prev.n + ws.n,
-      c: prev.c + ws.c,
-      w: prev.w + ws.w,
+      n: Math.min(MAX_COUNT, prev.n + ws.n),
+      c: Math.min(MAX_COUNT, prev.c + ws.c),
+      w: Math.min(MAX_COUNT, prev.w + ws.w),
       due: win.due,
       t: win.t,
     }
@@ -176,7 +193,8 @@ function readTests(value: unknown): Record<string, LevelTestState> {
     const best = finite(item.best)
     const last = finite(item.last)
     const attempts = finite(item.attempts)
-    const at = finite(item.at)
+    // Дата попытки идёт в new Date() на «Прогрессе»: вне диапазона Date — запись не принимаем.
+    const at = validTime(item.at)
     if (best === null || last === null || attempts === null || at === null) continue
     // id вопросов и слов в нижнем регистре: старые сохранения хранили kk с заглавной.
     const seen = Array.isArray(item.seen)
@@ -185,7 +203,7 @@ function readTests(value: unknown): Record<string, LevelTestState> {
     out[id] = {
       best: Math.min(100, Math.max(0, Math.round(best))),
       last: Math.min(100, Math.max(0, Math.round(last))),
-      attempts: Math.max(0, Math.trunc(attempts)),
+      attempts: count(attempts),
       passed: item.passed === true,
       at,
       seen: seen.slice(-SEEN_LIMIT),
@@ -204,12 +222,12 @@ function readBest(value: unknown, id: string): Record<string, number> {
     for (const [key, item] of Object.entries(value)) {
       if (!/^\d+$/.test(key)) continue
       const n = finite(item)
-      if (n !== null && n >= 0) out[key] = Math.round(n)
+      if (n !== null && n >= 0) out[key] = Math.min(MAX_COUNT, Math.round(n))
     }
     return out
   }
   const n = finite(value)
-  if (n !== null && n >= 0) out[String(roundsConfig(id)?.defaultRounds ?? 0)] = Math.round(n)
+  if (n !== null && n >= 0) out[String(roundsConfig(id)?.defaultRounds ?? 0)] = Math.min(MAX_COUNT, Math.round(n))
   return out
 }
 
@@ -224,8 +242,8 @@ function readGames(value: unknown): Record<string, GameState> {
     if (plays === null) continue
     out[id] = {
       best: readBest(item.best, id),
-      plays: Math.max(0, Math.trunc(plays)),
-      endless: Math.round(nonNegative(item.endless)),
+      plays: count(plays),
+      endless: Math.min(MAX_COUNT, Math.round(nonNegative(item.endless))),
     }
   }
   return out
@@ -236,6 +254,7 @@ function readGameRounds(value: unknown): Record<string, number> {
   const out: Record<string, number> = {}
   if (!isDict(value)) return out
   for (const [id, item] of Object.entries(value)) {
+    if (!isSafeKey(id)) continue
     const config = roundsConfig(id)
     const n = finite(item)
     if (config && n !== null && config.rounds.includes(n)) out[id] = n
@@ -261,8 +280,8 @@ function isDayKey(value: unknown): value is string {
 /** Поле заморозки из сохранения: отсутствующее, битое или чужое значение — «не использована». */
 function readFreeze(value: unknown): StreakFreeze | null {
   if (!isDict(value)) return null
-  const at = finite(value.at)
-  if (!isDayKey(value.day) || at === null || at < 0) return null
+  const at = validTime(value.at)
+  if (!isDayKey(value.day) || at === null) return null
   return { day: value.day, at }
 }
 
@@ -280,7 +299,7 @@ export function normalizeState(raw: unknown): AppState | null {
     goal: readGoal(raw.goal),
     xp: nonNegative(raw.xp),
     streak: nonNegative(raw.streak),
-    lastDay: typeof raw.lastDay === 'string' ? raw.lastDay : '',
+    lastDay: isDayKey(raw.lastDay) ? raw.lastDay : '',
     days: readDays(raw.days),
     freeze: readFreeze(raw.freeze),
     words: readWords(raw.words),
@@ -564,6 +583,20 @@ function freshBase(current: AppState, lastRaw: string | null, storage?: ReadStor
   return { state: current, raw, rebased: false, corrupted: raw }
 }
 
+/** Сырая ревизия STORE_KEY для CAS-сверки; undefined — хранилища нет или чтение не удалось. */
+function readStoredRaw(storage?: ReadStorage): string | null | undefined {
+  const store = storage ?? defaultStorage()
+  if (!store) return undefined
+  try {
+    return store.getItem(STORE_KEY)
+  } catch {
+    return undefined
+  }
+}
+
+/** Сколько раз повторяем оптимистичную запись при конфликте с другой вкладкой. */
+const MAX_WRITE_ATTEMPTS = 4
+
 /**
  * Чистое решение «писать или не писать» и сверка ревизии для действия пользователя.
  * Пока сохранение не распознано, edit меняет только состояние в памяти (STORE_KEY не трогаем).
@@ -591,31 +624,76 @@ export function applyChange(input: ChangeInput): ChangeOutcome {
       // B1: нераспознанное сохранение не перезаписываем до явного startOver.
       return { ...base, state: edit ? edit(current) : current, changed: true }
     }
-    const fresh = freshBase(current, lastRaw, storage)
-    if (fresh.corrupted !== null) {
-      // Другая вкладка записала нечитаемые данные: показываем их как нераспознанные и не пишем.
-      const saved = preserveUnrecognized(fresh.corrupted, storage)
-      return {
-        ...base,
-        state: edit ? edit(current) : current,
-        lastRaw: fresh.raw,
-        unrecognized: true,
-        raw: fresh.corrupted,
-        rawSaved: saved,
-        changed: true,
+    // Оптимистичный CAS по ревизии с повтором: если другая вкладка записала STORE_KEY
+    // между чтением базы и нашей записью, конфликт ловится сверкой ревизии до и после
+    // записи, и правка применяется заново к свежей базе — правки вкладок не теряются.
+    let baseState = current
+    let baseRaw = lastRaw
+    let rebased = false
+    let lastNext: AppState = current
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
+      const fresh = freshBase(baseState, baseRaw, storage)
+      if (fresh.corrupted !== null) {
+        // Другая вкладка записала нечитаемые данные: показываем их как нераспознанные и не пишем.
+        const saved = preserveUnrecognized(fresh.corrupted, storage)
+        return {
+          ...base,
+          state: edit ? edit(baseState) : baseState,
+          lastRaw: fresh.raw,
+          unrecognized: true,
+          raw: fresh.corrupted,
+          rawSaved: saved,
+          changed: true,
+          rebased,
+        }
       }
+      rebased = rebased || fresh.rebased
+      const next = edit ? edit(fresh.state) : fresh.state
+      const nextRaw = exportState(next)
+      lastNext = next
+      // CAS до записи: ревизия в хранилище не должна смениться с момента чтения базы.
+      const beforeWrite = readStoredRaw(storage)
+      if (beforeWrite !== undefined && beforeWrite !== fresh.raw) {
+        baseState = fresh.state
+        baseRaw = fresh.raw
+        continue
+      }
+      if (!writeRaw(nextRaw, storage)) {
+        return {
+          ...base,
+          state: next,
+          lastRaw,
+          changed: true,
+          saved: false,
+          saveFailed: true,
+          rebased,
+        }
+      }
+      // CAS после записи: никто не перезаписал нашу ревизию между проверкой и setItem.
+      const afterWrite = readStoredRaw(storage)
+      if (afterWrite === undefined || afterWrite === nextRaw) {
+        return {
+          ...base,
+          state: next,
+          lastRaw: nextRaw,
+          changed: true,
+          saved: true,
+          saveFailed: false,
+          rebased,
+        }
+      }
+      // Нашу запись перезаписали: повторяем правку на свежей ревизии из хранилища.
+      baseState = fresh.state
+      baseRaw = fresh.raw
     }
-    const next = edit ? edit(fresh.state) : fresh.state
-    const nextRaw = exportState(next)
-    const ok = writeRaw(nextRaw, storage)
     return {
       ...base,
-      state: next,
-      lastRaw: ok ? nextRaw : lastRaw,
+      state: lastNext,
+      lastRaw: readStoredRaw(storage) ?? lastRaw,
       changed: true,
-      saved: ok,
-      saveFailed: !ok,
-      rebased: fresh.rebased,
+      saved: false,
+      saveFailed: true,
+      rebased,
     }
   }
 
@@ -706,6 +784,50 @@ export function resetStoredProgress(storage?: BackupStorage): boolean {
   const saved = saveState({ ...blankState(), lang, theme }, storage)
   if (saved) clearAnnounced(storage)
   return saved
+}
+
+/** Итог восстановления прогресса из резервной копии. */
+export type RestoreStatus = 'ok' | 'empty' | 'invalid' | 'save-failed' | 'backup-failed'
+
+export interface RestoreResult {
+  status: RestoreStatus
+  /** Восстановленное состояние (при 'ok' уже записано в STORE_KEY); null, если восстановить нечего. */
+  state: AppState | null
+}
+
+/**
+ * Восстанавливает прогресс из резервной копии (BACKUP_KEY), созданной перед импортом
+ * или сбросом. Резервная копия не удаляется — восстановление можно повторить.
+ * Текущее нераспознанное сохранение перед перезаписью копируется в UNRECOGNIZED_KEY;
+ * если копию сохранить не удалось, восстановление отменяется ('backup-failed').
+ * При ошибке записи STORE_KEY не тронут ('save-failed'), объявленные достижения тоже
+ * не трогаются: они очищаются только вместе с успешной заменой прогресса.
+ * Битый или чужой формат — 'invalid'.
+ */
+export function restoreBackup(storage?: BackupStorage): RestoreResult {
+  const store = storage ?? defaultStorage()
+  if (!store) return { status: 'empty', state: null }
+  let raw: string | null
+  try {
+    raw = store.getItem(BACKUP_KEY)
+  } catch {
+    return { status: 'empty', state: null }
+  }
+  if (raw === null || raw === '') return { status: 'empty', state: null }
+  let restored: AppState
+  try {
+    restored = parseImport(raw)
+  } catch {
+    return { status: 'invalid', state: null }
+  }
+  const snapshot = loadSnapshot(store)
+  if (snapshot.status === 'unrecognized' && snapshot.raw !== null) {
+    if (!ensureUnrecognized(snapshot.raw, store)) return { status: 'backup-failed', state: null }
+  }
+  if (!writeRaw(exportState(restored), store)) return { status: 'save-failed', state: restored }
+  // Достижения очищаем только после успешной записи: при save-failed прогресс старый.
+  clearAnnounced(store)
+  return { status: 'ok', state: restored }
 }
 
 function formatDay(d: Date): string {

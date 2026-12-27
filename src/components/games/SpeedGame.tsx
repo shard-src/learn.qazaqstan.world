@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { pickWords } from '@/lib/games'
@@ -53,18 +53,22 @@ export function SpeedGame({ words, lang, rounds, onFinish, onScore }: GameProps)
     return () => window.clearInterval(timer)
   }, [finish, rounds])
 
-  const answer = (i: number) => {
-    // Клавиши 1–4 нажимаются и при меньшем числе вариантов: несуществующий вариант не засчитываем.
-    if (over.current || left <= 0 || i < 0 || i >= question.options.length) return
-    const ok = i === question.correct
-    const next = scoreRef.current + (ok ? 1 : 0)
-    scoreRef.current = next
-    setScore(next)
-    report(next)
-    setStreak((s) => (ok ? s + 1 : 0))
-    setQuestion(makeQuestion(pool))
-  }
+  const answer = useCallback(
+    (i: number) => {
+      // Клавиши 1–4 нажимаются и при меньшем числе вариантов: несуществующий вариант не засчитываем.
+      if (over.current || left <= 0 || i < 0 || i >= question.options.length) return
+      const ok = i === question.correct
+      const next = scoreRef.current + (ok ? 1 : 0)
+      scoreRef.current = next
+      setScore(next)
+      report(next)
+      setStreak((s) => (ok ? s + 1 : 0))
+      setQuestion(makeQuestion(pool))
+    },
+    [left, pool, question, report],
+  )
 
+  // Глобальные клавиши: подписка пересоздаётся при смене answer (новый вопрос/секунда), а не на каждый рендер.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (!isGameKey(e)) return
@@ -72,7 +76,7 @@ export function SpeedGame({ words, lang, rounds, onFinish, onScore }: GameProps)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  })
+  }, [answer])
 
   const optionText = (w: Word): string => (question.toKk ? w.kk : w[lang].w)
 

@@ -17,10 +17,12 @@ import {
   parseImport,
   preserveUnrecognized,
   readRawState,
+  restoreBackup as restoreProgress,
   type ActionStatus,
   type BootResult,
   type ChangeInput,
   type ChangeOutcome,
+  type RestoreStatus,
 } from '@/lib/store'
 import type { AppState, Lang, ThemeMode } from '@/lib/types'
 
@@ -80,6 +82,8 @@ export interface StoreValue {
   backupFailed: boolean
   /** Начать заново поверх нераспознанного сохранения; вызывать только после подтверждения. */
   startOver: () => ActionStatus
+  /** Восстановить прогресс из резервной копии (перед импортом или сбросом). */
+  restoreBackup: () => RestoreStatus
 }
 
 const StoreContext = createContext<StoreValue | null>(null)
@@ -214,6 +218,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [runChange],
   )
   const startOver = useCallback(() => statusOf(runChange({ kind: 'startOver' })), [runChange])
+  const restoreBackup = useCallback(() => {
+    const result = restoreProgress()
+    if (result.status === 'ok') {
+      const snapshot = loadSnapshot()
+      const nextState = snapshot.status === 'ok' ? snapshot.state : result.state
+      if (nextState) {
+        stateRef.current = nextState
+        lastRawRef.current = snapshot.raw
+        setState(nextState)
+      }
+      noticeRef.current = EMPTY_NOTICE
+      setNotice(EMPTY_NOTICE)
+      setSaveFailed(false)
+      setBackupFailed(false)
+    }
+    return result.status
+  }, [])
 
   const value = useMemo<StoreValue>(
     () => ({
@@ -229,8 +250,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveFailed,
       backupFailed,
       startOver,
+      restoreBackup,
     }),
-    [state, update, setLang, setTheme, reset, importState, notice, saveFailed, backupFailed, startOver],
+    [state, update, setLang, setTheme, reset, importState, notice, saveFailed, backupFailed, startOver, restoreBackup],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

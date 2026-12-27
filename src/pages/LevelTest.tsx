@@ -140,27 +140,32 @@ export function LevelTestPage() {
     exit()
   }
 
+  // Актуальные обработчики для глобальных клавиш: подписка одна на фазу теста, а не на рендер.
+  const keyState = useRef({ answer, next, requestExit, picked })
+  keyState.current = { answer, next, requestExit, picked }
+
   // Клавиши: 1–4 — вариант, Enter — дальше, Esc — запрос выхода; открытый диалог Esc закрывает сам.
   useEffect(() => {
     if (phase !== 'run') return
     const on = (e: KeyboardEvent) => {
       if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return
+      const keys = keyState.current
       if (e.key === 'Escape') {
-        requestExit()
+        keys.requestExit()
         return
       }
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (e.key === 'Enter' && tag !== 'BUTTON' && picked !== null) {
+      if (e.key === 'Enter' && tag !== 'BUTTON' && keys.picked !== null) {
         e.preventDefault()
-        next()
+        keys.next()
         return
       }
-      if (e.key >= '1' && e.key <= '4') answer(Number(e.key) - 1)
+      if (e.key >= '1' && e.key <= '4') keys.answer(Number(e.key) - 1)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  })
+  }, [phase])
 
   if (!level) {
     return (
@@ -185,6 +190,7 @@ export function LevelTestPage() {
         goal={goal}
         streak={streak}
         onExit={requestExit}
+        heading={!error && phase !== 'intro' && !(phase === 'done' && result)}
       />
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
@@ -266,6 +272,7 @@ function TestHeader({
   goal,
   streak,
   onExit,
+  heading,
 }: {
   title: string
   done: number
@@ -274,6 +281,11 @@ function TestHeader({
   goal: number
   streak: number
   onExit: () => void
+  /**
+   * Заголовок активного теста (фаза run) — h1. В интро, ошибке и на итоге h1 рисует тело
+   * экрана, а во время загрузки (Skeleton) заголовков h1 на экране нет вовсе.
+   */
+  heading?: boolean
 }) {
   const { t, plural } = useI18n()
   const over = today > goal
@@ -300,7 +312,11 @@ function TestHeader({
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('test.exit')}
         </Button>
-        <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</span>
+        {heading ? (
+          <h1 className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</h1>
+        ) : (
+          <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</span>
+        )}
         <span
           className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
           title={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })}

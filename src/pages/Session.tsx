@@ -32,6 +32,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import {
   DRAFT_VERSION,
   clearDraft,
+  clearDraftForSpec,
   draftAfterAnswer,
   draftPosition,
   mayReplaceDraft,
@@ -262,8 +263,9 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   useEffect(() => {
     if (!spec || !session) return
     if (session.finished) {
-      const stored = readDraft()
-      if (!stored || sameSpec(stored.spec, toDraftSpec(spec))) clearDraft()
+      // Завершённое занятие убирает черновик того же занятия независимо от того, какая
+      // вкладка его записала: иначе на главной осталось бы «Продолжить урок» с готовыми ответами.
+      clearDraftForSpec(toDraftSpec(spec))
       return
     }
     if (session.intro || session.answered || draft || session.tasks.length === 0) return

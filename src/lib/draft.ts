@@ -12,8 +12,12 @@ export const DRAFT_VERSION = 1
 export const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000
 /** Разумный предел числа заданий в черновике. */
 const MAX_TASKS = 300
-/** Режимы тренировки: те же значения, что PracticeMode в tasks.ts. */
-const PRACTICE_MODES: readonly PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix', 'weak']
+/**
+ * Режимы тренировки: те же значения, что PracticeMode в tasks.ts, и режим 'quick'
+ * («Тренировка дня» из ветки feat/quick-sessions): его черновик не должен теряться
+ * при перезагрузке, пока 'quick' ещё не добавлен в PracticeMode.
+ */
+const PRACTICE_MODES: readonly (PracticeMode | 'quick')[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix', 'weak', 'quick']
 
 export type DraftKind = 'lesson' | 'practice'
 
@@ -392,21 +396,173 @@ export function readDraft(now: number = Date.now(), storage?: FullStorage): Sess
   return draft
 }
 
-/** Сохраняет черновик; false — хранилище недоступно или запись не удалась. */
-export function saveDraft(draft: SessionDraft, storage?: Pick<FullStorage, 'setItem'>): boolean {
+/**
+ * Метка вкладки, которая последней записала черновик: хранится в сыром JSON рядом с полями
+ * черновика (normalizeDraft её не возвращает, API черновика не меняется). Хранится в
+ * sessionStorage, чтобы пережить перезагрузку вкладки и различать вкладки.
+ */
+const OWNER_STORAGE_KEY = 'kazakh-trainer-draft-tab-v1'
+let memoryOwner: string | null = null
+
+function newOwnerId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  } catch {
+    // нет crypto.randomUUID — обойдёмся случайной строкой
+  }
+  return 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+}
+
+function currentTabOwner(): string {
+  if (memoryOwner) return memoryOwner
+  try {
+    const ss = typeof globalThis.sessionStorage === 'undefined' ? null : globalThis.sessionStorage
+    if (ss) {
+      const existing = ss.getItem(OWNER_STORAGE_KEY)
+      if (existing) {
+        memoryOwner = existing
+        return existing
+      }
+      const created = newOwnerId()
+      ss.setItem(OWNER_STORAGE_KEY, created)
+      memoryOwner = created
+      return created
+    }
+  } catch {
+    // sessionStorage запрещён — метка живёт только в памяти вкладки
+  }
+  memoryOwner = newOwnerId()
+  return memoryOwner
+}
+
+/** Момент, относительно которого проверяем срок жизни существующего черновика при слиянии. */
+function mergeReferenceNow(parsed: unknown, incomingSavedAt: number): number {
+  if (isDict(parsed)) {
+    const savedAt = finite(parsed.savedAt)
+    if (savedAt !== null) return Math.max(incomingSavedAt, savedAt)
+  }
+  return incomingSavedAt
+}
+
+/**
+ * Слияние черновика с уже сохранённым черновиком того же занятия: черновик с большим
+ * index (кто дальше прошёл) остаётся основой, результаты ответов объединяются, побеждает
+ * более продвинутый; ключи заданий, которых нет в tasks основы, отбрасываются, чтобы
+ * результат оставался валидным. Черновик другого занятия не сливается — берётся входящий.
+ */
+export function mergeDrafts(existing: SessionDraft | null, incoming: SessionDraft): SessionDraft {
+  if (!existing || !sameSpec(existing.spec, incoming.spec)) return incoming
+  const existingAhead =
+    existing.index > incoming.index || (existing.index === incoming.index && existing.savedAt > incoming.savedAt)
+  const winner = existingAhead ? existing : incoming
+  const loser = existingAhead ? incoming : existing
+  const keys = new Set(winner.tasks.map((task) => task.key))
+  const results: Record<string, boolean> = {}
+  for (const [key, value] of Object.entries(loser.results)) {
+    if (keys.has(key)) results[key] = value
+  }
+  for (const [key, value] of Object.entries(winner.results)) {
+    if (keys.has(key)) results[key] = value
+  }
+  return {
+    ...winner,
+    savedAt: Math.max(existing.savedAt, incoming.savedAt),
+    results,
+    mistakes: winner.mistakes.filter((key) => keys.has(key)),
+  }
+}
+
+/**
+ * Сохраняет черновик, дописывая его слиянием с уже сохранённым того же занятия:
+ * устаревшая вкладка не затирает более поздний прогресс и собранные ответы.
+ * false — хранилище недоступно или запись не удалась.
+ */
+export function saveDraft(
+  draft: SessionDraft,
+  storage?: Pick<FullStorage, 'setItem'> & Partial<Pick<FullStorage, 'getItem'>>,
+): boolean {
   const store = storage ?? defaultStorage()
   if (!store) return false
+  let merged = draft
+  if (typeof store.getItem === 'function') {
+    try {
+      const raw = store.getItem(DRAFT_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown
+        const existing = normalizeDraft(parsed, mergeReferenceNow(parsed, draft.savedAt))
+        if (existing) merged = mergeDrafts(existing, draft)
+      }
+    } catch {
+      // битый или чужой черновик в хранилище не мешает сохранить новый
+    }
+  }
   try {
-    store.setItem(DRAFT_KEY, JSON.stringify(draft))
+    store.setItem(DRAFT_KEY, JSON.stringify({ ...merged, owner: currentTabOwner() }))
     return true
   } catch {
     return false
   }
 }
 
-/** Удаляет черновик (после завершения занятия или выбора «Начать заново»). */
-export function clearDraft(storage?: Pick<FullStorage, 'removeItem'>): void {
+/**
+ * Удаляет черновик этой вкладки (например, при выборе «Начать заново»).
+ * Черновик, который последней записала другая вкладка, не удаляется: иначе она потеряла
+ * бы свой прогресс. Черновик без метки (старая версия) удаляется как раньше.
+ * Для завершения занятия есть clearDraftForSpec: там черновик чужой вкладки удалять нужно.
+ * Возвращает true, если ключ удалён.
+ */
+export function clearDraft(
+  storage?: Pick<FullStorage, 'removeItem'> & Partial<Pick<FullStorage, 'getItem'>>,
+): boolean {
   const store = storage ?? defaultStorage()
-  if (!store) return
-  remove(store)
+  if (!store) return false
+  if (typeof store.getItem === 'function') {
+    try {
+      const raw = store.getItem(DRAFT_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown
+        if (isDict(parsed) && isStr(parsed.owner) && parsed.owner !== currentTabOwner()) return false
+      }
+    } catch {
+      // битый черновик можно удалять
+    }
+  }
+  try {
+    store.removeItem(DRAFT_KEY)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Удаляет черновик указанного занятия независимо от того, какая вкладка его записала:
+ * нужно после завершения занятия, иначе в другой вкладке (и на главной) осталось бы
+ * «Продолжить урок» с уже отвеченными заданиями. Черновик другого занятия не трогает.
+ * Возвращает true, если черновика этого занятия больше нет.
+ */
+export function clearDraftForSpec(
+  spec: DraftSpec,
+  storage?: Pick<FullStorage, 'removeItem'> & Partial<Pick<FullStorage, 'getItem'>>,
+): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  if (typeof store.getItem === 'function') {
+    try {
+      const raw = store.getItem(DRAFT_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown
+        const storedSpec = isDict(parsed) ? readSpec(parsed.spec) : null
+        if (storedSpec && !sameSpec(storedSpec, spec)) return false
+      }
+    } catch {
+      // битый черновик можно удалять
+    }
+  }
+  try {
+    store.removeItem(DRAFT_KEY)
+    return true
+  } catch {
+    return false
+  }
 }
