@@ -131,6 +131,23 @@ export function ExplainPanel({
   )
 }
 
+/**
+ * Сводка панели разбора для live-области: заголовок панели, ссылки на разделы
+ * грамматики из замечаний и кнопка «Показать ответ» — те же подписи, что видит ученик.
+ */
+export function explainPanelSummary(
+  result: Explanation,
+  grammar: readonly GrammarRef[],
+  lang: Lang,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  const titleOf = (id: string) => grammar.find((g) => g.id === id)?.title[lang] ?? id
+  const ids = [...new Set(result.issues.flatMap((issue) => issue.grammar))]
+  const actions = ids.map((id) => t('lesson.seeGrammar', { title: titleOf(id) }))
+  actions.push(t('lesson.showSolution'))
+  return [result.title || t('lesson.why'), ...actions].join('. ')
+}
+
 export { answerReason }
 
 /**

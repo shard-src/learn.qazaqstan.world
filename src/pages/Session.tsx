@@ -8,7 +8,7 @@ import { useI18n } from '@/app/i18n'
 import { Link, navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Blocks, type BlockItem } from '@/components/Blocks'
-import { AnswerHint, ExplainPanel, FeedbackPanel, type Explanation } from '@/components/ExplainPanel'
+import { AnswerHint, ExplainPanel, FeedbackPanel, explainPanelSummary, type Explanation } from '@/components/ExplainPanel'
 import { GrammarSheet } from '@/components/GrammarSheet'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
@@ -803,7 +803,8 @@ function Stage({
 interface ViewProps {
   checked: boolean
   ok: boolean
-  grade: (wordId: string | null, good: boolean, message?: string) => void
+  /** message — текст результата, panel — сводка панели разбора для live-области. */
+  grade: (wordId: string | null, good: boolean, message?: string, panel?: string) => void
   onNext: () => void
   nextLabel: string
   primaryRef: RefObject<HTMLButtonElement | null>
@@ -867,7 +868,8 @@ function TaskView({
   }, [checked, primaryRef])
 
   // Причина ошибки приходит одним сообщением: live-область обновляется один раз за ответ.
-  const grade = (wordId: string | null, good: boolean, message?: string) => {
+  // В сборке блоков к причине добавляется сводка панели разбора: заголовок и доступные действия.
+  const grade = (wordId: string | null, good: boolean, message?: string, panel?: string) => {
     if (checked || answered.current) return
     answered.current = true
     setChecked(true)
@@ -876,7 +878,7 @@ function TaskView({
     onResult(good)
     if (liveRef.current) {
       // В карточке это самооценка, а не проверка ответа: сообщаем, что выбрал ученик.
-      liveRef.current.textContent =
+      const base =
         message ??
         (task.kind === 'card'
           ? good
@@ -885,6 +887,12 @@ function TaskView({
           : good
             ? t('lesson.correct')
             : t('lesson.wrong'))
+      if (!panel) {
+        liveRef.current.textContent = base
+      } else {
+        const text = base.trim()
+        liveRef.current.textContent = `${text}${/[.!?…:]$/.test(text) ? ' ' : '. '}${panel}`
+      }
     }
   }
 
@@ -1317,6 +1325,7 @@ function BlocksView({
       task.kind === 'sentence' ? task.word.id : null,
       r.ok,
       r.ok ? undefined : `${t('lesson.wrong')}. ${explanationReason(r, t)}`,
+      r.ok ? undefined : explainPanelSummary(r, course.grammar, lang, t),
     )
   }
 
@@ -1789,19 +1798,19 @@ function Summary({
           })
 
   // Пустой набор заданий: у режима «Слабые слова» свой текст, у остальных — общий;
-  // итог с 0 % и пустым кольцом не показываем.
+  // итог с 0 % и пустым кольцом не показываем. Заголовок занятия уже стоит в шапке,
+  // поэтому единственный h1 карточки — текст пустого состояния, без дубля заголовка.
   if (total === 0) {
     const isWeak = spec.kind === 'practice' && spec.mode === 'weak'
     return (
       <section className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-10">
-        <h1 className="text-title">{session.title}</h1>
-        <p className="max-w-[55ch] text-muted-foreground">
+        <h1 className="max-w-[55ch] text-title">
           {isWeak
             ? t('practice.weak.empty')
             : spec.kind === 'practice'
               ? t('practice.empty')
               : t('lesson.empty')}
-        </p>
+        </h1>
         <div className="flex flex-wrap items-center justify-center gap-3">
           {isWeak ? (
             <Button onClick={() => navigate('/')}>{t('lesson.summary.toCourse')}</Button>
