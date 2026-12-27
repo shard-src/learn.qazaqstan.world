@@ -9,6 +9,11 @@ export const course = {
   },
   'course.learned': { ru: 'Изучено слов', en: 'Words learned' },
   'course.learnedOf': { ru: 'изучено из {n} слов', en: 'learned of {n} words' },
+  'course.inWork': { ru: 'В работе: {words}', en: 'In progress: {words}' },
+  'course.learnedHint': {
+    ru: 'Слово считается изученным с уровня 3: верный ответ поднимает уровень на 1, ошибка опускает на 2.',
+    en: 'A word counts as learned from level 3: a correct answer raises its level by 1, a mistake lowers it by 2.',
+  },
   'course.accuracy': { ru: 'точность', en: 'accuracy' },
   'course.streakDays.one': { ru: '{n} день подряд', en: '{n} day in a row' },
   'course.streakDays.few': { ru: '{n} дня подряд', en: '{n} days in a row' },
@@ -62,6 +67,9 @@ export const course = {
   'course.today.continueLesson': { ru: 'Продолжить: урок {n} · {cat}', en: 'Continue: lesson {n} · {cat}' },
   'course.today.continuePractice': { ru: 'Продолжить тренировку', en: 'Continue practice' },
   'course.today.quick': { ru: 'Тренировка дня · ~ {n} мин', en: 'Workout of the day · ~ {n} min' },
+  'course.today.restart': { ru: 'Начать снова · ~ {n} мин', en: 'Start again · ~ {n} min' },
+  'course.today.due': { ru: 'К повторению сегодня: {words}', en: 'To review today: {words}' },
+  'course.today.review': { ru: 'Повторить', en: 'Review' },
   'course.lessonTime': { ru: '~ 10–15 мин', en: '~ 10–15 min' },
   'course.today.draftProgress': { ru: 'Задание {i} из {n}', en: 'Task {i} of {n}' },
   'course.today.nothing': {
@@ -89,5 +97,10 @@ export const course = {
   'course.today.freezeFired': {
     ru: 'Заморозка сработала: день пропущен, серия сохранена.',
     en: 'Streak freeze worked: a day was missed, and your streak is saved.',
+  },
+  // Возврат после паузы в 2+ дня: без упрёка, короткий путь «начать снова».
+  'course.today.return': {
+    ru: 'Вы вернулись после паузы — это хорошо. Серия начнётся заново с сегодняшнего дня: начните с короткой тренировки на ~ {n} мин.',
+    en: 'You are back after a break — good to see you. Your streak starts over today: begin with a short ~ {n} min workout.',
   },
 } satisfies Record<string, Record<Lang, string>>

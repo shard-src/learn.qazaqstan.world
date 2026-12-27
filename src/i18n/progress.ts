@@ -12,6 +12,11 @@ export const progress = {
   'progress.summary.title': { ru: 'Сводка', en: 'Summary' },
   'progress.summary.learned': { ru: 'Изучено слов', en: 'Words learned' },
   'progress.summary.of': { ru: 'изучено из {words}', en: 'learned of {words}' },
+  'progress.summary.inWork': { ru: 'В работе: {words}', en: 'In progress: {words}' },
+  'progress.summary.learnedHint': {
+    ru: 'Слово считается изученным с уровня 3: верный ответ поднимает уровень на 1, ошибка опускает на 2.',
+    en: 'A word counts as learned from level 3: a correct answer raises its level by 1, a mistake lowers it by 2.',
+  },
   'progress.accuracy': { ru: 'Точность', en: 'Accuracy' },
 
   'progress.next.title': { ru: 'Следующий шаг', en: 'Next step' },
