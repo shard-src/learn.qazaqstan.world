@@ -10,14 +10,17 @@ import {
 } from 'react'
 import {
   STORE_KEY,
-  backupState,
+  applyChange,
   blankState,
   loadForBoot,
   loadSnapshot,
   parseImport,
-  preserveRaw,
-  saveState,
-  type LoadResult,
+  preserveUnrecognized,
+  readRawState,
+  type ActionStatus,
+  type BootResult,
+  type ChangeInput,
+  type ChangeOutcome,
 } from '@/lib/store'
 import type { AppState, Lang, ThemeMode } from '@/lib/types'
 
@@ -39,10 +42,20 @@ export function applyTheme(mode: ThemeMode): void {
   if (meta) meta.setAttribute('content', dark ? THEME_COLORS.dark : THEME_COLORS.light)
 }
 
-/** Состояние баннеров сохранения: нераспознанное сохранение и его сырая строка. */
+/** Состояние баннеров сохранения: нераспознанное сохранение, его сырьё и сохранность копии. */
 interface LoadNotice {
   unrecognized: boolean
   backupText: string | null
+  rawSaved: boolean
+}
+
+const EMPTY_NOTICE: LoadNotice = { unrecognized: false, backupText: null, rawSaved: false }
+
+/** Итог действия в статус для интерфейса. */
+function statusOf(outcome: ChangeOutcome): ActionStatus {
+  if (outcome.backupFailed === true) return 'backup-failed'
+  if (outcome.saved) return 'ok'
+  return 'save-failed'
 }
 
 export interface StoreValue {
@@ -52,59 +65,74 @@ export interface StoreValue {
   setLang: (lang: Lang) => void
   setTheme: (theme: ThemeMode) => void
   /** Сбросить прогресс; язык и тема остаются. Текущее состояние кладётся в резервную копию. */
-  reset: () => void
+  reset: () => ActionStatus
   /** Заменить прогресс из файла экспорта. Бросает Error, если файл не подходит. */
-  importState: (text: string) => void
-  /** Сохранение не распознано: исходная строка не перезаписана. */
+  importState: (text: string) => ActionStatus
+  /** Сохранение не распознано: STORE_KEY не перезаписывается до явного startOver. */
   unrecognized: boolean
   /** Сырая строка нераспознанного сохранения для скачивания; иначе null. */
   backupText: string | null
+  /** Копия сырья нераспознанного сохранения лежит в отдельном ключе. */
+  rawSaved: boolean
   /** Последняя запись прогресса не удалась. */
   saveFailed: boolean
+  /** Резервная копия перед импортом/сбросом не создана, действие отменено. */
+  backupFailed: boolean
   /** Начать заново поверх нераспознанного сохранения; вызывать только после подтверждения. */
-  startOver: () => void
+  startOver: () => ActionStatus
 }
 
 const StoreContext = createContext<StoreValue | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  // Старт: читаем сохранение один раз; нераспознанное копируем в резервный ключ и не трогаем.
-  const [boot] = useState<LoadResult>(() => loadForBoot())
-  const [state, setState] = useState<AppState>(() =>
-    boot.status === 'empty' ? { ...boot.state, lang: detectLang() } : boot.state,
-  )
+  // Старт: читаем сохранение один раз; нераспознанное копируем в отдельный ключ и не трогаем STORE_KEY.
+  const [boot] = useState<BootResult>(() => loadForBoot())
+  const initialLang: Lang =
+    boot.status === 'empty' || boot.status === 'unrecognized' ? detectLang() : boot.state.lang
+  const [state, setState] = useState<AppState>(() => ({ ...boot.state, lang: initialLang }))
   const [notice, setNotice] = useState<LoadNotice>({
     unrecognized: boot.status === 'unrecognized',
     backupText: boot.status === 'unrecognized' ? boot.raw : null,
+    rawSaved: boot.status === 'unrecognized' ? boot.rawSaved : false,
   })
   const [saveFailed, setSaveFailed] = useState(false)
+  const [backupFailed, setBackupFailed] = useState(false)
 
   // Актуальные значения для действий и слушателя storage: все изменения идут через refs.
   const stateRef = useRef(state)
   const noticeRef = useRef(notice)
+  // Ревизия STORE_KEY, которую эта вкладка прочитала или записала последней.
+  const [bootRaw] = useState<string | null>(() => readRawState())
+  const lastRawRef = useRef<string | null>(bootRaw)
 
-  const changeNotice = useCallback((next: LoadNotice) => {
-    noticeRef.current = next
-    setNotice(next)
-  }, [])
-
-  /**
-   * Применяет изменение прогресса и сразу пишет его в хранилище.
-   * Сохраняем только здесь: при первом рендере и для состояния из другой вкладки записи нет.
-   */
-  const commit = useCallback((fn: (state: AppState) => AppState) => {
-    const next = fn(stateRef.current)
-    stateRef.current = next
-    setState(next)
-    setSaveFailed(!saveState(next))
-  }, [])
-
-  /** Перед заменой прогресса текущее состояние кладём в резервную копию. */
-  const keepBackup = useCallback(() => {
-    // Нераспознанное сохранение уже лежит в резервной копии: пустым состоянием его не затираем.
-    if (noticeRef.current.unrecognized) return
-    backupState(stateRef.current)
-  }, [])
+  /** Выполняет действие через чистый планировщик и переносит итог в состояние провайдера. */
+  const runChange = useCallback(
+    (input: Omit<ChangeInput, 'current' | 'lastRaw' | 'unrecognized' | 'raw' | 'rawSaved'>): ChangeOutcome => {
+      const outcome = applyChange({
+        ...input,
+        current: stateRef.current,
+        lastRaw: lastRawRef.current,
+        unrecognized: noticeRef.current.unrecognized,
+        raw: noticeRef.current.backupText,
+        rawSaved: noticeRef.current.rawSaved,
+      })
+      stateRef.current = outcome.state
+      lastRawRef.current = outcome.lastRaw
+      setState(outcome.state)
+      const nextNotice: LoadNotice = {
+        unrecognized: outcome.unrecognized,
+        backupText: outcome.unrecognized ? outcome.raw : null,
+        rawSaved: outcome.unrecognized ? outcome.rawSaved : false,
+      }
+      noticeRef.current = nextNotice
+      setNotice(nextNotice)
+      if (outcome.saved) setSaveFailed(false)
+      else if (outcome.saveFailed) setSaveFailed(true)
+      if (outcome.backupFailed !== null) setBackupFailed(outcome.backupFailed)
+      return outcome
+    },
+    [],
+  )
 
   // Другая вкладка изменила сохранение: перечитываем его и не сохраняем обратно.
   useEffect(() => {
@@ -113,24 +141,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const snapshot = loadSnapshot()
       if (snapshot.status === 'ok') {
         stateRef.current = snapshot.state
+        lastRawRef.current = snapshot.raw
         setState(snapshot.state)
-        changeNotice({ unrecognized: false, backupText: null })
+        noticeRef.current = EMPTY_NOTICE
+        setNotice(EMPTY_NOTICE)
+        // Запись другой вкладки удалась — хранилище снова работает.
+        setSaveFailed(false)
         return
       }
-      if (snapshot.status === 'unrecognized' && snapshot.raw !== null) preserveRaw(snapshot.raw)
-      // Пустое или нераспознанное сохранение: начинаем с пустого состояния, язык и тема остаются.
-      const blank: AppState = { ...blankState(), lang: stateRef.current.lang, theme: stateRef.current.theme }
+      if (snapshot.status === 'empty') {
+        const blank: AppState = { ...blankState(), lang: stateRef.current.lang, theme: stateRef.current.theme }
+        stateRef.current = blank
+        lastRawRef.current = readRawState()
+        setState(blank)
+        noticeRef.current = EMPTY_NOTICE
+        setNotice(EMPTY_NOTICE)
+        setSaveFailed(false)
+        return
+      }
+      // Другая вкладка записала нераспознанное сохранение: копируем сырьё и показываем баннер.
+      const saved = snapshot.raw !== null ? preserveUnrecognized(snapshot.raw) : false
+      const blank: AppState = { ...blankState(), lang: detectLang(), theme: stateRef.current.theme }
       stateRef.current = blank
+      lastRawRef.current = snapshot.raw
       setState(blank)
-      changeNotice(
-        snapshot.status === 'unrecognized'
-          ? { unrecognized: true, backupText: snapshot.raw }
-          : { unrecognized: false, backupText: null },
-      )
+      const next: LoadNotice = { unrecognized: true, backupText: snapshot.raw, rawSaved: saved }
+      noticeRef.current = next
+      setNotice(next)
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [changeNotice])
+  }, [])
 
   useEffect(() => {
     applyTheme(state.theme)
@@ -145,26 +186,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     document.documentElement.setAttribute('lang', state.lang)
   }, [state.lang])
 
-  const update = useCallback((fn: (s: AppState) => AppState) => commit(fn), [commit])
-  const setLang = useCallback((lang: Lang) => commit((s) => ({ ...s, lang })), [commit])
-  const setTheme = useCallback((theme: ThemeMode) => commit((s) => ({ ...s, theme })), [commit])
-  const reset = useCallback(() => {
-    keepBackup()
-    commit((s) => ({ ...blankState(), lang: s.lang, theme: s.theme }))
-  }, [commit, keepBackup])
+  const update = useCallback(
+    (fn: (s: AppState) => AppState) => {
+      runChange({ kind: 'edit', edit: fn })
+    },
+    [runChange],
+  )
+  const setLang = useCallback(
+    (lang: Lang) => {
+      runChange({ kind: 'edit', edit: (s) => ({ ...s, lang }) })
+    },
+    [runChange],
+  )
+  const setTheme = useCallback(
+    (theme: ThemeMode) => {
+      runChange({ kind: 'edit', edit: (s) => ({ ...s, theme }) })
+    },
+    [runChange],
+  )
+  const reset = useCallback(() => statusOf(runChange({ kind: 'reset' })), [runChange])
   const importState = useCallback(
     (text: string) => {
       const next = parseImport(text)
-      keepBackup()
       // Язык и тема — настройки этого устройства, из файла их не берём.
-      commit((s) => ({ ...next, lang: s.lang, theme: s.theme }))
+      return statusOf(runChange({ kind: 'import', imported: next }))
     },
-    [commit, keepBackup],
+    [runChange],
   )
-  const startOver = useCallback(() => {
-    changeNotice({ unrecognized: false, backupText: null })
-    commit((s) => ({ ...blankState(), lang: s.lang, theme: s.theme }))
-  }, [changeNotice, commit])
+  const startOver = useCallback(() => statusOf(runChange({ kind: 'startOver' })), [runChange])
 
   const value = useMemo<StoreValue>(
     () => ({
@@ -176,10 +225,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       importState,
       unrecognized: notice.unrecognized,
       backupText: notice.backupText,
+      rawSaved: notice.rawSaved,
       saveFailed,
+      backupFailed,
       startOver,
     }),
-    [state, update, setLang, setTheme, reset, importState, notice, saveFailed, startOver],
+    [state, update, setLang, setTheme, reset, importState, notice, saveFailed, backupFailed, startOver],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

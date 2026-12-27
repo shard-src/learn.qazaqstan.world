@@ -6,7 +6,7 @@ import { LEVEL_IDS } from '@/lib/levels'
 import { DAY, LEARNED_LEVEL, STEPS, isLearned, lessonId, todayKey, wordStatus } from '@/lib/store'
 import type { AppState, Course, Lang, LevelId } from '@/lib/types'
 
-/** Готовые варианты дневной цели. normalizeState принимает любое положительное число. */
+/** Готовые варианты дневной цели. normalizeState зажимает цель в диапазон 1–200. */
 export const GOAL_OPTIONS = [10, 20, 40, 80] as const
 
 /** Варианты цели дня; текущее значение из файла добавляется, если его нет среди готовых. */

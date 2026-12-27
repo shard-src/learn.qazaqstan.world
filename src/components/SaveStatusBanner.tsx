@@ -18,18 +18,22 @@ import { exportState } from '@/lib/store'
 
 /**
  * Постоянный баннер о проблемах с сохранением: нераспознанное сохранение
- * (исходник не перезаписан) или ошибка записи в хранилище.
+ * (STORE_KEY не перезаписан), провал резервной копии или ошибка записи.
  */
 export function SaveStatusBanner() {
   const { t } = useI18n()
-  const { state, unrecognized, backupText, saveFailed, startOver } = useStore()
+  const { state, unrecognized, backupText, rawSaved, saveFailed, backupFailed, startOver } = useStore()
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  if (!unrecognized && !saveFailed) return null
+  if (!unrecognized && !saveFailed && !backupFailed) return null
 
   function handleStartOver() {
     startOver()
     setConfirmOpen(false)
+  }
+
+  function handleDownloadProgress() {
+    downloadText(exportState(state), exportFileName(), 'application/json')
   }
 
   return (
@@ -42,7 +46,7 @@ export function SaveStatusBanner() {
               <span>
                 {t('progress.save.unrecognizedTitle')}
                 <span className="block text-caption font-normal text-muted-foreground">
-                  {t('progress.save.unrecognizedHint')}
+                  {rawSaved ? t('progress.save.unrecognizedSavedHint') : t('progress.save.unrecognizedNotSavedHint')}
                 </span>
               </span>
             </p>
@@ -82,6 +86,23 @@ export function SaveStatusBanner() {
             </div>
           </div>
         ) : null}
+        {backupFailed ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="flex min-w-0 flex-1 items-start gap-2 font-medium">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+              <span>
+                {t('progress.save.backupFailedTitle')}
+                <span className="block text-caption font-normal text-muted-foreground">
+                  {t('progress.save.backupFailedHint')}
+                </span>
+              </span>
+            </p>
+            <Button size="sm" variant="outline" onClick={handleDownloadProgress}>
+              <Download className="size-4" aria-hidden="true" />
+              {t('progress.data.export')}
+            </Button>
+          </div>
+        ) : null}
         {saveFailed ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <p className="flex min-w-0 flex-1 items-start gap-2 font-medium">
@@ -93,11 +114,7 @@ export function SaveStatusBanner() {
                 </span>
               </span>
             </p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => downloadText(exportState(state), exportFileName(), 'application/json')}
-            >
+            <Button size="sm" variant="outline" onClick={handleDownloadProgress}>
               <Download className="size-4" aria-hidden="true" />
               {t('progress.data.export')}
             </Button>

@@ -60,7 +60,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { GAMES, gameRecord } from '@/lib/games'
 import { LEVEL_IDS } from '@/lib/levels'
-import { TEST_PASS, accuracy, currentStreak, exportState, nextLesson, todayCount } from '@/lib/store'
+import { IMPORT_LIMIT, TEST_PASS, accuracy, currentStreak, exportState, nextLesson, todayCount } from '@/lib/store'
 import type { Lang, ThemeMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -256,10 +256,17 @@ export function ProgressPage() {
 
   /** Читает выбранный файл и заменяет им прогресс; ошибку показывает текстом. */
   async function importFile(file: File) {
+    // Размер проверяем до чтения файла в память.
+    if (file.size > IMPORT_LIMIT) {
+      setNotice({ kind: 'error', text: t('progress.data.importTooLarge') })
+      return
+    }
     try {
       const text = await file.text()
-      importState(text)
-      setNotice({ kind: 'ok', text: t('progress.data.imported') })
+      const status = importState(text)
+      if (status === 'ok') setNotice({ kind: 'ok', text: t('progress.data.imported') })
+      else if (status === 'backup-failed') setNotice({ kind: 'error', text: t('progress.data.backupError') })
+      else setNotice({ kind: 'error', text: t('progress.save.failedHint') })
     } catch {
       setNotice({ kind: 'error', text: t('progress.data.importError') })
     }
@@ -273,9 +280,11 @@ export function ProgressPage() {
   }
 
   function handleReset() {
-    reset()
+    const status = reset()
     setConfirmOpen(false)
-    setNotice({ kind: 'ok', text: t('progress.data.resetDone') })
+    if (status === 'ok') setNotice({ kind: 'ok', text: t('progress.data.resetDone') })
+    else if (status === 'backup-failed') setNotice({ kind: 'error', text: t('progress.data.backupError') })
+    else setNotice({ kind: 'error', text: t('progress.save.failedHint') })
   }
 
   const reviewText =

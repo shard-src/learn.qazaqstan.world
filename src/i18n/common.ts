@@ -39,6 +39,10 @@ export const common = {
     en: 'The page hit an error. Your progress is still in the browser: reload the page or download it as a file.',
   },
   'common.crash.reload': { ru: 'Перезагрузить', en: 'Reload' },
+  'common.crash.resetFailed': {
+    ru: 'Не удалось сбросить прогресс — попробуйте перезагрузить страницу.',
+    en: 'Could not reset progress — try reloading the page.',
+  },
   'common.back': { ru: 'Назад', en: 'Back' },
   'common.next': { ru: 'Дальше', en: 'Next' },
   'common.finish': { ru: 'Завершить', en: 'Finish' },

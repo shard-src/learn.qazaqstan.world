@@ -6,8 +6,10 @@ import { isLevelId, levelIndex } from './levels'
 import type { AppState, Course, GameState, Lang, LessonState, LevelId, LevelTestState, ThemeMode, WordState } from './types'
 
 export const STORE_KEY = 'kazakh-trainer-v1'
-/** Резервная копия: нераспознанное сохранение или прогресс перед импортом и сбросом. */
+/** Резервная копия: прогресс перед импортом и сбросом. */
 export const BACKUP_KEY = 'kazakh-trainer-v1-backup'
+/** Сырая строка нераспознанного сохранения: отдельный ключ, бэкап его не затирает. */
+export const UNRECOGNIZED_KEY = 'kazakh-trainer-v1-unrecognized'
 export const DAY = 86_400_000
 
 /** Интервалы повторения по уровням знания: 0 .. 6. */
@@ -27,7 +29,7 @@ const XP_BAD = 2
 const LESSON_BONUS = 50
 const DEFAULT_GOAL = 20
 /** Разумный диапазон цели дня: значения из файла и старого сохранения зажимаются в него. */
-export const GOAL_MIN = 5
+export const GOAL_MIN = 1
 export const GOAL_MAX = 200
 
 /** Новое пустое состояние; поля из overrides заменяют значения по умолчанию. */
@@ -258,6 +260,20 @@ export interface LoadResult {
   raw: string | null
 }
 
+/** Сырая строка сохранения → статус и состояние. */
+function snapshotFromRaw(text: string | null): LoadResult {
+  if (text === null || text === '') return { status: 'empty', state: blankState(), raw: null }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text) as unknown
+  } catch {
+    return { status: 'unrecognized', state: blankState(), raw: text }
+  }
+  const state = normalizeState(parsed)
+  if (!state) return { status: 'unrecognized', state: blankState(), raw: text }
+  return { status: 'ok', state, raw: text }
+}
+
 /**
  * Читает сохранение и сообщает его статус. Битый JSON и незнакомая версия дают
  * статус 'unrecognized' и blankState, а исходная строка возвращается в raw.
@@ -271,16 +287,7 @@ export function loadSnapshot(storage?: ReadStorage): LoadResult {
   } catch {
     return { status: 'empty', state: blankState(), raw: null }
   }
-  if (text === null || text === '') return { status: 'empty', state: blankState(), raw: null }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text) as unknown
-  } catch {
-    return { status: 'unrecognized', state: blankState(), raw: text }
-  }
-  const state = normalizeState(parsed)
-  if (!state) return { status: 'unrecognized', state: blankState(), raw: text }
-  return { status: 'ok', state, raw: text }
+  return snapshotFromRaw(text)
 }
 
 export function loadState(storage?: ReadStorage): AppState {
@@ -309,16 +316,45 @@ export function readBackup(storage?: ReadStorage): string | null {
   }
 }
 
+/** Сырая строка нераспознанного сохранения из отдельного ключа или null. */
+export function readUnrecognized(storage?: ReadStorage): string | null {
+  const store = storage ?? defaultStorage()
+  if (!store) return null
+  try {
+    return store.getItem(UNRECOGNIZED_KEY)
+  } catch {
+    return null
+  }
+}
+
 /**
- * Копирует нераспознанное сохранение в резервный ключ. Занятую копию не затирает:
- * возвращает true, только если запись сделана сейчас.
+ * Копирует сырое нераспознанное сохранение в отдельный ключ. Занятую другим сырьём
+ * копию не затирает: true — копия на месте (уже была или записана сейчас).
  */
-export function preserveRaw(raw: string, storage?: BackupStorage): boolean {
+export function preserveUnrecognized(raw: string, storage?: BackupStorage): boolean {
   const store = storage ?? defaultStorage()
   if (!store) return false
   try {
-    if (store.getItem(BACKUP_KEY) !== null) return false
-    store.setItem(BACKUP_KEY, raw)
+    const existing = store.getItem(UNRECOGNIZED_KEY)
+    if (existing === raw) return true
+    if (existing !== null) return false
+    store.setItem(UNRECOGNIZED_KEY, raw)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Гарантирует копию сырья в отдельном ключе перед явным действием пользователя
+ * (startOver, импорт, сброс): прежнюю чужую копию в ключе заменяет текущим сырьём.
+ */
+export function ensureUnrecognized(raw: string, storage?: BackupStorage): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  try {
+    if (store.getItem(UNRECOGNIZED_KEY) === raw) return true
+    store.setItem(UNRECOGNIZED_KEY, raw)
     return true
   } catch {
     return false
@@ -337,14 +373,20 @@ export function backupState(state: AppState, storage?: WriteStorage): boolean {
   }
 }
 
+export interface BootResult extends LoadResult {
+  /** Для нераспознанного сохранения: копия сырья лежит в отдельном ключе. */
+  rawSaved: boolean
+}
+
 /**
  * Загрузка при старте приложения: нераспознанное сохранение не перезаписывается,
- * а копируется в резервный ключ (если он ещё пуст).
+ * а его сырая строка копируется в отдельный ключ (занятая копия не затирается).
  */
-export function loadForBoot(storage?: BackupStorage): LoadResult {
+export function loadForBoot(storage?: BackupStorage): BootResult {
   const snapshot = loadSnapshot(storage)
-  if (snapshot.status === 'unrecognized' && snapshot.raw !== null) preserveRaw(snapshot.raw, storage)
-  return snapshot
+  const rawSaved =
+    snapshot.status === 'unrecognized' && snapshot.raw !== null ? preserveUnrecognized(snapshot.raw, storage) : false
+  return { ...snapshot, rawSaved }
 }
 
 /** Есть ли сохранение в хранилище. */
@@ -358,16 +400,232 @@ export function hasSavedState(storage?: ReadStorage): boolean {
   }
 }
 
-/** Сохраняет состояние; true — запись удалась. Ошибку хранилища не бросает. */
-export function saveState(state: AppState, storage?: WriteStorage): boolean {
+/** Пишет сырую строку в STORE_KEY; ошибку хранилища не бросает. */
+function writeRaw(raw: string, storage?: WriteStorage): boolean {
   const store = storage ?? defaultStorage()
   if (!store) return false
   try {
-    store.setItem(STORE_KEY, JSON.stringify(state))
+    store.setItem(STORE_KEY, raw)
     return true
   } catch {
     return false
   }
+}
+
+/** Сохраняет состояние; true — запись удалась. Ошибку хранилища не бросает. */
+export function saveState(state: AppState, storage?: WriteStorage): boolean {
+  return writeRaw(exportState(state), storage)
+}
+
+/** Вид действия пользователя над прогрессом. */
+export type ChangeKind = 'edit' | 'reset' | 'import' | 'startOver'
+
+/** Итог действия для интерфейса: записано, сохранено только в памяти или отменено. */
+export type ActionStatus = 'ok' | 'backup-failed' | 'save-failed'
+
+export interface ChangeInput {
+  kind: ChangeKind
+  /** Состояние в памяти этой вкладки. */
+  current: AppState
+  /** Сырая строка STORE_KEY, которую вкладка читала или писала последней (null — ключа не было). */
+  lastRaw: string | null
+  /** На экране нераспознанное сохранение: до startOver в STORE_KEY не пишем. */
+  unrecognized: boolean
+  /** Сырая строка нераспознанного сохранения (когда unrecognized). */
+  raw: string | null
+  /** Копия сырья уже лежит в отдельном ключе. */
+  rawSaved?: boolean
+  /** Преобразование состояния для edit. */
+  edit?: (base: AppState) => AppState
+  /** Разобранное состояние из файла для import. */
+  imported?: AppState
+  /** Хранилище; по умолчанию localStorage. */
+  storage?: BackupStorage
+}
+
+export interface ChangeOutcome {
+  state: AppState
+  lastRaw: string | null
+  unrecognized: boolean
+  raw: string | null
+  rawSaved: boolean
+  /** Состояние изменено (записано или только в памяти). */
+  changed: boolean
+  /** Запись в STORE_KEY удалась. */
+  saved: boolean
+  /** Запись в STORE_KEY не удалась. */
+  saveFailed: boolean
+  /** Итог резервной копии: null — не требовалась, false — создана, true — не создана. */
+  backupFailed: boolean | null
+  /** База взята из свежей ревизии STORE_KEY, записанной другой вкладкой. */
+  rebased: boolean
+}
+
+interface FreshBase {
+  state: AppState
+  raw: string | null
+  rebased: boolean
+  /** Свежая ревизия STORE_KEY оказалась нераспознанной. */
+  corrupted: string | null
+}
+
+/**
+ * Сверка ревизии перед записью: если STORE_KEY изменился с последнего чтения или записи
+ * этой вкладки, свежее значение становится базой (гонка двух вкладок не теряет правки).
+ */
+function freshBase(current: AppState, lastRaw: string | null, storage?: ReadStorage): FreshBase {
+  const store = storage ?? defaultStorage()
+  if (!store) return { state: current, raw: lastRaw, rebased: false, corrupted: null }
+  let raw: string | null
+  try {
+    raw = store.getItem(STORE_KEY)
+  } catch {
+    return { state: current, raw: lastRaw, rebased: false, corrupted: null }
+  }
+  if (raw === lastRaw) return { state: current, raw, rebased: false, corrupted: null }
+  const snapshot = snapshotFromRaw(raw)
+  if (snapshot.status === 'ok') return { state: snapshot.state, raw, rebased: true, corrupted: null }
+  if (snapshot.status === 'empty') {
+    return { state: { ...blankState(), lang: current.lang, theme: current.theme }, raw, rebased: true, corrupted: null }
+  }
+  return { state: current, raw, rebased: false, corrupted: raw }
+}
+
+/**
+ * Чистое решение «писать или не писать» и сверка ревизии для действия пользователя.
+ * Пока сохранение не распознано, edit меняет только состояние в памяти (STORE_KEY не трогаем).
+ * Деструктивные действия (reset, import, startOver) сначала сохраняют сырьё нераспознанного
+ * сохранения и резервную копию; при ошибке копии действие отменяется и данные не меняются.
+ */
+export function applyChange(input: ChangeInput): ChangeOutcome {
+  const { kind, current, lastRaw, edit, imported, storage } = input
+  const rawSaved = input.rawSaved === true
+  const base: ChangeOutcome = {
+    state: current,
+    lastRaw,
+    unrecognized: input.unrecognized,
+    raw: input.raw,
+    rawSaved,
+    changed: false,
+    saved: false,
+    saveFailed: false,
+    backupFailed: null,
+    rebased: false,
+  }
+
+  if (kind === 'edit') {
+    if (input.unrecognized) {
+      // B1: нераспознанное сохранение не перезаписываем до явного startOver.
+      return { ...base, state: edit ? edit(current) : current, changed: true }
+    }
+    const fresh = freshBase(current, lastRaw, storage)
+    if (fresh.corrupted !== null) {
+      // Другая вкладка записала нечитаемые данные: показываем их как нераспознанные и не пишем.
+      const saved = preserveUnrecognized(fresh.corrupted, storage)
+      return {
+        ...base,
+        state: edit ? edit(current) : current,
+        lastRaw: fresh.raw,
+        unrecognized: true,
+        raw: fresh.corrupted,
+        rawSaved: saved,
+        changed: true,
+      }
+    }
+    const next = edit ? edit(fresh.state) : fresh.state
+    const nextRaw = exportState(next)
+    const ok = writeRaw(nextRaw, storage)
+    return {
+      ...base,
+      state: next,
+      lastRaw: ok ? nextRaw : lastRaw,
+      changed: true,
+      saved: ok,
+      saveFailed: !ok,
+      rebased: fresh.rebased,
+    }
+  }
+
+  // Деструктивные действия: startOver, reset, import.
+  let workUnrecognized = input.unrecognized
+  let workRaw = input.raw
+  let workRawSaved = rawSaved
+
+  // Сырьё нераспознанного сохранения гарантированно сохраняем до перезаписи STORE_KEY.
+  if (workUnrecognized && workRaw !== null) {
+    if (!ensureUnrecognized(workRaw, storage)) {
+      return { ...base, backupFailed: true }
+    }
+    workRawSaved = true
+  }
+
+  const fresh = workUnrecognized
+    ? { state: current, raw: workRaw, rebased: false, corrupted: null }
+    : freshBase(current, lastRaw, storage)
+  if (fresh.corrupted !== null) {
+    // Другая вкладка успела записать нечитаемые данные — их сырьё тоже сохраняем.
+    if (!ensureUnrecognized(fresh.corrupted, storage)) {
+      return { ...base, backupFailed: true }
+    }
+    workUnrecognized = true
+    workRaw = fresh.corrupted
+    workRawSaved = true
+  }
+  const from = fresh.state
+
+  // S2: без резервной копии деструктивное действие не выполняем.
+  const needBackup = kind !== 'startOver' || !workUnrecognized
+  if (needBackup && !backupState(from, storage)) {
+    return { ...base, unrecognized: workUnrecognized, raw: workRaw, rawSaved: workRawSaved, backupFailed: true }
+  }
+
+  const next: AppState =
+    kind === 'import'
+      ? { ...(imported ?? blankState()), lang: from.lang, theme: from.theme }
+      : { ...blankState(), lang: from.lang, theme: from.theme }
+
+  const nextRaw = exportState(next)
+  const ok = writeRaw(nextRaw, storage)
+  if (!ok) {
+    // Запись не удалась: состояние остаётся в памяти, баннер предупредит; STORE_KEY не тронут.
+    return {
+      ...base,
+      state: next,
+      unrecognized: workUnrecognized,
+      raw: workRaw,
+      rawSaved: workRawSaved,
+      changed: true,
+      saveFailed: true,
+      backupFailed: needBackup ? false : null,
+    }
+  }
+  return {
+    ...base,
+    state: next,
+    lastRaw: nextRaw,
+    unrecognized: false,
+    raw: null,
+    rawSaved: workRawSaved,
+    changed: true,
+    saved: true,
+    backupFailed: needBackup ? false : null,
+    rebased: fresh.rebased,
+  }
+}
+
+/**
+ * Аварийный сброс для ErrorBoundary: валидное состояние уходит в бэкап, сырьё
+ * нераспознанного сохранения — в отдельный ключ; затем STORE_KEY становится пустым.
+ */
+export function resetStoredProgress(storage?: BackupStorage): boolean {
+  const snapshot = loadSnapshot(storage)
+  if (snapshot.status === 'unrecognized') {
+    if (snapshot.raw !== null && !ensureUnrecognized(snapshot.raw, storage)) return false
+    return saveState(blankState(), storage)
+  }
+  if (snapshot.status === 'ok' && !backupState(snapshot.state, storage)) return false
+  const { lang, theme } = snapshot.state
+  return saveState({ ...blankState(), lang, theme }, storage)
 }
 
 /** Локальная дата в виде YYYY-MM-DD. */

@@ -220,24 +220,44 @@ export const progress = {
     ru: 'Прогресс сброшен — можно начинать заново.',
     en: 'Progress reset — you can start again.',
   },
+  'progress.data.importTooLarge': {
+    ru: 'Файл больше 5 МБ — выберите файл прогресса поменьше.',
+    en: 'The file is larger than 5 MB — choose a smaller progress file.',
+  },
+  'progress.data.backupError': {
+    ru: 'Не удалось сохранить резервную копию — прогресс не изменён. Скачайте прогресс файлом, чтобы не потерять его.',
+    en: 'Could not save a backup — your progress was not changed. Download your progress as a file so you do not lose it.',
+  },
 
-  // Баннеры о сохранении: нераспознанное сохранение и ошибка записи в хранилище.
+  // Баннеры о сохранении: нераспознанное сохранение, провал бэкапа и ошибка записи в хранилище.
   'progress.save.unrecognizedTitle': {
     ru: 'Сохранение не распознано, прогресс не перезаписан',
     en: 'Saved data could not be read, progress was not overwritten',
   },
-  'progress.save.unrecognizedHint': {
-    ru: 'В браузере осталось сохранение неизвестного формата. Мы сохранили его копию и не стали перезаписывать. Скачайте резервную копию или начните заново.',
-    en: 'Browser storage holds a save in an unknown format. We kept a copy and did not overwrite it. Download the backup or start over.',
+  'progress.save.unrecognizedSavedHint': {
+    ru: 'В браузере осталось сохранение неизвестного формата. Мы сохранили его копию и не перезаписываем сохранение: до «Начать заново» прогресс живёт только в памяти. Скачайте резервную копию или начните заново.',
+    en: 'Browser storage holds a save in an unknown format. We kept a copy and are not overwriting the save: until you start over, progress lives only in memory. Download the backup or start over.',
+  },
+  'progress.save.unrecognizedNotSavedHint': {
+    ru: 'В браузере осталось сохранение неизвестного формата, но сохранить его копию в браузере не удалось. Скачайте резервную копию файлом. Сохранение не перезаписывается до «Начать заново».',
+    en: 'Browser storage holds a save in an unknown format, but its copy could not be kept in the browser. Download the backup as a file. The save is not overwritten until you start over.',
   },
   'progress.save.downloadBackup': { ru: 'Скачать резервную копию', en: 'Download backup' },
   'progress.save.startOver': { ru: 'Начать заново', en: 'Start over' },
   'progress.save.startOverTitle': { ru: 'Начать заново?', en: 'Start over?' },
   'progress.save.startOverDescription': {
-    ru: 'Нечитаемое сохранение будет заменено пустым прогрессом, а сохранение в браузере — перезаписано. Скачайте резервную копию заранее, если она нужна.',
-    en: 'The unreadable save will be replaced with empty progress and the browser save will be overwritten. Download the backup first if you need it.',
+    ru: 'Нечитаемое сохранение будет заменено пустым прогрессом, а сохранение в браузере — перезаписано. Копия нечитаемого сохранения останется в отдельном резервном ключе.',
+    en: 'The unreadable save will be replaced with empty progress and the browser save will be overwritten. A copy of the unreadable save stays in a separate backup key.',
   },
   'progress.save.startOverCancel': { ru: 'Отмена', en: 'Cancel' },
+  'progress.save.backupFailedTitle': {
+    ru: 'Резервная копия не создана — данные не изменены',
+    en: 'Backup was not created — your data is unchanged',
+  },
+  'progress.save.backupFailedHint': {
+    ru: 'Браузер не дал сохранить резервную копию перед этим действием, поэтому мы его отменили. Скачайте прогресс файлом, чтобы не потерять его.',
+    en: 'The browser could not save a backup before this action, so we cancelled it. Download your progress as a file so you do not lose it.',
+  },
   'progress.save.failedTitle': { ru: 'Прогресс не сохраняется', en: 'Progress is not being saved' },
   'progress.save.failedHint': {
     ru: 'Браузер не даёт записать прогресс: хранилище переполнено или недоступно. Скачайте прогресс файлом, чтобы не потерять его.',
