@@ -11,6 +11,15 @@ export const DATA_CACHE = 'kazakh-trainer-data-v1'
 /** Кэш статических страниц (SEO), открытых онлайн: офлайн они открываются из него. */
 export const PAGES_CACHE = 'kazakh-trainer-pages-v1'
 
+/**
+ * Кэш предзаписанной озвучки (public/audio/**): манифест и клипы. Отдельный от версии
+ * оболочки, чтобы клипы переживали обновления приложения; ограничен по числу клипов.
+ */
+export const AUDIO_CACHE = 'kazakh-trainer-audio-v1'
+
+/** Сколько клипов хранить в AUDIO_CACHE: при превышении вытесняются самые старые. */
+export const AUDIO_CACHE_LIMIT = 300
+
 /** Файл курса нужен для загрузки приложения — он в precache оболочки. */
 export const COURSE_FILE = 'data/course.json'
 
@@ -73,7 +82,7 @@ export function shellCacheName(version) {
 
 /**
  * Какие кэши удалить при активации новой версии: все прежние кэши оболочки,
- * кроме текущего. Кэш данных, кэш страниц и чужие кэши не трогаем.
+ * кроме текущего. Кэш данных, кэш страниц, кэш аудио и чужие кэши не трогаем.
  * @param {string[]} names
  * @param {string} currentShell
  * @returns {string[]}
@@ -85,10 +94,10 @@ export function selectCachesToDelete(names, currentShell) {
 /**
  * Классифицирует запрос для обработчика fetch:
  * 'non-get' — не GET, 'cross-origin' — чужой источник, 'navigation' — переход по адресу,
- * 'data' — файлы data/**, 'shell' — оболочка (assets/**, seo.css, файлы precache),
- * 'other' — остальное.
+ * 'data' — файлы data/**, 'audio' — предзаписанная озвучка audio/**, 'shell' — оболочка
+ * (assets/**, seo.css, файлы precache), 'other' — остальное.
  * @param {{ url: string, method?: string, mode?: string, scope: string, precache?: Set<string> | string[] }} input
- * @returns {'non-get' | 'cross-origin' | 'navigation' | 'data' | 'shell' | 'other'}
+ * @returns {'non-get' | 'cross-origin' | 'navigation' | 'data' | 'audio' | 'shell' | 'other'}
  */
 export function classifyRequest({ url, method = 'GET', mode = 'cors', scope, precache }) {
   if (String(method).toUpperCase() !== 'GET') return 'non-get'
@@ -107,6 +116,7 @@ export function classifyRequest({ url, method = 'GET', mode = 'cors', scope, pre
   const relative = target.pathname.slice(scopePath.length)
   if (relative === SEO_CSS_FILE) return 'shell'
   if (relative.startsWith('data/')) return 'data'
+  if (relative.startsWith('audio/')) return 'audio'
   if (relative.startsWith('assets/')) return 'shell'
   const known = precache instanceof Set ? precache : new Set(precache || [])
   if (known.has(relative)) return 'shell'
@@ -128,13 +138,26 @@ export function dataResponseKind(url) {
 }
 
 /**
+ * Ожидаемый тип ответа для audio/**: клипы — mp3 (audio/mpeg), манифест — JSON.
+ * @param {string} url
+ * @returns {'audio' | 'manifest'}
+ */
+export function audioResponseKind(url) {
+  try {
+    return new URL(url).pathname.toLowerCase().endsWith('.mp3') ? 'audio' : 'manifest'
+  } catch {
+    return 'audio'
+  }
+}
+
+/**
  * Можно ли сохранить ответ в кэш: только успешный ответ своего источника (basic)
  * и подходящего типа. Каптив-порталы отвечают 200 HTML на любой адрес — такой ответ
  * отдаём пользователю, но кэш им не портим.
  * kind: 'data' — JSON, 'markdown' — Markdown (грамматика), 'page' — HTML,
- * 'shell' — статика (не HTML).
+ * 'shell' — статика (не HTML), 'audio' — клип озвучки (audio/mpeg), 'manifest' — JSON.
  * @param {{ ok?: boolean, type?: string, contentType?: string | null } | null | undefined} meta
- * @param {'data' | 'markdown' | 'page' | 'shell'} kind
+ * @param {'data' | 'markdown' | 'page' | 'shell' | 'audio' | 'manifest'} kind
  * @returns {boolean}
  */
 export function shouldCacheResponse(meta, kind) {
@@ -145,10 +168,36 @@ export function shouldCacheResponse(meta, kind) {
     .trim()
     .toLowerCase()
   if (kind === 'data') return mime === 'application/json' || mime.endsWith('+json')
+  if (kind === 'manifest') return mime === 'application/json' || mime.endsWith('+json')
   if (kind === 'markdown') return mime === 'text/markdown' || mime === 'text/x-markdown' || mime === 'text/plain'
   if (kind === 'page') return mime === 'text/html' || mime === 'application/xhtml+xml'
   if (kind === 'shell') return mime !== 'text/html' && mime !== 'application/xhtml+xml'
+  if (kind === 'audio') return mime === 'audio/mpeg'
   return false
+}
+
+/**
+ * Какие ключи кэша аудио удалить, чтобы клипов осталось не больше limit:
+ * самые старые по порядку cache.keys(). Манифест (не .mp3) не вытесняется.
+ * @param {string[]} keys
+ * @param {number} [limit]
+ * @returns {string[]}
+ */
+export function selectAudioKeysToEvict(keys, limit = AUDIO_CACHE_LIMIT) {
+  if (!Array.isArray(keys)) return []
+  const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0
+  const clips = keys.filter((key) => isAudioClipUrl(key))
+  const excess = clips.length - cap
+  return excess > 0 ? clips.slice(0, excess) : []
+}
+
+/** Клип озвучки — путь оканчивается на .mp3 (манифест — JSON). */
+function isAudioClipUrl(url) {
+  try {
+    return new URL(url).pathname.toLowerCase().endsWith('.mp3')
+  } catch {
+    return String(url).toLowerCase().split('?')[0].endsWith('.mp3')
+  }
 }
 
 /**

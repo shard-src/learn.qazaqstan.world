@@ -3,10 +3,24 @@ import type { Lang } from '@/lib/types'
 /** Раздел «Настройки»: напоминания, резервная копия и восстановление прогресса. */
 export const settings = {
   'settings.lead': {
-    ru: 'Оформление, цель дня, напоминания и резервная копия прогресса.',
-    en: 'Appearance, daily goal, reminders and progress backup.',
+    ru: 'Оформление, цель дня, звук, напоминания и резервная копия прогресса.',
+    en: 'Appearance, daily goal, sound, reminders and progress backup.',
   },
   'settings.general.title': { ru: 'Основное', en: 'General' },
+
+  'settings.sound.title': { ru: 'Звук', en: 'Sound' },
+  'settings.sound.lead': {
+    ru: 'Озвучка слов и примеров записана заранее, поэтому работает в любом браузере. Если звук выключить, кнопки озвучки скрываются.',
+    en: 'Word and example audio is pre-recorded, so it works in any browser. When sound is off, the audio buttons are hidden.',
+  },
+  'settings.sound.enabled': { ru: 'Озвучка', en: 'Audio playback' },
+  'settings.sound.enabledHint': {
+    ru: 'Кнопки озвучки у слов, примеров и заданий.',
+    en: 'Audio buttons next to words, examples and tasks.',
+  },
+  'settings.sound.rate': { ru: 'Скорость озвучки', en: 'Playback speed' },
+  'settings.sound.rate.normal': { ru: '1×', en: '1×' },
+  'settings.sound.rate.slow': { ru: '0,8×', en: '0.8×' },
 
   'settings.reminders.title': { ru: 'Напоминания', en: 'Reminders' },
   'settings.reminders.lead': {

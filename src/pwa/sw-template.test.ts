@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { PAGES_CACHE, buildServiceWorkerScript, shellCacheName } from './sw-core.js'
+import { AUDIO_CACHE, AUDIO_CACHE_LIMIT, PAGES_CACHE, buildServiceWorkerScript, shellCacheName } from './sw-core.js'
 
 const SCOPE = 'https://learn.example/sub/'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -89,6 +89,7 @@ function contentTypeFor(url: string): string {
   if (url.endsWith('.json') || url.endsWith('.webmanifest')) return 'application/json'
   if (url.endsWith('.svg')) return 'image/svg+xml'
   if (url.endsWith('.png')) return 'image/png'
+  if (url.endsWith('.mp3')) return 'audio/mpeg'
   return 'application/octet-stream'
 }
 
@@ -128,6 +129,13 @@ function createSw(options: SwHarnessOptions = {}) {
           const response = await fetchUrl(request.url)
           if (!response.ok) throw new TypeError('Failed to fetch')
           store.set(request.url, response)
+        },
+        async keys() {
+          return [...store.keys()].map((url) => new FakeRequest(url))
+        },
+        async delete(url: string | { url: string }) {
+          const key = typeof url === 'string' ? url : url.url
+          return store.delete(key)
         },
       }
     },
@@ -359,6 +367,92 @@ describe('шаблон service worker: установка, навигация и
     expect(current?.get(SCOPE + 'index.html')?.body).toBe('<html>old</html>')
     expect(current?.get(SCOPE + 'assets/app.js')?.body).toBe('app')
     expect(sw.cacheMap.has(shellCacheName('old'))).toBe(false)
+  })
+})
+
+describe('шаблон service worker: кэш аудио', () => {
+  const manifestUrl = SCOPE + 'audio/manifest.json'
+  const clipUrl = SCOPE + 'audio/animals/b0dc8829a7.mp3'
+
+  it('манифест: сначала сеть, онлайн обновляет копию, офлайн отдаёт её из кэша', async () => {
+    const sw = createSw({ precache: ['index.html'] })
+    await sw.install()
+    let body = '{"version":1,"words":{"animals:акула":{"w":"b0dc8829a7.mp3","e":"d7cb8fcf04.mp3"}}}'
+    sw.setFetch((url) => new FakeResponse(url === manifestUrl ? body : 'ok', { status: 200, contentType: contentTypeFor(url) }))
+    const online = await sw.fetchAsset(manifestUrl)
+    expect(online.status).toBe(200)
+    expect(online.body).toBe(body)
+    expect(sw.cacheMap.get(AUDIO_CACHE)?.get(manifestUrl)?.body).toBe(body)
+
+    // Новый манифест онлайн подхватывается и заменяет копию в кэше.
+    body = '{"version":1,"words":{}}'
+    const updated = await sw.fetchAsset(manifestUrl)
+    expect(updated.body).toBe(body)
+    expect(sw.cacheMap.get(AUDIO_CACHE)?.get(manifestUrl)?.body).toBe(body)
+
+    // Офлайн — копия из кэша.
+    sw.setFetch(() => {
+      throw new TypeError('offline')
+    })
+    const offline = await sw.fetchAsset(manifestUrl)
+    expect(offline.status).toBe(200)
+    expect(offline.body).toBe(body)
+  })
+
+  it('клип .mp3: сначала кэш, повторный запрос офлайн отдаётся без сети', async () => {
+    const sw = createSw({ precache: ['index.html'] })
+    await sw.install()
+    const calls: string[] = []
+    sw.setFetch((url) => {
+      calls.push(url)
+      return new FakeResponse('mp3-bytes', { status: 200, contentType: contentTypeFor(url) })
+    })
+    const first = await sw.fetchAsset(clipUrl)
+    expect(first.status).toBe(200)
+    expect(first.body).toBe('mp3-bytes')
+    expect(calls).toEqual([clipUrl])
+    expect(sw.cacheMap.get(AUDIO_CACHE)?.has(clipUrl)).toBe(true)
+
+    sw.setFetch(() => {
+      throw new TypeError('offline')
+    })
+    const again = await sw.fetchAsset(clipUrl)
+    expect(again.status).toBe(200)
+    expect(again.body).toBe('mp3-bytes')
+  })
+
+  it('404 и HTML вместо mp3 в кэш аудио не попадают', async () => {
+    const sw = createSw({ precache: ['index.html'] })
+    await sw.install()
+    sw.setFetch(() => new FakeResponse('<html>404</html>', { status: 404, contentType: 'text/html' }))
+    const missing = await sw.fetchAsset(clipUrl)
+    expect(missing.status).toBe(404)
+    expect(sw.cacheMap.get(AUDIO_CACHE)?.has(clipUrl) ?? false).toBe(false)
+
+    sw.setFetch(() => new FakeResponse('<html>captive</html>', { status: 200, contentType: 'text/html' }))
+    const captive = await sw.fetchAsset(clipUrl)
+    expect(captive.status).toBe(200)
+    expect(sw.cacheMap.get(AUDIO_CACHE)?.has(clipUrl) ?? false).toBe(false)
+  })
+
+  it('сверх лимита вытесняются самые старые клипы, манифест остаётся', async () => {
+    const sw = createSw({ precache: ['index.html'] })
+    await sw.install()
+    const store = new Map<string, FakeResponse>()
+    sw.cacheMap.set(AUDIO_CACHE, store)
+    store.set(manifestUrl, new FakeResponse('{"version":1,"words":{}}', { status: 200, contentType: 'application/json' }))
+    for (let i = 0; i < AUDIO_CACHE_LIMIT; i++) {
+      store.set(SCOPE + 'audio/animals/old' + i + '.mp3', new FakeResponse('old', { status: 200, contentType: 'audio/mpeg' }))
+    }
+    sw.setFetch((url) => new FakeResponse('new', { status: 200, contentType: contentTypeFor(url) }))
+    const fresh = SCOPE + 'audio/animals/new.mp3'
+    const response = await sw.fetchAsset(fresh)
+    expect(response.body).toBe('new')
+    expect(store.has(fresh)).toBe(true)
+    expect(store.has(SCOPE + 'audio/animals/old0.mp3')).toBe(false)
+    expect(store.has(SCOPE + 'audio/animals/old1.mp3')).toBe(true)
+    expect(store.has(manifestUrl)).toBe(true)
+    expect([...store.keys()].filter((key) => key.endsWith('.mp3'))).toHaveLength(AUDIO_CACHE_LIMIT)
   })
 })
 

@@ -69,6 +69,17 @@ describe('кнопка озвучки: доступное имя из содер
     // Подпись интерфейса не помечена lang="kk" — размечен только казахский текст.
     expect(inner.match(/lang="kk"/g)).toHaveLength(1)
   })
+
+  it('новые пропсы wordId и kind не меняют доступное имя и разметку', () => {
+    const html = renderToStaticMarkup(
+      h(I18nProvider, { lang: 'ru', children: h(SpeakButton, { text: 'әке', wordId: 'family:әке', kind: 'e' }) }),
+    )
+    const { attrs, inner } = buttonOf(html)
+    expect(attrs).not.toContain('aria-label')
+    expect(attrs).toContain('title="Прослушать"')
+    expect(inner).toContain('<span lang="kk">әке</span>')
+    expect(textOf(inner)).toBe('Прослушать: әке')
+  })
 })
 
 function sources(dir: string): string[] {
@@ -87,35 +98,52 @@ describe('кнопка озвучки: разметка и места испол
     expect(src).not.toContain('aria-label')
     expect(src).toContain('<Volume2 className="size-4" aria-hidden="true" />')
     expect(src).toMatch(/<span className="sr-only">\s*\{t\('common\.speak'\)\}: <span lang="kk">\{text\}<\/span>\s*<\/span>/)
+    // Высота на сенсорных поднимается глобальным правилом до 44 px, ширина — pointer-coarse:min-w-touch.
+    expect(src).toContain('pointer-coarse:min-w-touch')
   })
 
-  it('все места использования передают казахский текст (8 вызовов)', () => {
-    const usages: Array<{ file: string; text: string }> = []
+  it('все места использования передают казахский текст (10 вызовов)', () => {
+    const usages: Array<{ file: string; text: string; tag: string }> = []
     for (const file of sources(SRC)) {
       const src = readFileSync(file, 'utf8')
-      const re = /<SpeakButton\b[^>]*\btext=\{([^}]+)\}/g
+      const re = /<SpeakButton\b[^>]*?\/>/g
       let m: RegExpExecArray | null
       while ((m = re.exec(src))) {
-        usages.push({ file: relative(SRC, file).replace(/\\/g, '/'), text: (m[1] ?? '').trim() })
+        const tag = m[0]
+        const text = /\btext=\{([^}]+)\}/.exec(tag)?.[1]?.trim() ?? ''
+        usages.push({ file: relative(SRC, file).replace(/\\/g, '/'), text, tag })
       }
     }
-    expect(usages).toHaveLength(8)
+    expect(usages).toHaveLength(10)
     const kazakhFields = new Set(['word.kk', 'word.ex', 'line.kk', 'speak', 'question.word.kk', 'option.kk'])
     for (const u of usages) {
       expect(kazakhFields.has(u.text), u.file + ': SpeakButton text={' + u.text + '}').toBe(true)
     }
-    expect(usages.filter((u) => u.text === 'word.ex').map((u) => u.file).sort()).toEqual([
-      'components/dict/WordItem.tsx',
-      'pages/Session.tsx',
+    const byFile = (file: string) => usages.filter((u) => u.file === file)
+    // Словарь: слово и пример передают id слова и вид клипа.
+    expect(byFile('components/dict/WordItem.tsx').map((u) => u.tag)).toEqual([
+      '<SpeakButton text={word.kk} wordId={word.id} kind="w" />',
+      '<SpeakButton text={word.ex} wordId={word.id} kind="e" />',
     ])
-    // «Скорость» озвучивает казахский вопрос и казахские варианты ответа.
-    expect(usages.filter((u) => u.file === 'components/games/SpeedGame.tsx').map((u) => u.text).sort()).toEqual([
-      'option.kk',
-      'question.word.kk',
+    // Вступление к уроку: слово — клип слова, тач-цель 44 px из className.
+    expect(byFile('components/LessonIntro.tsx').map((u) => u.tag)).toEqual([
+      '<SpeakButton text={word.kk} wordId={word.id} kind="w" className="min-h-11 min-w-11" />',
     ])
-    // Options в Session получает speak только для казахского word.kk (вопрос «переведи на казахский» — без озвучки).
+    // «Скорость» озвучивает казахский вопрос и казахские варианты ответа — клипами слов.
+    expect(byFile('components/games/SpeedGame.tsx').map((u) => u.tag)).toEqual([
+      '<SpeakButton text={question.word.kk} wordId={question.word.id} kind="w" className="min-h-11 min-w-11" />',
+      '<SpeakButton text={option.kk} wordId={option.id} kind="w" className="min-h-11 min-w-11" />',
+    ])
+    // Session: карточка слова (слово и пример), вариант (speak), перевод примера, итог (line.kk).
+    expect(byFile('pages/Session.tsx').map((u) => u.text)).toEqual(['word.kk', 'word.ex', 'speak', 'word.ex', 'line.kk'])
+    const exampleTags = usages.filter((u) => u.text === 'word.ex')
+    expect(exampleTags).toHaveLength(3)
+    for (const u of exampleTags) expect(u.tag, u.file).toContain('wordId={word.id} kind="e"')
+    // Options в Session получает speak и speakId только для казахского word.kk (вопрос «переведи на казахский» — без озвучки).
     const session = readFileSync(join(SRC, 'pages', 'Session.tsx'), 'utf8')
     const speaks = [...session.matchAll(/\bspeak=\{([^}]+)\}/g)].map((m) => (m[1] ?? '').trim())
     expect(speaks).toEqual(['toKk ? undefined : word.kk'])
+    const speakIds = [...session.matchAll(/\bspeakId=\{([^}]+)\}/g)].map((m) => (m[1] ?? '').trim())
+    expect(speakIds).toEqual(['toKk ? undefined : word.id'])
   })
 })

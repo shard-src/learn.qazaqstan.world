@@ -170,7 +170,7 @@ export function SpeedGame({ words, lang, rounds, onFinish, onScore }: GameProps)
         >
           {question.toKk ? question.word[lang].w : question.word.kk}
         </p>
-        {question.toKk ? null : <SpeakButton text={question.word.kk} className="min-h-11 min-w-11" />}
+        {question.toKk ? null : <SpeakButton text={question.word.kk} wordId={question.word.id} kind="w" className="min-h-11 min-w-11" />}
       </div>
 
       <div data-options className="grid gap-3 sm:grid-cols-2">
@@ -192,7 +192,7 @@ export function SpeedGame({ words, lang, rounds, onFinish, onScore }: GameProps)
                 </span>
                 <span className="min-w-0 flex-1">{optionText(option)}</span>
               </button>
-              {question.toKk ? <SpeakButton text={option.kk} className="min-h-11 min-w-11" /> : null}
+              {question.toKk ? <SpeakButton text={option.kk} wordId={option.id} kind="w" className="min-h-11 min-w-11" /> : null}
             </div>
           )
         })}

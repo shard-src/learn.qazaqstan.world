@@ -147,7 +147,7 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
                   — {word[lang].ex}
                 </p>
               </div>
-              <SpeakButton text={word.kk} className="min-h-11 min-w-11" />
+              <SpeakButton text={word.kk} wordId={word.id} kind="w" className="min-h-11 min-w-11" />
             </li>
           ))}
         </ul>

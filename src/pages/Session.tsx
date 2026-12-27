@@ -2,6 +2,7 @@ import { ArrowLeft, BookOpen, Check, ChevronDown, Flame, ListOrdered, Volume2, X
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
+import { hasAudioClips, loadAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -172,7 +173,9 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     if (!spec) return null
     const dicts = dataClient.explainDictionaries(signal)
     const content = spec.catId === 'all' ? dataClient.allCategories(signal) : dataClient.category(spec.catId, signal)
-    const [d, c] = await Promise.all([dicts, content])
+    // Манифест озвучки ждём вместе с данными (одна попытка на сессию, ошибка → null): от него
+    // зависит, будут ли задания «на слух» — клипы работают и без системного голоса.
+    const [d, c] = await Promise.all([dicts, content, loadAudioManifest()])
     return { ...d, content: c }
   }, [spec?.kind, spec?.catId, spec?.lessonIndex, spec?.mode])
 
@@ -190,10 +193,13 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     return t(`practice.mode.${spec.mode}`)
   }, [spec, course, lang, t])
 
+  // Аудирование доступно, если есть системный голос или предзаписанные клипы в манифесте.
+  const { manifest: audioManifest } = useAudioManifest()
+  const hasClips = hasAudioClips(audioManifest)
   // Свежие значения читаем из ref, чтобы смена языка, прогресса или голоса не пересоздавала занятие.
-  const latest = useRef({ state, title, listen: !!voice })
+  const latest = useRef({ state, title, listen: !!voice || hasClips })
   useEffect(() => {
-    latest.current = { state, title, listen: !!voice }
+    latest.current = { state, title, listen: !!voice || hasClips }
   })
 
   // Восстановить занятие из черновика: задания, позиция, счётчики и результаты возвращаются как были.
@@ -1205,7 +1211,7 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6">
-      <div className="flip w-full" data-flipped={flipped ? 'true' : 'false'}>
+      <div className="flip relative w-full" data-flipped={flipped ? 'true' : 'false'}>
         <button
           type="button"
           className="flip-inner w-full text-left"
@@ -1241,6 +1247,11 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
             <span className="text-muted-foreground">{word[lang].ex}</span>
           </span>
         </button>
+        {/* Озвучка слова и примера — над карточкой, вне кнопки переворота: клик не переворачивает карточку. */}
+        <div className="absolute top-3 right-3 flex items-center gap-1">
+          <SpeakButton text={word.kk} wordId={word.id} kind="w" />
+          <SpeakButton text={word.ex} wordId={word.id} kind="e" />
+        </div>
       </div>
 
       {checked ? (
@@ -1306,6 +1317,8 @@ function Options({
   checked,
   onPick,
   speak,
+  speakId,
+  speakKind = 'w',
 }: {
   /** Вопрос над вариантами; без него остаются только варианты. */
   prompt?: string
@@ -1320,13 +1333,17 @@ function Options({
   checked: boolean
   onPick: (index: number) => void
   speak?: string
+  /** id слова для предзаписанного клипа; без него — только системный голос. */
+  speakId?: string
+  /** w — слово, e — пример. */
+  speakKind?: 'w' | 'e'
 }) {
   return (
     <div className="flex flex-col gap-5">
       {prompt ? (
         <div className="flex items-start gap-2">
           <p className={cn('min-w-0 break-words text-title', promptKk && 'kk')} lang={promptKk ? 'kk' : undefined}>{prompt}</p>
-          {speak ? <SpeakButton text={speak} /> : null}
+          {speak ? <SpeakButton text={speak} wordId={speakId} kind={speakKind} /> : null}
         </div>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -1387,6 +1404,8 @@ function ChoiceView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }:
         checked={checked}
         onPick={pick}
         speak={toKk ? undefined : word.kk}
+        speakId={toKk ? undefined : word.id}
+        speakKind="w"
       />
       {checked ? (
         <>
@@ -1748,7 +1767,7 @@ function TranslateView({
       <p className="text-caption text-muted-foreground">{t('lesson.translate.prompt')}</p>
       <div className="flex items-start gap-2">
         <p className="kk min-w-0 break-words text-title" lang="kk">{word.ex}</p>
-        <SpeakButton text={word.ex} />
+        <SpeakButton text={word.ex} wordId={word.id} kind="e" />
       </div>
       <Options
         options={task.options.map((w) => w[lang].ex)}
@@ -1795,11 +1814,16 @@ function ListenView({
   const [picked, setPicked] = useState<number | null>(null)
   const [explanation, setExplanation] = useState<AnswerExplanation | null>(null)
   const word = task.word
+  const { manifest, settled } = useAudioManifest(word.id)
+  const clip = resolveClipUrl(manifest, word.id, 'w')
+  const canPlay = Boolean(clip || voice)
 
-  // Произносим слово при появлении задания; если браузер ждёт жеста, рядом есть кнопка.
+  // Произносим слово при появлении задания: предзаписанный клип, а без него — системный голос.
+  // Если браузер ждёт жеста, рядом есть кнопка; подсказка «голоса нет» — только без клипа и голоса.
   useEffect(() => {
-    if (voice) speak(word.kk, voice)
-  }, [voice, word.kk])
+    if (clip) playAudioClip(clip)
+    else if (voice) speak(word.kk, voice)
+  }, [clip, voice, word.kk])
 
   const pick = (i: number) => {
     if (checked) return
@@ -1810,23 +1834,24 @@ function ListenView({
   }
 
   const play = () => {
-    if (voice) speak(word.kk, voice)
+    if (clip) playAudioClip(clip)
+    else if (voice) speak(word.kk, voice)
   }
 
   return (
     <div className="flex flex-col gap-6">
       <p className="text-caption text-muted-foreground">{t('lesson.listen.prompt')}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" data-autofocus disabled={!voice} onClick={play}>
+        <Button variant="outline" data-autofocus disabled={!canPlay} onClick={play}>
           <Volume2 className="size-4" aria-hidden="true" />
           {checked ? t('lesson.listen.again') : t('lesson.listen.play')}
         </Button>
-        {voice ? null : (
+        {settled && !canPlay ? (
           <>
             <span className="kk text-title" lang="kk">{word.kk}</span>
             <span className="text-caption text-muted-foreground">{t('lesson.listen.noVoice')}</span>
           </>
-        )}
+        ) : null}
       </div>
       <Options
         options={task.options.map((w) => w[lang].w)}

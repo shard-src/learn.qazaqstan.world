@@ -70,7 +70,7 @@ React 19, TypeScript 7, Vite 8, Tailwind CSS 4, shadcn/ui (Radix), шрифт On
 
 ## Важно
 
-Казахские тексты, примеры и переводы подготовлены с помощью ИИ и не проверены носителем языка. Привязка тем и разделов грамматики к уровням — методическое решение проекта, а не официальная разметка КАЗТЕСТ; порог 70 % в тесте — тоже правило тренажёра. Озвучка использует голоса браузера: казахский голос (`kk-KZ`) есть не во всех браузерах.
+Казахские тексты, примеры и переводы подготовлены с помощью ИИ и не проверены носителем языка. Привязка тем и разделов грамматики к уровням — методическое решение проекта, а не официальная разметка КАЗТЕСТ; порог 70 % в тесте — тоже правило тренажёра. Озвучка слов и примеров — предзаписанные клипы (голос ИИ), поэтому кнопки работают в любом браузере; если клипов нет, остаётся запасной вариант — казахский голос браузера (`kk-KZ`), который есть не во всех браузерах.
 
 ---
 
@@ -97,4 +97,4 @@ Deployment: the included GitHub Actions workflow runs the type check and tests, 
 
 The build also generates static SEO pages for grammar sections and cheat sheets (`/grammar/<id>/`, `/cheats/<id>/`, `/grammar/`, `/cheats/` and their `/en/` versions) plus `dist/sitemap.xml`; see `scripts/build-seo.mjs`.
 
-Note: Kazakh texts and translations were prepared with AI and have not been verified by a native speaker. Mapping topics and grammar sections to levels is a methodological decision of the project, not an official КАЗТЕСТ classification; the 70 % pass mark is a trainer rule as well. Speech uses browser voices; a Kazakh voice (`kk-KZ`) is not available in every browser.
+Note: Kazakh texts and translations were prepared with AI and have not been verified by a native speaker. Mapping topics and grammar sections to levels is a methodological decision of the project, not an official КАЗТЕСТ classification; the 70 % pass mark is a trainer rule as well. Word and example audio comes from pre-recorded clips (an AI voice), so the buttons work in any browser; if the clips are unavailable, the browser Kazakh voice (`kk-KZ`) is used as a fallback, and it is not available in every browser.

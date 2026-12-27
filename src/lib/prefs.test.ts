@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { GOAL_OPTIONS, goalOptions, readSkipIntro, saveSkipIntro, SKIP_INTRO_KEY } from './prefs'
+import {
+  GOAL_OPTIONS,
+  goalOptions,
+  readSkipIntro,
+  readSoundEnabled,
+  readSoundRate,
+  saveSkipIntro,
+  saveSoundEnabled,
+  saveSoundRate,
+  SKIP_INTRO_KEY,
+  SOUND_KEY,
+  SOUND_RATE_KEY,
+} from './prefs'
 
 /** Подставное хранилище в памяти. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -41,6 +53,56 @@ describe('prefs: «не показывать вступление»', () => {
     expect(readSkipIntro(broken)).toBe(true)
     expect(() => saveSkipIntro(false, broken)).not.toThrow()
     expect(() => saveSkipIntro(false, null)).not.toThrow()
+  })
+})
+
+describe('prefs: настройки звука', () => {
+  it('по умолчанию озвучка включена, скорость 1×', () => {
+    expect(readSoundEnabled(memoryStorage())).toBe(true)
+    expect(readSoundEnabled(null)).toBe(true)
+    expect(readSoundRate(memoryStorage())).toBe(1)
+    expect(readSoundRate(null)).toBe(1)
+  })
+
+  it('включение и скорость запоминаются в localStorage и читаются обратно', () => {
+    const storage = memoryStorage()
+    saveSoundEnabled(false, storage)
+    expect(storage.data.get(SOUND_KEY)).toBe('0')
+    expect(readSoundEnabled(storage)).toBe(false)
+    saveSoundEnabled(true, storage)
+    expect(storage.data.get(SOUND_KEY)).toBe('1')
+    expect(readSoundEnabled(storage)).toBe(true)
+    saveSoundRate(0.8, storage)
+    expect(storage.data.get(SOUND_RATE_KEY)).toBe('0.8')
+    expect(readSoundRate(storage)).toBe(0.8)
+    saveSoundRate(1, storage)
+    expect(storage.data.get(SOUND_RATE_KEY)).toBe('1')
+    expect(readSoundRate(storage)).toBe(1)
+  })
+
+  it('неверные значения в хранилище дают значения по умолчанию', () => {
+    expect(readSoundEnabled(memoryStorage({ [SOUND_KEY]: 'нет' }))).toBe(true)
+    expect(readSoundEnabled(memoryStorage({ [SOUND_KEY]: '' }))).toBe(true)
+    expect(readSoundRate(memoryStorage({ [SOUND_RATE_KEY]: '2' }))).toBe(1)
+    expect(readSoundRate(memoryStorage({ [SOUND_RATE_KEY]: '0.5' }))).toBe(1)
+    expect(readSoundRate(memoryStorage({ [SOUND_RATE_KEY]: '' }))).toBe(1)
+  })
+
+  it('недоступное или бросающее хранилище не ломает чтение и запись', () => {
+    const broken = {
+      getItem: () => {
+        throw new Error('denied')
+      },
+      setItem: () => {
+        throw new Error('denied')
+      },
+    }
+    expect(readSoundEnabled(broken)).toBe(true)
+    expect(readSoundRate(broken)).toBe(1)
+    expect(() => saveSoundEnabled(false, broken)).not.toThrow()
+    expect(() => saveSoundRate(0.8, broken)).not.toThrow()
+    expect(() => saveSoundEnabled(false, null)).not.toThrow()
+    expect(() => saveSoundRate(0.8, null)).not.toThrow()
   })
 })
 
