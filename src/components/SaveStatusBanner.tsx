@@ -37,7 +37,7 @@ export function SaveStatusBanner() {
   }
 
   return (
-    <div className="sticky top-0 z-40 border-b border-destructive/30 bg-danger-soft px-4 py-2.5 text-sm" role="alert">
+    <div className="sticky top-0 z-40 border-b border-destructive/30 bg-danger-soft px-4 py-2.5 text-sm print-hide" role="alert">
       <div className="mx-auto flex max-w-6xl flex-col gap-2">
         {unrecognized ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

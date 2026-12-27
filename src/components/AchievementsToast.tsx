@@ -61,7 +61,7 @@ export function AchievementsToast() {
       role="status"
       aria-live="polite"
       style={{ top }}
-      className="pointer-events-none fixed right-4 left-4 z-40 flex justify-end motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2 sm:left-auto sm:max-w-xs"
+      className="pointer-events-none fixed right-4 left-4 z-40 flex justify-end motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2 sm:left-auto sm:max-w-xs print-hide"
     >
       <div className="clay flex w-full items-start gap-3 rounded-xl p-3 shadow-md">
         <span
