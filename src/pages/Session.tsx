@@ -1,5 +1,6 @@
-import { ArrowLeft, BookOpen, Check, ChevronDown, Flame, ListOrdered, Volume2, X } from 'lucide-react'
+import { ArrowLeft, Bell, BookOpen, Check, ChevronDown, Flame, ListOrdered, Trophy, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
+import { ACHIEVEMENTS, collectNewAchievements, type AchievementId } from '@/lib/achievements'
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
 import { hasAudioClips, waitForAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
@@ -8,6 +9,7 @@ import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link, navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
+import { SUMMARY_OPEN_EVENT } from '@/components/AchievementsToast'
 import { Blocks, type BlockItem } from '@/components/Blocks'
 import { AnswerHint, ExplainPanel, FeedbackPanel, explainPanelSummary, type Explanation } from '@/components/ExplainPanel'
 import { GrammarSheet } from '@/components/GrammarSheet'
@@ -60,6 +62,7 @@ import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
 import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages } from './session/repeat'
 import { levelMixPool } from './session/level'
+import { summaryActions } from './session-summary'
 
 type Explainer = ReturnType<typeof createExplainer>
 type EndingsDict = Pick<Endings, 'groups'>
@@ -2018,6 +2021,9 @@ function MatchView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: 
 /** Сколько строк со словами для повторения показываем в итоге. */
 const REVIEW_LIMIT = 8
 
+/** Сколько новых достижений показываем в карточке итога: остальные сворачиваются в «и ещё N». */
+const SUMMARY_ACHIEVEMENTS_LIMIT = 3
+
 /** Что показывать в итоге по ошибочному заданию: казахский текст и перевод. */
 function mistakeLine(task: Task, lang: Lang): { kk: string; text: string } | null {
   switch (task.kind) {
@@ -2060,6 +2066,14 @@ function Summary({
   const { lang, t, plural } = useI18n()
   const { state } = useStore()
   const [now] = useState(() => Date.now())
+  // На итоге новые достижения показывает сама карточка: плашка поверх результата перекрывала бы
+  // данные и кнопки, поэтому здесь же забираем их из журнала объявленных и гасим плашку.
+  const [freshAchievements, setFreshAchievements] = useState<AchievementId[]>([])
+  useEffect(() => {
+    window.dispatchEvent(new Event(SUMMARY_OPEN_EVENT))
+    const fresh = collectNewAchievements(state)
+    if (fresh.length > 0) setFreshAchievements(fresh)
+  }, [state])
   const total = session.tasks.length
   // XP итога — только этот сеанс: ответы по стоимости store.ts плюс бонус за первое прохождение урока.
   // Правки XP из другой вкладки (общий state.xp) на итог больше не влияют.
@@ -2072,7 +2086,6 @@ function Summary({
   const over = today > goal
   const seconds = Math.max(0, Math.round((now - session.startedAt) / 1000))
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-  const hasNextLesson = spec.kind === 'lesson' && spec.number < course.lessonsPerCategory
   const quickMinutes = estimateMinutes(QUICK_MAX_TASKS)
   // Разбивка по этапам — это план урока; у тренировки (в том числе «Тренировки дня») этапов урока нет.
   const stages = (spec.kind === 'lesson' ? planOf(session.tasks) : []).map((item) => {
@@ -2113,7 +2126,7 @@ function Summary({
           : t('lesson.empty')
     const hint = isWeak ? t('practice.weak.emptyHint', { n: quickMinutes }) : isQuick ? t('practice.quick.emptyHint') : null
     return (
-      <section className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-10">
+      <section data-lesson-summary="" className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-10">
         <h1 className="max-w-[55ch] text-title">{heading}</h1>
         {hint ? <p className="max-w-[55ch] text-muted-foreground">{hint}</p> : null}
         <div className="flex flex-wrap items-center justify-center gap-3">
@@ -2136,8 +2149,17 @@ function Summary({
     )
   }
 
+  // Главный шаг итога: следующий урок или тема, ещё один заход тренировки либо возврат.
+  const actions = summaryActions(spec, course, { noNewTasks })
+  const primary = actions.primary
+  const freshItems = ACHIEVEMENTS.filter((item) => freshAchievements.includes(item.id))
+  const shownAchievements = freshItems.slice(0, SUMMARY_ACHIEVEMENTS_LIMIT)
+
   return (
-    <section className="clay clay-raised my-auto flex flex-col items-center gap-6 p-6 text-center sm:p-10">
+    <section
+      data-lesson-summary=""
+      className="clay clay-raised my-auto flex w-full flex-col items-center gap-6 p-6 text-center sm:p-10"
+    >
       <Ring
         value={session.pct}
         max={100}
@@ -2163,6 +2185,74 @@ function Summary({
         <StatTile className="items-center text-center" value={`${session.ok} / ${total}`} label={t('lesson.summary.correct')} />
         <StatTile className="items-center text-center" value={`+${xp}`} label={t('lesson.summary.xp')} />
         <StatTile className="items-center text-center" value={time} label={t('lesson.summary.time')} />
+      </div>
+
+      {shownAchievements.length > 0 ? (
+        <div
+          data-summary-achievements=""
+          role="status"
+          className="flex w-full max-w-md flex-col items-center gap-1 rounded-md bg-gold-soft p-3"
+        >
+          <p className="flex items-center gap-1.5 text-caption font-medium text-gold">
+            <Trophy className="size-4" aria-hidden="true" />
+            {freshItems.length > 1 ? t('lesson.summary.achievements') : t('achievements.toast.title')}
+          </p>
+          <ul className="flex min-w-0 flex-col gap-0.5">
+            {shownAchievements.map((item) => (
+              <li key={item.id} className="break-words text-label font-semibold">
+                {t(item.titleKey)}
+              </li>
+            ))}
+          </ul>
+          {freshItems.length > shownAchievements.length ? (
+            <p className="text-caption text-gold">
+              {t('achievements.toast.more', { n: freshItems.length - shownAchievements.length })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex w-full max-w-md flex-col items-stretch gap-2">
+        <Button
+          size="lg"
+          className="w-full"
+          onClick={() => {
+            if (primary.action === 'again') onAgain()
+            else if (primary.action === 'exit') onExit()
+            else navigate(primary.to)
+          }}
+        >
+          {t(primary.labelKey)}
+        </Button>
+        {session.mistakes.length > 0 ? (
+          <Button variant="outline" className="w-full" onClick={onRetryMistakes}>
+            {t('lesson.summary.retryCount', { n: session.mistakes.length })}
+          </Button>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {actions.noNewTasks ? (
+            <p role="status" className="w-full break-words text-caption text-muted-foreground">
+              {t('lesson.summary.noNewTasks')}
+            </p>
+          ) : actions.again ? (
+            <Button variant="outline" onClick={onAgain}>
+              {t('lesson.summary.again')}
+            </Button>
+          ) : null}
+          {share ? <ShareButton share={share} /> : null}
+          {actions.exit ? (
+            <Button variant="ghost" onClick={onExit}>
+              {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
+            </Button>
+          ) : null}
+        </div>
+        <Link
+          to="/settings"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 text-label text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          <Bell className="size-4" aria-hidden="true" />
+          {t('lesson.summary.remind')}
+        </Link>
       </div>
 
       <div className="flex w-full max-w-md flex-col gap-2 rounded-md border bg-card p-4 text-sm">
@@ -2232,37 +2322,6 @@ function Summary({
           ) : null}
         </div>
       ) : null}
-
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        {session.mistakes.length > 0 ? (
-          <Button onClick={onRetryMistakes}>
-            {t('lesson.summary.retry')}
-          </Button>
-        ) : null}
-        {hasNextLesson ? (
-          <Button
-            variant={session.mistakes.length > 0 ? 'outline' : 'default'}
-            onClick={() => navigate(`/lesson/${spec.catId}/${spec.number + 1}`)}
-          >
-            {t('lesson.summary.nextLesson')}
-          </Button>
-        ) : null}
-        {total > 0 ? (
-          noNewTasks ? (
-            <p role="status" className="max-w-md text-caption text-muted-foreground">
-              {t('lesson.summary.noNewTasks')}
-            </p>
-          ) : (
-            <Button variant="outline" onClick={onAgain}>
-              {t('lesson.summary.again')}
-            </Button>
-          )
-        ) : null}
-        {share ? <ShareButton share={share} /> : null}
-        <Button variant="ghost" onClick={onExit}>
-          {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
-        </Button>
-      </div>
     </section>
   )
 }
