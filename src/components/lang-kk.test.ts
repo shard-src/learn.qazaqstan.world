@@ -66,7 +66,8 @@ describe('разметка lang="kk" в моей зоне', () => {
         if (!classes.includes('kk')) continue
         checked += 1
         const tag = tagAt(src, m.index)
-        expect(tag, rel + ': ' + tag.slice(0, 140)).toMatch(/\blang=/)
+        // Значение атрибута важно: lang="en" или lang="ru" на казахском тексте — та же ошибка.
+        expect(tag, rel + ': ' + tag.slice(0, 140)).toMatch(/\blang="kk"|\blang=\{[^}]*['"]kk['"]/)
       }
     }
     expect(checked).toBeGreaterThanOrEqual(12)
@@ -118,10 +119,12 @@ describe('разметка lang="kk" в шпаргалках, на главно�
     expect(source).toContain('className="print-reveal text-caption text-muted-foreground" aria-hidden="true">')
   })
 
-  it('занятие: ChoiceView передаёт optionKk для казахских вариантов, QuizView — для options.kk', () => {
+  it('занятие: ChoiceView передаёт optionKk для казахских вариантов, QuizView размечает варианты по буквам', () => {
     const source = flat(read('../pages/Session.tsx'))
     expect(source).toContain('promptKk={!toKk} options={options} optionKk={toKk}')
-    expect(source).toContain("optionKk={'kk' in task.item.options}")
+    expect(source).toContain('optionKk={hasKazakhLetters}')
+    // Ключ options.kk сам по себе не повод помечать весь набор как казахский (postposition.json idx 1 — русские значения).
+    expect(source).not.toContain("'kk' in task.item.options")
     // Остальные вызовы Options: казахские варианты уже с optionKk, переведённые — без него.
     expect(source).toContain('options={task.options.map((w) => w.kk)} optionKk')
     expect(source).toContain('<Options options={task.options.map((w) => w[lang].w)} correct=')

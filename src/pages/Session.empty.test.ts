@@ -175,8 +175,10 @@ describe('занятие: загрузка данных и язык казахс
 
   it('казахские промпты и варианты заданий помечены lang="kk" по условию', () => {
     expect(flatSrc).toContain("className={cn('min-w-0 break-words text-title', promptKk && 'kk')} lang={promptKk ? 'kk' : undefined}")
-    expect(flatSrc).toContain("className={cn('option', optionKk && 'kk')}")
-    expect(flatSrc).toContain("lang={optionKk ? 'kk' : undefined}")
+    // Варианты размечаются по одному: флаг на весь набор или предикат по казахским буквам варианта.
+    expect(flatSrc).toContain("const kk = typeof optionKk === 'function' ? optionKk(option) : !!optionKk")
+    expect(flatSrc).toContain("className={cn('option', kk && 'kk')}")
+    expect(flatSrc).toContain("lang={kk ? 'kk' : undefined}")
     expect(flatSrc).toContain('<p className="break-words text-title">{prompt}</p>')
     expect(flatSrc).not.toContain("lang={sentence ? 'kk' : undefined}")
     expect(flatSrc).toContain('<span className="kk" lang="kk">{line.kk}</span> — {line.text}')
