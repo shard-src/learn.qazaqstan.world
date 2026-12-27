@@ -99,12 +99,16 @@ export type Task =
   | ListenTask
   | MatchTask
 
-export type PracticeMode = 'cards' | 'choice' | 'type' | 'sentence' | 'morph' | 'quiz' | 'context' | 'mix' | 'weak'
+export type PracticeMode = 'cards' | 'choice' | 'type' | 'sentence' | 'morph' | 'quiz' | 'context' | 'mix' | 'weak' | 'quick'
 
 /** Что известно о среде, когда собирается занятие. */
 export interface TaskOptions {
   /** Есть ли казахский голос: без него задания на аудирование не создаются. */
   listen?: boolean
+  /** Момент времени для просроченных слов (по умолчанию — сейчас). */
+  now?: number
+  /** Слова ближайшего урока: из них «Тренировка дня» добирает новые слова. */
+  nextLessonWords?: readonly Word[]
 }
 
 const CHOICE_SIZE = 4
@@ -113,6 +117,27 @@ export const WEAK_LIMIT = 12
 const WEAK_MAX_TASKS = 18
 /** Сколько слабых слов повторяем карточкой перед заданиями. */
 const WEAK_CARDS = 2
+
+/** Тренировка дня: короткое занятие, 12–15 заданий (≈ 3 минуты по 12 с на задание). */
+export const QUICK_MIN_TASKS = 12
+export const QUICK_MAX_TASKS = 15
+/** Сколько слов каждого вида берём в тренировку дня: к повторению, слабых и новых из урока. */
+const QUICK_DUE = 8
+const QUICK_WEAK = 4
+const QUICK_NEW = 8
+/** Меньше этого числа слов тренировка дня не опускается: добираем первые слова урока или пула. */
+const QUICK_WORDS_MIN = 8
+/** Сколько карточек-знакомств идёт в начале тренировки дня. */
+const QUICK_CARDS = 2
+
+/** Примерное время одного задания в секундах: по нему оценивается длительность занятия. */
+export const SECONDS_PER_TASK = 12
+
+/** Оценка длительности занятия в минутах по числу заданий; без заданий — 0. */
+export function estimateMinutes(taskCount: number): number {
+  if (!Number.isFinite(taskCount) || taskCount <= 0) return 0
+  return Math.max(1, Math.round((taskCount * SECONDS_PER_TASK) / 60))
+}
 
 /** Сквозной счётчик: key уникален для каждого созданного задания. */
 let keySequence = 0
@@ -572,6 +597,105 @@ function weakExtra(
   return null
 }
 
+/**
+ * Слова тренировки дня: сначала то, что пора повторить (dueIds), затем слабые слова (если они есть)
+ * и несколько новых слов из ближайшего урока. Новому пользователю, которому нечего повторять,
+ * достаются первые слова ближайшего урока (или начала пула, если список урока не передан).
+ */
+function quickWords(words: readonly Word[], state: AppState, rng: () => number, opts: TaskOptions): Word[] {
+  const byId = new Map(words.map((w) => [w.id, w] as const))
+  const now = opts.now ?? Date.now()
+  const ids = words.map((w) => w.id)
+  const picked: Word[] = []
+  const used = new Set<string>()
+  const add = (w: Word | undefined): boolean => {
+    if (!w || used.has(w.id)) return false
+    used.add(w.id)
+    picked.push(w)
+    return true
+  }
+  // dueIds отдаёт сначала просроченные по due, затем новые слова: вторые отбрасываем.
+  let dueCount = 0
+  for (const id of dueIds(state, ids, ids.length, now, rng)) {
+    if (dueCount >= QUICK_DUE) break
+    const stat = state.words[id]
+    if (!stat || stat.n <= 0 || stat.due > now) continue
+    if (add(byId.get(id))) dueCount += 1
+  }
+  // Слабое слово, которое уже пора повторять, второй раз не добавляем; слабых берём не больше QUICK_WEAK.
+  let weakCount = 0
+  for (const w of weakPoolWords(words, state)) {
+    if (weakCount >= QUICK_WEAK) break
+    if (add(w)) weakCount += 1
+  }
+  // Новые слова: из слов ближайшего урока, которые ещё не встречались в ответах.
+  const lessonWords = opts.nextLessonWords && opts.nextLessonWords.length > 0 ? opts.nextLessonWords : words
+  let added = 0
+  for (const w of lessonWords) {
+    if (added >= QUICK_NEW) break
+    const stat = state.words[w.id]
+    if (stat && stat.n > 0) continue
+    if (add(byId.get(w.id))) added += 1
+  }
+  // Если источников мало (нечего повторять, нет слабых и новых) — добираем первые слова урока или пула,
+  // чтобы тренировка осталась короткой, но не из двух-трёх заданий.
+  for (const w of lessonWords) {
+    if (picked.length >= QUICK_WORDS_MIN) break
+    add(byId.get(w.id))
+  }
+  // Слов урока может не оказаться в пуле (другая тема): тогда берём первые слова пула.
+  if (picked.length === 0) {
+    for (const w of words) {
+      if (picked.length >= QUICK_WORDS_MIN) break
+      add(w)
+    }
+  }
+  return picked
+}
+
+/**
+ * Тренировка дня: короткий набор из 12–15 заданий по словам из quickWords. Карточки-знакомства,
+ * затем выбор ответа на каждое слово, вторые задания по словам и добор заданиями в контексте,
+ * пока набор не наберёт минимум. Пустой пул даёт пустой набор.
+ */
+function quickTasks(
+  words: readonly Word[],
+  state: AppState,
+  rng: () => number,
+  opts: TaskOptions,
+  typable: ReadonlySet<string>,
+): Task[] {
+  const picked = quickWords(words, state, rng, opts)
+  if (picked.length === 0) return []
+  // Тренировка дня короткая и пока без аудирования: listen-задания добавит отдельная задача про звук.
+  const quickOpts: TaskOptions = { ...opts, listen: false }
+  const topicOf = (w: Word): Word[] => words.filter((x) => x.catId === w.catId)
+  const tasks: Task[] = []
+  const carded = new Set(picked.slice(0, QUICK_CARDS).map((w) => w.id))
+  picked.slice(0, QUICK_CARDS).forEach((w) => tasks.push(taskCard(w)))
+  for (const w of picked) {
+    if (tasks.length >= QUICK_MAX_TASKS) break
+    const dir = rng() < 0.5 ? 'toKk' : 'fromKk'
+    const task =
+      taskChoice(w, dir, topicOf(w), words, rng) ??
+      taskChoice(w, dir === 'toKk' ? 'fromKk' : 'toKk', topicOf(w), words, rng)
+    if (task) tasks.push(task)
+  }
+  for (const w of shuffle(picked, rng)) {
+    if (tasks.length >= QUICK_MAX_TASKS) break
+    if (carded.has(w.id)) continue
+    const extra = weakExtra(w, words, typable, topicOf, rng, quickOpts)
+    if (extra) tasks.push(extra)
+  }
+  if (tasks.length < QUICK_MIN_TASKS) {
+    for (const task of shuffle(contextTasks(shuffle(picked, rng), words, rng, quickOpts, topicOf), rng)) {
+      if (tasks.length >= QUICK_MAX_TASKS) break
+      tasks.push(task)
+    }
+  }
+  return shuffle(tasks, rng)
+}
+
 export function practiceTasks(
   mode: PracticeMode,
   pool: Pool,
@@ -586,6 +710,7 @@ export function practiceTasks(
   const sameTopic = (w: Word): Word[] => words.filter((x) => x.catId === w.catId)
   const makeChoice = (w: Word, dir: 'toKk' | 'fromKk'): ChoiceTask | null => taskChoice(w, dir, sameTopic(w), words, rng)
 
+  if (mode === 'quick') return quickTasks(words, state, rng, opts, typable)
   if (mode === 'cards') {
     const byId = new Map(words.map((w) => [w.id, w] as const))
     const ids = dueIds(state, words.map((w) => w.id), 20, undefined, rng)

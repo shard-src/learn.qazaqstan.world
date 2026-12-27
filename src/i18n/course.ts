@@ -41,8 +41,10 @@ export const course = {
     ru: 'Сколько ответов в день вы хотите давать: от этого зависят прогресс дня и серия.',
     en: 'How many answers per day you want to give: daily progress and your streak follow it.',
   },
-  'onboarding.startA1': { ru: 'Начать с A1', en: 'Start with A1' },
+  'onboarding.startA1': { ru: 'Начать первый урок', en: 'Start the first lesson' },
+  'onboarding.intro': { ru: 'Вступление к уроку', en: 'Lesson overview' },
   'onboarding.takeTest': { ru: 'Пройти тест уровня', en: 'Take the level test' },
+  'onboarding.pickTestLevel': { ru: 'Выберите уровень теста', en: 'Choose the test level' },
   'onboarding.skip': { ru: 'Пропустить', en: 'Skip' },
 
   // Блок «Сегодня» на главной.
@@ -57,6 +59,8 @@ export const course = {
   'course.today.continue': { ru: 'Продолжить', en: 'Continue' },
   'course.today.continueLesson': { ru: 'Продолжить: урок {n} · {cat}', en: 'Continue: lesson {n} · {cat}' },
   'course.today.continuePractice': { ru: 'Продолжить тренировку', en: 'Continue practice' },
+  'course.today.quick': { ru: 'Тренировка дня · ≈ {n} мин', en: 'Workout of the day · ≈ {n} min' },
+  'course.lessonTime': { ru: '≈ 10–15 мин', en: '≈ 10–15 min' },
   'course.today.draftProgress': { ru: 'Задание {i} из {n}', en: 'Task {i} of {n}' },
   'course.today.nothing': {
     ru: 'Все уроки курса пройдены — можно повторить слова в тренажёре.',

@@ -7,6 +7,11 @@ export const practice = {
     ru: 'Выберите тему и режим — задания соберутся из слов и правил.',
     en: 'Pick a topic and a mode — tasks are built from the words and rules.',
   },
+  'practice.mode.quick': { ru: 'Тренировка дня', en: 'Workout of the day' },
+  'practice.mode.quick.desc': {
+    ru: '≈ {n} мин: слова к повторению, слабые и несколько новых из следующего урока.',
+    en: '≈ {n} min: words to review, weak ones and a few new ones from the next lesson.',
+  },
   'practice.mode.cards': { ru: 'Карточки', en: 'Flashcards' },
   'practice.mode.cards.desc': {
     ru: 'Интервальное повторение: сначала то, что пора повторить, потом новые слова.',
@@ -64,10 +69,17 @@ export const practice = {
   },
   'practice.loading': { ru: 'Готовим задания…', en: 'Preparing tasks…' },
   'practice.empty': { ru: 'Для выбранной темы нет заданий', en: 'No tasks for this topic' },
-  'practice.weak.empty': {
-    ru: 'Слов с ошибками пока нет — сначала пройдите урок или тренировку.',
-    en: 'No words with mistakes yet — complete a lesson or practice first.',
+  'practice.weak.empty': { ru: 'Слабых слов пока нет', en: 'No weak words yet' },
+  'practice.weak.emptyHint': {
+    ru: 'Сюда попадают слова, в которых вы ошибались. Пока ошибок не было — начните с тренировки дня: ≈ {n} мин в день.',
+    en: 'Words you get wrong appear here. You have no mistakes yet — start with the workout of the day: ≈ {n} min a day.',
   },
   'practice.weak.start': { ru: 'Тренировать слабые слова', en: 'Practise weak words' },
+  'practice.weak.tryQuick': { ru: 'Тренировка дня', en: 'Workout of the day' },
+  'practice.quick.empty': { ru: 'Тренировка дня не собралась', en: 'Could not build the workout of the day' },
+  'practice.quick.emptyHint': {
+    ru: 'Не нашлось подходящих слов: выберите тему в тренажёре или начните урок.',
+    en: 'No suitable words were found: pick a topic in practice or start a lesson.',
+  },
   'practice.loadError': { ru: 'Не удалось загрузить тему', en: 'Could not load the topic' },
 } satisfies Record<string, Record<Lang, string>>

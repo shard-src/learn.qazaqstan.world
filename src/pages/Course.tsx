@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowRight, Check, Flame, Snowflake } from 'lucide-react'
+import { AlarmClock, ArrowRight, Check, Flame, Snowflake, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -12,7 +12,9 @@ import { grammarRefsOf } from '@/components/grammar/list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { draftPosition, readDraft } from '@/lib/draft'
+import { readQuickDraft } from '@/lib/draft-routing'
 import { LEVEL_IDS } from '@/lib/levels'
+import { estimateMinutes, QUICK_MAX_TASKS } from '@/lib/tasks'
 import { accuracy, currentStreak, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount, todayKey } from '@/lib/store'
 import type { Category } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -96,6 +98,16 @@ export function CoursePage() {
   const left = Math.max(0, goal - today)
   // Черновик читаем один раз при открытии главной: он важнее следующего урока для «Продолжить».
   const [draft] = useState(() => readDraft())
+  // Черновик «Тренировки дня» лежит в своём ключе: тренировка не вытесняет черновик урока,
+  // а кнопка «Тренировка дня» показывает, на каком задании она продолжится.
+  const [quickDraft] = useState(() => readQuickDraft())
+  const quickMinutes = estimateMinutes(QUICK_MAX_TASKS)
+  const quickDraftValid =
+    quickDraft !== null && (quickDraft.spec.catId === 'all' || course.categories.some((c) => c.id === quickDraft.spec.catId))
+  const quickMeta =
+    quickDraftValid && quickDraft
+      ? t('course.today.draftProgress', { i: draftPosition(quickDraft.index, quickDraft.tasks.length), n: quickDraft.tasks.length })
+      : ''
   const draftCat = draft ? course.categories.find((c) => c.id === draft.spec.catId) : undefined
   const draftValid =
     draft !== null &&
@@ -162,14 +174,18 @@ export function CoursePage() {
           </div>
 
           {next && nextCat ? (
-            <Button
-              size="lg"
-              className="h-auto max-w-full self-start whitespace-normal py-2 text-left"
-              onClick={() => navigate(`/lesson/${next.catId}/${next.lessonIndex + 1}`)}
-            >
-              {t(started ? 'course.continue' : 'course.start', { n: next.lessonIndex + 1, cat: nextCat.name[lang] })}
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Button>
+            <div className="flex flex-col items-start gap-1">
+              <Button
+                size="lg"
+                className="h-auto max-w-full whitespace-normal py-2 text-left"
+                onClick={() => navigate(`/lesson/${next.catId}/${next.lessonIndex + 1}`)}
+              >
+                {t(started ? 'course.continue' : 'course.start', { n: next.lessonIndex + 1, cat: nextCat.name[lang] })}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Button>
+              {/* Оценка времени до старта: ожидание совпадает с реальностью. */}
+              <span className="text-caption text-muted-foreground">{t('course.lessonTime')}</span>
+            </div>
           ) : (
             <Button size="lg" className="h-auto max-w-full self-start whitespace-normal py-2 text-left" onClick={() => navigate('/practice')}>
               {t('course.allDone')}
@@ -225,21 +241,36 @@ export function CoursePage() {
               </p>
             </div>
           </div>
-          {continueTo ? (
-            <div className="flex flex-col gap-1 sm:ml-auto sm:items-end">
+          <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+            {/* Короткая тренировка: с главной запускается в один клик и продолжается из своего черновика. */}
+            <div className="flex flex-col gap-1 sm:items-end">
               <Button
+                variant="outline"
                 size="lg"
-                className="h-auto max-w-full whitespace-normal py-2 text-left"
-                onClick={() => navigate(continueTo as string)}
+                className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
+                onClick={() => navigate('/practice/quick/all')}
               >
-                {continueLabel}
-                <ArrowRight className="size-4" aria-hidden="true" />
+                <Zap className="size-4 text-gold" aria-hidden="true" />
+                {t('course.today.quick', { n: quickMinutes })}
               </Button>
-              {continueMeta ? <span className="num text-caption text-muted-foreground">{continueMeta}</span> : null}
+              {quickMeta ? <span className="num text-caption text-muted-foreground">{quickMeta}</span> : null}
             </div>
-          ) : (
-            <p className="text-caption text-muted-foreground sm:ml-auto">{t('course.today.nothing')}</p>
-          )}
+            {continueTo ? (
+              <div className="flex flex-col gap-1 sm:items-end">
+                <Button
+                  size="lg"
+                  className="h-auto max-w-full whitespace-normal py-2 text-left"
+                  onClick={() => navigate(continueTo as string)}
+                >
+                  {continueLabel}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+                {continueMeta ? <span className="num text-caption text-muted-foreground">{continueMeta}</span> : null}
+              </div>
+            ) : (
+              <p className="text-caption text-muted-foreground">{t('course.today.nothing')}</p>
+            )}
+          </div>
         </div>
         {freezeFired ? (
           <p className="flex items-start gap-2 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-caption">
@@ -321,7 +352,9 @@ function TopicCard({
           <h3 className="text-heading">
             {index + 1}. {cat.name[lang]}
           </h3>
-          <p className="kk text-caption text-muted-foreground">{cat.kk}</p>
+          <p className="kk text-caption text-muted-foreground" lang="kk">
+            {cat.kk}
+          </p>
         </div>
       </div>
 
@@ -362,8 +395,8 @@ function TopicCard({
                 key={li}
                 type="button"
                 onClick={() => navigate(`/lesson/${cat.id}/${li + 1}`)}
-                aria-label={`${t('course.lessonAria', { n: li + 1, cat: cat.name[lang] })}${status}`}
-                title={`${t('course.lesson', { n: li + 1 })} · ${t('course.lessonWords', { n: course.lessonSize })}${status}`}
+                aria-label={`${t('course.lessonAria', { n: li + 1, cat: cat.name[lang] })}${status}, ${t('course.lessonTime')}`}
+                title={`${t('course.lesson', { n: li + 1 })} · ${t('course.lessonWords', { n: course.lessonSize })} · ${t('course.lessonTime')}${status}`}
                 className={cn(
                   'num flex min-h-11 items-center justify-center gap-1 rounded-md border text-sm font-medium',
                   done?.done

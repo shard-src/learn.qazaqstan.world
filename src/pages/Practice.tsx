@@ -1,15 +1,17 @@
-import { ArrowRight, Blocks, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, Target, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Blocks, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, Target, Zap, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate } from '@/app/router'
+import { useStore } from '@/app/store'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import type { PracticeMode } from '@/lib/tasks'
+import { estimateMinutes, QUICK_MAX_TASKS, type PracticeMode } from '@/lib/tasks'
 import { cn } from '@/lib/utils'
 
 export const MODES: { id: PracticeMode; icon: LucideIcon }[] = [
+  { id: 'quick', icon: Zap },
   { id: 'cards', icon: Layers },
   { id: 'choice', icon: ListChecks },
   { id: 'type', icon: Keyboard },
@@ -24,11 +26,16 @@ export const MODES: { id: PracticeMode; icon: LucideIcon }[] = [
 /** Страница «Тренажёр»: тема, режим и запуск тренировки. */
 export function PracticePage() {
   const course = useCourse()
+  const { state } = useStore()
   const { lang, t } = useI18n()
   const [mode, setMode] = useState<PracticeMode>('mix')
+  // «Слабые слова» собираются из ошибок: пока их не было, режим пуст — объясняем и предлагаем тренировку дня.
+  const noMistakes = !Object.values(state.words).some((w) => w.w > 0)
   const [catId, setCatId] = useState('all')
   const catIndex = course.categories.findIndex((cat) => cat.id === catId)
   const topicName = catIndex >= 0 ? `${catIndex + 1}. ${course.categories[catIndex].name[lang]}` : t('practice.allTopics')
+  // Оценка «Тренировки дня» та же, что у урока: 12 с на задание, верхняя граница — 15 заданий.
+  const quickMinutes = estimateMinutes(QUICK_MAX_TASKS)
 
   return (
     <div className="flex flex-col gap-6">
@@ -85,13 +92,23 @@ export function PracticePage() {
               <span className="min-w-0">
                 <span className="block font-medium">{t(`practice.mode.${item.id}`)}</span>
                 <span className="mt-1 block text-caption text-muted-foreground">
-                  {t(`practice.mode.${item.id}.desc`)}
+                  {t(`practice.mode.${item.id}.desc`, item.id === 'quick' ? { n: quickMinutes } : undefined)}
                 </span>
               </span>
             </button>
           )
         })}
       </div>
+
+      {mode === 'weak' && noMistakes ? (
+        <div className="clay flex flex-wrap items-center gap-3 p-4">
+          <p className="max-w-[60ch] text-sm text-muted-foreground">{t('practice.weak.emptyHint', { n: quickMinutes })}</p>
+          <Button variant="outline" className="min-h-11" onClick={() => navigate('/practice/quick/all')}>
+            <Zap className="size-4" aria-hidden="true" />
+            {t('practice.weak.tryQuick')}
+          </Button>
+        </div>
+      ) : null}
 
       {/* Запуск — отдельное действие: сначала выбираем режим, потом начинаем. */}
       <div className="flex flex-wrap items-center gap-4">

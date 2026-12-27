@@ -9,11 +9,12 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { checkAnswer } from './answer-check'
 import { createDataClient, type DataClient } from './data'
 import { LEVEL_IDS } from './levels'
-import { blankState } from './store'
+import { blankState, DAY } from './store'
 import {
   checkMorph,
   checkSentence,
   clozeGap,
+  estimateMinutes,
   isSentenceOk,
   lessonTasks,
   normalizeAnswer,
@@ -335,6 +336,58 @@ describe('smoke: реальные данные', () => {
       }
     }
     expect(practiceTasks('weak', pool, blankState(), mulberry32(7))).toEqual([])
+  })
+
+  it('режим quick на реальных данных: 12–15 заданий из слов к повторению, слабых и новых', () => {
+    const pool: Pool = { words, morph: categories.flatMap((c) => c.morph), quiz: categories.flatMap((c) => c.quiz) }
+    const NOW = 1_000_000_000
+    // Новый пользователь: повторять нечего — тренировка из первых слов ближайшего урока.
+    const lessonWords = categories[0].words.slice(0, 25)
+    const firstNew = lessonWords.slice(0, 8).map((w) => w.id)
+    for (const seed of [1, 2, 3, 7]) {
+      const tasks = practiceTasks('quick', pool, blankState(), mulberry32(seed), { nextLessonWords: lessonWords })
+      expect(tasks.length, 'quick: длина тренировки').toBeGreaterThanOrEqual(12)
+      expect(tasks.length, 'quick: длина тренировки').toBeLessThanOrEqual(15)
+      expect(new Set(tasks.map((t) => t.key)).size, 'quick: ключи заданий').toBe(tasks.length)
+      expect(tasks.some((t) => t.kind === 'listen'), 'quick: без аудирования').toBe(false)
+      for (const task of tasks) {
+        validateTask(task)
+        if ('word' in task) expect(firstNew, 'quick: лишнее слово ' + task.word.id).toContain(task.word.id)
+        if (task.kind === 'choice' || task.kind === 'cloze' || task.kind === 'translate' || task.kind === 'listen') {
+          expect(task.options[task.correct].id, 'quick: correct не указывает на слово').toBe(task.word.id)
+        }
+      }
+    }
+    // Опытный ученик: просроченное слово, слабое слово и новые слова из следующего урока.
+    const dueWord = categories[3].words[2]
+    const weakWord = categories[8].words[5]
+    const nextLesson = categories[5].words.slice(0, 25)
+    const state = blankState({
+      words: {
+        [dueWord.id]: { l: 2, n: 4, c: 4, w: 0, due: NOW - 1000, t: 1 },
+        [weakWord.id]: { l: 1, n: 5, c: 1, w: 4, due: NOW + DAY, t: 1 },
+      },
+    })
+    const allowed = new Set<string>([dueWord.id, weakWord.id, ...nextLesson.slice(0, 8).map((w) => w.id)])
+    const tasks = practiceTasks('quick', pool, state, mulberry32(9), { nextLessonWords: nextLesson, now: NOW })
+    expect(tasks.length, 'quick: длина тренировки').toBeGreaterThanOrEqual(12)
+    expect(tasks.length, 'quick: длина тренировки').toBeLessThanOrEqual(15)
+    const ids = new Set(tasks.flatMap((t) => ('word' in t ? [t.word.id] : [])))
+    expect(ids.has(dueWord.id), 'quick: просроченное слово пропущено').toBe(true)
+    expect(ids.has(weakWord.id), 'quick: слабое слово пропущено').toBe(true)
+    for (const id of ids) expect(allowed.has(id), 'quick: лишнее слово ' + id).toBe(true)
+    expect(tasks.some((t) => t.kind === 'listen'), 'quick: без аудирования').toBe(false)
+    for (const task of tasks) validateTask(task)
+  })
+
+  it('урок на реальных данных — 59–68 заданий, оценка времени 10–15 минут', () => {
+    for (const cat of categories) {
+      const tasks = lessonTasks(course, cat, 0, mulberry32(1))
+      expect(tasks.length, cat.id + ': заданий в уроке').toBeGreaterThanOrEqual(59)
+      expect(tasks.length, cat.id + ': заданий в уроке').toBeLessThanOrEqual(68)
+      expect(estimateMinutes(tasks.length), cat.id + ': минут на урок').toBeGreaterThanOrEqual(10)
+      expect(estimateMinutes(tasks.length), cat.id + ': минут на урок').toBeLessThanOrEqual(15)
+    }
   })
 
   it('окончания непустые и валидны; гласные в начале входят в VOWEL_START', () => {

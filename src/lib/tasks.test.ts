@@ -5,13 +5,17 @@ import {
   checkMorph,
   checkSentence,
   clozeGap,
+  estimateMinutes,
   isSentenceOk,
   lessonTasks,
   normalizeAnswer,
   planOf,
   practiceTasks,
+  QUICK_MAX_TASKS,
+  QUICK_MIN_TASKS,
   quizOptions,
   searchWords,
+  SECONDS_PER_TASK,
   sentenceItem,
   sentenceKeys,
   shuffle,
@@ -927,6 +931,193 @@ describe('проверка ответов', () => {
     const swapped = right.slice()
     ;[swapped[0], swapped[1]] = [swapped[1], swapped[0]]
     expect(checkMorph(task, swapped)).toBe(false)
+  })
+})
+
+
+describe('estimateMinutes', () => {
+  it('оценивает длительность урока по числу заданий', () => {
+    expect(SECONDS_PER_TASK).toBe(12)
+    expect(estimateMinutes(0)).toBe(0)
+    expect(estimateMinutes(-5)).toBe(0)
+    expect(estimateMinutes(Number.NaN)).toBe(0)
+    expect(estimateMinutes(1)).toBe(1)
+    expect(estimateMinutes(5)).toBe(1)
+    expect(estimateMinutes(25)).toBe(5)
+    // Урок — 59–68 заданий: ожидание 10–15 минут совпадает с оценкой.
+    expect(estimateMinutes(59)).toBe(12)
+    expect(estimateMinutes(64)).toBe(13)
+    expect(estimateMinutes(68)).toBe(14)
+    for (const n of [59, 60, 64, 68]) {
+      expect(estimateMinutes(n)).toBeGreaterThanOrEqual(10)
+      expect(estimateMinutes(n)).toBeLessThanOrEqual(15)
+    }
+  })
+})
+
+describe('practiceTasks: quick', () => {
+  const taskWordIds = (tasks: readonly Task[]): string[] => tasks.flatMap((t) => ('word' in t ? [t.word.id] : []))
+  const NOW = 1_000_000_000
+  const sameShape = (tasks: readonly Task[]) =>
+    tasks.map((t) => ({
+      kind: t.kind,
+      word: 'word' in t ? t.word.id : '',
+      options: 'options' in t ? t.options.map((o) => o.id) : [],
+      correct: 'correct' in t ? t.correct : -1,
+      dir: t.kind === 'choice' ? t.dir : '',
+    }))
+
+  /** Инварианты любого задания тренировки дня: ключи уникальны, верный вариант указывает на слово. */
+  function expectQuickValid(tasks: readonly Task[], pool: readonly Word[]): void {
+    expect(new Set(tasks.map((t) => t.key)).size).toBe(tasks.length)
+    const allowed = ['card', 'choice', 'type', 'sentence', 'cloze', 'translate', 'listen', 'match']
+    for (const t of tasks) {
+      expect(allowed).toContain(t.kind)
+      if ('word' in t) expect(pool).toContain(t.word)
+      if (t.kind === 'choice') {
+        expectChoiceValid(t)
+      } else if (t.kind === 'sentence') {
+        expectSentenceValid(t)
+      } else if (t.kind === 'cloze' || t.kind === 'translate' || t.kind === 'listen') {
+        expectContextValid([t], pool)
+      } else if (t.kind === 'match') {
+        expect(t.words.length).toBe(4)
+        expect(new Set(t.words.map((w) => w.id)).size).toBe(4)
+      }
+    }
+  }
+
+  it('пустой пул даёт пустую тренировку', () => {
+    const empty: Pool = { words: [], morph: [], quiz: [] }
+    expect(practiceTasks('quick', empty, blankState(), mulberry32(1))).toEqual([])
+  })
+
+  it('новому пользователю: 12–15 заданий из первых слов ближайшего урока', () => {
+    const lesson = wordsA.slice(0, 10)
+    const firstNew = new Set(lesson.slice(0, 8).map((w) => w.id))
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const tasks = practiceTasks('quick', poolOf(wordsA), blankState(), mulberry32(seed), { nextLessonWords: lesson })
+      expect(tasks.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+      expect(tasks.length).toBeLessThanOrEqual(QUICK_MAX_TASKS)
+      expectQuickValid(tasks, wordsA)
+      const ids = new Set(taskWordIds(tasks))
+      for (const id of ids) expect(firstNew.has(id), 'лишнее слово ' + id).toBe(true)
+      expect(ids).toEqual(firstNew)
+    }
+  })
+
+  it('без списка урока новые слова берутся из начала пула', () => {
+    const tasks = practiceTasks('quick', poolOf(wordsA), blankState(), mulberry32(2))
+    expect(tasks.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+    expect(tasks.length).toBeLessThanOrEqual(QUICK_MAX_TASKS)
+    expectQuickValid(tasks, wordsA)
+    const firstNew = new Set(wordsA.slice(0, 8).map((w) => w.id))
+    for (const id of new Set(taskWordIds(tasks))) expect(firstNew.has(id)).toBe(true)
+  })
+
+  it('берёт слова к повторению, слабые и новые из следующего урока', () => {
+    const state = blankState({
+      words: {
+        // Просрочены давно и недавно — оба к повторению, хотя ошибок у них нет.
+        [wordsA[3].id]: { l: 2, n: 3, c: 3, w: 0, due: NOW - 1000, t: 1 },
+        [wordsA[4].id]: { l: 2, n: 2, c: 2, w: 0, due: NOW - 5000, t: 1 },
+        // Слабое слово: ошибки есть, но срок повторения ещё не подошёл.
+        [wordsA[7].id]: { l: 1, n: 4, c: 1, w: 3, due: NOW + DAY, t: 1 },
+        // Выучено и не просрочено — в тренировку не попадает (и не считается новым).
+        [wordsA[9].id]: { l: 4, n: 6, c: 6, w: 0, due: NOW + 3 * DAY, t: 1 },
+      },
+    })
+    const lesson = wordsB.slice(0, 10)
+    const due = [wordsA[3].id, wordsA[4].id]
+    const weak = wordsA[7].id
+    const fresh = new Set(lesson.slice(0, 8).map((w) => w.id))
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const tasks = practiceTasks('quick', poolAll, state, mulberry32(seed), { nextLessonWords: lesson, now: NOW })
+      expect(tasks.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+      expect(tasks.length).toBeLessThanOrEqual(QUICK_MAX_TASKS)
+      expectQuickValid(tasks, poolAll.words)
+      const ids = new Set(taskWordIds(tasks))
+      for (const id of ids) {
+        expect(due.includes(id) || id === weak || fresh.has(id), 'лишнее слово ' + id).toBe(true)
+      }
+      // Каждое слово, которое пора повторить, и слабое слово получают задание.
+      for (const id of [...due, weak]) expect(ids.has(id), 'слово пропущено ' + id).toBe(true)
+      // Новые слова — только из следующего урока.
+      expect([...fresh].some((id) => ids.has(id))).toBe(true)
+      expect(ids.has(wordsA[9].id)).toBe(false)
+    }
+  })
+
+  it('слабые слова без просроченных и новых тоже дают тренировку 12–15 заданий', () => {
+    const words: Record<string, { l: number; n: number; c: number; w: number; due: number; t: number }> = {}
+    for (const w of wordsA) words[w.id] = { l: 3, n: 3, c: 3, w: 0, due: NOW + DAY, t: 1 }
+    // Два слабых слова: у них ошибки.
+    words[wordsA[1].id] = { l: 1, n: 4, c: 2, w: 2, due: NOW + DAY, t: 1 }
+    words[wordsA[6].id] = { l: 1, n: 4, c: 2, w: 2, due: NOW + DAY, t: 1 }
+    const state = blankState({ words })
+    const tasks = practiceTasks('quick', poolOf(wordsA), state, mulberry32(4), { now: NOW })
+    expect(tasks.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+    expect(tasks.length).toBeLessThanOrEqual(QUICK_MAX_TASKS)
+    expectQuickValid(tasks, wordsA)
+    const ids = new Set(taskWordIds(tasks))
+    expect(ids.has(wordsA[1].id)).toBe(true)
+    expect(ids.has(wordsA[6].id)).toBe(true)
+  })
+
+  it('когда всё выучено и не просрочено — первые слова урока, а не пусто', () => {
+    const words: Record<string, { l: number; n: number; c: number; w: number; due: number; t: number }> = {}
+    for (const w of wordsA) words[w.id] = { l: 4, n: 5, c: 5, w: 0, due: NOW + DAY, t: 1 }
+    const state = blankState({ words })
+    const lesson = wordsA.slice(10, 15)
+    const tasks = practiceTasks('quick', poolOf(wordsA), state, mulberry32(6), { nextLessonWords: lesson, now: NOW })
+    expect(tasks.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+    expect(tasks.length).toBeLessThanOrEqual(QUICK_MAX_TASKS)
+    expectQuickValid(tasks, wordsA)
+    for (const id of new Set(taskWordIds(tasks))) {
+      expect(lesson.map((w) => w.id)).toContain(id)
+    }
+  })
+
+  it('детерминированность при фиксированном rng', () => {
+    const state = blankState({
+      words: {
+        [wordsA[3].id]: { l: 2, n: 3, c: 2, w: 1, due: NOW - 1000, t: 1 },
+        [wordsA[7].id]: { l: 1, n: 4, c: 1, w: 3, due: NOW + DAY, t: 1 },
+      },
+    })
+    const a = sameShape(practiceTasks('quick', poolAll, state, mulberry32(21), { nextLessonWords: wordsB.slice(0, 8), now: NOW }))
+    const b = sameShape(practiceTasks('quick', poolAll, state, mulberry32(21), { nextLessonWords: wordsB.slice(0, 8), now: NOW }))
+    expect(a.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+    expect(a).toEqual(b)
+  })
+  it('в «Тренировке дня» нет аудирования, даже если listen передан', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const tasks = practiceTasks('quick', poolAll, blankState(), mulberry32(seed), {
+        listen: true,
+        nextLessonWords: wordsA.slice(0, 10),
+      })
+      expect(tasks.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+      expect(tasks.length).toBeLessThanOrEqual(QUICK_MAX_TASKS)
+      expect(tasks.some((task) => task.kind === 'listen')).toBe(false)
+    }
+  })
+
+  it('слабых слов в «Тренировке дня» не больше четырёх', () => {
+    const words: Record<string, { l: number; n: number; c: number; w: number; due: number; t: number }> = {}
+    for (let i = 0; i < 12; i++) words[wordsA[i].id] = { l: 1, n: 4, c: 1, w: 3, due: NOW + DAY, t: 1 }
+    const state = blankState({ words })
+    const lesson = wordsA.slice(12, 20)
+    const weakIds = wordsA.slice(0, 12).map((w) => w.id)
+    const freshIds = lesson.map((w) => w.id)
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const tasks = practiceTasks('quick', poolOf(wordsA), state, mulberry32(seed), { nextLessonWords: lesson, now: NOW })
+      expect(tasks.length).toBeGreaterThanOrEqual(QUICK_MIN_TASKS)
+      expect(tasks.length).toBeLessThanOrEqual(QUICK_MAX_TASKS)
+      expectQuickValid(tasks, wordsA)
+      const ids = new Set(taskWordIds(tasks))
+      expect(weakIds.filter((id) => ids.has(id))).toHaveLength(4)
+      for (const id of freshIds) expect(ids.has(id)).toBe(true)
+    }
   })
 })
 
