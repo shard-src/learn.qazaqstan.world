@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Category, GrammarRef } from '@/lib/types'
-import { categoriesForGrammar, filterGrammar, neighboursOf } from './list'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import type { Category, Course, GrammarRef } from '@/lib/types'
+import { categoriesForGrammar, filterGrammar, grammarIdsOf, grammarRefsOf, neighboursOf } from './list'
 
 const SECTIONS: GrammarRef[] = [
   {
@@ -68,6 +70,58 @@ describe('связи раздела с темами курса', () => {
 
   it('для отдельного раздела возвращает пустой список', () => {
     expect(categoriesForGrammar(CATS, 'harmony')).toEqual([])
+  })
+})
+
+describe('несколько разделов грамматики у темы', () => {
+  const EXTRA_CATS: Category[] = [
+    { ...CATS[0], grammarExtra: ['harmony', 'degree'] },
+    { ...CATS[1], grammarExtra: ['harmony'] },
+  ]
+
+  it('grammarIdsOf возвращает основной и дополнительные разделы без повторов', () => {
+    expect(grammarIdsOf(EXTRA_CATS[0])).toEqual(['intro', 'harmony', 'degree'])
+    expect(grammarIdsOf({ ...EXTRA_CATS[0], grammarExtra: ['intro', 'harmony'] })).toEqual(['intro', 'harmony'])
+    expect(grammarIdsOf(CATS[2])).toEqual(['intro'])
+  })
+
+  it('categoriesForGrammar находит тему по дополнительному разделу', () => {
+    expect(categoriesForGrammar(EXTRA_CATS, 'intro').map((c) => c.id)).toEqual(['greetings'])
+    expect(categoriesForGrammar(EXTRA_CATS, 'harmony').map((c) => c.id)).toEqual(['greetings', 'home'])
+    expect(categoriesForGrammar(EXTRA_CATS, 'degree').map((c) => c.id)).toEqual(['greetings'])
+  })
+
+  it('grammarRefsOf отдаёт разделы темы по порядку и пропускает неизвестные', () => {
+    const refs = grammarRefsOf(SECTIONS, { ...CATS[0], grammarExtra: ['locative', 'missing', 'harmony'] })
+    expect(refs.map((s) => s.id)).toEqual(['intro', 'locative', 'harmony'])
+  })
+})
+
+describe('привязка разделов degree и postposition в курсе', () => {
+  async function loadCourse(): Promise<Course> {
+    const raw = await readFile(fileURLToPath(new URL('../../../data/course.json', import.meta.url)), 'utf8')
+    return JSON.parse(raw) as Course
+  }
+
+  it('degree и postposition доступны из тем курса по основному и дополнительному разделу', async () => {
+    const course = await loadCourse()
+    const degree = categoriesForGrammar(course.categories, 'degree')
+    const postposition = categoriesForGrammar(course.categories, 'postposition')
+    expect(degree.map((c) => c.id)).toContain('shopping')
+    expect(postposition.map((c) => c.id)).toEqual(expect.arrayContaining(['words', 'city']))
+  })
+
+  it('дополнительные разделы тем ссылаются на существующие разделы и не повторяют основной', async () => {
+    const course = await loadCourse()
+    const ids = new Set(course.grammar.map((g) => g.id))
+    for (const cat of course.categories) {
+      expect(ids.has(cat.grammar), cat.id + ': неизвестный основной раздел').toBe(true)
+      for (const extra of cat.grammarExtra ?? []) {
+        expect(ids.has(extra), cat.id + ': неизвестный дополнительный раздел').toBe(true)
+        expect(extra, cat.id + ': дополнительный раздел повторяет основной').not.toBe(cat.grammar)
+      }
+      expect(new Set(cat.grammarExtra ?? []).size, cat.id + ': повторы в grammarExtra').toBe((cat.grammarExtra ?? []).length)
+    }
   })
 })
 

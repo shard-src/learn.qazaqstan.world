@@ -49,7 +49,9 @@ export const course = {
   // Блок «Сегодня» на главной.
   'course.today.title': { ru: 'Сегодня', en: 'Today' },
   'course.today.goalAria': { ru: 'Цель дня: {today} из {goal}', en: 'Daily goal: {today} of {goal}' },
+  'course.today.goalAriaOver': { ru: 'Цель дня выполнена: ответов {today}', en: 'Daily goal reached: {today} answers' },
   'course.today.progress': { ru: 'Ответов сегодня: {today} из {goal}', en: 'Answers today: {today} of {goal}' },
+  'course.today.progressOver': { ru: 'Ответов сегодня: {today}', en: 'Answers today: {today}' },
   'course.today.left': { ru: 'До цели дня осталось: {answers}', en: 'Left to daily goal: {answers}' },
   'course.today.met': { ru: 'Цель дня выполнена', en: 'Daily goal reached' },
   'course.today.streak': { ru: 'Серия: {value}', en: 'Streak: {value}' },

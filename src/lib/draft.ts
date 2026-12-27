@@ -68,6 +68,12 @@ function integer(value: unknown, min = 0): number | null {
   return n !== null && Number.isInteger(n) && n >= min ? n : null
 }
 
+/** Номер задания в счётчике черновика: после последнего ответа не превышает числа заданий. */
+export function draftPosition(index: number, total: number): number {
+  if (total <= 0) return 0
+  return Math.min(total, Math.max(0, index) + 1)
+}
+
 /** Одно и то же ли это занятие. */
 export function sameSpec(a: DraftSpec, b: DraftSpec): boolean {
   return a.kind === b.kind && a.catId === b.catId && a.lessonIndex === b.lessonIndex && a.mode === b.mode
