@@ -47,6 +47,23 @@ export function readSkipIntro(storage?: PrefStorage | null): boolean {
   }
 }
 
+/**
+ * Сохранённый выбор «не показывать вступление» или null, если пользователь его ещё не делал.
+ * Отличает новый профиль от явного выбора: онбординг по умолчанию показывает вступление.
+ */
+export function readSkipIntroChoice(storage?: PrefStorage | null): boolean | null {
+  const store = storage === undefined ? defaultStorage() : storage
+  if (!store) return null
+  try {
+    const raw = store.getItem(SKIP_INTRO_KEY)
+    if (raw === '1') return true
+    if (raw === '0') return false
+    return null
+  } catch {
+    return null
+  }
+}
+
 /** Запоминает выбор «не показывать вступление перед уроками». */
 export function saveSkipIntro(value: boolean, storage?: PrefStorage | null): void {
   const store = storage === undefined ? defaultStorage() : storage

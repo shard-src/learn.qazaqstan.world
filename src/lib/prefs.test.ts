@@ -3,6 +3,7 @@ import {
   GOAL_OPTIONS,
   goalOptions,
   readSkipIntro,
+  readSkipIntroChoice,
   readSoundEnabled,
   readSoundRate,
   saveSkipIntro,
@@ -103,6 +104,44 @@ describe('prefs: настройки звука', () => {
     expect(() => saveSoundRate(0.8, broken)).not.toThrow()
     expect(() => saveSoundEnabled(false, null)).not.toThrow()
     expect(() => saveSoundRate(0.8, null)).not.toThrow()
+  })
+})
+
+describe('prefs: выбор вступления отличает «не выбран» от «выбрано true»', () => {
+  it('новый профиль: выбора ещё нет — null, а прежнее умолчание readSkipIntro остаётся true', () => {
+    const storage = memoryStorage()
+    expect(readSkipIntroChoice(storage)).toBeNull()
+    expect(readSkipIntroChoice(null)).toBeNull()
+    expect(readSkipIntro(storage)).toBe(true)
+  })
+
+  it('сохранённый выбор читается обратно: «1» — true, «0» — false', () => {
+    const storage = memoryStorage()
+    saveSkipIntro(true, storage)
+    expect(readSkipIntroChoice(storage)).toBe(true)
+    expect(readSkipIntro(storage)).toBe(true)
+    saveSkipIntro(false, storage)
+    expect(readSkipIntroChoice(storage)).toBe(false)
+    expect(readSkipIntro(storage)).toBe(false)
+  })
+
+  it('старые ключи и мусор в хранилище не считаются выбором', () => {
+    expect(readSkipIntroChoice(memoryStorage({ [SKIP_INTRO_KEY]: '' }))).toBeNull()
+    expect(readSkipIntroChoice(memoryStorage({ [SKIP_INTRO_KEY]: 'true' }))).toBeNull()
+    expect(readSkipIntroChoice(memoryStorage({ [SKIP_INTRO_KEY]: 'yes' }))).toBeNull()
+  })
+
+  it('недоступное или бросающее хранилище не ломает чтение выбора', () => {
+    const broken = {
+      getItem: () => {
+        throw new Error('denied')
+      },
+      setItem: () => {
+        throw new Error('denied')
+      },
+    }
+    expect(readSkipIntroChoice(broken)).toBeNull()
+    expect(readSkipIntroChoice(memoryStorage())).toBeNull()
   })
 })
 

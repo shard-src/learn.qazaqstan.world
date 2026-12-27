@@ -34,6 +34,7 @@ function tagsOf(text: string, name: string): string[] {
 }
 
 const onboarding = flat(read('../components/Onboarding.tsx'))
+const demo = flat(read('../components/onboarding/DemoCard.tsx'))
 const intro = flat(read('../components/LessonIntro.tsx'))
 const course = flat(read('../pages/Course.tsx'))
 const practice = flat(read('../pages/Practice.tsx'))
@@ -59,6 +60,7 @@ const quickMinutes = estimateMinutes(QUICK_MAX_TASKS)
 describe('i18n: все ключи, используемые в изменённых файлах, есть в словаре', () => {
   const files: [string, string][] = [
     ['Onboarding.tsx', onboarding],
+    ['onboarding/DemoCard.tsx', demo],
     ['LessonIntro.tsx', intro],
     ['Course.tsx', course],
     ['Practice.tsx', practice],
@@ -95,8 +97,14 @@ describe('i18n: все ключи, используемые в изменённ�
       'lesson.intro.time',
       'lesson.intro.open',
       'lesson.intro.skip',
-      'onboarding.intro',
       'onboarding.pickTestLevel',
+      'onboarding.skipAria',
+      'onboarding.demo.label',
+      'onboarding.demo.word',
+      'onboarding.demo.translation',
+      'onboarding.demo.flip',
+      'onboarding.demo.tap',
+      'onboarding.demo.meaning',
     ]) {
       expect(messages[key], 'нет ключа ' + key).toBeDefined()
     }
@@ -117,22 +125,26 @@ describe('i18n: все ключи, используемые в изменённ�
 })
 
 describe('онбординг: первый результат в один клик', () => {
-  it('главная кнопка ведёт сразу к первому заданию первого урока A1', () => {
+  it('главная кнопка ведёт к первому уроку A1: новичку — во вступление, с галочкой — сразу к заданию', () => {
     expect(onboarding).toContain("t('onboarding.startA1')")
     expect(messages['onboarding.startA1']?.ru).toBe('Начать первый урок')
     expect(onboarding).toContain("course.categories.find((c) => c.level === 'a1') ?? course.categories[0]")
-    expect(onboarding).toContain("if (to) navigate(to + (skipIntro ? '?start=1' : '?intro=1'))")
     expect(onboarding).toContain('saveSkipIntro(skipIntro)')
+    expect(onboarding).toMatch(
+      /if \(skipIntro\) \{ const to = firstLessonPath\(\) if \(to\) navigate\(to \+ '\?start=1'\) \} else \{ openIntro\(\) \}/,
+    )
   })
 
-  it('вступление урока остаётся доступным отдельной кнопкой', () => {
-    expect(onboarding).toContain("t('onboarding.intro')")
-    expect(onboarding).toMatch(/const openIntro = \(\) => \{[^{}]*navigate\(to \+ '\?intro=1'\)/)
+  it('вступления урока отдельной кнопкой нет: при новом умолчании его открывает главный CTA', () => {
+    expect(onboarding).not.toContain("t('onboarding.intro')")
+    expect(onboarding).not.toContain('BookOpen')
+    expect(messages['onboarding.intro']).toBeUndefined()
+    expect(onboarding).toMatch(/const openIntro = \(\) => \{ const to = firstLessonPath\(\) if \(to\) navigate\(to \+ '\?intro=1'\) \}/)
   })
 
-  it('выбор «не показывать вступление» запоминается через prefs', () => {
-    expect(onboarding).toContain("import { goalOptions, readSkipIntro, saveSkipIntro } from '@/lib/prefs'")
-    expect(onboarding).toContain('useState(() => readSkipIntro())')
+  it('новый пользователь по умолчанию видит вступление: чекбокс снят, выбор хранится через prefs', () => {
+    expect(onboarding).toContain("import { goalOptions, readSkipIntroChoice, saveSkipIntro } from '@/lib/prefs'")
+    expect(onboarding).toContain('useState(() => readSkipIntroChoice() ?? false)')
     expect(onboarding).toContain('saveSkipIntro(e.target.checked)')
     expect(onboarding).toContain("t('lesson.intro.skip')")
   })
@@ -151,12 +163,99 @@ describe('онбординг: первый результат в один кли
   })
 
   it('все кнопки онбординга — тач-цели не меньше 44 px', () => {
-    for (const handler of ['onClick={startA1}', 'onClick={openIntro}', 'onClick={close}', 'setTestOpen((v)', 'startTest(id)']) {
+    for (const handler of ['onClick={startA1}', 'onClick={close}', 'setTestOpen((v)', 'startTest(id)']) {
       expectTouchTarget(onboarding, handler, 'Onboarding.tsx')
     }
+    const closeTags = tagsOf(onboarding, 'Button').filter((item) => item.includes('onClick={close}'))
+    expect(closeTags).toHaveLength(1)
+    expect(closeTags[0]).toContain('variant="ghost"')
+    expect(closeTags[0]).toContain('size="icon"')
+    expect(closeTags[0]).toContain('className="absolute top-2 right-2 size-11 sm:top-4 sm:right-4"')
+    expect(closeTags[0]).toContain("aria-label={t('onboarding.skipAria')}")
     for (const tag of tagsOf(onboarding, 'button').filter((item) => item.includes('role="radio"'))) {
       expect(tag, 'радио цели дня').toContain('min-h-11')
     }
+  })
+})
+
+describe('онбординг: живой пример карточки «сәлем ⇄ Привет»', () => {
+  it('встроен в первый экран отдельным компонентом и не зависит от данных курса', () => {
+    expect(onboarding).toContain("import { DemoCard } from '@/components/onboarding/DemoCard'")
+    expect(onboarding).toContain('<DemoCard />')
+    expect(demo).not.toContain('@/app/data')
+    expect(demo).not.toContain('useCourse')
+    expect(demo).not.toMatch(/word\.(kk|ex|id)/)
+  })
+
+  it('статичные слова и кнопка «Перевернуть»: переворот по карточке и по кнопке', () => {
+    expect(messages['onboarding.demo.word']?.ru).toBe('сәлем')
+    expect(messages['onboarding.demo.word']?.en).toBe('сәлем')
+    expect(messages['onboarding.demo.translation']?.ru).toBe('Привет')
+    expect(messages['onboarding.demo.translation']?.en).toBe('Hello')
+    expect(messages['onboarding.demo.flip']?.ru).toBe('Перевернуть')
+    expect(demo).toContain('const [flipped, setFlipped] = useState(false)')
+    expect(demo).toContain('const toggle = () => setFlipped((f) => !f)')
+    expect(demo).toContain("data-flipped={flipped ? 'true' : 'false'}")
+    expect(demo).toContain('className="flip relative min-w-0 flex-1"')
+    expect(demo).toContain('className="flip-inner min-h-touch w-full text-left"')
+    expect(demo).toContain('className="flip-face flex min-h-touch ')
+    expect(demo).toContain('className="flip-face flip-back flex min-h-touch ')
+    expect(demo).toContain("t('onboarding.demo.word')")
+    expect(demo).toContain("t('onboarding.demo.translation')")
+    expect(demo).toContain("t('onboarding.demo.flip')")
+  })
+
+  it('переворот доступен с клавиатуры и тачем, состояние отражено в aria', () => {
+    const card = tagsOf(demo, 'button').filter((tag) => tag.includes('onClick={toggle}'))
+    expect(card).toHaveLength(1)
+    expect(card[0]).toContain('type="button"')
+    expect(card[0]).toContain('className="flip-inner min-h-touch w-full text-left"')
+    expect(card[0]).toContain('aria-pressed={flipped}')
+    expect(card[0]).not.toContain('data-touch="exempt"')
+    const flip = tagsOf(demo, 'Button').filter((tag) => tag.includes('onClick={toggle}'))
+    expect(flip).toHaveLength(1)
+    expect(flip[0]).toContain('variant="outline"')
+    expect(flip[0]).toContain('size="lg"')
+    expect(flip[0]).toContain('aria-pressed={flipped}')
+    expect(flip[0]).toContain('aria-controls="onboarding-demo-card"')
+    expect(flip[0]).not.toContain('data-touch="exempt"')
+    expect(demo.match(/aria-pressed=\{flipped\}/g) ?? []).toHaveLength(2)
+    // Видимые стороны скрыты от скринридера: имя кнопки-карточки собирается из sr-only узла.
+    expect(demo).toContain('<span className="sr-only">')
+    expect(demo).toContain("<span lang=\"kk\">{t('onboarding.demo.word')}</span>. {t('onboarding.demo.tap')}")
+    expect(demo.match(/aria-hidden="true"/g)?.length ?? 0).toBeGreaterThanOrEqual(2)
+  })
+
+  it('карточка и кнопка держат тач-цель не меньше 44 px', () => {
+    const card = tagsOf(demo, 'button').filter((tag) => tag.includes('onClick={toggle}'))
+    expect(card[0]).toContain('min-h-touch')
+    for (const tag of tagsOf(demo, 'span').filter((item) => item.includes('flip-face'))) {
+      expect(tag, 'грань карточки').toContain('min-h-touch')
+      expect(tag, 'грань карточки').not.toContain('data-touch="exempt"')
+    }
+    expectTouchTarget(demo, 'onClick={toggle}', 'DemoCard.tsx')
+  })
+
+  it('казахское слово размечено классом kk и lang="kk"', () => {
+    const kkTags = tagsOf(demo, 'span').filter((tag) => /class(Name)?=(?:"[^"]*\bkk\b[^"]*"|\{[^}]*\bkk\b[^}]*\})/.test(tag))
+    expect(kkTags.length).toBeGreaterThanOrEqual(1)
+    for (const tag of kkTags) expect(tag, 'нет lang: ' + tag.slice(0, 140)).toContain('lang="kk"')
+    expect(demo).toContain('className="kk min-w-0 break-words text-heading sm:text-title lg:text-display" lang="kk"')
+    const onboardingKk = tagsOf(onboarding, 'span').filter((tag) =>
+      /class(Name)?=(?:"[^"]*\bkk\b[^"]*"|\{[^}]*\bkk\b[^}]*\})/.test(tag),
+    )
+    for (const tag of onboardingKk) expect(tag, 'Onboarding.tsx: нет lang: ' + tag.slice(0, 140)).toContain('lang="kk"')
+  })
+
+  it('при prefers-reduced-motion анимация переворота отключается глобальными стилями', () => {
+    const css = read('../index.css')
+    const start = css.indexOf('@media (prefers-reduced-motion: reduce)')
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(css.slice(start, start + 600)).toContain('transition-duration: 0.01ms !important')
+    // Своих анимаций и переходов в обход токена движения у карточки нет.
+    expect(demo).not.toContain('animate-')
+    expect(demo).not.toContain('transition-all')
+    expect(demo).not.toContain('duration-')
   })
 })
 
@@ -280,6 +379,28 @@ describe('онбординг: заголовок h1 → h2 и один глав�
     const primary = tagsOf(onboarding, 'Button').filter((tag) => !tag.includes('variant='))
     expect(primary).toHaveLength(1)
     expect(primary[0]).toContain('onClick={startA1}')
+  })
+
+  it('ряд действий: главный CTA и вторичный тест уровня, без «Вступления» и «Пропустить»', () => {
+    const rowStart = onboarding.indexOf('<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">')
+    expect(rowStart).toBeGreaterThanOrEqual(0)
+    const testBtnAt = onboarding.indexOf('onClick={() => setTestOpen((v) => !v)}')
+    expect(testBtnAt).toBeGreaterThan(rowStart)
+    const rowEnd = onboarding.indexOf('</div>', testBtnAt)
+    expect(rowEnd).toBeGreaterThan(testBtnAt)
+    const row = onboarding.slice(rowStart, rowEnd)
+    expect(row).toContain('onClick={startA1}')
+    expect(row).toContain('setTestOpen((v)')
+    expect(row).not.toContain('onClick={close}')
+    expect(row).not.toContain('openIntro')
+    expect(row).not.toContain("t('onboarding.intro')")
+    // «Пропустить» — тихая иконка в правом верхнем углу, до заголовка.
+    const closeAt = onboarding.indexOf('onClick={close}')
+    const h1At = onboarding.indexOf('<h1 id="onboarding-title"')
+    expect(closeAt).toBeGreaterThanOrEqual(0)
+    expect(closeAt).toBeLessThan(h1At)
+    expect(onboarding).not.toContain("t('onboarding.skip')")
+    expect(messages['onboarding.skip']).toBeUndefined()
   })
 
   it('пока онбординг открыт, hero с главной кнопкой не показывается', () => {
