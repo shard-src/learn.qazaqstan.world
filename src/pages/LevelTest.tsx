@@ -6,6 +6,7 @@ import { navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { FeedbackPanel } from '@/components/ExplainPanel'
 import { Ring } from '@/components/Ring'
+import { ShareButton } from '@/components/share/ShareButton'
 import { StatTile } from '@/components/StatTile'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { isLevelId, nextLevel } from '@/lib/levels'
 import { buildLevelTest, questionOptions, scoreByTopic, testPercent, type TestQuestion } from '@/lib/leveltest'
 import { follow, useLoop } from '@/lib/living-ui'
+import { levelTestShare, siteUrl } from '@/lib/share'
 import { completeLevelTest, currentStreak, gradeWord, TEST_PASS, todayCount } from '@/lib/store'
 import type { LevelId } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -591,6 +593,14 @@ function ResultView({
 
       <div className="flex flex-wrap items-center justify-center gap-3">
         <Button onClick={onAgain}>{t('test.result.again')}</Button>
+        <ShareButton
+          share={levelTestShare(lang, {
+            level: level.toUpperCase(),
+            pct: result.pct,
+            passed,
+            url: siteUrl(window.location.href),
+          })}
+        />
         {passed && next ? (
           <Button variant="outline" onClick={() => navigate('/test/' + next)}>
             {t('test.result.next', { level: next.toUpperCase() })}

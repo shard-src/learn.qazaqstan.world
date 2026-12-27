@@ -128,4 +128,14 @@ export const games = {
   'games.reveal.miss': { ru: 'Буквы {l} нет в слове', en: 'The letter {l} is not in the word' },
   'games.reveal.won': { ru: 'Слово открыто', en: 'Word revealed' },
   'games.reveal.lost': { ru: 'Попытки кончились', en: 'Out of attempts' },
+
+  // Текст для шаринга итога игры.
+  'games.share.text': {
+    ru: 'Игра «{game}»: {score} {unit} (рекорд {best}). {url}',
+    en: 'Game “{game}”: {score} {unit} (best {best}). {url}',
+  },
+  'games.share.title': {
+    ru: 'Игра «{game}»',
+    en: 'Game “{game}”',
+  },
 } satisfies Record<string, Record<Lang, string>>

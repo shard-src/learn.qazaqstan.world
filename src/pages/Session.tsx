@@ -13,6 +13,7 @@ import { GrammarSheet } from '@/components/GrammarSheet'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
+import { ShareButton } from '@/components/share/ShareButton'
 import { LessonIntro } from '@/components/LessonIntro'
 import { SpeakButton, speak, useKazakhVoice } from '@/components/SpeakButton'
 import { StatTile } from '@/components/StatTile'
@@ -41,6 +42,7 @@ import {
   type SessionDraft,
 } from '@/lib/draft'
 import { follow, useLoop } from '@/lib/living-ui'
+import { lessonShare, practiceShare, siteUrl } from '@/lib/share'
 import { completeLesson, currentStreak, gradeNoWord, gradeWord, todayCount } from '@/lib/store'
 import {
   lessonTasks,
@@ -1770,6 +1772,21 @@ function Summary({
   })
   const review = session.mistakes.map((task) => mistakeLine(task, lang)).filter((line) => line !== null)
   const shownReview = review.slice(0, REVIEW_LIMIT)
+  // Текст для шаринга: у урока — номер и тема, у тренировки — режим и тема.
+  const category = course.categories.find((c) => c.id === spec.catId)
+  const topic =
+    spec.kind === 'lesson' || spec.catId !== 'all' ? (category?.name[lang] ?? '') : t('practice.allTopics')
+  const share =
+    total === 0
+      ? null
+      : spec.kind === 'lesson'
+        ? lessonShare(lang, { number: spec.number, topic, pct: session.pct, url: siteUrl(window.location.href) })
+        : practiceShare(lang, {
+            mode: t('practice.mode.' + (spec.mode ?? '')),
+            topic,
+            pct: session.pct,
+            url: siteUrl(window.location.href),
+          })
 
   // Пустой набор заданий: у режима «Слабые слова» свой текст, у остальных — общий;
   // итог с 0 % и пустым кольцом не показываем.
@@ -1911,6 +1928,7 @@ function Summary({
             {t('lesson.summary.again')}
           </Button>
         ) : null}
+        {share ? <ShareButton share={share} /> : null}
         <Button variant="ghost" onClick={onExit}>
           {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
         </Button>
