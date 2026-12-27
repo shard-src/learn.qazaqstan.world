@@ -64,6 +64,9 @@ function LangSwitch() {
         <button
           key={code}
           type="button"
+          // Осознанное исключение из правила 44×44: 32×44 px (WCAG 2.5.8 — не меньше 24×24 выполняется),
+          // иначе правый кластер шапки не помещается на 360 px. visual-check такие элементы пропускает.
+          data-touch="exempt"
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
           className={cn(

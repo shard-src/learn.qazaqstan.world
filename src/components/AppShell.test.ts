@@ -154,6 +154,14 @@ describe('тач-цели: исключение data-touch="exempt"', () => {
     }
   })
 
+  it('переключатели языка RU/EN (32×44) помечены data-touch="exempt"', () => {
+    const langSwitch = shellSrc.match(/function LangSwitch\(\)[\s\S]*?\n\}/)?.[0] ?? ''
+    expect(langSwitch.length).toBeGreaterThan(0)
+    expect(langSwitch).toContain('data-touch="exempt"')
+    expect(langSwitch).toMatch(/min-h-11\b/)
+    expect(langSwitch).toMatch(/min-w-8\b/)
+  })
+
   it('visual-check пропускает элементы с data-touch="exempt"', () => {
     const script = read('../../scripts/visual-check.mjs')
     expect(script).toContain('el.closest(\'[data-touch="exempt"]\')')
