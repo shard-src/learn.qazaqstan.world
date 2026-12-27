@@ -6,8 +6,10 @@ export interface PwaState {
   updateReady: boolean
   /** Пользователь нажал «Обновить»: ждём controllerchange для единственной перезагрузки. */
   updating: boolean
-  /** Браузер предложил установить приложение, и пользователь ещё не ответил. */
+  /** Браузер предложил установить приложение, и пользователь ещё не ответил (видна плашка). */
   installVisible: boolean
+  /** Отложенное предложение установки есть: приложение можно установить и из настроек. */
+  installAvailable: boolean
 }
 
 type BeforeInstallPromptEvent = Event & {
@@ -15,7 +17,7 @@ type BeforeInstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-const INITIAL: PwaState = { updateReady: false, updating: false, installVisible: false }
+const INITIAL: PwaState = { updateReady: false, updating: false, installVisible: false, installAvailable: false }
 let state: PwaState = INITIAL
 const listeners = new Set<() => void>()
 
@@ -24,7 +26,8 @@ function setState(patch: Partial<PwaState>): void {
   if (
     next.updateReady === state.updateReady &&
     next.updating === state.updating &&
-    next.installVisible === state.installVisible
+    next.installVisible === state.installVisible &&
+    next.installAvailable === state.installAvailable
   ) {
     return
   }
@@ -65,18 +68,8 @@ export function startPwa(): void {
   started = true
   if (!import.meta.env.PROD) return
 
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault()
-    if (!shouldOfferInstall(readPwaPrefs(storage()))) return
-    deferredPrompt = event as BeforeInstallPromptEvent
-    setState({ installVisible: true })
-  })
-
-  window.addEventListener('appinstalled', () => {
-    deferredPrompt = null
-    writePwaPrefs(storage(), { install: 'installed' })
-    setState({ installVisible: false })
-  })
+  window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
+  window.addEventListener('appinstalled', handleAppInstalled)
 
   registerServiceWorker()
 }
@@ -199,11 +192,32 @@ export function dismissUpdate(): void {
   setState({ updateReady: false })
 }
 
+/**
+ * Браузер прислал предложение установки. Отложенное событие сохраняем всегда, чтобы
+ * приложение можно было установить и из настроек; плашку показываем только тем, кто ещё
+ * не отказывался от установки (shouldOfferInstall).
+ */
+export function handleBeforeInstallPrompt(event: Event): void {
+  event.preventDefault()
+  deferredPrompt = event as BeforeInstallPromptEvent
+  setState({
+    installAvailable: true,
+    installVisible: shouldOfferInstall(readPwaPrefs(storage())),
+  })
+}
+
+/** Приложение установлено: отложенное предложение и плашка больше не нужны. */
+export function handleAppInstalled(): void {
+  deferredPrompt = null
+  writePwaPrefs(storage(), { install: 'installed' })
+  setState({ installVisible: false, installAvailable: false })
+}
+
 /** «Установить»: показываем системное предложение установки и запоминаем выбор в отдельном ключе. */
 export async function promptInstall(): Promise<void> {
   const event = deferredPrompt
   deferredPrompt = null
-  setState({ installVisible: false })
+  setState({ installVisible: false, installAvailable: false })
   if (!event) return
   try {
     await event.prompt()
@@ -214,9 +228,40 @@ export async function promptInstall(): Promise<void> {
   }
 }
 
-/** «Не сейчас»: больше не предлагаем установку на этом устройстве. */
+/**
+ * «Не сейчас» в плашке: больше не предлагаем установку плашкой на этом устройстве.
+ * Отложенное предложение остаётся в памяти — установить приложение можно из настроек.
+ */
 export function dismissInstall(): void {
-  deferredPrompt = null
   writePwaPrefs(storage(), { install: 'dismissed' })
   setState({ installVisible: false })
+}
+
+/**
+ * iOS Safari: iPhone/iPad/iPod, а также iPadOS 13+ с десктопным UA (Macintosh и касания).
+ * Другие браузеры на iOS (Chrome, Firefox, Edge, Opera) не считаем: у них своё меню,
+ * и подсказка про «Поделиться» в Safari может не совпасть. UA используется только для этой подсказки.
+ */
+export function isIosSafari(userAgent: string, maxTouchPoints = 0): boolean {
+  const iosDevice = /iPad|iPhone|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)
+  if (!iosDevice) return false
+  if (!/Safari\//.test(userAgent)) return false
+  return !/CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|GSA\//.test(userAgent)
+}
+
+export interface StandaloneEnv {
+  /** window.matchMedia: проверяем display-mode: standalone. */
+  matchMedia?: (query: string) => { matches: boolean }
+  /** navigator.standalone — отдельный флаг установленного приложения в iOS Safari. */
+  standalone?: boolean
+}
+
+/** Приложение открыто как установленное (standalone): display-mode или navigator.standalone. */
+export function isStandaloneApp(env: StandaloneEnv): boolean {
+  try {
+    if (env.matchMedia && env.matchMedia('(display-mode: standalone)').matches) return true
+  } catch {
+    // matchMedia недоступен или бросил: ориентируемся на iOS-флаг
+  }
+  return env.standalone === true
 }

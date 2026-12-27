@@ -3,8 +3,8 @@ import type { Lang } from '@/lib/types'
 /** Раздел «Настройки»: напоминания, резервная копия и восстановление прогресса. */
 export const settings = {
   'settings.lead': {
-    ru: 'Оформление, цель дня, звук, напоминания и резервная копия прогресса.',
-    en: 'Appearance, daily goal, sound, reminders and progress backup.',
+    ru: 'Оформление, звук, напоминания, данные.',
+    en: 'Appearance, sound, reminders and data.',
   },
   'settings.general.title': { ru: 'Основное', en: 'General' },
 
@@ -24,8 +24,8 @@ export const settings = {
 
   'settings.reminders.title': { ru: 'Напоминания', en: 'Reminders' },
   'settings.reminders.lead': {
-    ru: 'Напомним позаниматься в выбранное время. Уведомление в браузере приходит, только пока приложение открыто, а событие в календаре работает всегда.',
-    en: 'We will remind you to practise at the time you choose. The browser notification arrives only while the app is open, while the calendar event works any time.',
+    ru: 'Напоминание в выбранное время: календарь работает всегда, уведомление в браузере — пока приложение открыто.',
+    en: 'Reminder at your chosen time: the calendar works any time, the browser notification only while the app is open.',
   },
   'settings.reminders.time': { ru: 'Время напоминания', en: 'Reminder time' },
   'settings.reminders.days': { ru: 'Дни', en: 'Days' },
@@ -64,8 +64,8 @@ export const settings = {
   },
   'settings.reminders.calendar.title': { ru: 'Напоминание в календаре', en: 'Calendar reminder' },
   'settings.reminders.calendar.hint': {
-    ru: 'Файл .ics с повторяющимся событием и напоминанием за 10 минут. Добавьте его в календарь — напоминание сработает, даже когда сайт закрыт.',
-    en: 'An .ics file with a repeating event and a reminder 10 minutes before. Add it to your calendar — it works even when the site is closed.',
+    ru: 'Файл .ics: повторяющееся событие и напоминание за 10 минут. Работает при закрытом сайте.',
+    en: 'An .ics file: a repeating event and a reminder 10 minutes before. Works even when the site is closed.',
   },
   'settings.reminders.calendar.add': { ru: 'Добавить в календарь', en: 'Add to calendar' },
   'settings.reminders.calendar.eventTitle': { ru: 'Казахский: позаниматься', en: 'Kazakh: practise' },
@@ -80,6 +80,17 @@ export const settings = {
   'settings.reminders.calendar.failed': {
     ru: 'Не удалось собрать файл напоминания: проверьте время и дни.',
     en: 'Could not build the reminder file: check the time and days.',
+  },
+
+  'settings.install.title': { ru: 'Приложение на устройстве', en: 'App on your device' },
+  'settings.install.lead': {
+    ru: 'Установите тренажёр на устройство: он открывается с домашнего экрана и работает как обычное приложение, без адресной строки.',
+    en: 'Install the trainer on your device: it opens from your home screen and works like a regular app, without the address bar.',
+  },
+  'settings.install.action': { ru: 'Установить приложение', en: 'Install the app' },
+  'settings.install.iosHint': {
+    ru: 'Чтобы установить приложение, нажмите «Поделиться» в Safari и выберите «На экран „Домой“».',
+    en: 'To install the app, tap Share in Safari and choose “Add to Home Screen”.',
   },
 
   'settings.backup.title': { ru: 'Восстановление из резервной копии', en: 'Restore from backup' },
