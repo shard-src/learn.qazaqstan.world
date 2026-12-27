@@ -10,6 +10,8 @@ export const STORE_KEY = 'kazakh-trainer-v1'
 export const BACKUP_KEY = 'kazakh-trainer-v1-backup'
 /** Сырая строка нераспознанного сохранения: отдельный ключ, бэкап его не затирает. */
 export const UNRECOGNIZED_KEY = 'kazakh-trainer-v1-unrecognized'
+/** Объявленные достижения: очищаются при сбросе, импорте и «начать заново». */
+export const ACHIEVEMENTS_KEY = 'kazakh-trainer-achievements-v1'
 export const DAY = 86_400_000
 
 /** Интервалы повторения по уровням знания: 0 .. 6. */
@@ -265,7 +267,7 @@ export function normalizeState(raw: unknown): AppState | null {
 
 type ReadStorage = Pick<Storage, 'getItem'>
 type WriteStorage = Pick<Storage, 'setItem'>
-type BackupStorage = Pick<Storage, 'getItem' | 'setItem'>
+type BackupStorage = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>
 
 /** localStorage, если он доступен; в Node и при запрете хранилища — null. */
 function defaultStorage(): Storage | null {
@@ -396,6 +398,20 @@ export function backupState(state: AppState, storage?: WriteStorage): boolean {
     return true
   } catch {
     return false
+  }
+}
+
+/**
+ * Удаляет объявленные достижения из отдельного ключа: сброс, импорт и «начать заново»
+ * начинают историю плашек заново. Хранилище без removeItem и ошибки хранилища не бросают.
+ */
+export function clearAnnounced(storage?: BackupStorage): void {
+  const store = storage ?? defaultStorage()
+  if (!store || typeof store.removeItem !== 'function') return
+  try {
+    store.removeItem(ACHIEVEMENTS_KEY)
+  } catch {
+    // Ошибка хранилища не должна ломать сброс: достижения просто останутся объявленными.
   }
 }
 
@@ -611,6 +627,8 @@ export function applyChange(input: ChangeInput): ChangeOutcome {
       ? { ...(imported ?? blankState()), lang: from.lang, theme: from.theme }
       : { ...blankState(), lang: from.lang, theme: from.theme }
 
+  // Прогресс заменён: объявленные достижения очищаем и при успешной записи, и при saveFailed.
+  clearAnnounced(storage)
   const nextRaw = exportState(next)
   const ok = writeRaw(nextRaw, storage)
   if (!ok) {
@@ -648,11 +666,15 @@ export function resetStoredProgress(storage?: BackupStorage): boolean {
   const snapshot = loadSnapshot(storage)
   if (snapshot.status === 'unrecognized') {
     if (snapshot.raw !== null && !ensureUnrecognized(snapshot.raw, storage)) return false
-    return saveState(blankState(), storage)
+    const saved = saveState(blankState(), storage)
+    if (saved) clearAnnounced(storage)
+    return saved
   }
   if (snapshot.status === 'ok' && !backupState(snapshot.state, storage)) return false
   const { lang, theme } = snapshot.state
-  return saveState({ ...blankState(), lang, theme }, storage)
+  const saved = saveState({ ...blankState(), lang, theme }, storage)
+  if (saved) clearAnnounced(storage)
+  return saved
 }
 
 /** Локальная дата в виде YYYY-MM-DD. */
