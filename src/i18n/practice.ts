@@ -61,6 +61,7 @@ export const practice = {
   'practice.allTopics': { ru: 'Все темы', en: 'All topics' },
   'practice.filter': { ru: 'Фильтр по теме', en: 'Topic filter' },
   'practice.modes': { ru: 'Режимы тренировки', en: 'Practice modes' },
+  'practice.mode.label': { ru: 'Режим', en: 'Mode' },
   'practice.start': { ru: 'Начать тренировку', en: 'Start practice' },
   'practice.summary': { ru: 'Режим: {mode} · Тема: {topic}', en: 'Mode: {mode} · Topic: {topic}' },
   'practice.filterHint': {
