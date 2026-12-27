@@ -7,6 +7,13 @@ import { ACHIEVEMENTS, collectNewAchievements, type AchievementId } from '@/lib/
 
 /** Сколько миллисекунд держится плашка нового достижения. */
 const TOAST_MS = 5000
+/**
+ * Событие окна: открылся экран итога занятия. Он показывает новые достижения в своей карточке
+ * (там, где они не перекрывают результат и кнопки), поэтому плашка на итоге гаснет и молчит.
+ */
+export const SUMMARY_OPEN_EVENT = 'achievements:summary-open'
+/** Маркер экрана итога в DOM: пока он есть, плашка не объявляет и не показывает достижения. */
+const SUMMARY_MARKER = '[data-lesson-summary]'
 /** Отступ плашки от нижнего края экрана. */
 const EDGE = 16
 /** На десктопе плашка живёт в широком правом поле, не задевая колонку содержимого. */
@@ -49,8 +56,9 @@ function bottomOffset(outer?: HTMLElement | null): number {
 /**
  * Ненавязчивая плашка о новых достижениях: role="status", автоскрытие через несколько
  * секунд, не забирает фокус и закрывается кнопкой. Стоит внизу экрана — не перекрывает
- * заголовок страницы, итог занятия и его основную кнопку. Объявленные id хранятся
- * в отдельном ключе, старые достижения не показываются; на экране всегда одна плашка.
+ * заголовок страницы и основную кнопку; на экране итога занятия молчит, потому что там
+ * достижения показывает сама карточка итога. Объявленные id хранятся в отдельном ключе,
+ * старые достижения не показываются; на экране всегда одна плашка.
  */
 export function AchievementsToast() {
   const { state } = useStore()
@@ -60,9 +68,19 @@ export function AchievementsToast() {
   const outerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    // На экране итога достижения показывает и объявляет сама карточка итога, а не плашка.
+    if (document.querySelector(SUMMARY_MARKER)) return
     const fresh = collectNewAchievements(state)
     if (fresh.length > 0) setShown(fresh)
   }, [state])
+
+  // Достижение могло открыться на последнем ответе, и плашка уже видна: на итоге гасим её,
+  // чтобы она не легла поверх данных и кнопок.
+  useEffect(() => {
+    const hide = () => setShown([])
+    window.addEventListener(SUMMARY_OPEN_EVENT, hide)
+    return () => window.removeEventListener(SUMMARY_OPEN_EVENT, hide)
+  }, [])
 
   useEffect(() => {
     if (shown.length === 0) return
