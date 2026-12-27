@@ -524,7 +524,7 @@ export function ProgressPage() {
                   valueClassName="text-caption font-semibold"
                 />
                 <span className="num text-caption font-medium">{item.level.toUpperCase()}</span>
-                <span className="num whitespace-nowrap text-[0.6875rem] text-muted-foreground">
+                <span className="num whitespace-nowrap text-micro text-muted-foreground">
                   {t('progress.words.levelOf', { total: item.total })}
                 </span>
               </li>

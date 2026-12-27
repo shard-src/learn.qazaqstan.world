@@ -56,12 +56,12 @@ export function TopicTiles({
                 style={{ transform: `scaleY(${shown ? ratio.toFixed(4) : 0})` }}
               />
               <span className="relative flex items-center gap-1.5 text-muted-foreground">
-                <span className="num text-[0.6875rem]">{item.index + 1}</span>
+                <span className="num text-micro">{item.index + 1}</span>
                 <NamedIcon name={item.icon} className="size-3.5" />
                 {complete ? (
                   <Check className="ml-auto size-3.5 text-success" aria-hidden="true" />
                 ) : (
-                  <span className="num ml-auto text-[0.6875rem] uppercase">{item.level}</span>
+                  <span className="num ml-auto text-micro uppercase">{item.level}</span>
                 )}
               </span>
               <span className="relative line-clamp-2 text-caption font-medium leading-snug">

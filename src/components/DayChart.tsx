@@ -96,7 +96,7 @@ export function DayChart({ days, label, goal, tall = false, className }: DayChar
                 {d.value > 0 ? (
                   // Число стоит над столбцом; фон карточки закрывает линию цели, если она проходит рядом.
                   <span
-                    className="num absolute inset-x-0 bg-card text-center text-[0.625rem] leading-none text-muted-foreground"
+                    className="num absolute inset-x-0 bg-card text-center text-micro text-muted-foreground"
                     style={{ bottom: `calc(${((d.value / top) * 100).toFixed(2)}% + 2px)` }}
                   >
                     {d.value}
@@ -109,7 +109,7 @@ export function DayChart({ days, label, goal, tall = false, className }: DayChar
       </div>
       <div className="mt-1 flex gap-1 sm:gap-1.5" aria-hidden="true">
         {days.map((d) => (
-          <span key={d.key} className="num min-w-0 flex-1 text-center text-[0.6875rem] text-muted-foreground">
+          <span key={d.key} className="num min-w-0 flex-1 text-center text-micro text-muted-foreground">
             {d.label}
           </span>
         ))}

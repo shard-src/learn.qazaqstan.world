@@ -248,7 +248,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.6875rem] leading-tight',
+                    'relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-micro',
                     active ? 'font-semibold text-primary' : 'font-medium text-muted-foreground',
                   )}
                 >
@@ -272,7 +272,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   aria-current={moreActive ? 'page' : undefined}
                   className={cn(
-                    'relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.6875rem] leading-tight',
+                    'relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-micro',
                     moreActive || moreOpen ? 'font-semibold text-primary' : 'font-medium text-muted-foreground',
                   )}
                 >

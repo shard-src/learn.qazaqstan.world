@@ -181,7 +181,7 @@ export function Columns({ items, label, className }: ColumnsProps) {
             />
             {it.value > 0 ? (
               <span
-                className="num absolute inset-x-0 text-center text-[0.6875rem] leading-none text-muted-foreground"
+                className="num absolute inset-x-0 text-center text-micro text-muted-foreground"
                 style={{ bottom: `calc(${((it.value / top) * 100).toFixed(2)}% + 3px)` }}
               >
                 {it.value}
@@ -194,7 +194,7 @@ export function Columns({ items, label, className }: ColumnsProps) {
         {items.map((it) => (
           <span key={it.key} className="min-w-0 flex-1 text-center leading-tight">
             <span className="num block text-caption font-medium">{it.n}</span>
-            <span className="block text-[0.6875rem] text-muted-foreground">{it.unit}</span>
+            <span className="block text-micro text-muted-foreground">{it.unit}</span>
           </span>
         ))}
       </div>

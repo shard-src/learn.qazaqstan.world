@@ -42,13 +42,13 @@ export function Heatmap({ weeks, label, className }: HeatmapProps) {
       >
         <span />
         {weeks.map((week) => (
-          <span key={week.key} className="h-3.5 whitespace-nowrap text-[0.6875rem] leading-none text-muted-foreground">
+          <span key={week.key} className="whitespace-nowrap text-micro text-muted-foreground">
             {week.month}
           </span>
         ))}
         {ROWS.map((row) => (
           <Fragment key={row}>
-            <span className="flex items-center pr-1 text-[0.6875rem] leading-none text-muted-foreground">
+            <span className="flex items-center pr-1 text-micro text-muted-foreground">
               {weekdays[row]}
             </span>
             {weeks.map((week, wi) => {
