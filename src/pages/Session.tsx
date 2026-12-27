@@ -57,7 +57,7 @@ import {
 import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
-import { REPEAT_ATTEMPTS, freshTasks, orderByStages, taskSignature } from './session/repeat'
+import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages } from './session/repeat'
 import { levelMixPool } from './session/level'
 
 type Explainer = ReturnType<typeof createExplainer>
@@ -222,6 +222,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       // Черновик обычного занятия — это полное занятие; у повтора ошибок в черновике только ошибки,
       // поэтому его длину длиной полного занятия не считаем.
       if (!saved.retry) fullSizeRef.current = saved.tasks.length
+      // Восстановленное занятие тоже считается пройденным в этом сеансе страницы: его задания не повторяем.
+      seenTasksRef.current = addSeenTasks(seenTasksRef.current, saved.tasks)
       setSession({
         title: currentTitle,
         tasks: saved.tasks,
@@ -290,7 +292,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     // Вступление показываем, только когда его просит адрес (?intro=1) или пользователь выбрал его в настройках.
     const intro = spec.kind === 'lesson' && tasks.length > 0 && (intent === 'intro' || (intent !== 'start' && !readSkipIntro()))
     setRepeatEmpty(false)
-    seenTasksRef.current = new Set()
+    // Копим подписи заданий за весь сеанс страницы: сброс забывал первое занятие после «Работы над ошибками».
+    seenTasksRef.current = addSeenTasks(seenTasksRef.current, tasks)
     fullSizeRef.current = tasks.length
     setSession({
       title: currentTitle,
@@ -467,6 +470,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
 
   const retryMistakes = () => {
     if (!session) return
+    // Ошибки тоже пройдены в этом сеансе: «Пройти ещё раз» после них не вернёт задания первого занятия.
+    seenTasksRef.current = addSeenTasks(seenTasksRef.current, session.mistakes)
     setSession({
       ...session,
       tasks: session.mistakes,
@@ -489,8 +494,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   // не повторяем те же, а показываем понятное сообщение в итоге.
   const again = useCallback(() => {
     if (!data || !spec || !session) return
-    const seen = new Set(seenTasksRef.current)
-    for (const task of session.tasks) seen.add(taskSignature(task))
+    const seen = addSeenTasks(seenTasksRef.current, session.tasks)
     // Повтор не длиннее полного занятия этого вида: свежие задания первой сборки, затем добор из следующих.
     // Лимит — длина полного занятия, а не текущей сессии: после «Работы над ошибками» в session.tasks
     // только ошибки. Если полного занятия в этом сеансе ещё не было (перезагрузка посреди повтора ошибок),
@@ -502,8 +506,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       return
     }
     const tasks = spec.kind === 'lesson' ? orderByStages(fresh) : fresh
-    for (const task of tasks) seen.add(taskSignature(task))
-    seenTasksRef.current = seen
+    seenTasksRef.current = addSeenTasks(seen, tasks)
     fullSizeRef.current = tasks.length
     setRepeatEmpty(false)
     setSession({

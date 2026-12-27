@@ -39,6 +39,17 @@ export function taskSignatures(tasks: readonly Task[]): Set<string> {
 }
 
 /**
+ * Копит подписи пройденных заданий: возвращает новый набор из уже виденных и переданных заданий,
+ * исходный набор не меняет. Нужна, чтобы «Пройти ещё раз» помнил все задания сеанса страницы —
+ * и первого занятия, и «Работы над ошибками»: подмена session.tasks ошибками их не забывает.
+ */
+export function addSeenTasks(seen: ReadonlySet<string>, tasks: readonly Task[]): Set<string> {
+  const next = new Set(seen)
+  for (const task of tasks) next.add(taskSignature(task))
+  return next
+}
+
+/**
  * Новые задания для повтора: несколько сборок из пула, из которых берутся только задания
  * без пройденных подписей (seen) и без повторов внутри набора. Сначала идут свежие задания
  * первой сборки, затем — добор из следующих, но всего не больше limit (длина исходного
