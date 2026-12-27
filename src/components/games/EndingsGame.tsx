@@ -82,6 +82,9 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
   }
 
   const good = picked !== null && options[picked] === item.ending
+  const verdict = good ? t('lesson.correct') : t('lesson.wrong')
+  // «Верно!» уже с восклицательным знаком — не добавляем вторую точку.
+  const verdictEnd = /[.!?…]$/.test(verdict) ? ' ' : '. '
   const rule = course.grammar.find((g) => g.id === item.rule)?.title[lang] ?? item.rule
   const shift = stemShift(item)
 
@@ -134,7 +137,8 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
             </p>
             {shift ? (
               <p className="mt-1 text-caption text-muted-foreground">
-                {t('games.endings.stemChange', { from: shift.from, to: shift.to })}
+                {t('games.endings.stemChange')}{' '}
+                <span lang="kk">{shift.from}</span> → <span lang="kk">{shift.to}</span>
               </p>
             ) : null}
             <p className="mt-1 text-caption text-muted-foreground">
@@ -148,12 +152,22 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
       ) : null}
 
       <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {picked !== null
-          ? (good ? t('lesson.correct') : t('lesson.wrong')) +
-            '. ' +
-            item.word +
-            (shift ? '. ' + t('games.endings.stemChange', { from: shift.from, to: shift.to }) : '')
-          : ''}
+        {picked !== null ? (
+          <>
+            {verdict}
+            {verdictEnd}
+            <span lang="kk">{item.word}</span>
+            {shift ? (
+              <>
+                {'. '}
+                {t('games.endings.stemChange')}{' '}
+                <span lang="kk">{shift.from}</span> → <span lang="kk">{shift.to}</span>
+              </>
+            ) : (
+              '.'
+            )}
+          </>
+        ) : null}
       </div>
     </section>
   )
