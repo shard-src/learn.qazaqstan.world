@@ -220,9 +220,13 @@ export function relativeUrl(fromPath, toPath) {
   return rootPrefix(fromPath) + toPath.replace(/^\/+/, '')
 }
 
-/** Ссылка на хеш-маршрут приложения с текущей страницы: '../../#/lesson/cat/1'. */
+/**
+ * Ссылка на хеш-маршрут приложения с текущей страницы: '../../#/lesson/cat/1'.
+ * С английских страниц (/en/…) несёт ?lang=en, чтобы приложение открылось на английском.
+ */
 export function appHref(fromPath, route) {
-  return rootPrefix(fromPath) + '#' + route
+  const langQuery = /^\/en(\/|$)/.test(fromPath) ? '?lang=en' : ''
+  return rootPrefix(fromPath) + langQuery + '#' + route
 }
 
 // --- Тексты страниц ---
@@ -821,10 +825,10 @@ ${navNew ? `        <a href="${escapeAttr(relativeUrl(urlPath, coursePath(lang))
       <p class="footer-note">${escapeHtml(t.footerNote)}</p>
       <nav class="footer-nav" aria-label="${escapeAttr(t.footerNav)}">
         <a href="${escapeAttr(prefix)}">${escapeHtml(t.home)}</a>
-        <a href="${escapeAttr(prefix + '#/')}">${escapeHtml(t.trainer)}</a>
-        <a href="${escapeAttr(prefix + '#/grammar')}">${escapeHtml(t.grammar)}</a>
-        <a href="${escapeAttr(prefix + '#/cheats')}">${escapeHtml(t.cheats)}</a>
-        <a href="${escapeAttr(prefix + '#/levels')}">${escapeHtml(t.levels)}</a>
+        <a href="${escapeAttr(appHref(urlPath, '/'))}">${escapeHtml(t.trainer)}</a>
+        <a href="${escapeAttr(appHref(urlPath, '/grammar'))}">${escapeHtml(t.grammar)}</a>
+        <a href="${escapeAttr(appHref(urlPath, '/cheats'))}">${escapeHtml(t.cheats)}</a>
+        <a href="${escapeAttr(appHref(urlPath, '/levels'))}">${escapeHtml(t.levels)}</a>
         <a href="${escapeAttr(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.course)}</a>
         <a href="${escapeAttr(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topics)}</a>
       </nav>

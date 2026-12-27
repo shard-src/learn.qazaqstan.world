@@ -13,6 +13,7 @@ import {
   LEVELS,
   OG_IMAGE,
   SITE_ORIGIN,
+  appHref,
   buildSite,
   buildWordEntries,
   coursePath,
@@ -380,6 +381,48 @@ describe('вспомогательные функции', () => {
     expect(described.length).toBeGreaterThan(40)
     expect(described.length).toBeLessThanOrEqual(160)
   })
+})
+
+describe('ссылки на приложение: язык страницы', () => {
+  it('appHref с русских страниц идёт без параметра, с английских — с ?lang=en', () => {
+    expect(appHref('/grammar/accusative/', '/lesson/greetings/1')).toBe('../../#/lesson/greetings/1')
+    expect(appHref('/course/', '/test/a1')).toBe('../#/test/a1')
+    expect(appHref('/en/grammar/accusative/', '/lesson/greetings/1')).toBe('../../../?lang=en#/lesson/greetings/1')
+    expect(appHref('/en/course/', '/test/a1')).toBe('../../?lang=en#/test/a1')
+    for (const href of [
+      appHref('/grammar/accusative/', '/lesson/greetings/1'),
+      appHref('/en/grammar/accusative/', '/lesson/greetings/1'),
+    ]) {
+      // Ссылки остаются относительными, формат хеш-маршрута не меняется.
+      expect(href.startsWith('/')).toBe(false)
+      expect(/^[a-z]+:/i.test(href)).toBe(false)
+      expect(href).toContain('#/lesson/greetings/1')
+    }
+  })
+
+  it(
+    'на всех английских страницах ссылки в приложение несут ?lang=en, на русских — без параметра',
+    () => {
+      const problems = []
+      let appLinks = 0
+      for (const page of site.pages) {
+        const expectedSearch = page.urlPath.startsWith('/en/') ? '?lang=en' : ''
+        for (const anchor of extractAnchors(page.html)) {
+          const url = resolveHref(page.urlPath, anchor.href)
+          if (url.pathname !== '/' || !url.hash.startsWith('#/')) continue
+          appLinks++
+          if (url.search !== expectedSearch) {
+            problems.push(
+              page.urlPath + ': ' + anchor.href + ' → query ' + JSON.stringify(url.search) + ', ожидалось ' + JSON.stringify(expectedSearch),
+            )
+          }
+        }
+      }
+      expect(appLinks).toBeGreaterThan(0)
+      expect(problems.length, problems.slice(0, 10).join('\n')).toBe(0)
+    },
+    60_000,
+  )
 })
 
 describe('данные', () => {
@@ -948,7 +991,8 @@ describe('лендинг курса /course/', () => {
       const hashes = resolved.filter((url) => url.pathname === '/' && url.hash.startsWith('#/')).map((url) => url.hash)
       expect(hashes).toContain('#/lesson/greetings/1')
       expect(hashes).toContain('#/test/a1')
-      const prefix = ru ? '../' : '../../'
+      // Со страницы /en/… ссылки в приложение несут ?lang=en, с русской — без параметра.
+      const prefix = ru ? '../' : '../../?lang=en'
       expect(html).toContain('href="' + prefix + '#/lesson/greetings/1">' + (ru ? 'Начать первый урок' : 'Start the first lesson') + '</a>')
       expect(html).toContain('href="' + prefix + '#/test/a1">' + (ru ? 'Пройти тест уровня' : 'Take the level test') + '</a>')
       expect(html).toContain('class="button button-secondary"')

@@ -26,6 +26,12 @@ import {
 } from '@/lib/store'
 import type { AppState, Lang, ThemeMode } from '@/lib/types'
 
+/** Язык из параметра адреса ?lang=: принимаются только ru и en (нижний регистр), иначе null. */
+export function langFromSearch(search: string): Lang | null {
+  const value = new URLSearchParams(search).get('lang')
+  return value === 'ru' || value === 'en' ? value : null
+}
+
 /** Язык при первом визите: русский для русско- и казахскоязычных браузеров, иначе английский. */
 export function detectLang(): Lang {
   if (typeof navigator === 'undefined') return 'ru'
@@ -91,8 +97,12 @@ const StoreContext = createContext<StoreValue | null>(null)
 export function StoreProvider({ children }: { children: ReactNode }) {
   // Старт: читаем сохранение один раз; нераспознанное копируем в отдельный ключ и не трогаем STORE_KEY.
   const [boot] = useState<BootResult>(() => loadForBoot())
+  // Первый запуск: язык из ?lang= (ссылки с английских SEO-страниц), иначе из браузера.
+  // Сохранённый язык вернувшихся пользователей не перетирается.
   const initialLang: Lang =
-    boot.status === 'empty' || boot.status === 'unrecognized' ? detectLang() : boot.state.lang
+    boot.status === 'empty' || boot.status === 'unrecognized'
+      ? (langFromSearch(window.location.search) ?? detectLang())
+      : boot.state.lang
   const [state, setState] = useState<AppState>(() => ({ ...boot.state, lang: initialLang }))
   const [notice, setNotice] = useState<LoadNotice>({
     unrecognized: boot.status === 'unrecognized',
