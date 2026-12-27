@@ -14,13 +14,13 @@ export const games = {
   'games.endlessOn': { ru: 'Бесконечный режим', en: 'Endless mode' },
   'games.resultEndless': { ru: 'Бесконечный режим окончен', en: 'Endless mode over' },
   'games.endlessNewBest': { ru: 'Новый рекорд в бесконечном режиме', en: 'New endless best' },
-  'games.limit.title': { ru: 'Лимит раундов достигнут', en: 'Round limit reached' },
-  'games.limit.text': {
-    ru: 'Партия окончена: {score} {unit}. Покинуть игру? Если продолжить, включится бесконечный режим: счёт будет расти без ограничений, а рекорд сохранится при выходе.',
-    en: 'The round is over: {score} {unit}. Leave the game? If you continue, endless mode starts: the score keeps growing and the record is saved when you leave.',
+  'games.endlessStart': { ru: 'Продолжить бесконечно', en: 'Continue endlessly' },
+  'games.score': { ru: 'Счёт', en: 'Score' },
+  'games.settings': { ru: 'Настройки партии', en: 'Game settings' },
+  'games.settingsHint': {
+    ru: 'Уровень и число раундов сохранятся для следующих партий.',
+    en: 'The level and number of rounds are kept for the next games.',
   },
-  'games.limit.leave': { ru: 'Да, покинуть', en: 'Yes, leave' },
-  'games.limit.stay': { ru: 'Нет, продолжить', en: 'No, continue' },
   'games.leave.title': { ru: 'Покинуть игру?', en: 'Leave the game?' },
   'games.leave.text': {
     ru: 'Идёт бесконечный режим. Счёт {score} {unit} сохранится как рекорд бесконечного режима.',
@@ -40,6 +40,10 @@ export const games = {
   'games.notFound': { ru: 'Игра не найдена', en: 'Game not found' },
   'games.loadError': { ru: 'Не удалось загрузить игру', en: 'Could not load the game' },
   'games.noWords': { ru: 'Для этой игры не хватило слов', en: 'Not enough words for this game' },
+  'games.noWordsHint': {
+    ru: 'На выбранном уровне не хватает подходящих слов. Выберите другой уровень или вернитесь к списку игр.',
+    en: 'There are not enough suitable words at this level. Pick another level or go back to the games list.',
+  },
   'games.unit.moves.one': { ru: 'ход', en: 'move' },
   'games.unit.moves.few': { ru: 'хода', en: 'moves' },
   'games.unit.moves.many': { ru: 'ходов', en: 'moves' },
@@ -118,6 +122,10 @@ export const games = {
   },
   'games.find.left': { ru: 'Осталось слов: {n}', en: 'Words left: {n}' },
   'games.find.words': { ru: 'Слова для поиска', en: 'Words to find' },
+  'games.find.miss': {
+    ru: 'Такого слова нет в сетке — сверьтесь со списком слов.',
+    en: 'No such word in the grid — check the word list.',
+  },
   'games.find.cell': { ru: 'Строка {r}, столбец {c}:', en: 'Row {r}, column {c}:' },
   'games.reveal.mistakes': { ru: 'Ошибки', en: 'Mistakes' },
   'games.reveal.left': { ru: 'Ошибок осталось: {n}', en: 'Mistakes left: {n}' },

@@ -1,6 +1,8 @@
 import { Check } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '@/app/i18n'
+import { FeedbackPanel } from '@/components/ExplainPanel'
+import { GameEmpty } from '@/components/games/GameEmpty'
 import { useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { buildGrid, lineCells, pickWords, placementAt, type Cell, type Grid } from '@/lib/games'
 import type { Word } from '@/lib/types'
@@ -38,6 +40,7 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
   const [start, setStart] = useState<Cell | null>(null)
   const [seconds, setSeconds] = useState(0)
   const [focus, setFocus] = useState(0)
+  const [miss, setMiss] = useState(false)
   const startedAt = useRef(Date.now())
   const over = useRef(false)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -47,6 +50,11 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
       if (!over.current) setSeconds(Math.floor((Date.now() - startedAt.current) / 1000))
     }, 1000)
     return () => window.clearInterval(timer)
+  }, [])
+
+  // С клавиатуры сетка начинается с первой клетки.
+  useEffect(() => {
+    gridRef.current?.querySelector<HTMLElement>('[data-cell="0"]')?.focus({ preventScroll: true })
   }, [])
 
   const foundCells = useMemo(() => {
@@ -62,6 +70,7 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
   const pick = (cell: Cell) => {
     if (over.current || !grid) return
     if (!start) {
+      setMiss(false)
       setStart(cell)
       return
     }
@@ -71,9 +80,16 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
     }
     const line = lineCells(start, cell)
     setStart(null)
-    if (!line) return
+    if (!line) {
+      setMiss(true)
+      return
+    }
     const hit = placementAt(grid, line, found)
-    if (!hit) return
+    if (!hit) {
+      setMiss(true)
+      return
+    }
+    setMiss(false)
     const next = new Set(found)
     next.add(hit.word)
     setFound(next)
@@ -101,7 +117,7 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
     gridRef.current?.querySelector<HTMLElement>('[data-cell="' + next + '"]')?.focus()
   }
 
-  if (!grid) return <p className="text-muted-foreground">{t('games.noWords')}</p>
+  if (!grid) return <GameEmpty gameId="find" />
 
   return (
     <section className="clay flex flex-col gap-5 p-5 sm:p-8">
@@ -135,6 +151,7 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
                 key={i}
                 type="button"
                 data-cell={i}
+                data-touch="exempt"
                 tabIndex={focus === i ? 0 : -1}
                 onFocus={() => setFocus(i)}
                 aria-pressed={isStart}
@@ -172,8 +189,16 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
         </div>
       </div>
 
-      <div className="sr-only" aria-live="polite">
-        {t('games.find.left', { n: grid.placements.length - found.size })}
+      {miss ? (
+        <FeedbackPanel tone="bad" title={t('lesson.wrong')}>
+          <p className="mt-1">{t('games.find.miss')}</p>
+        </FeedbackPanel>
+      ) : null}
+
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {miss
+          ? `${t('lesson.wrong')}. ${t('games.find.miss')}`
+          : t('games.find.left', { n: grid.placements.length - found.size })}
       </div>
     </section>
   )

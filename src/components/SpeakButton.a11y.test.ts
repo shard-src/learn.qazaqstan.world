@@ -89,7 +89,7 @@ describe('кнопка озвучки: разметка и места испол
     expect(src).toMatch(/<span className="sr-only">\s*\{t\('common\.speak'\)\}: <span lang="kk">\{text\}<\/span>\s*<\/span>/)
   })
 
-  it('все места использования передают казахский текст (6 вызовов)', () => {
+  it('все места использования передают казахский текст (8 вызовов)', () => {
     const usages: Array<{ file: string; text: string }> = []
     for (const file of sources(SRC)) {
       const src = readFileSync(file, 'utf8')
@@ -99,14 +99,19 @@ describe('кнопка озвучки: разметка и места испол
         usages.push({ file: relative(SRC, file).replace(/\\/g, '/'), text: (m[1] ?? '').trim() })
       }
     }
-    expect(usages).toHaveLength(6)
-    const kazakhFields = new Set(['word.kk', 'word.ex', 'line.kk', 'speak'])
+    expect(usages).toHaveLength(8)
+    const kazakhFields = new Set(['word.kk', 'word.ex', 'line.kk', 'speak', 'question.word.kk', 'option.kk'])
     for (const u of usages) {
       expect(kazakhFields.has(u.text), u.file + ': SpeakButton text={' + u.text + '}').toBe(true)
     }
     expect(usages.filter((u) => u.text === 'word.ex').map((u) => u.file).sort()).toEqual([
       'components/dict/WordItem.tsx',
       'pages/Session.tsx',
+    ])
+    // «Скорость» озвучивает казахский вопрос и казахские варианты ответа.
+    expect(usages.filter((u) => u.file === 'components/games/SpeedGame.tsx').map((u) => u.text).sort()).toEqual([
+      'option.kk',
+      'question.word.kk',
     ])
     // Options в Session получает speak только для казахского word.kk (вопрос «переведи на казахский» — без озвучки).
     const session = readFileSync(join(SRC, 'pages', 'Session.tsx'), 'utf8')

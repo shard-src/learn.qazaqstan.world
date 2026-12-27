@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { FeedbackPanel } from '@/components/ExplainPanel'
+import { GameEmpty } from '@/components/games/GameEmpty'
 import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { Button } from '@/components/ui/button'
 import { pickWords } from '@/lib/games'
@@ -24,6 +25,9 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
   const [state, setState] = useState<'play' | 'won' | 'lost' | 'gaveUp'>('play')
   const [ok, setOk] = useState(0)
   const [message, setMessage] = useState('')
+  const stageRef = useRef<HTMLElement>(null)
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const pendingFocus = useRef(false)
 
   const word = list[index] as Word | undefined
   const letters = Array.from((word?.kk ?? '').toUpperCase())
@@ -71,6 +75,7 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
       finish(ok, ok * 6, ok)
       return
     }
+    pendingFocus.current = true
     setIndex(index + 1)
     setOpened(new Set())
     setTried(new Set())
@@ -78,6 +83,21 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
     setState('play')
     setMessage('')
   }
+
+  // С клавиатуры раунд начинается с первой буквы, после исхода — на «Дальше».
+  useEffect(() => {
+    stageRef.current?.querySelector<HTMLElement>('button[data-letter]')?.focus({ preventScroll: true })
+  }, [])
+
+  useEffect(() => {
+    if (state !== 'play') nextRef.current?.focus({ preventScroll: true })
+  }, [state])
+
+  useEffect(() => {
+    if (!pendingFocus.current) return
+    pendingFocus.current = false
+    stageRef.current?.querySelector<HTMLElement>('button[data-letter]')?.focus({ preventScroll: true })
+  }, [index])
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -92,10 +112,10 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
     return () => window.removeEventListener('keydown', on)
   })
 
-  if (!word) return <p className="text-muted-foreground">{t('games.noWords')}</p>
+  if (!word) return <GameEmpty gameId="reveal" />
 
   return (
-    <section className="clay flex flex-col gap-6 p-5 sm:p-8">
+    <section ref={stageRef} className="clay flex flex-col gap-6 p-5 sm:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="num text-caption text-muted-foreground">
           {index + 1} / {list.length}
@@ -131,14 +151,16 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
         {ALPHABET.map((letter) => {
           const used = tried.has(letter)
           const hit = used && letters.includes(letter)
+          // Не disabled: нажатая буква не отбирает фокус у клавиатуры, повторы отсекает guess.
           return (
             <button
               key={letter}
               type="button"
               className="word-block kk min-h-11 min-w-touch justify-center px-0"
               lang="kk"
+              data-letter={letter}
               data-state={used ? (hit ? 'right' : 'wrong') : undefined}
-              disabled={used || state !== 'play'}
+              aria-disabled={used || state !== 'play'}
               aria-label={letter}
               onClick={() => guess(letter)}
             >
@@ -147,6 +169,15 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
           )
         })}
       </div>
+
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={cn('min-h-5 text-caption text-muted-foreground', state !== 'play' && 'sr-only')}
+      >
+        {message}
+      </p>
 
       {state !== 'play' ? (
         <FeedbackPanel
@@ -166,13 +197,9 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
         <Button variant="ghost" onClick={giveUp} disabled={state !== 'play'}>
           {t('games.reveal.skip')}
         </Button>
-        <Button onClick={next} disabled={state === 'play'}>
+        <Button ref={nextRef} onClick={next} disabled={state === 'play'}>
           {last ? t('common.finish') : t('common.next')}
         </Button>
-      </div>
-
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {message}
       </div>
     </section>
   )

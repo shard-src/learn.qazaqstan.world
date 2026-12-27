@@ -3,6 +3,7 @@ import { useI18n } from '@/app/i18n'
 import { useStore } from '@/app/store'
 import { Blocks } from '@/components/Blocks'
 import { FeedbackPanel } from '@/components/ExplainPanel'
+import { GameEmpty } from '@/components/games/GameEmpty'
 import { isGameKey, useFinish, useScore, type GameProps } from '@/components/games/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,9 @@ export function AssembleGame({ words, lang, rounds, onFinish, onScore }: GamePro
   const [ok, setOk] = useState(0)
   // Слово оценивается один раз: второй клик до перерисовки не должен дать второй ответ.
   const answered = useRef(false)
+  const stageRef = useRef<HTMLElement>(null)
+  const nextRef = useRef<HTMLButtonElement>(null)
+  const pendingFocus = useRef(false)
 
   const word = list[index] as Word | undefined
   const bank = useMemo(() => scramble(word?.kk ?? '').map((text) => ({ text })), [word])
@@ -53,6 +57,7 @@ export function AssembleGame({ words, lang, rounds, onFinish, onScore }: GamePro
   const next = () => {
     if (checked === null) return
     if (!last) {
+      pendingFocus.current = true
       setIndex(index + 1)
       setAnswer([])
       setChecked(null)
@@ -61,6 +66,22 @@ export function AssembleGame({ words, lang, rounds, onFinish, onScore }: GamePro
     }
     finish(ok, ok * 5, ok)
   }
+
+  // С клавиатуры игра начинается с первого блока.
+  useEffect(() => {
+    stageRef.current?.querySelector<HTMLButtonElement>('button.word-block:not(:disabled)')?.focus({ preventScroll: true })
+  }, [])
+
+  // После ответа фокус — на главной кнопке «Дальше», после смены раунда — на первом блоке.
+  useEffect(() => {
+    if (checked !== null) nextRef.current?.focus({ preventScroll: true })
+  }, [checked])
+
+  useEffect(() => {
+    if (!pendingFocus.current) return
+    pendingFocus.current = false
+    stageRef.current?.querySelector<HTMLButtonElement>('button.word-block:not(:disabled)')?.focus({ preventScroll: true })
+  }, [index])
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -77,10 +98,10 @@ export function AssembleGame({ words, lang, rounds, onFinish, onScore }: GamePro
 
   const marks = checked === null ? undefined : answer.map(() => (checked ? ('right' as const) : ('wrong' as const)))
 
-  if (!word) return <p className="text-muted-foreground">{t('games.noWords')}</p>
+  if (!word) return <GameEmpty gameId="assemble" />
 
   return (
-    <section className="clay flex flex-col gap-5 p-5 sm:p-8">
+    <section ref={stageRef} className="clay flex flex-col gap-5 p-5 sm:p-8">
       <div className="flex items-center justify-between gap-3">
         <Badge variant="secondary">{t('games.name.assemble')}</Badge>
         <span className="num text-caption text-muted-foreground">
@@ -93,29 +114,22 @@ export function AssembleGame({ words, lang, rounds, onFinish, onScore }: GamePro
         <p className="text-title">{word[lang].w}</p>
       </div>
 
-      <Blocks
-        bank={bank}
-        answer={answer}
-        onChange={change}
-        checked={checked !== null}
-        marks={marks}
-        labels={{
-          answer: t('lesson.blocks.answer'),
-          bank: t('lesson.blocks.bank'),
-          empty: t('lesson.blocks.empty'),
-          keys: t('games.assemble.hint'),
-          right: t('lesson.right'),
-          wrong: t('lesson.wrong'),
-        }}
-      />
-
-      <div className="flex flex-wrap gap-3">
-        <Button variant="ghost" onClick={skip} disabled={checked !== null}>
-          {t('games.assemble.skip')}
-        </Button>
-        <Button onClick={next} disabled={checked === null}>
-          {last ? t('common.finish') : t('common.next')}
-        </Button>
+      <div className="[&_.word-block]:min-w-11">
+        <Blocks
+          bank={bank}
+          answer={answer}
+          onChange={change}
+          checked={checked !== null}
+          marks={marks}
+          labels={{
+            answer: t('lesson.blocks.answer'),
+            bank: t('lesson.blocks.bank'),
+            empty: t('lesson.blocks.empty'),
+            keys: t('games.assemble.hint'),
+            right: t('lesson.right'),
+            wrong: t('lesson.wrong'),
+          }}
+        />
       </div>
 
       {checked !== null ? (
@@ -128,6 +142,15 @@ export function AssembleGame({ words, lang, rounds, onFinish, onScore }: GamePro
           </p>
         </FeedbackPanel>
       ) : null}
+
+      <div className="flex flex-wrap gap-3">
+        <Button variant="ghost" onClick={skip} disabled={checked !== null}>
+          {t('games.assemble.skip')}
+        </Button>
+        <Button ref={nextRef} onClick={next} disabled={checked === null}>
+          {last ? t('common.finish') : t('common.next')}
+        </Button>
+      </div>
     </section>
   )
 }
