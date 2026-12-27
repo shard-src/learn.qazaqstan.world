@@ -1284,6 +1284,14 @@ function longestPiece(text: string): number {
   return text.split(/[\s-–—]+/).reduce((max, part) => Math.max(max, part.length), 1)
 }
 
+/** Казахские буквы, которых нет в русском и английском алфавитах: по ним вариант помечается как казахский. */
+const KAZAKH_LETTER = /[әіңғүұқөһӘІҢҒҮҰҚӨҺ]/
+
+/** Есть ли в тексте казахские буквы: викторина размечает варианты по одному, а не весь набор по ключу options.kk. */
+export function hasKazakhLetters(text: string): boolean {
+  return KAZAKH_LETTER.test(text)
+}
+
 function Options({
   prompt,
   promptKk,
@@ -1299,8 +1307,8 @@ function Options({
   prompt?: string
   promptKk?: boolean
   options: string[]
-  /** Варианты на казахском. */
-  optionKk?: boolean
+  /** Варианты на казахском: флаг на весь набор или предикат по каждому варианту. */
+  optionKk?: boolean | ((option: string) => boolean)
   correct: number
   picked: number | null
   checked: boolean
@@ -1318,12 +1326,13 @@ function Options({
       <div className="grid gap-3 sm:grid-cols-2">
         {options.map((option, i) => {
           const state = !checked ? undefined : i === correct ? 'right' : i === picked ? 'wrong' : undefined
+          const kk = typeof optionKk === 'function' ? optionKk(option) : !!optionKk
           return (
             <button
               key={i}
               type="button"
-              className={cn('option', optionKk && 'kk')}
-              lang={optionKk ? 'kk' : undefined}
+              className={cn('option', kk && 'kk')}
+              lang={kk ? 'kk' : undefined}
               data-option={i + 1}
               data-state={state}
               data-autofocus={i === 0 ? true : undefined}
@@ -1393,7 +1402,7 @@ function ChoiceView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }:
   )
 }
 
-function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'quiz' }> } & ViewProps) {
+export function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'quiz' }> } & ViewProps) {
   const { lang, t } = useI18n()
   const [picked, setPicked] = useState<number | null>(null)
   const raw = quizOptions(task.item, lang)
@@ -1413,7 +1422,7 @@ function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
       <Options
         prompt={task.item[lang].q}
         options={options}
-        optionKk={'kk' in task.item.options}
+        optionKk={hasKazakhLetters}
         correct={correct}
         picked={picked}
         checked={checked}
