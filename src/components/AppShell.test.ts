@@ -43,6 +43,29 @@ describe('оболочка: печать', () => {
   })
 })
 
+describe('тач-цели шапки и вход в настройки', () => {
+  it('переключатели языка RU/EN — не меньше 44×44 px', () => {
+    expect(shellSrc).toContain('min-h-11 min-w-11 place-items-center')
+    expect(shellSrc).toMatch(/min-h-11 min-w-11 place-items-center[^']*text-caption font-medium uppercase/)
+  })
+
+  it('логотип — ссылка не меньше 44×44 px', () => {
+    expect(shellSrc).toMatch(
+      /<Link\s+to="\/"\s+aria-label=\{t\('app\.name'\)\}\s+className="[^"]*\bmin-h-11\b[^"]*\bmin-w-11\b[^"]*"/,
+    )
+  })
+
+  it('кнопка темы — 44×44 px', () => {
+    expect(shellSrc).toMatch(/className="grid size-11 place-items-center[^"]*"\s+aria-label=\{t\('theme\.toggle'\)\}/)
+  })
+
+  it('настройки доступны из шторки «Ещё»', () => {
+    expect(shellSrc).toContain("to: '/settings'")
+    expect(shellSrc).toContain("key: 'nav.settings'")
+    expect(shellSrc).toMatch(/const MORE_NAV = \[[\s\S]*?SETTINGS_ITEM/)
+  })
+})
+
 describe('индикатор заморозки в шапке', () => {
   it('состояния различаются формой значка, а не только цветом', () => {
     expect(shellSrc).toContain("data-freeze-state={freezeOk ? 'available' : 'used'}")

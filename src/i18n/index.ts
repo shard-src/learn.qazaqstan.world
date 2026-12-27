@@ -10,6 +10,7 @@ import { levels } from './levels'
 import { practice } from './practice'
 import { progress } from './progress'
 import { pwa } from './pwa'
+import { settings } from './settings'
 import { shell } from './shell'
 import { test } from './test'
 
@@ -26,6 +27,7 @@ export const messages: Record<string, Record<Lang, string>> = {
   ...practice,
   ...progress,
   ...pwa,
+  ...settings,
   ...shell,
   ...test,
 }

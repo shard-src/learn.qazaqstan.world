@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACHIEVEMENTS_KEY,
+  BACKUP_AT_KEY,
   BACKUP_KEY,
   DAY,
   GOAL_MAX,
@@ -14,6 +15,7 @@ import {
   UNRECOGNIZED_KEY,
   accuracy,
   applyChange,
+  backupCreatedAt,
   backupState,
   blankState,
   clearAnnounced,
@@ -42,8 +44,10 @@ import {
   nextLesson,
   normalizeState,
   parseImport,
+  PRE_RESTORE_KEY,
   preserveUnrecognized,
   readBackup,
+  readBackupInfo,
   readRawState,
   readUnrecognized,
   resetStoredProgress,
@@ -2561,6 +2565,41 @@ describe('restoreBackup: восстановление прогресса из р
     expect(mem.data.get(STORE_KEY)).toBe('{битый')
   })
 
+  it('текущий распознанный прогресс перед восстановлением сохраняется в PRE_RESTORE_KEY', () => {
+    const current = blankState({ xp: 5, lang: 'ru', goal: 40 })
+    const currentRaw = exportState(current)
+    const mem = withRemove({ [STORE_KEY]: currentRaw, [BACKUP_KEY]: savedRaw })
+    const res = restoreBackup(mem)
+    expect(res.status).toBe('ok')
+    expect(mem.data.get(STORE_KEY)).toBe(exportState(saved))
+    expect(mem.data.get(PRE_RESTORE_KEY)).toBe(currentRaw)
+    // копия, из которой восстановили, остаётся на месте
+    expect(mem.data.get(BACKUP_KEY)).toBe(savedRaw)
+  })
+
+  it('если текущий прогресс перед восстановлением сохранить не удалось — backup-failed, STORE_KEY не тронут', () => {
+    const current = blankState({ xp: 5 })
+    const mem = withRemove({ [STORE_KEY]: exportState(current), [BACKUP_KEY]: savedRaw })
+    const failPreRestore = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      removeItem: (key: string): void => mem.removeItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === PRE_RESTORE_KEY) throw new Error('quota')
+        mem.setItem(key, value)
+      },
+    }
+    expect(restoreBackup(failPreRestore)).toEqual({ status: 'backup-failed', state: null })
+    expect(mem.data.get(STORE_KEY)).toBe(exportState(current))
+    expect(mem.data.get(BACKUP_KEY)).toBe(savedRaw)
+  })
+
+  it('без текущего сохранения (пустое хранилище) PRE_RESTORE_KEY не создаётся', () => {
+    const mem = withRemove({ [BACKUP_KEY]: savedRaw })
+    expect(restoreBackup(mem).status).toBe('ok')
+    expect(mem.data.has(PRE_RESTORE_KEY)).toBe(false)
+    expect(loadState(mem)).toEqual(saved)
+  })
+
   it('ошибка записи STORE_KEY — save-failed, ключ и объявленные достижения не тронуты', () => {
     const current = blankState({ xp: 5 })
     const mem = withRemove({
@@ -2586,3 +2625,43 @@ describe('restoreBackup: восстановление прогресса из р
   })
 })
 
+describe('метка времени резервной копии', () => {
+  function memWith(initial: Record<string, string> = {}) {
+    const data = new Map<string, string>(Object.entries(initial))
+    return {
+      data,
+      getItem: (key: string): string | null => data.get(key) ?? null,
+      setItem: (key: string, value: string): void => {
+        data.set(key, value)
+      },
+    }
+  }
+
+  it('backupState запоминает время копии, readBackupInfo его возвращает', () => {
+    const mem = memWith()
+    const state = blankState({ xp: 12 })
+    expect(backupState(state, mem, 1_700_000_000_000)).toBe(true)
+    expect(mem.data.get(BACKUP_AT_KEY)).toBe('1700000000000')
+    expect(readBackupInfo(mem)).toEqual({ exists: true, at: 1_700_000_000_000 })
+  })
+
+  it('копия без метки получает дату последней активности из содержимого', () => {
+    const state = blankState({
+      xp: 3,
+      words: { 'a:1': { l: 1, n: 2, c: 1, w: 1, due: 1_600_000_000_000, t: 1_650_000_000_000 } },
+      tests: {
+        a1: { best: 80, last: 80, attempts: 1, passed: true, at: 1_700_000_000_000, seen: [] },
+      },
+    })
+    const mem = memWith({ [BACKUP_KEY]: exportState(state) })
+    expect(readBackupInfo(mem)).toEqual({ exists: true, at: 1_700_000_000_000 })
+  })
+
+  it('битая метка и пустая копия не ломают сведения о копии', () => {
+    expect(readBackupInfo(memWith())).toEqual({ exists: false, at: null })
+    expect(backupCreatedAt(exportState(blankState()), 'не число')).toBeNull()
+    expect(backupCreatedAt('не json', null)).toBeNull()
+    expect(backupCreatedAt(exportState(blankState()), String(MAX_TIME + 1))).toBeNull()
+    expect(backupCreatedAt(exportState(blankState()), '1700000000000')).toBe(1_700_000_000_000)
+  })
+})

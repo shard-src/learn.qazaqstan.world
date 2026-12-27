@@ -1,4 +1,4 @@
-import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Snowflake, Star, Sun, Trophy } from 'lucide-react'
+import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Settings, Snowflake, Star, Sun, Trophy } from 'lucide-react'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Link, useRoute } from '@/app/router'
@@ -24,10 +24,16 @@ const NAV = [
 /** Нижняя панель на телефоне: основные разделы с подписями. */
 const PRIMARY_NAV = NAV.filter((item) => item.to === '/' || item.to === '/practice' || item.to === '/dict' || item.to === '/progress')
 
+/** Настройки — в шторке «Ещё» на телефоне; на десктопе вход есть в шапке «Прогресса». */
+const SETTINGS_ITEM = { to: '/settings', key: 'nav.settings', icon: Settings } as const
+
 /** Остальные разделы — в шторке «Ещё» на телефоне. */
-const MORE_NAV = NAV.filter(
-  (item) => item.to === '/levels' || item.to === '/games' || item.to === '/grammar' || item.to === '/cheats' || item.to === '/achievements',
-)
+const MORE_NAV = [
+  ...NAV.filter(
+    (item) => item.to === '/levels' || item.to === '/games' || item.to === '/grammar' || item.to === '/cheats' || item.to === '/achievements',
+  ),
+  SETTINGS_ITEM,
+]
 
 function isActive(path: string, to: string): boolean {
   return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
@@ -53,7 +59,7 @@ function LangSwitch() {
   const { lang, t } = useI18n()
   const { setLang } = useStore()
   return (
-    <div role="group" aria-label={t('lang.label')} className="flex min-h-8 rounded-md border p-0.5">
+    <div role="group" aria-label={t('lang.label')} className="flex rounded-md border p-0">
       {(['ru', 'en'] as Lang[]).map((code) => (
         <button
           key={code}
@@ -61,7 +67,8 @@ function LangSwitch() {
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
           className={cn(
-            'rounded-sm px-1 text-caption font-medium uppercase sm:px-1.5 xl:px-1',
+            // Зона нажатия не меньше 44×44 px: переключатель языка стоит у края шапки.
+            'grid min-h-11 min-w-11 place-items-center rounded-sm px-1 text-caption font-medium uppercase',
             lang === code ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -165,7 +172,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link
             to="/"
             aria-label={t('app.name')}
-            className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-0 sm:pr-2 xl:pr-0"
+            className="flex min-h-11 min-w-11 shrink-0 items-center gap-2.5 rounded-md py-1 pr-0 sm:pr-2 xl:pr-0"
           >
             <span
               className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground"
@@ -205,7 +212,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <LangSwitch />
             <button
               type="button"
-              className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              className="grid size-11 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               aria-label={t('theme.toggle')}
               title={t('theme.toggle')}
               onClick={() => store.setTheme(dark ? 'light' : 'dark')}

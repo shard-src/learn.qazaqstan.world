@@ -9,6 +9,7 @@ export const common = {
   'nav.dict': { ru: 'Словарь', en: 'Dictionary' },
   'nav.grammar': { ru: 'Грамматика', en: 'Grammar' },
   'nav.progress': { ru: 'Прогресс', en: 'Progress' },
+  'nav.settings': { ru: 'Настройки', en: 'Settings' },
   'nav.lesson': { ru: 'Занятие', en: 'Session' },
   'nav.levels': { ru: 'Уровни', en: 'Levels' },
   'nav.games': { ru: 'Игры', en: 'Games' },
