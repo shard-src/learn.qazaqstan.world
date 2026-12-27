@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ACHIEVEMENTS_KEY,
   BACKUP_KEY,
   DAY,
   GOAL_MAX,
@@ -13,6 +14,7 @@ import {
   applyChange,
   backupState,
   blankState,
+  clearAnnounced,
   TEST_BONUS,
   completeLesson,
   completeLevelTest,
@@ -1695,3 +1697,212 @@ describe('seen теста уровня без учёта регистра', () =
     expect(before.some((q) => q.key === 'greetings:сәлем')).toBe(true)
   })
 })
+
+describe('очистка объявленных достижений при сбросе, импорте и «начать заново»', () => {
+  const announced = JSON.stringify({ v: 1, ids: ['firstLesson', 'words100'] })
+
+  function removableStorage(initial: Record<string, string> = {}) {
+    const data = new Map<string, string>(Object.entries(initial))
+    return {
+      data,
+      getItem: (key: string): string | null => data.get(key) ?? null,
+      setItem: (key: string, value: string): void => {
+        data.set(key, value)
+      },
+      removeItem: (key: string): void => {
+        data.delete(key)
+      },
+    }
+  }
+
+  it('reset, import и startOver удаляют ключ достижений', () => {
+    const s = blankState({ xp: 50 })
+    const raw = exportState(s)
+
+    const memReset = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const resetRes = applyChange({ kind: 'reset', current: s, lastRaw: raw, unrecognized: false, raw: null, storage: memReset })
+    expect(resetRes.saved).toBe(true)
+    expect(memReset.data.has(ACHIEVEMENTS_KEY)).toBe(false)
+    expect(memReset.data.has(BACKUP_KEY)).toBe(true)
+
+    const memImport = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const importRes = applyChange({
+      kind: 'import',
+      current: s,
+      lastRaw: raw,
+      unrecognized: false,
+      raw: null,
+      imported: blankState({ xp: 900 }),
+      storage: memImport,
+    })
+    expect(importRes.saved).toBe(true)
+    expect(memImport.data.has(ACHIEVEMENTS_KEY)).toBe(false)
+    expect(loadState(memImport).xp).toBe(900)
+
+    const memStart = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const startRes = applyChange({ kind: 'startOver', current: s, lastRaw: raw, unrecognized: false, raw: null, storage: memStart })
+    expect(startRes.saved).toBe(true)
+    expect(memStart.data.has(ACHIEVEMENTS_KEY)).toBe(false)
+    expect(loadState(memStart).xp).toBe(0)
+  })
+
+  it('при saveFailed состояние заменено в памяти, ключ достижений тоже очищен', () => {
+    const s = blankState({ xp: 50 })
+    const raw = exportState(s)
+    const mem = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const failSave = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === STORE_KEY) throw new Error('quota')
+        mem.setItem(key, value)
+      },
+      removeItem: (key: string): void => mem.removeItem(key),
+    }
+    const res = applyChange({ kind: 'reset', current: s, lastRaw: raw, unrecognized: false, raw: null, storage: failSave })
+    expect(res.saveFailed).toBe(true)
+    expect(res.saved).toBe(false)
+    expect(res.changed).toBe(true)
+    expect(res.state.xp).toBe(0)
+    expect(mem.data.has(ACHIEVEMENTS_KEY)).toBe(false)
+    expect(mem.data.get(STORE_KEY)).toBe(raw)
+  })
+
+  it('при backupFailed действие отменено и ключ достижений остаётся на месте', () => {
+    const s = blankState({ xp: 50 })
+    const raw = exportState(s)
+    for (const kind of ['reset', 'import', 'startOver'] as const) {
+      const mem = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+      const failBackup = {
+        getItem: (key: string): string | null => mem.getItem(key),
+        setItem: (key: string, value: string): void => {
+          if (key === BACKUP_KEY) throw new Error('quota')
+          mem.setItem(key, value)
+        },
+        removeItem: (key: string): void => mem.removeItem(key),
+      }
+      const res = applyChange({
+        kind,
+        current: s,
+        lastRaw: raw,
+        unrecognized: false,
+        raw: null,
+        imported: blankState({ xp: 900 }),
+        storage: failBackup,
+      })
+      expect(res.backupFailed, kind).toBe(true)
+      expect(res.changed, kind).toBe(false)
+      expect(mem.data.has(ACHIEVEMENTS_KEY), kind).toBe(true)
+      expect(mem.data.get(ACHIEVEMENTS_KEY), kind).toBe(announced)
+      expect(mem.data.get(STORE_KEY), kind).toBe(raw)
+    }
+  })
+
+  it('edit не трогает ключ достижений', () => {
+    const s = blankState({ xp: 10 })
+    const raw = exportState(s)
+    const mem = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const res = applyChange({
+      kind: 'edit',
+      current: s,
+      lastRaw: raw,
+      unrecognized: false,
+      raw: null,
+      edit: (x) => ({ ...x, xp: 20 }),
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(mem.data.get(ACHIEVEMENTS_KEY)).toBe(announced)
+
+    // при ошибке записи edit ключ достижений тоже не трогает
+    const failWrite = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key !== BACKUP_KEY) throw new Error('quota')
+        mem.setItem(key, value)
+      },
+      removeItem: (key: string): void => mem.removeItem(key),
+    }
+    const failed = applyChange({
+      kind: 'edit',
+      current: s,
+      lastRaw: raw,
+      unrecognized: false,
+      raw: null,
+      edit: (x) => ({ ...x, xp: 30 }),
+      storage: failWrite,
+    })
+    expect(failed.saveFailed).toBe(true)
+    expect(mem.data.get(ACHIEVEMENTS_KEY)).toBe(announced)
+  })
+
+  it('resetStoredProgress удаляет ключ достижений в обеих ветках успеха и не трогает при отказе', () => {
+    const s = blankState({ xp: 70, lang: 'en' })
+    const raw = exportState(s)
+
+    const mem = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    expect(resetStoredProgress(mem)).toBe(true)
+    expect(mem.data.has(ACHIEVEMENTS_KEY)).toBe(false)
+    expect(mem.data.get(BACKUP_KEY)).toBe(raw)
+
+    const memBad = removableStorage({ [STORE_KEY]: '{битый', [ACHIEVEMENTS_KEY]: announced })
+    expect(resetStoredProgress(memBad)).toBe(true)
+    expect(memBad.data.has(ACHIEVEMENTS_KEY)).toBe(false)
+    expect(memBad.data.get(UNRECOGNIZED_KEY)).toBe('{битый')
+
+    const memFail = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const failBackup = {
+      getItem: (key: string): string | null => memFail.getItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === BACKUP_KEY) throw new Error('quota')
+        memFail.setItem(key, value)
+      },
+      removeItem: (key: string): void => memFail.removeItem(key),
+    }
+    expect(resetStoredProgress(failBackup)).toBe(false)
+    expect(memFail.data.has(ACHIEVEMENTS_KEY)).toBe(true)
+    expect(memFail.data.get(ACHIEVEMENTS_KEY)).toBe(announced)
+    expect(memFail.data.get(STORE_KEY)).toBe(raw)
+  })
+
+  it('хранилище без removeItem не ломает сброс и оставляет ключ', () => {
+    const s = blankState({ xp: 50 })
+    const raw = exportState(s)
+    const mem = memoryStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const res = applyChange({ kind: 'reset', current: s, lastRaw: raw, unrecognized: false, raw: null, storage: mem })
+    expect(res.saved).toBe(true)
+    expect(mem.data.get(ACHIEVEMENTS_KEY)).toBe(announced)
+    expect(() => clearAnnounced(mem)).not.toThrow()
+    expect(() => clearAnnounced(undefined)).not.toThrow()
+  })
+
+  it('хранилище с бросающим removeItem не даёт исключений', () => {
+    const s = blankState({ xp: 50 })
+    const raw = exportState(s)
+    const mem = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const throwing = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => mem.setItem(key, value),
+      removeItem: (): void => {
+        throw new Error('denied')
+      },
+    }
+    expect(() => clearAnnounced(throwing)).not.toThrow()
+    const run = () => applyChange({ kind: 'reset', current: s, lastRaw: raw, unrecognized: false, raw: null, storage: throwing })
+    expect(run).not.toThrow()
+    expect(run().saved).toBe(true)
+    expect(mem.data.get(ACHIEVEMENTS_KEY)).toBe(announced)
+
+    const mem2 = removableStorage({ [STORE_KEY]: raw, [ACHIEVEMENTS_KEY]: announced })
+    const throwingReset = {
+      getItem: (key: string): string | null => mem2.getItem(key),
+      setItem: (key: string, value: string): void => mem2.setItem(key, value),
+      removeItem: (): void => {
+        throw new Error('denied')
+      },
+    }
+    expect(resetStoredProgress(throwingReset)).toBe(true)
+    expect(mem2.data.get(ACHIEVEMENTS_KEY)).toBe(announced)
+    expect(mem2.data.has(BACKUP_KEY)).toBe(true)
+  })
+})
+

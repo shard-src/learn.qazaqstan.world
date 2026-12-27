@@ -480,7 +480,7 @@ describe('чистота функций', () => {
   it('расчёты и счётчики не меняют замороженное состояние', () => {
     const snapshot = JSON.stringify(sample)
     const mem = memoryStorage({
-      [ACHIEVEMENTS_KEY]: JSON.stringify({ v: ANNOUNCED_VERSION, ids: [], answers: 0 }),
+      [ACHIEVEMENTS_KEY]: JSON.stringify({ v: ANNOUNCED_VERSION, ids: [] }),
     })
     expect(() => {
       expect(unlockedAchievements(sample).size).toBeGreaterThan(0)
@@ -512,8 +512,8 @@ describe('чистота функций', () => {
 describe('объявленные достижения и плашка', () => {
   const firstLesson = blankState({ lessons: { 'a-1': { done: true, best: 80 } } })
 
-  function record(ids: AchievementId[], answers: number): string {
-    return JSON.stringify({ v: ANNOUNCED_VERSION, ids, answers })
+  function record(ids: AchievementId[]): string {
+    return JSON.stringify({ v: ANNOUNCED_VERSION, ids })
   }
 
   function saved(mem: { data: Map<string, string> }): AnnouncedRecord | null {
@@ -521,118 +521,107 @@ describe('объявленные достижения и плашка', () => {
     return raw === undefined ? null : (JSON.parse(raw) as AnnouncedRecord)
   }
 
-  it('первый запуск записывает текущий набор без уведомлений и не трогает kazakh-trainer-v1', () => {
+  it('первый запуск: ключа нет — записывает текущий набор без уведомлений и не трогает kazakh-trainer-v1', () => {
     const mem = memoryStorage({ [STORE_KEY]: '{"v":1}' })
     const state = blankState({ lessons: { 'a-1': { done: true, best: 80 } }, c: 1600 })
     expect(collectNewAchievements(state, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'answers1000'], answers: 1600 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'answers1000'] })
     expect(mem.data.get(STORE_KEY)).toBe('{"v":1}')
     expect(collectNewAchievements(state, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'answers1000'], answers: 1600 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'answers1000'] })
     expect(mem.data.get(STORE_KEY)).toBe('{"v":1}')
   })
 
   it('новое достижение объявляется один раз и дописывается к прежним без замены', () => {
     const mem = memoryStorage()
     expect(collectNewAchievements(firstLesson, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson'], answers: 0 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson'] })
 
     const withStreak = blankState({
       lessons: { 'a-1': { done: true, best: 80 } },
       days: withDays(7, 3),
       streak: 7,
-      c: 10,
-      w: 2,
     })
     expect(collectNewAchievements(withStreak, mem)).toEqual(['streak7'])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'streak7'], answers: 12 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'streak7'] })
     expect(collectNewAchievements(withStreak, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'streak7'], answers: 12 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'streak7'] })
 
     const hundredWords = blankState({
       lessons: { 'a-1': { done: true, best: 80 } },
       days: withDays(7, 3),
       streak: 7,
       words: withWords(100).words,
-      c: 10,
-      w: 2,
     })
     expect(collectNewAchievements(hundredWords, mem)).toEqual(['words100'])
     expect(collectNewAchievements(hundredWords, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'streak7', 'words100'], answers: 12 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'streak7', 'words100'] })
   })
 
   it('если открылось несколько достижений сразу, объявляются все по порядку списка', () => {
-    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record([], 0) })
+    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record([]) })
     const state = blankState({ lessons: { 'a-1': { done: true, best: 100 } }, c: 1000 })
     expect(collectNewAchievements(state, mem)).toEqual(['firstLesson', 'perfectLesson', 'answers1000'])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'perfectLesson', 'answers1000'], answers: 1000 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'perfectLesson', 'answers1000'] })
   })
 
   it('ошибка на выученном слове закрывает words100, но не объявляет его повторно', () => {
-    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record([], 0) })
-    const hundred = blankState({ words: withWords(100).words, c: 400, w: 0 })
+    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record([]) })
+    const hundred = blankState({ words: withWords(100).words })
     expect(learnedWords(hundred)).toBe(100)
     expect(collectNewAchievements(hundred, mem)).toEqual(['words100'])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['words100'], answers: 400 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['words100'] })
 
     // Ошибка на слове уровня 3 опускает его до уровня 1: выученных слов 99.
-    const closed = blankState({ words: withWords(99, { 'w:99': word(1) }).words, c: 401, w: 1 })
+    const closed = blankState({ words: withWords(99, { 'w:99': word(1) }).words })
     expect(learnedWords(closed)).toBe(99)
     expect(unlockedAchievements(closed).has('words100')).toBe(false)
     expect(collectNewAchievements(closed, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['words100'], answers: 400 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['words100'] })
     expect(openedAchievements(closed, mem).has('words100')).toBe(true)
 
     // Верный ответ возвращает слово на уровень 3: сто выученных слов снова.
-    const reopened = blankState({ words: withWords(100).words, c: 402, w: 1 })
+    const reopened = blankState({ words: withWords(100).words })
     expect(unlockedAchievements(reopened).has('words100')).toBe(true)
     expect(collectNewAchievements(reopened, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['words100'], answers: 400 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['words100'] })
   })
 
   it('смена дневной цели закрывает goalDays30, но не объявляет его повторно', () => {
-    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record([], 0) })
+    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record([]) })
     const days = withDays(30, 10, 2)
-    const met = blankState({ goal: 10, days, c: 200, w: 0 })
+    const met = blankState({ goal: 10, days })
     expect(goalDays(met)).toBe(30)
     expect(collectNewAchievements(met, mem)).toEqual(['goalDays30'])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['goalDays30'], answers: 200 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['goalDays30'] })
 
     // Цель выросла с 10 до 20: выполненных дней по текущей цели ноль.
-    const harder = blankState({ goal: 20, days, c: 205, w: 0 })
+    const harder = blankState({ goal: 20, days })
     expect(goalDays(harder)).toBe(0)
     expect(unlockedAchievements(harder).has('goalDays30')).toBe(false)
     expect(collectNewAchievements(harder, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['goalDays30'], answers: 200 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['goalDays30'] })
     expect(openedAchievements(harder, mem).has('goalDays30')).toBe(true)
 
     // Возврат цели к прежней не даёт новой плашки.
-    const back = blankState({ goal: 10, days, c: 210, w: 0 })
+    const back = blankState({ goal: 10, days })
     expect(unlockedAchievements(back).has('goalDays30')).toBe(true)
     expect(collectNewAchievements(back, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['goalDays30'], answers: 200 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['goalDays30'] })
   })
 
-  it('страница считает открытыми объявленные и текущие, но не устаревшую запись', () => {
-    const closed = blankState({ words: withWords(99, { 'w:99': word(1) }).words, c: 401, w: 1 })
-    const announced = memoryStorage({ [ACHIEVEMENTS_KEY]: record(['words100'], 400) })
+  it('страница считает открытыми объявленные и текущие, в том числе без ключа', () => {
+    const closed = blankState({ words: withWords(99, { 'w:99': word(1) }).words })
+    const announced = memoryStorage({ [ACHIEVEMENTS_KEY]: record(['words100']) })
     expect(unlockedAchievements(closed).has('words100')).toBe(false)
     expect(openedAchievements(closed, announced).has('words100')).toBe(true)
 
     // Текущее достижение открыто и без записи в ключе.
-    const fresh = blankState({ lessons: { 'a-1': { done: true, best: 80 } }, c: 10 })
+    const fresh = blankState({ lessons: { 'a-1': { done: true, best: 80 } } })
     expect(openedAchievements(fresh, memoryStorage()).has('firstLesson')).toBe(true)
     expect(openedAchievements(blankState(), memoryStorage()).size).toBe(0)
 
-    // В записи больше ответов, чем сейчас: это сброс, объявленные не учитываются.
-    const stale = memoryStorage({ [ACHIEVEMENTS_KEY]: record(['firstLesson', 'words100'], 500) })
-    const after = openedAchievements(fresh, stale)
-    expect(after.has('firstLesson')).toBe(true)
-    expect(after.has('words100')).toBe(false)
-    expect(openedAchievements(blankState(), stale).size).toBe(0)
-
-    // Старый формат и ошибки хранилища не добавляют объявленных.
+    // Старый формат, битый ключ и ошибки хранилища не добавляют объявленных.
     expect(openedAchievements(closed, memoryStorage({ [ACHIEVEMENTS_KEY]: JSON.stringify(['words100']) })).size).toBe(0)
     const readFails = {
       getItem: (): string | null => {
@@ -649,7 +638,7 @@ describe('объявленные достижения и плашка', () => {
     expect(announcedAchievements(empty).size).toBe(0)
     expect(empty.data.size).toBe(0)
 
-    const raw = record(['words100', 'goalDays30'], 300)
+    const raw = record(['words100', 'goalDays30'])
     const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: raw })
     expect(announcedAchievements(mem)).toEqual(new Set(['words100', 'goalDays30']))
     expect(mem.data.get(ACHIEVEMENTS_KEY)).toBe(raw)
@@ -662,17 +651,14 @@ describe('объявленные достижения и плашка', () => {
       '[]',
       JSON.stringify(['words100']),
       '{"a":1}',
-      JSON.stringify({ v: 2, ids: ['words100'], answers: 5 }),
-      JSON.stringify({ v: 1, ids: 'words100', answers: 5 }),
-      JSON.stringify({ v: 1, ids: ['words100'] }),
-      JSON.stringify({ v: 1, ids: ['words100'], answers: '5' }),
-      JSON.stringify({ v: 1, ids: ['words100'], answers: -1 }),
+      JSON.stringify({ v: 2, ids: ['words100'] }),
+      JSON.stringify({ v: 1, ids: 'words100' }),
     ]) {
       expect(announcedAchievements(memoryStorage({ [ACHIEVEMENTS_KEY]: junk })), `сырьё ${junk}`).toEqual(new Set())
     }
 
-    // Неизвестные id, дубли и нестроковые элементы отбрасываются.
-    const dirty = JSON.stringify({ v: 1, ids: ['ghost', 'words100', 'words100', 7, null], answers: 300 })
+    // Неизвестные поля игнорируются, неизвестные id, дубли и нестроковые элементы отбрасываются.
+    const dirty = JSON.stringify({ v: 1, ids: ['ghost', 'words100', 'words100', 7, null], answers: 500 })
     expect(announcedAchievements(memoryStorage({ [ACHIEVEMENTS_KEY]: dirty }))).toEqual(new Set(['words100']))
 
     // Нет хранилища или getItem бросает — пустой набор без исключений.
@@ -686,38 +672,34 @@ describe('объявленные достижения и плашка', () => {
     expect(announcedAchievements(readFails)).toEqual(new Set())
   })
 
-  it('сброс прогресса очищает объявленные без уведомлений, повторное получение объявляется плашкой', () => {
-    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record(['firstLesson', 'words100'], 500) })
+  it('ключ удалён хранилищем при сбросе: первый запуск без уведомлений, повторное получение объявляется', () => {
+    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record(['firstLesson', 'words100']) })
+
+    // Сброс удалил ключ (clearAnnounced в store.ts); приложение стартует с пустым состоянием.
+    mem.data.delete(ACHIEVEMENTS_KEY)
     expect(collectNewAchievements(blankState(), mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: [], answers: 0 })
+    expect(saved(mem)).toEqual({ v: 1, ids: [] })
     expect(openedAchievements(blankState(), mem).size).toBe(0)
 
-    const again = blankState({ lessons: { 'a-1': { done: true, best: 80 } }, c: 10 })
+    // Повторное получение объявляется плашкой и снова записывается.
+    const again = blankState({ lessons: { 'a-1': { done: true, best: 80 } } })
     expect(collectNewAchievements(again, mem)).toEqual(['firstLesson'])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson'], answers: 10 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson'] })
     expect(openedAchievements(again, mem).has('firstLesson')).toBe(true)
     expect(collectNewAchievements(again, mem)).toEqual([])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson'], answers: 10 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson'] })
   })
 
-  it('импорт более старой копии очищает объявленные, более новой — сохраняет объединение и объявляет новое', () => {
-    const older = memoryStorage({ [ACHIEVEMENTS_KEY]: record(['firstLesson', 'words100', 'streak30'], 500) })
-    const oldCopy = blankState({ lessons: { 'a-1': { done: true, best: 80 } }, c: 100 })
-    expect(collectNewAchievements(oldCopy, older)).toEqual([])
-    expect(saved(older)).toEqual({ v: 1, ids: ['firstLesson'], answers: 100 })
-
-    const newer = memoryStorage({ [ACHIEVEMENTS_KEY]: record(['firstLesson', 'streak30'], 100) })
-    const newCopy = blankState({
-      lessons: { 'a-1': { done: true, best: 80 } },
-      words: withWords(100).words,
-      c: 700,
-      w: 0,
-    })
-    expect(collectNewAchievements(newCopy, newer)).toEqual(['words100'])
-    expect(saved(newer)).toEqual({ v: 1, ids: ['firstLesson', 'streak30', 'words100'], answers: 700 })
-    // Прежние объявленные, которых нет в текущем состоянии, остаются открытыми.
-    expect(openedAchievements(newCopy, newer).has('streak30')).toBe(true)
-    expect(openedAchievements(newCopy, newer).has('words100')).toBe(true)
+  it('ключ удалён при непустом состоянии: первый запуск пишет текущий набор без плашек', () => {
+    const mem = memoryStorage()
+    const state = blankState({ lessons: { 'a-1': { done: true, best: 80 } }, c: 1000 })
+    expect(collectNewAchievements(state, mem)).toEqual([])
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'answers1000'] })
+    expect(collectNewAchievements(state, mem)).toEqual([])
+    // После удаления ключа достижения снова считаются первым запуском.
+    mem.data.delete(ACHIEVEMENTS_KEY)
+    expect(collectNewAchievements(state, mem)).toEqual([])
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'answers1000'] })
   })
 
   it('старый формат (массив id) и битый JSON считаются первым запуском', () => {
@@ -729,22 +711,22 @@ describe('объявленные достижения и плашка', () => {
       '42',
       '{"a":1}',
       JSON.stringify(['firstLesson', 'words100']),
-      JSON.stringify({ v: 2, ids: ['firstLesson'], answers: 10 }),
-      JSON.stringify({ v: 1, ids: ['firstLesson'], answers: -1 }),
+      JSON.stringify({ v: 2, ids: ['firstLesson'] }),
+      JSON.stringify({ v: 1, ids: 'firstLesson' }),
     ]) {
       const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: raw })
       expect(collectNewAchievements(state, mem), `сырьё ${raw}`).toEqual([])
-      expect(saved(mem), `сырьё ${raw}`).toEqual({ v: 1, ids: ['firstLesson'], answers: 10 })
+      expect(saved(mem), `сырьё ${raw}`).toEqual({ v: 1, ids: ['firstLesson'] })
     }
   })
 
   it('неизвестные id и дубли в сохранённом наборе игнорируются', () => {
     const mem = memoryStorage({
-      [ACHIEVEMENTS_KEY]: JSON.stringify({ v: 1, ids: ['ghost', 'firstLesson', 'firstLesson'], answers: 0 }),
+      [ACHIEVEMENTS_KEY]: JSON.stringify({ v: 1, ids: ['ghost', 'firstLesson', 'firstLesson'] }),
     })
     const state = blankState({ lessons: { 'a-1': { done: true, best: 80 } }, c: 1000 })
     expect(collectNewAchievements(state, mem)).toEqual(['answers1000'])
-    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'answers1000'], answers: 1000 })
+    expect(saved(mem)).toEqual({ v: 1, ids: ['firstLesson', 'answers1000'] })
   })
 
   it('ошибки хранилища и отсутствие localStorage не дают плашек и не бросают исключений', () => {
@@ -764,7 +746,7 @@ describe('объявленные достижения и плашка', () => {
 
     let writes = 0
     const writeFails = {
-      getItem: (): string | null => record([], 0),
+      getItem: (): string | null => record([]),
       setItem: (): void => {
         writes += 1
         throw new Error('quota')
@@ -774,23 +756,20 @@ describe('объявленные достижения и плашка', () => {
     expect(collectNewAchievements(state, writeFails)).toEqual([])
     expect(writes).toBe(1)
 
-    // Сбой записи при первом запуске и при сбросе тоже не всплывает наружу.
+    // Сбой записи при первом запуске тоже не всплывает наружу.
     const launch = { getItem: (): string | null => null, setItem: writeFails.setItem }
     expect(collectNewAchievements(state, launch)).toEqual([])
-    const reset = { getItem: (): string | null => record(['firstLesson'], 500), setItem: writeFails.setItem }
-    expect(collectNewAchievements(state, reset)).toEqual([])
-    expect(writes).toBe(3)
+    expect(writes).toBe(2)
   })
 
   it('входное состояние не мутируется', () => {
-    const state = deepFreeze(
-      blankState({ lessons: { 'a-1': { done: true, best: 80 } }, words: withWords(100).words, c: 400 }),
-    )
+    const state = deepFreeze(blankState({ lessons: { 'a-1': { done: true, best: 80 } }, words: withWords(100).words }))
     const before = JSON.stringify(state)
-    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record([], 0) })
+    const mem = memoryStorage({ [ACHIEVEMENTS_KEY]: record([]) })
     expect(collectNewAchievements(state, mem)).toEqual(['firstLesson', 'words100'])
     expect(announcedAchievements(mem).has('words100')).toBe(true)
     expect(openedAchievements(state, mem).has('words100')).toBe(true)
     expect(JSON.stringify(state)).toBe(before)
   })
 })
+
