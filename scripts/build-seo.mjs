@@ -2043,9 +2043,12 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
   .word-table tbody tr { padding: 6px 0; border-bottom: 1px solid var(--border); background: transparent; }
   .word-table tbody tr:last-child { border-bottom: 0; }
   .word-table td { padding: 0; border: 0; }
-  .word-table td:first-child a { display: inline-flex; align-items: center; min-height: 44px; color: var(--primary); text-decoration: underline; font-size: 1.0625rem; }
+  .word-table td:first-child a { display: inline-flex; align-items: center; justify-content: flex-start; min-height: 44px; min-width: 44px; color: var(--primary); text-decoration: underline; font-size: 1.0625rem; }
   .word-table td:nth-child(2) { font-size: 1rem; }
   .word-table td:nth-child(3) { font-size: 0.9375rem; }
+}
+@media (min-width: 720px) and (pointer: coarse) {
+  .word-table td:first-child a { display: inline-flex; align-items: center; justify-content: flex-start; min-height: 44px; min-width: 44px; }
 }
 @media (max-width: 480px) {
   body { font-size: 16px; }
