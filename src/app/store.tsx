@@ -4,10 +4,21 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
-import { blankState, hasSavedState, loadState, parseImport, saveState } from '@/lib/store'
+import {
+  STORE_KEY,
+  backupState,
+  blankState,
+  loadForBoot,
+  loadSnapshot,
+  parseImport,
+  preserveRaw,
+  saveState,
+  type LoadResult,
+} from '@/lib/store'
 import type { AppState, Lang, ThemeMode } from '@/lib/types'
 
 /** Язык при первом визите: русский для русско- и казахскоязычных браузеров, иначе английский. */
@@ -28,10 +39,10 @@ export function applyTheme(mode: ThemeMode): void {
   if (meta) meta.setAttribute('content', dark ? THEME_COLORS.dark : THEME_COLORS.light)
 }
 
-function readInitial(): AppState {
-  const state = loadState()
-  if (!hasSavedState()) state.lang = detectLang()
-  return state
+/** Состояние баннеров сохранения: нераспознанное сохранение и его сырая строка. */
+interface LoadNotice {
+  unrecognized: boolean
+  backupText: string | null
 }
 
 export interface StoreValue {
@@ -40,20 +51,86 @@ export interface StoreValue {
   update: (fn: (state: AppState) => AppState) => void
   setLang: (lang: Lang) => void
   setTheme: (theme: ThemeMode) => void
-  /** Сбросить прогресс; язык и тема остаются. */
+  /** Сбросить прогресс; язык и тема остаются. Текущее состояние кладётся в резервную копию. */
   reset: () => void
   /** Заменить прогресс из файла экспорта. Бросает Error, если файл не подходит. */
   importState: (text: string) => void
+  /** Сохранение не распознано: исходная строка не перезаписана. */
+  unrecognized: boolean
+  /** Сырая строка нераспознанного сохранения для скачивания; иначе null. */
+  backupText: string | null
+  /** Последняя запись прогресса не удалась. */
+  saveFailed: boolean
+  /** Начать заново поверх нераспознанного сохранения; вызывать только после подтверждения. */
+  startOver: () => void
 }
 
 const StoreContext = createContext<StoreValue | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(readInitial)
+  // Старт: читаем сохранение один раз; нераспознанное копируем в резервный ключ и не трогаем.
+  const [boot] = useState<LoadResult>(() => loadForBoot())
+  const [state, setState] = useState<AppState>(() =>
+    boot.status === 'empty' ? { ...boot.state, lang: detectLang() } : boot.state,
+  )
+  const [notice, setNotice] = useState<LoadNotice>({
+    unrecognized: boot.status === 'unrecognized',
+    backupText: boot.status === 'unrecognized' ? boot.raw : null,
+  })
+  const [saveFailed, setSaveFailed] = useState(false)
 
+  // Актуальные значения для действий и слушателя storage: все изменения идут через refs.
+  const stateRef = useRef(state)
+  const noticeRef = useRef(notice)
+
+  const changeNotice = useCallback((next: LoadNotice) => {
+    noticeRef.current = next
+    setNotice(next)
+  }, [])
+
+  /**
+   * Применяет изменение прогресса и сразу пишет его в хранилище.
+   * Сохраняем только здесь: при первом рендере и для состояния из другой вкладки записи нет.
+   */
+  const commit = useCallback((fn: (state: AppState) => AppState) => {
+    const next = fn(stateRef.current)
+    stateRef.current = next
+    setState(next)
+    setSaveFailed(!saveState(next))
+  }, [])
+
+  /** Перед заменой прогресса текущее состояние кладём в резервную копию. */
+  const keepBackup = useCallback(() => {
+    // Нераспознанное сохранение уже лежит в резервной копии: пустым состоянием его не затираем.
+    if (noticeRef.current.unrecognized) return
+    backupState(stateRef.current)
+  }, [])
+
+  // Другая вкладка изменила сохранение: перечитываем его и не сохраняем обратно.
   useEffect(() => {
-    saveState(state)
-  }, [state])
+    function onStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== STORE_KEY) return
+      const snapshot = loadSnapshot()
+      if (snapshot.status === 'ok') {
+        stateRef.current = snapshot.state
+        setState(snapshot.state)
+        changeNotice({ unrecognized: false, backupText: null })
+        return
+      }
+      if (snapshot.status === 'unrecognized' && snapshot.raw !== null) preserveRaw(snapshot.raw)
+      // Пустое или нераспознанное сохранение: начинаем с пустого состояния, язык и тема остаются.
+      const blank: AppState = { ...blankState(), lang: stateRef.current.lang, theme: stateRef.current.theme }
+      stateRef.current = blank
+      setState(blank)
+      changeNotice(
+        snapshot.status === 'unrecognized'
+          ? { unrecognized: true, backupText: snapshot.raw }
+          : { unrecognized: false, backupText: null },
+      )
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [changeNotice])
 
   useEffect(() => {
     applyTheme(state.theme)
@@ -68,19 +145,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     document.documentElement.setAttribute('lang', state.lang)
   }, [state.lang])
 
-  const update = useCallback((fn: (s: AppState) => AppState) => setState(fn), [])
-  const setLang = useCallback((lang: Lang) => setState((s) => ({ ...s, lang })), [])
-  const setTheme = useCallback((theme: ThemeMode) => setState((s) => ({ ...s, theme })), [])
-  const reset = useCallback(() => setState((s) => ({ ...blankState(), lang: s.lang, theme: s.theme })), [])
-  const importState = useCallback((text: string) => {
-    const next = parseImport(text)
-    // Язык и тема — настройки этого устройства, из файла их не берём.
-    setState((s) => ({ ...next, lang: s.lang, theme: s.theme }))
-  }, [])
+  const update = useCallback((fn: (s: AppState) => AppState) => commit(fn), [commit])
+  const setLang = useCallback((lang: Lang) => commit((s) => ({ ...s, lang })), [commit])
+  const setTheme = useCallback((theme: ThemeMode) => commit((s) => ({ ...s, theme })), [commit])
+  const reset = useCallback(() => {
+    keepBackup()
+    commit((s) => ({ ...blankState(), lang: s.lang, theme: s.theme }))
+  }, [commit, keepBackup])
+  const importState = useCallback(
+    (text: string) => {
+      const next = parseImport(text)
+      keepBackup()
+      // Язык и тема — настройки этого устройства, из файла их не берём.
+      commit((s) => ({ ...next, lang: s.lang, theme: s.theme }))
+    },
+    [commit, keepBackup],
+  )
+  const startOver = useCallback(() => {
+    changeNotice({ unrecognized: false, backupText: null })
+    commit((s) => ({ ...blankState(), lang: s.lang, theme: s.theme }))
+  }, [changeNotice, commit])
 
   const value = useMemo<StoreValue>(
-    () => ({ state, update, setLang, setTheme, reset, importState }),
-    [state, update, setLang, setTheme, reset, importState],
+    () => ({
+      state,
+      update,
+      setLang,
+      setTheme,
+      reset,
+      importState,
+      unrecognized: notice.unrecognized,
+      backupText: notice.backupText,
+      saveFailed,
+      startOver,
+    }),
+    [state, update, setLang, setTheme, reset, importState, notice, saveFailed, startOver],
   )
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

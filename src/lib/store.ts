@@ -6,6 +6,8 @@ import { isLevelId, levelIndex } from './levels'
 import type { AppState, Course, GameState, Lang, LessonState, LevelId, LevelTestState, ThemeMode, WordState } from './types'
 
 export const STORE_KEY = 'kazakh-trainer-v1'
+/** Резервная копия: нераспознанное сохранение или прогресс перед импортом и сбросом. */
+export const BACKUP_KEY = 'kazakh-trainer-v1-backup'
 export const DAY = 86_400_000
 
 /** Интервалы повторения по уровням знания: 0 .. 6. */
@@ -24,6 +26,9 @@ const XP_OK = 10
 const XP_BAD = 2
 const LESSON_BONUS = 50
 const DEFAULT_GOAL = 20
+/** Разумный диапазон цели дня: значения из файла и старого сохранения зажимаются в него. */
+export const GOAL_MIN = 5
+export const GOAL_MAX = 200
 
 /** Новое пустое состояние; поля из overrides заменяют значения по умолчанию. */
 export function blankState(overrides: Partial<AppState> = {}): AppState {
@@ -55,6 +60,11 @@ function isDict(value: unknown): value is Dict {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/** Ключи, которые нельзя присваивать обычному объекту: они меняют его прототип. */
+function isSafeKey(key: string): boolean {
+  return key !== '__proto__' && key !== 'prototype' && key !== 'constructor'
+}
+
 function finite(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
@@ -67,8 +77,9 @@ function nonNegative(value: unknown, fallback = 0): number {
 function readDays(value: unknown): Record<string, number> {
   const out: Record<string, number> = {}
   if (!isDict(value)) return out
-  for (const [key, item] of Object.entries(value)) {
-    const n = finite(item)
+  for (const key of Object.keys(value)) {
+    if (!Object.hasOwn(value, key) || !isSafeKey(key)) continue
+    const n = finite(value[key])
     if (n !== null && n >= 0) out[key] = n
   }
   return out
@@ -96,8 +107,9 @@ function readWordState(value: unknown): WordState | null {
 function readWords(value: unknown): Record<string, WordState> {
   const out: Record<string, WordState> = {}
   if (!isDict(value)) return out
-  for (const [id, item] of Object.entries(value)) {
-    const ws = readWordState(item)
+  for (const id of Object.keys(value)) {
+    if (!Object.hasOwn(value, id) || !isSafeKey(id)) continue
+    const ws = readWordState(value[id])
     if (ws) out[id] = ws
   }
   return out
@@ -106,7 +118,9 @@ function readWords(value: unknown): Record<string, WordState> {
 function readLessons(value: unknown): Record<string, LessonState> {
   const out: Record<string, LessonState> = {}
   if (!isDict(value)) return out
-  for (const [id, item] of Object.entries(value)) {
+  for (const id of Object.keys(value)) {
+    if (!Object.hasOwn(value, id) || !isSafeKey(id)) continue
+    const item = value[id]
     if (!isDict(item)) continue
     out[id] = { done: item.done === true, best: Math.min(100, Math.max(0, nonNegative(item.best))) }
   }
@@ -158,7 +172,9 @@ function readBest(value: unknown, id: string): Record<string, number> {
 function readGames(value: unknown): Record<string, GameState> {
   const out: Record<string, GameState> = {}
   if (!isDict(value)) return out
-  for (const [id, item] of Object.entries(value)) {
+  for (const id of Object.keys(value)) {
+    if (!Object.hasOwn(value, id) || !isSafeKey(id)) continue
+    const item = value[id]
     if (!isDict(item)) continue
     const plays = finite(item.plays)
     if (plays === null) continue
@@ -183,6 +199,13 @@ function readGameRounds(value: unknown): Record<string, number> {
   return out
 }
 
+/** Цель дня: положительное число зажимается в диапазон, остальное даёт значение по умолчанию. */
+function readGoal(value: unknown): number {
+  const n = finite(value)
+  if (n === null || n <= 0) return DEFAULT_GOAL
+  return Math.min(GOAL_MAX, Math.max(GOAL_MIN, Math.round(n)))
+}
+
 /**
  * Приводит распарсенный объект к AppState. Возвращает null, если это не формат v1.
  * Старые сохранения без lang и hidePunct получают значения по умолчанию.
@@ -191,11 +214,10 @@ export function normalizeState(raw: unknown): AppState | null {
   if (!isDict(raw) || raw.v !== 1) return null
   const theme: ThemeMode = raw.theme === 'light' || raw.theme === 'dark' ? raw.theme : 'auto'
   const lang: Lang = raw.lang === 'en' ? 'en' : 'ru'
-  const goal = finite(raw.goal)
   return {
     v: 1,
     theme,
-    goal: goal !== null && goal > 0 ? goal : DEFAULT_GOAL,
+    goal: readGoal(raw.goal),
     xp: nonNegative(raw.xp),
     streak: nonNegative(raw.streak),
     lastDay: typeof raw.lastDay === 'string' ? raw.lastDay : '',
@@ -215,6 +237,7 @@ export function normalizeState(raw: unknown): AppState | null {
 
 type ReadStorage = Pick<Storage, 'getItem'>
 type WriteStorage = Pick<Storage, 'setItem'>
+type BackupStorage = Pick<Storage, 'getItem' | 'setItem'>
 
 /** localStorage, если он доступен; в Node и при запрете хранилища — null. */
 function defaultStorage(): Storage | null {
@@ -225,16 +248,103 @@ function defaultStorage(): Storage | null {
   }
 }
 
-export function loadState(storage?: ReadStorage): AppState {
+/** Статус загрузки: сохранения нет, оно распознано или не распознано. */
+export type LoadStatus = 'empty' | 'ok' | 'unrecognized'
+
+export interface LoadResult {
+  status: LoadStatus
+  state: AppState
+  /** Сырая строка из хранилища; для нераспознанного сохранения — исходные данные. */
+  raw: string | null
+}
+
+/**
+ * Читает сохранение и сообщает его статус. Битый JSON и незнакомая версия дают
+ * статус 'unrecognized' и blankState, а исходная строка возвращается в raw.
+ */
+export function loadSnapshot(storage?: ReadStorage): LoadResult {
   const store = storage ?? defaultStorage()
-  if (!store) return blankState()
+  if (!store) return { status: 'empty', state: blankState(), raw: null }
+  let text: string | null
   try {
-    const text = store.getItem(STORE_KEY)
-    if (!text) return blankState()
-    return normalizeState(JSON.parse(text) as unknown) ?? blankState()
+    text = store.getItem(STORE_KEY)
   } catch {
-    return blankState()
+    return { status: 'empty', state: blankState(), raw: null }
   }
+  if (text === null || text === '') return { status: 'empty', state: blankState(), raw: null }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text) as unknown
+  } catch {
+    return { status: 'unrecognized', state: blankState(), raw: text }
+  }
+  const state = normalizeState(parsed)
+  if (!state) return { status: 'unrecognized', state: blankState(), raw: text }
+  return { status: 'ok', state, raw: text }
+}
+
+export function loadState(storage?: ReadStorage): AppState {
+  return loadSnapshot(storage).state
+}
+
+/** Сырая строка сохранения из хранилища или null. */
+export function readRawState(storage?: ReadStorage): string | null {
+  const store = storage ?? defaultStorage()
+  if (!store) return null
+  try {
+    return store.getItem(STORE_KEY)
+  } catch {
+    return null
+  }
+}
+
+/** Сырая строка резервной копии из хранилища или null. */
+export function readBackup(storage?: ReadStorage): string | null {
+  const store = storage ?? defaultStorage()
+  if (!store) return null
+  try {
+    return store.getItem(BACKUP_KEY)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Копирует нераспознанное сохранение в резервный ключ. Занятую копию не затирает:
+ * возвращает true, только если запись сделана сейчас.
+ */
+export function preserveRaw(raw: string, storage?: BackupStorage): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  try {
+    if (store.getItem(BACKUP_KEY) !== null) return false
+    store.setItem(BACKUP_KEY, raw)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Кладёт текущее состояние в резервный ключ перед импортом или сбросом. */
+export function backupState(state: AppState, storage?: WriteStorage): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  try {
+    store.setItem(BACKUP_KEY, exportState(state))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Загрузка при старте приложения: нераспознанное сохранение не перезаписывается,
+ * а копируется в резервный ключ (если он ещё пуст).
+ */
+export function loadForBoot(storage?: BackupStorage): LoadResult {
+  const snapshot = loadSnapshot(storage)
+  if (snapshot.status === 'unrecognized' && snapshot.raw !== null) preserveRaw(snapshot.raw, storage)
+  return snapshot
 }
 
 /** Есть ли сохранение в хранилище. */
@@ -248,13 +358,15 @@ export function hasSavedState(storage?: ReadStorage): boolean {
   }
 }
 
-export function saveState(state: AppState, storage?: WriteStorage): void {
+/** Сохраняет состояние; true — запись удалась. Ошибку хранилища не бросает. */
+export function saveState(state: AppState, storage?: WriteStorage): boolean {
   const store = storage ?? defaultStorage()
-  if (!store) return
+  if (!store) return false
   try {
     store.setItem(STORE_KEY, JSON.stringify(state))
+    return true
   } catch {
-    // Хранилище недоступно: молча пропускаем сохранение.
+    return false
   }
 }
 
@@ -416,8 +528,15 @@ export function exportState(state: AppState): string {
   return JSON.stringify(state)
 }
 
+/** Предельный размер файла прогресса при импорте: 5 МБ (длина строки). */
+export const IMPORT_LIMIT = 5 * 1024 * 1024
+
 /** Разбор импортированной JSON-строки; при ошибке бросает Error с понятным текстом. */
 export function parseImport(text: string): AppState {
+  // Размер проверяем до JSON.parse, чтобы огромный файл не тратил память на разбор.
+  if (text.length > IMPORT_LIMIT) {
+    throw new Error('Файл слишком большой: допустимо не больше 5 МБ.')
+  }
   let raw: unknown
   try {
     raw = JSON.parse(text) as unknown

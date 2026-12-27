@@ -221,6 +221,29 @@ export const progress = {
     en: 'Progress reset — you can start again.',
   },
 
+  // Баннеры о сохранении: нераспознанное сохранение и ошибка записи в хранилище.
+  'progress.save.unrecognizedTitle': {
+    ru: 'Сохранение не распознано, прогресс не перезаписан',
+    en: 'Saved data could not be read, progress was not overwritten',
+  },
+  'progress.save.unrecognizedHint': {
+    ru: 'В браузере осталось сохранение неизвестного формата. Мы сохранили его копию и не стали перезаписывать. Скачайте резервную копию или начните заново.',
+    en: 'Browser storage holds a save in an unknown format. We kept a copy and did not overwrite it. Download the backup or start over.',
+  },
+  'progress.save.downloadBackup': { ru: 'Скачать резервную копию', en: 'Download backup' },
+  'progress.save.startOver': { ru: 'Начать заново', en: 'Start over' },
+  'progress.save.startOverTitle': { ru: 'Начать заново?', en: 'Start over?' },
+  'progress.save.startOverDescription': {
+    ru: 'Нечитаемое сохранение будет заменено пустым прогрессом, а сохранение в браузере — перезаписано. Скачайте резервную копию заранее, если она нужна.',
+    en: 'The unreadable save will be replaced with empty progress and the browser save will be overwritten. Download the backup first if you need it.',
+  },
+  'progress.save.startOverCancel': { ru: 'Отмена', en: 'Cancel' },
+  'progress.save.failedTitle': { ru: 'Прогресс не сохраняется', en: 'Progress is not being saved' },
+  'progress.save.failedHint': {
+    ru: 'Браузер не даёт записать прогресс: хранилище переполнено или недоступно. Скачайте прогресс файлом, чтобы не потерять его.',
+    en: 'The browser cannot write your progress: storage is full or unavailable. Download your progress as a file so you do not lose it.',
+  },
+
   'progress.reset.title': { ru: 'Сбросить весь прогресс?', en: 'Reset all progress?' },
   'progress.reset.description': {
     ru: 'Исчезнут опыт, серия дней, история ответов, изученные слова и результаты уроков. Язык и тема оформления останутся прежними. Отменить это действие нельзя.',

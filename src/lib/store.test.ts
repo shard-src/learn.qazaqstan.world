@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BACKUP_KEY,
   DAY,
+  GOAL_MAX,
+  GOAL_MIN,
+  IMPORT_LIMIT,
   LEARNED_LEVEL,
   STEPS,
   STORE_KEY,
   accuracy,
+  backupState,
   blankState,
   TEST_BONUS,
   completeLesson,
@@ -20,10 +25,15 @@ import {
   hasSavedState,
   isLearned,
   lessonId,
+  loadForBoot,
+  loadSnapshot,
   loadState,
   nextLesson,
   normalizeState,
   parseImport,
+  preserveRaw,
+  readBackup,
+  readRawState,
   saveEndless,
   saveState,
   setGameRounds,
@@ -775,5 +785,211 @@ describe('hasSavedState', () => {
       },
     }
     expect(hasSavedState(broken)).toBe(false)
+  })
+})
+
+const WORD_JSON = '{"l":1,"n":1,"c":1,"w":0,"due":0,"t":0}'
+
+describe('loadSnapshot: статус загрузки', () => {
+  it('различает пустое, распознанное и нераспознанное сохранение', () => {
+    expect(loadSnapshot(memoryStorage())).toEqual({ status: 'empty', state: blankState(), raw: null })
+
+    const s = completeLesson(gradeWord(blankState(), 'a:b', true, T0), 'a', 0, 90)
+    const text = JSON.stringify(s)
+    const mem = memoryStorage({ [STORE_KEY]: text })
+    const ok = loadSnapshot(mem)
+    expect(ok.status).toBe('ok')
+    expect(ok.state).toEqual(s)
+    expect(ok.raw).toBe(text)
+    expect(loadState(mem)).toEqual(s)
+  })
+
+  it('битый JSON и неизвестная версия дают unrecognized и возвращают исходную строку', () => {
+    for (const raw of ['{битый json', '42', 'null', '[]', JSON.stringify({ v: 2, xp: 500 }), '{"version":1}']) {
+      const mem = memoryStorage({ [STORE_KEY]: raw })
+      const res = loadSnapshot(mem)
+      expect(res.status).toBe('unrecognized')
+      expect(res.state).toEqual(blankState())
+      expect(res.raw).toBe(raw)
+      // сама загрузка ничего не пишет в хранилище
+      expect(mem.data.get(STORE_KEY)).toBe(raw)
+      expect(mem.data.has(BACKUP_KEY)).toBe(false)
+    }
+  })
+
+  it('ошибка чтения хранилища даёт пустой статус', () => {
+    const broken = {
+      getItem: (): string | null => {
+        throw new Error('denied')
+      },
+    }
+    expect(loadSnapshot(broken)).toEqual({ status: 'empty', state: blankState(), raw: null })
+  })
+})
+
+describe('защита нераспознанного сохранения и резервная копия', () => {
+  it('loadForBoot не затирает битый JSON и неизвестную версию, а копирует строку в бэкап', () => {
+    for (const raw of ['{битый json', JSON.stringify({ v: 2, xp: 500 }), JSON.stringify({ v: 99 }), 'не json']) {
+      const mem = memoryStorage({ [STORE_KEY]: raw })
+      const res = loadForBoot(mem)
+      expect(res.status).toBe('unrecognized')
+      expect(res.state).toEqual(blankState())
+      expect(res.raw).toBe(raw)
+      // исходное сохранение на месте, копия — в резервном ключе
+      expect(mem.data.get(STORE_KEY)).toBe(raw)
+      expect(mem.data.get(BACKUP_KEY)).toBe(raw)
+      expect(readRawState(mem)).toBe(raw)
+      expect(readBackup(mem)).toBe(raw)
+    }
+  })
+
+  it('loadForBoot не создаёт бэкап для пустого и распознанного сохранения', () => {
+    const empty = memoryStorage()
+    expect(loadForBoot(empty).status).toBe('empty')
+    expect(empty.data.has(BACKUP_KEY)).toBe(false)
+
+    const mem = memoryStorage({ [STORE_KEY]: JSON.stringify(blankState({ xp: 10 })) })
+    const res = loadForBoot(mem)
+    expect(res.status).toBe('ok')
+    expect(res.state.xp).toBe(10)
+    expect(mem.data.has(BACKUP_KEY)).toBe(false)
+  })
+
+  it('существующую резервную копию не затирает молча', () => {
+    const old = JSON.stringify(blankState({ xp: 7 }))
+    const mem = memoryStorage({ [STORE_KEY]: '{битый 1', [BACKUP_KEY]: old })
+    const first = loadForBoot(mem)
+    expect(first.status).toBe('unrecognized')
+    expect(mem.data.get(BACKUP_KEY)).toBe(old)
+    expect(mem.data.get(STORE_KEY)).toBe('{битый 1')
+
+    // вторая загрузка с другим битым сохранением тоже не трогает занятый бэкап
+    mem.data.set(STORE_KEY, '{битый 2')
+    expect(loadForBoot(mem).status).toBe('unrecognized')
+    expect(mem.data.get(BACKUP_KEY)).toBe(old)
+    expect(mem.data.get(STORE_KEY)).toBe('{битый 2')
+    expect(preserveRaw('{битый 3', mem)).toBe(false)
+    expect(mem.data.get(BACKUP_KEY)).toBe(old)
+  })
+
+  it('preserveRaw пишет только в пустой резервный ключ и не бросает при ошибке записи', () => {
+    const mem = memoryStorage()
+    expect(preserveRaw('{битый', mem)).toBe(true)
+    expect(readBackup(mem)).toBe('{битый')
+    expect(preserveRaw('{другой', mem)).toBe(false)
+    expect(readBackup(mem)).toBe('{битый')
+
+    const broken = {
+      getItem: (): string | null => null,
+      setItem: (): void => {
+        throw new Error('quota')
+      },
+    }
+    expect(preserveRaw('x', broken)).toBe(false)
+    expect(readBackup(broken)).toBeNull()
+    expect(readRawState(memoryStorage())).toBeNull()
+    expect(loadForBoot(broken).status).toBe('empty')
+  })
+
+  it('backupState кладёт снимок состояния в резервный ключ, не трогая основное сохранение', () => {
+    const mem = memoryStorage({ [STORE_KEY]: 'old' })
+    const s = blankState({ xp: 42, goal: 40 })
+    expect(backupState(s, mem)).toBe(true)
+    expect(mem.data.get(BACKUP_KEY)).toBe(exportState(s))
+    expect(mem.data.get(STORE_KEY)).toBe('old')
+
+    const broken = {
+      setItem: (): void => {
+        throw new Error('quota')
+      },
+    }
+    expect(backupState(s, broken)).toBe(false)
+  })
+})
+
+describe('saveState: статус записи', () => {
+  it('возвращает true при успешной записи и false при ошибке хранилища', () => {
+    const mem = memoryStorage()
+    const s = blankState({ xp: 10 })
+    expect(saveState(s, mem)).toBe(true)
+    expect(loadState(mem)).toEqual(s)
+    expect(
+      saveState(s, {
+        setItem: (): void => {
+          throw new Error('quota')
+        },
+      }),
+    ).toBe(false)
+  })
+})
+
+describe('импорт: размер, опасные ключи и цель дня', () => {
+  it('отклоняет файл больше лимита до разбора JSON', () => {
+    const huge = '{' + 'x'.repeat(IMPORT_LIMIT + 1)
+    expect(() => parseImport(huge)).toThrow(/больш/)
+    expect(() => parseImport('x'.repeat(IMPORT_LIMIT + 1))).toThrow(/больш/)
+    // строка в пределах лимита доходит до разбора JSON
+    expect(() => parseImport('x'.repeat(IMPORT_LIMIT))).toThrow(/JSON/)
+  })
+
+  it('игнорирует __proto__ и родственные ключи в словарях и не загрязняет прототип', () => {
+    const json =
+      '{"v":1,"goal":20,' +
+      '"days":{"__proto__":5,"' + D1 + '":3,"constructor":7,"prototype":8},' +
+      '"words":{"__proto__":' + WORD_JSON + ',"ok:w":' + WORD_JSON + ',"constructor":' + WORD_JSON + ',"prototype":' + WORD_JSON + '},' +
+      '"lessons":{"__proto__":{"done":true,"best":80},"ok-1":{"done":true,"best":70},"constructor":{"done":true,"best":10},"prototype":{"done":true,"best":20}},' +
+      '"games":{"__proto__":{"plays":1,"best":5},"pairs":{"plays":2,"best":{"6":10}},"constructor":{"plays":1}},' +
+      '"tests":{"__proto__":{"best":80,"last":80,"attempts":1,"passed":true,"at":1,"seen":[]}}}'
+    const s = parseImport(json)
+
+    expect(Object.getPrototypeOf(s.days)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(s.words)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(s.lessons)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(s.games)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(s.tests)).toBe(Object.prototype)
+
+    for (const dict of [s.days, s.words, s.lessons, s.games, s.tests] as Record<string, unknown>[]) {
+      expect(Object.hasOwn(dict, '__proto__')).toBe(false)
+      expect(Object.hasOwn(dict, 'constructor')).toBe(false)
+      expect(Object.hasOwn(dict, 'prototype')).toBe(false)
+    }
+
+    expect(s.days).toEqual({ [D1]: 3 })
+    expect(Object.keys(s.words)).toEqual(['ok:w'])
+    expect(s.words['ok:w']).toEqual({ l: 1, n: 1, c: 1, w: 0, due: 0, t: 0 })
+    expect(Object.keys(s.lessons)).toEqual(['ok-1'])
+    expect(s.lessons['ok-1']).toEqual({ done: true, best: 70 })
+    expect(Object.keys(s.games)).toEqual(['pairs'])
+    expect(s.games.pairs).toEqual({ best: { '6': 10 }, plays: 2, endless: 0 })
+    expect(s.tests).toEqual({})
+
+    // глобальный прототип не тронут
+    const probe = {} as Record<string, unknown>
+    expect(probe.done).toBeUndefined()
+    expect(probe.best).toBeUndefined()
+    expect(probe.plays).toBeUndefined()
+    expect(Object.getPrototypeOf(probe)).toBe(Object.prototype)
+  })
+
+  it('goal зажимается в диапазон 5–200, неверная цель заменяется значением по умолчанию', () => {
+    const goalOf = (goal: unknown) => normalizeState({ ...blankState(), goal } as unknown)?.goal
+    expect(goalOf(20)).toBe(20)
+    expect(goalOf(GOAL_MIN)).toBe(GOAL_MIN)
+    expect(goalOf(GOAL_MAX)).toBe(GOAL_MAX)
+    expect(goalOf(1)).toBe(GOAL_MIN)
+    expect(goalOf(4.9)).toBe(GOAL_MIN)
+    expect(goalOf(7.6)).toBe(8)
+    expect(goalOf(300)).toBe(GOAL_MAX)
+    expect(goalOf(1_000_000)).toBe(GOAL_MAX)
+    expect(goalOf(0)).toBe(20)
+    expect(goalOf(-10)).toBe(20)
+    expect(goalOf('много')).toBe(20)
+    expect(goalOf(Number.NaN)).toBe(20)
+    expect(goalOf(Number.POSITIVE_INFINITY)).toBe(20)
+
+    expect(parseImport(JSON.stringify({ v: 1, goal: 9999 })).goal).toBe(GOAL_MAX)
+    expect(parseImport(JSON.stringify({ v: 1, goal: 2 })).goal).toBe(GOAL_MIN)
+    expect(parseImport(JSON.stringify({ v: 1, goal: -3 })).goal).toBe(20)
+    expect(GOAL_MIN).toBeLessThan(GOAL_MAX)
   })
 })

@@ -7,6 +7,8 @@ import { DataProvider } from './app/data'
 import { I18nProvider, useI18n } from './app/i18n'
 import { RouterProvider } from './app/router'
 import { StoreProvider, useStore } from './app/store'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { SaveStatusBanner } from './components/SaveStatusBanner'
 import { Button } from './components/ui/button'
 
 function BootScreen({ status, onRetry }: { status: 'loading' | 'ready' | 'error'; onRetry: () => void }) {
@@ -40,6 +42,7 @@ function Boot({ children }: { children: React.ReactNode }) {
   const { state } = useStore()
   return (
     <I18nProvider lang={state.lang}>
+      <SaveStatusBanner />
       <DataProvider fallback={(status, retry) => <BootScreen status={status} onRetry={retry} />}>
         {children}
       </DataProvider>
@@ -49,12 +52,14 @@ function Boot({ children }: { children: React.ReactNode }) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StoreProvider>
-      <Boot>
-        <RouterProvider>
-          <App />
-        </RouterProvider>
-      </Boot>
-    </StoreProvider>
+    <ErrorBoundary>
+      <StoreProvider>
+        <Boot>
+          <RouterProvider>
+            <App />
+          </RouterProvider>
+        </Boot>
+      </StoreProvider>
+    </ErrorBoundary>
   </StrictMode>,
 )
