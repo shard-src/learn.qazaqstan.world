@@ -123,6 +123,9 @@ function serviceWorkerVersion(
  * CSS-бандл не блокирует первую отрисовку: заставка из index.html рисуется сразу по получении HTML,
  * а стили приложения подключаются, как только догрузятся (preload as=style → stylesheet).
  * CSS (≈21 kB gzip) в разы меньше главного JS-чанка, поэтому к отрисовке приложения он уже готов.
+ * onerror ставит ссылке data-error='': src/lib/boot-splash.ts по ней понимает, что стили не
+ * загрузились, и не снимает заставку (приложение не показывается без стилей), а показывает
+ * сообщение с перезагрузкой.
  */
 function asyncCss(): Plugin {
   return {
@@ -134,7 +137,7 @@ function asyncCss(): Plugin {
         return html.replace(
           /<link rel="stylesheet"([^>]*?)href="([^"]+)"([^>]*)>/g,
           (_match, before: string, href: string, after: string) =>
-            `<link rel="preload" as="style"${before}href="${href}"${after} onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet"${before}href="${href}"${after}></noscript>`,
+            `<link rel="preload" as="style"${before}href="${href}"${after} onload="this.onload=null;this.rel='stylesheet'" onerror="this.setAttribute('data-error','')"><noscript><link rel="stylesheet"${before}href="${href}"${after}></noscript>`,
         )
       },
     },

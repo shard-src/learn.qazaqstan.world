@@ -1,9 +1,10 @@
 import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Settings, Snowflake, Star, Sun, Trophy, type LucideIcon } from 'lucide-react'
-import { Suspense, lazy, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Suspense, lazy, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Link, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Ring } from '@/components/Ring'
+import { LazyBoundary } from '@/components/LazyBoundary'
 import { HeaderMenu, type HeaderMenuItem } from '@/components/shell/HeaderMenu'
 import { currentStreak, freezeDaysLeft, todayCount } from '@/lib/store'
 import type { Lang } from '@/lib/types'
@@ -11,7 +12,6 @@ import { cn } from '@/lib/utils'
 
 // Шторка «Ещё» грузится при первом открытии: Radix Sheet/Dialog не попадает в главный чанк.
 const loadMoreSheet = () => import('@/components/shell/MoreSheet')
-const MoreSheet = lazy(async () => ({ default: (await loadMoreSheet()).MoreSheet }))
 
 const NAV = [
   { to: '/', key: 'nav.course', icon: BookOpen },
@@ -185,17 +185,35 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false)
   // Монтируем шторку после первого открытия и не размонтируем — сохраняется анимация закрытия.
   const [moreMounted, setMoreMounted] = useState(false)
+  /** Номер попытки открытия: новый lazy и локальная граница ошибок на каждую попытку. */
+  const [moreAttempt, setMoreAttempt] = useState(0)
+  /** Шторка смонтирована и открыта: только тогда триггер сообщает aria-expanded=true. */
+  const [sheetReady, setSheetReady] = useState(false)
   const morePrefetched = useRef(false)
   const moreBtnRef = useRef<HTMLButtonElement>(null)
+  // После сбоя чанка следующая попытка открытия снова пробует загрузить модуль,
+  // а не переиспользует закэшированную ошибку React.lazy.
+  const MoreSheet = useMemo(
+    () => lazy(async () => ({ default: (await loadMoreSheet()).MoreSheet })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [moreAttempt],
+  )
   const prefetchMore = () => {
     if (morePrefetched.current) return
     morePrefetched.current = true
-    void loadMoreSheet()
+    // Отказ чанка не должен всплывать unhandled rejection: ошибку поймает локальная граница.
+    void loadMoreSheet().catch(() => null)
   }
   const openMore = () => {
     prefetchMore()
+    setMoreAttempt((n) => n + 1)
     setMoreMounted(true)
     setMoreOpen(true)
+  }
+  /** Сбой чанка или рендера шторки: тихо закрываем её и возвращаем фокус на кнопку «Ещё». */
+  const handleSheetError = () => {
+    setMoreOpen(false)
+    moreBtnRef.current?.focus()
   }
   const moreActive = MORE_NAV.some((item) => isActive(route.path, item.to))
   const menuItems: HeaderMenuItem[] = HEADER_MENU.map((item) => ({
@@ -328,7 +346,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               ref={moreBtnRef}
               type="button"
               aria-haspopup="dialog"
-              aria-expanded={moreOpen}
+              aria-expanded={moreOpen && sheetReady}
               aria-current={moreActive ? 'page' : undefined}
               onPointerEnter={prefetchMore}
               onPointerDown={prefetchMore}
@@ -336,14 +354,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={openMore}
               className={cn(
                 'relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-micro',
-                moreActive || moreOpen ? 'font-semibold text-primary' : 'font-medium text-muted-foreground',
+                moreActive || (moreOpen && sheetReady)
+                  ? 'font-semibold text-primary'
+                  : 'font-medium text-muted-foreground',
               )}
             >
               <span
                 aria-hidden="true"
                 className={cn(
                   'absolute top-0 h-0.5 w-8 rounded-full bg-primary transition-opacity',
-                  moreActive || moreOpen ? 'opacity-100' : 'opacity-0',
+                  moreActive || (moreOpen && sheetReady) ? 'opacity-100' : 'opacity-0',
                 )}
               />
               <Ellipsis className="size-5" aria-hidden="true" />
@@ -354,9 +374,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       {moreMounted ? (
-        <Suspense fallback={null}>
-          <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} items={MORE_NAV} returnFocusRef={moreBtnRef} />
-        </Suspense>
+        <LazyBoundary key={moreAttempt} onError={handleSheetError} fallback={null}>
+          <Suspense fallback={null}>
+            <MoreSheet
+              open={moreOpen}
+              onOpenChange={setMoreOpen}
+              items={MORE_NAV}
+              returnFocusRef={moreBtnRef}
+              onShown={() => setSheetReady(true)}
+            />
+          </Suspense>
+        </LazyBoundary>
       ) : null}
     </div>
   )

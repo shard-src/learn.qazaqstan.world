@@ -13,21 +13,13 @@ import { LevelSwitch, defaultLevelTab, type LevelTab } from '@/components/home/L
 import { topicLabel, topicName } from '@/components/home/topic'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { preloadDraftModules, readCourseDrafts, type CourseDrafts } from '@/lib/draft-loader'
 import { LEVEL_IDS } from '@/lib/levels'
 import { estimateMinutes, QUICK_MAX_TASKS } from '@/lib/tasks'
 import { accuracy, currentStreak, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount, todayKey } from '@/lib/store'
 import type { Category } from '@/lib/types'
 import { cn } from '@/lib/utils'
-
-/**
- * «≈» в тексте есть только в math-подмножестве Onest (25 kB): на главной заменяем его на «~»
- * из латинского подмножества — смысл «примерно» сохраняется, лишний шрифт не грузится.
- * Сами строки i18n не меняются: «≈» остаётся на других страницах.
- */
-function approx(text: string): string {
-  return text.replace('≈', '~')
-}
 
 /** Ключ sessionStorage: день, в который сообщение о заморозке уже объявили. */
 const FREEZE_ANNOUNCED_KEY = 'kazakh-trainer-freeze-announced'
@@ -117,17 +109,25 @@ export function CoursePage() {
   // Черновики читаем один раз при открытии главной: они важнее следующего урока для «Продолжить».
   // Модули черновиков грузятся отдельным чанком; если предзагрузка (main.tsx) уже успела,
   // значения читаются синхронно в первом же рендере, иначе обновляются, когда чанк готов.
-  const [drafts, setDrafts] = useState<CourseDrafts | null>(() => readCourseDrafts())
+  const [draftsState, setDraftsState] = useState<{ drafts: CourseDrafts | null; ready: boolean }>(() => {
+    const initial = readCourseDrafts()
+    return { drafts: initial, ready: initial !== null }
+  })
+  const drafts = draftsState.drafts
+  const draftsReady = draftsState.ready
   useEffect(() => {
-    if (drafts) return
+    if (draftsReady) return
     let alive = true
-    void preloadDraftModules().then(() => {
-      if (alive) setDrafts(readCourseDrafts())
-    })
+    void preloadDraftModules()
+      .catch(() => null)
+      .then(() => {
+        // Сбой чанка preloadDraftModules гасит сам: черновиков нет — кнопка остаётся в стабильном состоянии.
+        if (alive) setDraftsState({ drafts: readCourseDrafts(), ready: true })
+      })
     return () => {
       alive = false
     }
-  }, [drafts])
+  }, [draftsReady])
   const draft = drafts?.draft ?? null
   // Черновик «Тренировки дня» лежит в своём ключе: тренировка не вытесняет черновик урока,
   // а кнопка «Тренировка дня» показывает, на каком задании она продолжится.
@@ -208,7 +208,17 @@ export function CoursePage() {
               <StatTile value={`${today} / ${goal}`} label={t('course.goal')} />
             </div>
 
-            {continueTo ? (
+            {!draftsReady ? (
+              // Пока черновики не загружены, не показываем ложное «Продолжить: урок N»:
+              // нейтральный скелетон кнопки фиксированного размера, чтобы текст не «прыгал».
+              <div className="flex flex-col items-start gap-1">
+                <Skeleton className="h-11 w-60 max-w-full" aria-hidden="true" />
+                <Skeleton className="h-4 w-24" aria-hidden="true" />
+                <span className="sr-only" role="status">
+                  {t('common.loading')}
+                </span>
+              </div>
+            ) : continueTo ? (
               <div className="flex flex-col items-start gap-1">
                 <Button
                   size="lg"
@@ -223,7 +233,7 @@ export function CoursePage() {
                   <span className="num text-caption text-muted-foreground">{continueMeta}</span>
                 ) : (
                   // Оценка времени до старта: ожидание совпадает с реальностью.
-                  <span className="text-caption text-muted-foreground">{approx(t('course.lessonTime'))}</span>
+                  <span className="text-caption text-muted-foreground">{t('course.lessonTime')}</span>
                 )}
               </div>
             ) : (
@@ -295,9 +305,13 @@ export function CoursePage() {
                 onClick={() => navigate('/practice/quick/all')}
               >
                 <Zap className="size-4 text-gold" aria-hidden="true" />
-                {approx(t('course.today.quick', { n: quickMinutes }))}
+                {t('course.today.quick', { n: quickMinutes })}
               </Button>
-              {quickMeta ? <span className="num text-caption text-muted-foreground">{quickMeta}</span> : null}
+              {!draftsReady ? (
+                <Skeleton className="h-4 w-20" aria-hidden="true" />
+              ) : quickMeta ? (
+                <span className="num text-caption text-muted-foreground">{quickMeta}</span>
+              ) : null}
             </div>
           </div>
         </div>

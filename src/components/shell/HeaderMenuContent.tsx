@@ -4,6 +4,10 @@ import { Link } from '@/app/router'
 import { cn } from '@/lib/utils'
 import type { HeaderMenuItem } from './HeaderMenu'
 
+/** Фокусируемые элементы для перехода по Tab/Shift+Tab от кнопки-триггера. */
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
 interface HeaderMenuContentProps {
   menuId: string
   labelledBy: string
@@ -11,14 +15,17 @@ interface HeaderMenuContentProps {
   triggerRef: RefObject<HTMLButtonElement | null>
   /** Куда поставить фокус при открытии: ArrowDown — первый пункт, ArrowUp — последний. */
   initialFocus?: 'first' | 'last'
+  /** Меню смонтировано и позиционировано: триггер может сообщать aria-expanded=true. */
+  onReady?: () => void
   /** Закрыть меню; restoreFocus — вернуть фокус на кнопку-триггер. */
   onClose: (restoreFocus?: boolean) => void
 }
 
 /**
  * Содержимое меню «Ещё» в отдельном ленивом чанке: список разделов под кнопкой-триггером.
- * role="menu" + role="menuitem", roving focus по стрелкам/Home/End, Escape и Tab закрывают
- * меню и возвращают фокус на кнопку, клик мимо меню закрывает его без возврата фокуса.
+ * role="menu" + role="menuitem", roving focus по стрелкам/Home/End, Escape закрывает меню и
+ * возвращает фокус на кнопку, Tab/Shift+Tab закрывают меню и переводят фокус к следующему/
+ * предыдущему элементу после кнопки, клик мимо меню закрывает его без возврата фокуса.
  */
 export function HeaderMenuContent({
   menuId,
@@ -26,6 +33,7 @@ export function HeaderMenuContent({
   items,
   triggerRef,
   initialFocus = 'first',
+  onReady,
   onClose,
 }: HeaderMenuContentProps) {
   const { t } = useI18n()
@@ -69,15 +77,17 @@ export function HeaderMenuContent({
 
   // Фокус на первом (ArrowDown) или последнем (ArrowUp) видимом пункте после открытия.
   // Ждём, пока меню получит координаты: до этого контейнер скрыт через visibility: hidden,
-  // и focus() по пункту не срабатывает.
+  // и focus() по пункту не срабатывает. onReady — до focus(), чтобы onBlur кнопки уже знал,
+  // что меню открылось (иначе уход фокуса на пункт закрыл бы его).
   const focusedOnce = useRef(false)
   useEffect(() => {
     if (!pos || focusedOnce.current) return
     focusedOnce.current = true
+    onReady?.()
     const list = visibleItems()
     if (list.length === 0) return
     ;(initialFocus === 'last' ? list[list.length - 1] : list[0])?.focus()
-  }, [pos, visibleItems, initialFocus])
+  }, [pos, visibleItems, initialFocus, onReady])
 
   // Клик мимо меню и триггера закрывает меню.
   useEffect(() => {
@@ -112,6 +122,25 @@ export function HeaderMenuContent({
     [visibleItems],
   )
 
+  /**
+   * WAI-ARIA menu button: Tab закрывает меню и переводит фокус к следующему фокусируемому
+   * элементу после кнопки-триггера, Shift+Tab — к предыдущему. Пункты меню в обход не входят.
+   */
+  const focusAdjacentToTrigger = (backward: boolean) => {
+    const trigger = triggerRef.current
+    if (!trigger) return
+    const menu = menuRef.current
+    const list = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+      (el) =>
+        el.getClientRects().length > 0 &&
+        el.getAttribute('aria-hidden') !== 'true' &&
+        !(menu && (el === menu || menu.contains(el))),
+    )
+    const index = list.indexOf(trigger)
+    const target = backward ? list[index - 1] : list[index + 1]
+    ;(target ?? trigger).focus()
+  }
+
   const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const list = visibleItems()
     if (list.length === 0) return
@@ -129,10 +158,9 @@ export function HeaderMenuContent({
       event.preventDefault()
       focusItem(list.length - 1)
     } else if (event.key === 'Tab') {
-      // Меню в портале в конце body: закрываем и возвращаем фокус на кнопку, чтобы Tab
-      // продолжил обход страницы с шапки, а не с конца документа.
       event.preventDefault()
-      onClose(true)
+      focusAdjacentToTrigger(event.shiftKey)
+      onClose(false)
     }
   }
 

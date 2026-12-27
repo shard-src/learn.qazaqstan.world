@@ -9,8 +9,8 @@ export const practice = {
   },
   'practice.mode.quick': { ru: 'Тренировка дня', en: 'Workout of the day' },
   'practice.mode.quick.desc': {
-    ru: '≈ {n} мин: слова к повторению, слабые и несколько новых из следующего урока.',
-    en: '≈ {n} min: words to review, weak ones and a few new ones from the next lesson.',
+    ru: '~ {n} мин: слова к повторению, слабые и несколько новых из следующего урока.',
+    en: '~ {n} min: words to review, weak ones and a few new ones from the next lesson.',
   },
   'practice.mode.cards': { ru: 'Карточки', en: 'Flashcards' },
   'practice.mode.cards.desc': {
@@ -75,8 +75,8 @@ export const practice = {
   'practice.empty': { ru: 'Для выбранной темы нет заданий', en: 'No tasks for this topic' },
   'practice.weak.empty': { ru: 'Слабых слов пока нет', en: 'No weak words yet' },
   'practice.weak.emptyHint': {
-    ru: 'Сюда попадают слова, в которых вы ошибались. Пока ошибок не было — начните с тренировки дня: ≈ {n} мин в день.',
-    en: 'Words you get wrong appear here. You have no mistakes yet — start with the workout of the day: ≈ {n} min a day.',
+    ru: 'Сюда попадают слова, в которых вы ошибались. Пока ошибок не было — начните с тренировки дня: ~ {n} мин в день.',
+    en: 'Words you get wrong appear here. You have no mistakes yet — start with the workout of the day: ~ {n} min a day.',
   },
   'practice.weak.start': { ru: 'Тренировать слабые слова', en: 'Practise weak words' },
   'practice.weak.tryQuick': { ru: 'Тренировка дня', en: 'Workout of the day' },

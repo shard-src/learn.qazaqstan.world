@@ -15,6 +15,11 @@ import { preloadDraftModules } from './lib/draft-loader'
 import { PwaBanner } from './pwa/PwaBanner'
 import { startPwa } from './pwa/controller'
 
+// Бандл загрузился и исполняется: 12-секундный таймер заставки в index.html больше не должен
+// показывать ошибку «приложение не загрузилось» (например, при медленных данных) — за это
+// отвечает BootScreen. Метку читает инлайн-скрипт таймера в index.html.
+document.documentElement.dataset.appBoot = '1'
+
 function BootScreen({ status, onRetry }: { status: 'loading' | 'ready' | 'error'; onRetry: () => void }) {
   const { t } = useI18n()
   // Данные не загрузились: показываем экран ошибки приложения, а не заставку до 12-секундного таймаута.
@@ -61,7 +66,7 @@ function Boot({ children }: { children: React.ReactNode }) {
 
 // Главной нужны черновики урока и «Тренировки дня»: грузим их параллельно с данными курса,
 // чтобы герой сразу показал «Продолжить» без смены макета после загрузки чанка.
-if (/^#?\/?$/.test(window.location.hash)) void preloadDraftModules()
+if (/^#?\/?$/.test(window.location.hash)) void preloadDraftModules().catch(() => null)
 
 // Только продакшен-сборка: в dev service worker не регистрируется и плашка не появляется.
 startPwa()

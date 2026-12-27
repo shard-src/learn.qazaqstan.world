@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
 import { Link, useRoute } from '@/app/router'
@@ -24,15 +24,24 @@ export function MoreSheet({
   onOpenChange,
   items,
   returnFocusRef,
+  onShown,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   items: readonly MoreSheetItem[]
   /** Куда вернуть фокус после закрытия: Radix Dialog без SheetTrigger сам его не возвращает. */
   returnFocusRef?: RefObject<HTMLElement | null>
+  /** Шторка смонтирована: триггер может сообщать aria-expanded=true. */
+  onShown?: () => void
 }) {
   const { t } = useI18n()
   const route = useRoute()
+  const shownOnce = useRef(false)
+  useEffect(() => {
+    if (shownOnce.current) return
+    shownOnce.current = true
+    onShown?.()
+  }, [onShown])
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent

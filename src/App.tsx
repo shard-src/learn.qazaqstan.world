@@ -3,6 +3,7 @@ import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { AchievementsToast } from '@/components/AchievementsToast'
 import { AppShell } from '@/components/AppShell'
+import { LazyBoundary } from '@/components/LazyBoundary'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isGameId } from '@/lib/games'
 import { removeBootSplash } from '@/lib/boot-splash'
@@ -135,9 +136,12 @@ export default function App() {
   return (
     <>
       {session || focused ? content : <AppShell>{content}</AppShell>}
-      <Suspense fallback={null}>
-        <ReminderWatcher />
-      </Suspense>
+      {/* Сбой чанка напоминаний не должен ронять приложение: локальная граница тихо его скрывает. */}
+      <LazyBoundary fallback={null}>
+        <Suspense fallback={null}>
+          <ReminderWatcher />
+        </Suspense>
+      </LazyBoundary>
       <AchievementsToast />
     </>
   )

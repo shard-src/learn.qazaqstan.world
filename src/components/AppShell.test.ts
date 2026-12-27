@@ -160,8 +160,30 @@ describe('меню «Ещё» в шапке', () => {
     expect(headerMenuSrc).toContain('<button')
     expect(headerMenuSrc).toContain('type="button"')
     expect(headerMenuSrc).toContain('aria-haspopup="menu"')
-    expect(headerMenuSrc).toContain('aria-expanded={open}')
+    expect(headerMenuSrc).toContain('aria-expanded={open && contentReady}')
     expect(headerMenuSrc).toContain("t('nav.more')")
+  })
+
+  it('пока меню не смонтировано, триггер не сообщает aria-expanded и не ставит aria-controls', () => {
+    expect(headerMenuSrc).toContain('aria-expanded={open && contentReady}')
+    expect(headerMenuSrc).toContain('aria-controls={shown ? menuId : undefined}')
+    // Уход фокуса с кнопки во время загрузки чанка отменяет отложенное открытие.
+    expect(headerMenuSrc).toContain('if (open && !readyRef.current) close(false)')
+    expect(menuContentSrc).toContain('onReady?.()')
+  })
+
+  it('сбой чанка меню не роняет приложение: локальная граница и .catch', () => {
+    expect(headerMenuSrc).toContain("from '@/components/LazyBoundary'")
+    expect(headerMenuSrc).toContain('<LazyBoundary')
+    expect(headerMenuSrc).toContain('void loadMenuContent().catch(() => null)')
+    expect(headerMenuSrc).toContain('onError={handleError}')
+  })
+
+  it('Tab и Shift+Tab закрывают меню и переводят фокус к соседнему элементу после кнопки', () => {
+    expect(menuContentSrc).toContain("event.key === 'Tab'")
+    expect(menuContentSrc).toContain('focusAdjacentToTrigger(event.shiftKey)')
+    expect(menuContentSrc).toContain('onClose(false)')
+    expect(menuContentSrc).toContain('FOCUSABLE')
   })
 
   it('пункты — ссылки высотой 44 px с подсветкой, фокус на первом пункте после открытия', () => {
@@ -185,7 +207,8 @@ describe('меню «Ещё» в шапке', () => {
   })
 
   it('ArrowUp на кнопке открывает меню с фокусом на последнем пункте', () => {
-    expect(headerMenuSrc).toContain("setFocusLast(e.key === 'ArrowUp')")
+    expect(headerMenuSrc).toContain("openWith(e.key === 'ArrowUp')")
+    expect(headerMenuSrc).toContain("setFocusLast(last)")
     expect(headerMenuSrc).toContain("initialFocus={focusLast ? 'last' : 'first'}")
     expect(menuContentSrc).toContain("initialFocus?: 'first' | 'last'")
   })
@@ -211,8 +234,17 @@ describe('шторка «Ещё» в нижней навигации', () => {
     expect(shellSrc).not.toContain("from '@/components/ui/sheet'")
     expect(shellSrc).toContain("import('@/components/shell/MoreSheet')")
     expect(shellSrc).toContain('aria-haspopup="dialog"')
-    expect(shellSrc).toContain('aria-expanded={moreOpen}')
+    expect(shellSrc).toContain('aria-expanded={moreOpen && sheetReady}')
     expect(shellSrc).toContain("t('nav.more')")
+  })
+
+  it('сбой чанка шторки не роняет приложение: локальная граница, .catch и возврат фокуса', () => {
+    expect(shellSrc).toContain("from '@/components/LazyBoundary'")
+    expect(shellSrc).toContain('<LazyBoundary key={moreAttempt} onError={handleSheetError} fallback={null}>')
+    expect(shellSrc).toContain('void loadMoreSheet().catch(() => null)')
+    expect(shellSrc).toContain('moreOpen && sheetReady')
+    expect(shellSrc).toContain('onShown={() => setSheetReady(true)}')
+    expect(moreSheetSrc).toContain('onShown?: () => void')
   })
 
   it('шторка сохраняет Radix Sheet, заголовок и строки-ссылки не ниже 48 px', () => {

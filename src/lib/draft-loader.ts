@@ -13,12 +13,20 @@ export interface CourseDrafts {
 let loaded: { draft: DraftModule; routing: DraftRoutingModule } | null = null
 let pending: Promise<void> | null = null
 
-/** Начинает загрузку чанков черновика (один раз на страницу). */
+/**
+ * Начинает загрузку чанков черновика (один раз на страницу).
+ * Промис никогда не отклоняется: сбой чанка означает лишь «черновиков нет» —
+ * главная показывает стабильное состояние без unhandled rejection.
+ */
 export function preloadDraftModules(): Promise<void> {
-  if (!loaded) {
-    pending = Promise.all([import('./draft'), import('./draft-routing')]).then(([draft, routing]) => {
-      loaded = { draft, routing }
-    })
+  if (!loaded && !pending) {
+    pending = Promise.all([import('./draft'), import('./draft-routing')])
+      .then(([draft, routing]) => {
+        loaded = { draft, routing }
+      })
+      .catch(() => {
+        // Чанк не загрузился: черновики недоступны, приложение продолжает работать.
+      })
   }
   return pending ?? Promise.resolve()
 }

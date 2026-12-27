@@ -47,6 +47,8 @@
               ? 'ru'
               : 'en';
         var root = document.documentElement;
+        // Класс js включает заставку (и её таймер): без JS виден текст noscript, а не заставка.
+        root.classList.add('js');
         root.classList.toggle('dark', theme === 'dark');
         root.setAttribute('data-theme', theme);
         root.setAttribute('lang', lang);
@@ -102,8 +104,13 @@
       }
     </script>
     <style>
-      /* Заставка первого экрана до загрузки JS: те же токены, что в src/index.css (светлая и тёмная темы).
-         Инлайн намеренно: стили не ждут CSS-бандла, а тема уже стоит на <html> до первой отрисовки. */
+      /* Заставка первого экрана до загрузки JS.
+         Значения --bs-* — копия токенов src/index.css, раздел «2. Семантика» (светлая тема :root и .dark):
+         --n-25, --n-250, --a-650, --a-50, --n-100, --n-650, --n-900, --n-950, --n-400, --a-400, --a-900,
+         --n-800, --n-750, --highlight (0.7 / 0.06), --shade, --shadow-color. Источник истины — src/index.css:
+         при изменении токенов обновите и эти --bs-* (CSS-бандл заставке ещё недоступен).
+         Инлайн намеренно: стили не ждут CSS-бандла, а тема уже стоит на <html> до первой отрисовки.
+         Заставка показывается только при включённом JS (класс js на <html>): без JS виден текст noscript. */
       html {
         background: oklch(0.975 0.004 240);
       }
@@ -111,6 +118,7 @@
         background: oklch(0.17 0.016 245);
       }
       #boot-splash {
+        display: none;
         --bs-card: oklch(0.995 0.002 240);
         --bs-border: oklch(0.855 0.011 240);
         --bs-primary: oklch(0.495 0.08 205);
@@ -124,7 +132,6 @@
         position: fixed;
         inset: 0;
         z-index: 100;
-        display: flex;
         flex-direction: column;
         overflow: hidden;
         background: oklch(0.975 0.004 240);
@@ -148,6 +155,10 @@
         --bs-shadow: oklch(0 0 0 / 0.4);
         background: oklch(0.17 0.016 245);
         color: oklch(0.95 0.006 240);
+      }
+      /* Заставка видна только при включённом JS (класс js ставит скрипт темы до отрисовки). */
+      html.js #boot-splash {
+        display: flex;
       }
       #boot-splash *,
       #boot-splash *::before,
@@ -378,6 +389,22 @@
         font-weight: 500;
         text-decoration: none;
       }
+      /* Текст для браузера без JS: заставка скрыта (нет класса js), показываем сообщение. */
+      .bs-noscript {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        text-align: center;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+        font-size: 1rem;
+        line-height: 1.5;
+        background: oklch(0.975 0.004 240);
+        color: oklch(0.225 0.02 245);
+      }
     </style>
     <script>
       // Данные курса нужны приложению сразу: начинаем их загрузку, не дожидаясь JS-бандла.
@@ -438,6 +465,11 @@
       setTimeout(function () {
         var splash = document.getElementById('boot-splash');
         if (!splash || splash.getAttribute('data-state') === 'error') return;
+        // Бандл уже загрузился и исполняется (метка data-app-boot из main.tsx): за ошибку данных
+        // отвечает BootScreen, а не этот таймер — медленные данные (>12 с) не дают ложной ошибки.
+        if (document.documentElement.hasAttribute('data-app-boot')) return;
+        var root = document.getElementById('root');
+        if (root && root.childElementCount > 0) return;
         var en = (document.documentElement.getAttribute('lang') || 'ru') === 'en';
         var title = splash.querySelector('.bs-error-title');
         var text = splash.querySelector('.bs-error-text');
@@ -451,7 +483,9 @@
       }, 12000);
     </script>
     <div id="root"></div>
-    <noscript>Для работы тренажёра нужен JavaScript. / This trainer needs JavaScript.</noscript>
+    <noscript>
+      <div class="bs-noscript">Для работы тренажёра нужен JavaScript. / This trainer needs JavaScript.</div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
