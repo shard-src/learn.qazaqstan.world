@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { useI18n } from '@/app/i18n'
 import { useRoute } from '@/app/router'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { bannerContent, type BannerContent } from './banner'
 import {
   applyUpdate,
@@ -30,8 +31,9 @@ export interface PwaBannerViewProps {
  * уведомление о доступном обновлении. Не фиксирована поверх экрана и не перекрывает
  * управление уроком; страница сама не перезагружается — только по кнопке «Обновить».
  * Кнопки плашки вторичные: главное действие остаётся у страницы (одна `.clay-primary`).
- * На узких экранах (< 640 px) сообщение короче и отступы меньше, чтобы плашка
- * занимала не больше 64 px; с 640 px вид прежний.
+ * На узких экранах (< 640 px) сообщение короче; у плашки обновления ещё и
+ * компактные вертикальные отступы (py-1), чтобы на 360×800 она не уводила
+ * содержимое настроек под нижнюю панель; с 640 px вид прежний.
  */
 export function PwaBannerView({
   content,
@@ -50,7 +52,12 @@ export function PwaBannerView({
       aria-live="polite"
       className="border-b bg-accent/70 pt-[env(safe-area-inset-top)] text-sm print-hide"
     >
-      <div className="mx-auto flex max-w-6xl flex-col gap-1.5 px-4 py-2 sm:gap-2 sm:px-6 sm:py-2.5">
+      <div
+        className={cn(
+          'mx-auto flex max-w-6xl flex-col gap-1.5 px-4 sm:gap-2 sm:px-6 sm:py-2.5',
+          content.update ? 'py-1' : 'py-2',
+        )}
+      >
         {content.update ? (
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-x-3 sm:gap-y-2">
             <p className="flex min-w-0 flex-1 items-center gap-1.5 font-medium sm:gap-2">
