@@ -4,6 +4,7 @@ import {
   DRAFT_TTL,
   DRAFT_VERSION,
   clearDraft,
+  clearDraftForSpec,
   draftAfterAnswer,
   draftPosition,
   mayReplaceDraft,
@@ -199,6 +200,23 @@ describe('чтение и запись', () => {
     const draft = makeDraft({ spec })
     expect(saveDraft(draft, storage)).toBe(true)
     expect(readDraft(T0, storage)).toEqual(draft)
+  })
+
+  it('черновик режима quick («Тренировка дня») переживает normalizeDraft и не теряет ответы', () => {
+    const storage = memoryStorage()
+    const spec: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'quick' }
+    const draft = makeDraft({
+      spec,
+      index: 3,
+      ok: 3,
+      bad: 0,
+      results: { 'card-1': true, 'choice-2': true, 'type-3': true },
+    })
+    expect(saveDraft(draft, storage)).toBe(true)
+    const raw = storage.data.get(DRAFT_KEY) as string
+    expect(normalizeDraft(JSON.parse(raw), T0)?.spec).toEqual(spec)
+    expect(readDraft(T0, storage)).toEqual(draft)
+    expect(readDraft(T0, storage)?.results).toEqual({ 'card-1': true, 'choice-2': true, 'type-3': true })
   })
 
   it('clearDraft удаляет черновик и не падает без него', () => {
@@ -599,5 +617,19 @@ describe('слияние черновика и владение вкладкой
     storage.data.set(DRAFT_KEY, JSON.stringify(makeDraft()))
     expect(clearDraft(storage)).toBe(true)
     expect(storage.data.has(DRAFT_KEY)).toBe(false)
+  })
+
+  it('clearDraftForSpec удаляет черновик того же занятия из другой вкладки и не трогает чужое занятие', () => {
+    const storage = memoryStorage()
+    const otherSpec: DraftSpec = { kind: 'lesson', catId: 'food', lessonIndex: 1, mode: null }
+    saveDraft(makeDraft({ spec: otherSpec }), storage)
+    expect(clearDraftForSpec(SPEC, storage)).toBe(false)
+    expect(storage.data.has(DRAFT_KEY)).toBe(true)
+    // черновик того же занятия записала другая вкладка — после завершения занятия он удаляется
+    storage.data.set(DRAFT_KEY, JSON.stringify({ ...makeDraft(), owner: 'other-tab' }))
+    expect(clearDraftForSpec({ ...SPEC }, storage)).toBe(true)
+    expect(storage.data.has(DRAFT_KEY)).toBe(false)
+    // удалять нечего — не ошибка
+    expect(clearDraftForSpec(SPEC, memoryStorage())).toBe(true)
   })
 })

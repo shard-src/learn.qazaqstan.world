@@ -144,7 +144,7 @@ function readWordState(value: unknown): WordState | null {
  * Проверка isSafeKey идёт и для исходного, и для приведённого ключа: «__PROTO__»
  * после приведения стал бы «__proto__». Если две формы одного ключа совпали,
  * записи сливаются детерминированно: берётся запись с более поздним t, при равенстве —
- * с большим l; счётчики n, c, w складываются, l и due — от выбранной записи.
+ * с большим l; счётчики n, c, w складываются с ограничением MAX_COUNT, l и due — от выбранной записи.
  */
 function readWords(value: unknown): Record<string, WordState> {
   const out: Record<string, WordState> = {}
@@ -163,9 +163,9 @@ function readWords(value: unknown): Record<string, WordState> {
     const win = ws.t > prev.t || (ws.t === prev.t && ws.l > prev.l) ? ws : prev
     out[key] = {
       l: win.l,
-      n: prev.n + ws.n,
-      c: prev.c + ws.c,
-      w: prev.w + ws.w,
+      n: Math.min(MAX_COUNT, prev.n + ws.n),
+      c: Math.min(MAX_COUNT, prev.c + ws.c),
+      w: Math.min(MAX_COUNT, prev.w + ws.w),
       due: win.due,
       t: win.t,
     }
@@ -800,8 +800,9 @@ export interface RestoreResult {
  * или сбросом. Резервная копия не удаляется — восстановление можно повторить.
  * Текущее нераспознанное сохранение перед перезаписью копируется в UNRECOGNIZED_KEY;
  * если копию сохранить не удалось, восстановление отменяется ('backup-failed').
- * При ошибке записи STORE_KEY не тронут ('save-failed'), объявленные достижения
- * очищаются вместе с заменой прогресса. Битый или чужой формат — 'invalid'.
+ * При ошибке записи STORE_KEY не тронут ('save-failed'), объявленные достижения тоже
+ * не трогаются: они очищаются только вместе с успешной заменой прогресса.
+ * Битый или чужой формат — 'invalid'.
  */
 export function restoreBackup(storage?: BackupStorage): RestoreResult {
   const store = storage ?? defaultStorage()
@@ -823,8 +824,9 @@ export function restoreBackup(storage?: BackupStorage): RestoreResult {
   if (snapshot.status === 'unrecognized' && snapshot.raw !== null) {
     if (!ensureUnrecognized(snapshot.raw, store)) return { status: 'backup-failed', state: null }
   }
-  clearAnnounced(store)
   if (!writeRaw(exportState(restored), store)) return { status: 'save-failed', state: restored }
+  // Достижения очищаем только после успешной записи: при save-failed прогресс старый.
+  clearAnnounced(store)
   return { status: 'ok', state: restored }
 }
 

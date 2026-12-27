@@ -136,7 +136,10 @@ function serviceWorker(): Plugin {
       const core = readFileSync(path.join(root, 'src', 'pwa', 'sw-core.js'), 'utf8')
       const template = readFileSync(path.join(root, 'src', 'pwa', 'sw-template.js'), 'utf8')
       const version = serviceWorkerVersion(outDir, precache, warm, core, template)
-      writeFileSync(path.join(outDir, 'sw.js'), buildServiceWorkerScript({ version, precache, warm, core, template }))
+      writeFileSync(
+        path.join(outDir, 'sw.js'),
+        buildServiceWorkerScript({ version, precache, warm, core, template, seo: SEO_CSS }),
+      )
     },
   }
 }

@@ -12,8 +12,12 @@ export const DRAFT_VERSION = 1
 export const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000
 /** Разумный предел числа заданий в черновике. */
 const MAX_TASKS = 300
-/** Режимы тренировки: те же значения, что PracticeMode в tasks.ts. */
-const PRACTICE_MODES: readonly PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix', 'weak']
+/**
+ * Режимы тренировки: те же значения, что PracticeMode в tasks.ts, и режим 'quick'
+ * («Тренировка дня» из ветки feat/quick-sessions): его черновик не должен теряться
+ * при перезагрузке, пока 'quick' ещё не добавлен в PracticeMode.
+ */
+const PRACTICE_MODES: readonly (PracticeMode | 'quick')[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix', 'weak', 'quick']
 
 export type DraftKind = 'lesson' | 'practice'
 
@@ -501,9 +505,10 @@ export function saveDraft(
 }
 
 /**
- * Удаляет черновик этой вкладки (после завершения занятия или выбора «Начать заново»).
+ * Удаляет черновик этой вкладки (например, при выборе «Начать заново»).
  * Черновик, который последней записала другая вкладка, не удаляется: иначе она потеряла
  * бы свой прогресс. Черновик без метки (старая версия) удаляется как раньше.
+ * Для завершения занятия есть clearDraftForSpec: там черновик чужой вкладки удалять нужно.
  * Возвращает true, если ключ удалён.
  */
 export function clearDraft(
@@ -517,6 +522,38 @@ export function clearDraft(
       if (raw) {
         const parsed = JSON.parse(raw) as unknown
         if (isDict(parsed) && isStr(parsed.owner) && parsed.owner !== currentTabOwner()) return false
+      }
+    } catch {
+      // битый черновик можно удалять
+    }
+  }
+  try {
+    store.removeItem(DRAFT_KEY)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Удаляет черновик указанного занятия независимо от того, какая вкладка его записала:
+ * нужно после завершения занятия, иначе в другой вкладке (и на главной) осталось бы
+ * «Продолжить урок» с уже отвеченными заданиями. Черновик другого занятия не трогает.
+ * Возвращает true, если черновика этого занятия больше нет.
+ */
+export function clearDraftForSpec(
+  spec: DraftSpec,
+  storage?: Pick<FullStorage, 'removeItem'> & Partial<Pick<FullStorage, 'getItem'>>,
+): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  if (typeof store.getItem === 'function') {
+    try {
+      const raw = store.getItem(DRAFT_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown
+        const storedSpec = isDict(parsed) ? readSpec(parsed.spec) : null
+        if (storedSpec && !sameSpec(storedSpec, spec)) return false
       }
     } catch {
       // битый черновик можно удалять

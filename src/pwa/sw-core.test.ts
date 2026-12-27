@@ -433,10 +433,12 @@ describe('сборка sw.js', () => {
       warm: ['data/a.json'],
       core: 'export const X = 1',
       template: 'self.addEventListener("install", () => {})',
+      seo: ':root { --bg: #fff; }',
     })
     expect(script).toContain('const SW_VERSION = "abc"')
     expect(script).toContain('const PRECACHE = ["index.html"]')
     expect(script).toContain('const WARM = ["data/a.json"]')
+    expect(script).toContain('const SEO_CSS_TEXT = ":root { --bg: #fff; }"')
     expect(script).not.toMatch(/^export\b/m)
     expect(script).toContain('self.addEventListener("install"')
   })

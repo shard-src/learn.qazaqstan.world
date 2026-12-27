@@ -70,6 +70,7 @@ interface SwHarnessOptions {
   version?: string
   precache?: string[]
   warm?: string[]
+  seo?: string
   fetch?: FetchHandler
   failOn?: string[]
   navigator?: Record<string, unknown>
@@ -148,7 +149,7 @@ function createSw(options: SwHarnessOptions = {}) {
   }
   const core = readFileSync(path.join(HERE, 'sw-core.js'), 'utf8')
   const template = readFileSync(path.join(HERE, 'sw-template.js'), 'utf8')
-  const script = buildServiceWorkerScript({ version, precache, warm, core, template })
+  const script = buildServiceWorkerScript({ version, precache, warm, core, template, seo: options.seo ?? '' })
   const context = vm.createContext({
     self,
     caches,
@@ -185,10 +186,26 @@ function createSw(options: SwHarnessOptions = {}) {
     if (!box.response) throw new Error('fetch не перехвачен')
     return box.response
   }
+  // Запрос статики (seo.css, assets/**): идёт в handleShell.
+  const fetchAsset = async (url: string): Promise<FakeResponse> => {
+    const box: { response: Promise<FakeResponse> | null } = { response: null }
+    const request = { url, method: 'GET', mode: 'cors' }
+    for (const fn of handlers.fetch ?? []) {
+      fn({
+        request,
+        respondWith: (p: Promise<FakeResponse>) => {
+          box.response = p
+        },
+      })
+    }
+    if (!box.response) throw new Error('fetch не перехвачен')
+    return box.response
+  }
   return {
     install: () => waitEvents('install'),
     activate: () => waitEvents('activate'),
     navigate,
+    fetchAsset,
     cacheMap,
     setFetch: (fn: FetchHandler) => {
       fetchHandler = fn
@@ -260,8 +277,8 @@ describe('шаблон service worker: установка, навигация и
     expect(shellNav.body).toBe('ok')
   })
 
-  it('активация переносит seo.css из старого кэша оболочки в текущий', async () => {
-    const sw = createSw({ precache: ['index.html'] })
+  it('установка кладёт в новый кэш текущий seo.css, а не старый из прошлого кэша', async () => {
+    const sw = createSw({ precache: ['index.html'], seo: 'body{background:rgb(1,2,3)}' })
     const oldStore = new Map<string, FakeResponse>()
     sw.cacheMap.set(shellCacheName('old'), oldStore)
     oldStore.set(SCOPE + 'seo.css', new FakeResponse('body{color:red}', { status: 200, contentType: 'text/css' }))
@@ -269,6 +286,40 @@ describe('шаблон service worker: установка, навигация и
     await sw.activate()
     expect(sw.cacheMap.has(shellCacheName('old'))).toBe(false)
     const current = sw.cacheMap.get(shellCacheName('ver1'))
-    expect(current?.get(SCOPE + 'seo.css')?.body).toBe('body{color:red}')
+    expect(current?.get(SCOPE + 'seo.css')?.body).toBe('body{background:rgb(1,2,3)}')
+  })
+
+  it('содержимое seo.css изменилось → старый файл не переносится, промах тянет свежий из сети', async () => {
+    const sw = createSw({ precache: ['index.html'], seo: '' })
+    const oldStore = new Map<string, FakeResponse>()
+    sw.cacheMap.set(shellCacheName('old'), oldStore)
+    oldStore.set(SCOPE + 'seo.css', new FakeResponse('body{color:red}', { status: 200, contentType: 'text/css' }))
+    await sw.install()
+    await sw.activate()
+    expect(sw.cacheMap.has(shellCacheName('old'))).toBe(false)
+    expect(sw.cacheMap.get(shellCacheName('ver1'))?.has(SCOPE + 'seo.css')).toBe(false)
+    sw.setFetch(() => new FakeResponse('body{background:rgb(1,2,3)}', { status: 200, contentType: 'text/css' }))
+    const fresh = await sw.fetchAsset(SCOPE + 'seo.css')
+    expect(fresh.status).toBe(200)
+    expect(fresh.body).toBe('body{background:rgb(1,2,3)}')
+    expect(sw.cacheMap.get(shellCacheName('ver1'))?.get(SCOPE + 'seo.css')?.body).toBe('body{background:rgb(1,2,3)}')
+  })
+
+  it('активация переносит недостающий index.html из старого кэша, если установка его не скачала', async () => {
+    const sw = createSw({
+      precache: ['index.html', 'assets/app.js'],
+      failOn: [SCOPE + 'index.html', SCOPE + 'assets/app.js'],
+    })
+    const oldStore = new Map<string, FakeResponse>()
+    sw.cacheMap.set(shellCacheName('old'), oldStore)
+    oldStore.set(SCOPE + 'index.html', new FakeResponse('<html>old</html>', { status: 200, contentType: 'text/html' }))
+    oldStore.set(SCOPE + 'assets/app.js', new FakeResponse('app', { status: 200, contentType: 'text/javascript' }))
+    await sw.install()
+    expect(sw.cacheMap.get(shellCacheName('ver1'))?.has(SCOPE + 'index.html')).toBe(false)
+    await sw.activate()
+    const current = sw.cacheMap.get(shellCacheName('ver1'))
+    expect(current?.get(SCOPE + 'index.html')?.body).toBe('<html>old</html>')
+    expect(current?.get(SCOPE + 'assets/app.js')?.body).toBe('app')
+    expect(sw.cacheMap.has(shellCacheName('old'))).toBe(false)
   })
 })

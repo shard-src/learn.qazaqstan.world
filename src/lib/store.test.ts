@@ -842,6 +842,15 @@ describe('normalizeState', () => {
     expect(normalizeState(direct)?.words).toEqual(merged)
   })
 
+  it('при слиянии дублей ключей счётчики n/c/w ограничиваются MAX_COUNT', () => {
+    const big = { l: 4, n: MAX_COUNT, c: MAX_COUNT, w: MAX_COUNT, due: 500, t: 100 }
+    const s = normalizeState({
+      ...blankState(),
+      words: { 'greetings:Сәлем': big, 'greetings:сәлем': { ...big, t: 200 } },
+    })
+    expect(s?.words).toEqual({ 'greetings:сәлем': { l: 4, n: MAX_COUNT, c: MAX_COUNT, w: MAX_COUNT, due: 500, t: 200 } })
+  })
+
   it('при равном t в слиянии побеждает запись с большим уровнем l', () => {
     const s = normalizeState({
       ...blankState(),
@@ -2552,9 +2561,13 @@ describe('restoreBackup: восстановление прогресса из р
     expect(mem.data.get(STORE_KEY)).toBe('{битый')
   })
 
-  it('ошибка записи STORE_KEY — save-failed, ключ не тронут', () => {
+  it('ошибка записи STORE_KEY — save-failed, ключ и объявленные достижения не тронуты', () => {
     const current = blankState({ xp: 5 })
-    const mem = withRemove({ [STORE_KEY]: exportState(current), [BACKUP_KEY]: savedRaw })
+    const mem = withRemove({
+      [STORE_KEY]: exportState(current),
+      [BACKUP_KEY]: savedRaw,
+      [ACHIEVEMENTS_KEY]: '["a"]',
+    })
     const failWrite = {
       getItem: (key: string): string | null => mem.getItem(key),
       removeItem: (key: string): void => mem.removeItem(key),
@@ -2568,6 +2581,8 @@ describe('restoreBackup: восстановление прогресса из р
     expect(res.state).toEqual(saved)
     expect(mem.data.get(STORE_KEY)).toBe(exportState(current))
     expect(mem.data.get(BACKUP_KEY)).toBe(savedRaw)
+    // достижения очищаются только вместе с успешной записью прогресса
+    expect(mem.data.get(ACHIEVEMENTS_KEY)).toBe('["a"]')
   })
 })
 

@@ -321,15 +321,18 @@ export function serviceWorkerVersionHash({ core, template, precache, warm, conte
 
 /**
  * Собирает итоговый sw.js: константы сборки, код ядра и тело обработчиков.
- * @param {{ version: string, precache: string[], warm: string[], core: string, template: string }} input
+ * seo — текст текущего seo.css (SEO_CSS из scripts/build-seo.mjs): установка кладёт его
+ * в новый кэш оболочки, чтобы стили SEO-страниц всегда совпадали со сборкой.
+ * @param {{ version: string, precache: string[], warm: string[], core: string, template: string, seo?: string }} input
  * @returns {string}
  */
-export function buildServiceWorkerScript({ version, precache, warm, core, template }) {
+export function buildServiceWorkerScript({ version, precache, warm, core, template, seo = '' }) {
   const header = [
     '// Сгенерировано при сборке плагином service-worker (vite.config.ts). Не редактируйте вручную.',
     'const SW_VERSION = ' + JSON.stringify(version),
     'const PRECACHE = ' + JSON.stringify(precache),
     'const WARM = ' + JSON.stringify(warm),
+    'const SEO_CSS_TEXT = ' + JSON.stringify(seo),
   ].join('\n')
   return header + '\n\n' + stripModuleExports(core) + '\n\n' + template + '\n'
 }

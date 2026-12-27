@@ -28,23 +28,56 @@ async function cacheResponse(cacheName, url, response, kind) {
   }
 }
 
-// При обновлении версии seo.css мог остаться в старом кэше оболочки: переносим его
-// в текущий кэш, чтобы ранее посещённые SEO-страницы открывались офлайн со стилями.
-async function carryOverSeoCss(obsoleteShells) {
-  const seoUrl = scopedUrl(SEO_CSS_FILE)
+// Текущий seo.css (текст из сборки — SEO_CSS в scripts/build-seo.mjs) кладётся в кэш
+// при установке. Старый seo.css из прежнего кэша не переносится: после правки стилей
+// он бы вечно перекрывал новый, и SEO-страницы оставались бы со старыми стилями.
+async function cacheSeoCss(cache) {
+  if (typeof SEO_CSS_TEXT !== 'string' || !SEO_CSS_TEXT) return
+  try {
+    await cache.put(
+      scopedUrl(SEO_CSS_FILE),
+      new Response(SEO_CSS_TEXT, { headers: { 'content-type': 'text/css; charset=utf-8' } }),
+    )
+  } catch {
+    // не удалось положить стили — при первом онлайн-запросе их заберёт handleShell
+  }
+}
+
+// Установка могла не докачать часть файлов оболочки (сеть пропала посреди precache):
+// недостающее переносим из прежних кэшей, чтобы удаление старых кэшей не оставило
+// офлайн-оболочку неполной.
+async function carryOverMissingPrecache(obsolete) {
+  if (obsolete.length === 0) return
   const current = await caches.open(SHELL_CACHE)
-  if (await current.match(seoUrl)) return
-  for (const name of obsoleteShells) {
-    try {
-      const old = await caches.open(name)
-      const cached = await old.match(seoUrl)
-      if (!cached) continue
-      await cacheResponse(SHELL_CACHE, seoUrl, cached, 'shell')
-      return
-    } catch {
-      // повреждённый старый кэш не должен мешать активации
+  for (const path of PRECACHE) {
+    const url = scopedUrl(path)
+    if (await current.match(url)) continue
+    for (const name of obsolete) {
+      try {
+        const old = await caches.open(name)
+        const cached = await old.match(url)
+        if (!cached) continue
+        await current.put(url, cached.clone())
+        break
+      } catch {
+        // повреждённый старый кэш не должен мешать активации
+      }
     }
   }
+}
+
+// Есть ли index.html хотя бы в одном из старых кэшей оболочки.
+async function anyObsoleteHasIndex(obsolete) {
+  const indexUrl = scopedUrl('index.html')
+  for (const name of obsolete) {
+    try {
+      const old = await caches.open(name)
+      if (await old.match(indexUrl)) return true
+    } catch {
+      // повреждённый старый кэш не считаем запасной копией
+    }
+  }
+  return false
 }
 
 // Установка: только precache оболочки. skipWaiting() здесь не вызывается —
@@ -57,6 +90,7 @@ self.addEventListener('install', (event) => {
       // Один недоступный файл не должен отменять установку всей версии: каждый файл
       // кладётся независимо (allSettled), недостающее догрузится при первом запросе.
       await Promise.allSettled(requests.map((request) => cache.add(request)))
+      await cacheSeoCss(cache)
     })(),
   )
 })
@@ -67,8 +101,14 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const names = await caches.keys()
       const obsolete = selectCachesToDelete(names, SHELL_CACHE)
-      await carryOverSeoCss(obsolete)
-      await Promise.all(obsolete.map((name) => caches.delete(name)))
+      await carryOverMissingPrecache(obsolete)
+      const current = await caches.open(SHELL_CACHE)
+      const hasIndex = Boolean(await current.match(scopedUrl('index.html')))
+      // Если в новом кэше нет index.html и перенести его из старого не вышло, старые кэши
+      // не удаляем: иначе офлайн-оболочка пропадёт до следующего успешного обновления.
+      if (hasIndex || !(await anyObsoleteHasIndex(obsolete))) {
+        await Promise.all(obsolete.map((name) => caches.delete(name)))
+      }
       await self.clients.claim()
       await warmData()
     })(),
@@ -200,7 +240,10 @@ async function handleShell(request) {
   const hit = await shell.match(request.url, { ignoreSearch: true })
   if (hit) return hit
   try {
-    const response = await fetch(request)
+    // seo.css при промахе берём в обход HTTP-кэша браузера: после релиза там может
+    // лежать прошлая версия стилей до истечения max-age.
+    const fresh = request.url === scopedUrl(SEO_CSS_FILE)
+    const response = await fetch(request, fresh ? { cache: 'no-cache' } : undefined)
     if (response && response.ok) await cacheResponse(SHELL_CACHE, request.url, response, 'shell')
     return response
   } catch {

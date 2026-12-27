@@ -25,7 +25,7 @@
 
 ## Запуск локально
 
-Нужен Node.js 22 или новее (`engines` в `package.json`: зависимость `cn@0.5.2` требует Node ≥ 22).
+Нужен Node.js 22.12 или новее (`engines` в `package.json`: Vite 8 требует Node ≥ 22.12, а зависимость `cn@0.5.2` — ≥ 22).
 
 ```bash
 npm install
@@ -89,7 +89,7 @@ Kazakh language trainer as a single-page app: 2700 words with examples, sentence
 - Dictionary with search and filters, grammar reference with 28 sections, progress page with analytics (next step, 14-day activity with the daily goal, words by level and topic, review forecast, words with mistakes, test and game results) and export/import.
 - Light, dark and system themes, reduced-motion support, keyboard navigation.
 
-Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 22+).
+Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 22.12+).
 
 The site is published at **https://learn.qazaqstan.world** (custom domain, GitHub Pages).
 

@@ -74,7 +74,8 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
   if (error || !item) {
     return (
       <div className="clay flex flex-col items-start gap-4 p-6">
-        <h1 className="text-title">{t('games.loadError')}</h1>
+        {/* h2, а не h1: заголовок игры в шапке GamePlay уже h1, на экране должен быть один h1. */}
+        <h2 className="text-title">{t('games.loadError')}</h2>
         <Button onClick={retry}>{t('common.retry')}</Button>
       </div>
     )
