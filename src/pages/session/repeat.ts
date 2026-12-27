@@ -65,6 +65,14 @@ export function restoreSeen(
   return next
 }
 
+/**
+ * Восстанавливает набор пройденных заданий из черновика прямо в ref: присваивание внутри
+ * функции, поэтому «вызвал восстановление, но не присвоил результат» невозможно.
+ */
+export function restoreSeenInto(ref: { current: Set<string> }, saved: SessionDraft): void {
+  ref.current = restoreSeen(ref.current, saved)
+}
+
 /** Поля текущего занятия, из которых собирается черновик. */
 export interface DraftSource {
   spec: DraftSpec

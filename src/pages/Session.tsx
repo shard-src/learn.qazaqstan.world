@@ -58,7 +58,7 @@ import {
 import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
-import { REPEAT_ATTEMPTS, addSeenTasks, draftForSave, freshTasks, orderByStages, restoreSeen } from './session/repeat'
+import { REPEAT_ATTEMPTS, addSeenTasks, draftForSave, freshTasks, orderByStages, restoreSeenInto } from './session/repeat'
 import { levelMixPool } from './session/level'
 import { summaryActions } from './session-summary'
 
@@ -233,7 +233,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       if (!saved.retry) fullSizeRef.current = saved.tasks.length
       // Восстановленное занятие тоже считается пройденным в этом сеансе страницы: его задания не повторяем.
       // Подписи берём из черновика (seen — в том числе задания до «Работы над ошибками») и из его заданий.
-      seenTasksRef.current = restoreSeen(seenTasksRef.current, saved)
+      restoreSeenInto(seenTasksRef, saved)
       setSession({
         title: currentTitle,
         tasks: saved.tasks,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DRAFT_VERSION, normalizeDraft } from '@/lib/draft'
+import { DRAFT_VERSION, normalizeDraft, type SessionDraft } from '@/lib/draft'
 import { lessonTasks, type Task } from '@/lib/tasks'
 import type { CategoryData, Course, MorphItem, QuizItem, Word } from '@/lib/types'
 import {
@@ -9,6 +9,7 @@ import {
   freshTasks,
   orderByStages,
   restoreSeen,
+  restoreSeenInto,
   taskSignature,
   taskSignatures,
 } from './repeat'
@@ -318,3 +319,58 @@ describe('повтор занятия: снимок черновика для с
   })
 })
 
+
+describe('повтор занятия: восстановление seen прямо в ref (restoreSeenInto)', () => {
+  const SPEC = { kind: 'lesson' as const, catId: 'greetings', lessonIndex: 0, mode: null }
+  const taskA: Task = { key: 'card-1', kind: 'card', stage: 'words', word: word(1) }
+  const taskB: Task = { key: 'type-2', kind: 'type', stage: 'check', word: word(2) }
+
+  function draft(patch: Partial<SessionDraft> = {}): SessionDraft {
+    return {
+      v: DRAFT_VERSION,
+      spec: SPEC,
+      savedAt: 2_000,
+      tasks: [taskA, taskB],
+      index: 0,
+      ok: 0,
+      bad: 0,
+      mistakes: [],
+      results: {},
+      startedAt: 1_000,
+      xp0: 0,
+      retry: false,
+      ...patch,
+    }
+  }
+
+  it('заменяет ref.current новым набором из prior, seen черновика и его заданий', () => {
+    const prior = new Set(['old:sig'])
+    const ref = { current: prior }
+    restoreSeenInto(ref, draft({ seen: ['card:saved-extra', taskSignature(taskA)] }))
+    // входной набор не мутирован, а ref получил новый объект
+    expect(prior.size).toBe(1)
+    expect(ref.current).not.toBe(prior)
+    expect(ref.current.has('old:sig')).toBe(true)
+    expect(ref.current.has('card:saved-extra')).toBe(true)
+    expect(ref.current.has(taskSignature(taskA))).toBe(true)
+    expect(ref.current.has(taskSignature(taskB))).toBe(true)
+    expect(ref.current.size).toBe(4)
+  })
+
+  it('старый черновик без seen восстанавливает подписи только из своих заданий', () => {
+    const ref = { current: new Set<string>(['old:sig']) }
+    restoreSeenInto(ref, draft({ seen: undefined, tasks: [taskA] }))
+    expect(ref.current).toEqual(new Set(['old:sig', taskSignature(taskA)]))
+  })
+
+  it('повторный вызов копит подписи, а не теряет уже восстановленные', () => {
+    const ref = { current: new Set<string>() }
+    restoreSeenInto(ref, draft({ seen: ['a'], tasks: [taskA] }))
+    restoreSeenInto(ref, draft({ seen: ['b'], tasks: [taskB] }))
+    expect(ref.current.has('a')).toBe(true)
+    expect(ref.current.has('b')).toBe(true)
+    expect(ref.current.has(taskSignature(taskA))).toBe(true)
+    expect(ref.current.has(taskSignature(taskB))).toBe(true)
+    expect(ref.current.size).toBe(4)
+  })
+})
