@@ -10,7 +10,7 @@ import {
   Upload,
   type LucideIcon,
 } from 'lucide-react'
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
@@ -61,7 +61,7 @@ import { Switch } from '@/components/ui/switch'
 import { GAMES, gameRecord } from '@/lib/games'
 import { LEVEL_IDS } from '@/lib/levels'
 import { IMPORT_LIMIT, TEST_PASS, accuracy, currentStreak, exportState, nextLesson, todayCount } from '@/lib/store'
-import type { Lang, ThemeMode } from '@/lib/types'
+import type { Course, Lang, ThemeMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const THEMES: readonly ThemeMode[] = ['auto', 'light', 'dark']
@@ -143,7 +143,7 @@ export function ProgressPage() {
   const days = activityDays(state, lang, now)
   const activity = summarizeActivity(days, state.goal)
   const forecast = reviewForecast(state, course, lang, now)
-  const weak = weakWords(state, course)
+  const weakBase = weakWords(state, course)
   const streak = currentStreak(state, now)
   const today = todayCount(state, now)
   const next = nextLesson(state, course)
@@ -235,10 +235,21 @@ export function ProgressPage() {
   })
 
   // Переводы слов с ошибками: подгружаем только темы, в которых такие слова есть.
-  const weakCats = Array.from(new Set(weak.map((item) => item.catId))).sort()
+  const weakCats = Array.from(new Set(weakBase.map((item) => item.catId))).sort()
   const weakKey = weakCats.join(',')
   const { data: weakData } = useAsync(() => dataClient.words(weakCats), [weakKey])
   const weakById = new Map((weakData ?? []).map((item) => [item.id, item]))
+  // Слабые слова с исходным написанием kk: отдаём weakWords те же категории курса,
+  // но со словарём уже загруженных тем. Пока словарь не пришёл, категории без слов — фолбэк по id.
+  const weakCourse = useMemo<Course>(() => {
+    if (!weakData) return course
+    const categories = course.categories.map((cat) => ({
+      ...cat,
+      words: weakData.filter((word) => word.catId === cat.id),
+    }))
+    return { ...course, categories }
+  }, [course, weakData])
+  const weak = weakWords(state, weakCourse)
 
   /** Скачивает состояние в JSON-файл с датой в имени. */
   function handleExport() {
