@@ -250,7 +250,7 @@ describe('занятие: компактная шапка', () => {
   })
 
   it('«Пройти ещё раз» собирает новые задания и показывает сообщение, если новых нет', () => {
-    expect(flatSrc).toContain("import { REPEAT_ATTEMPTS, freshTasks, orderByStages, taskSignature } from './session/repeat'")
+    expect(flatSrc).toContain("import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages } from './session/repeat'")
     expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)')
     expect(flatSrc).toContain("t('lesson.summary.noNewTasks')")
     expect(flatSrc).toContain('noNewTasks={repeatEmpty}')
@@ -280,6 +280,23 @@ describe('занятие: лимит повтора — длина полног�
 
   it('черновик повтора ошибок не подменяет длину полного занятия', () => {
     expect(restore).toContain('if (!saved.retry) fullSizeRef.current = saved.tasks.length')
+  })
+})
+
+describe('занятие: «Пройти ещё раз» помнит задания всего сеанса страницы', () => {
+  const start = between(flatSrc, 'const start = useCallback(() => {', 'useEffect(() => { start() }, [start])')
+  const restore = between(flatSrc, 'const restore = useCallback(', 'const start = useCallback(() => {')
+  const retry = between(flatSrc, 'const retryMistakes = () => {', 'const again = useCallback')
+  const again = between(flatSrc, 'const again = useCallback(() => {', 'if (!spec) {')
+
+  it('старт, восстановление из черновика и повтор ошибок пополняют seenTasksRef, а не сбрасывают его', () => {
+    expect(start).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, tasks)')
+    expect(start).not.toContain('seenTasksRef.current = new Set()')
+    expect(restore).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, saved.tasks)')
+    // Повтор ошибок подменяет session.tasks ошибками — их подписи тоже остаются в seen.
+    expect(retry).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, session.mistakes)')
+    expect(again).toContain('const seen = addSeenTasks(seenTasksRef.current, session.tasks)')
+    expect(again).toContain('seenTasksRef.current = addSeenTasks(seen, tasks)')
   })
 })
 

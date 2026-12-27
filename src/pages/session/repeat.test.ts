@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { lessonTasks, type Task } from '@/lib/tasks'
 import type { CategoryData, Course, MorphItem, QuizItem, Word } from '@/lib/types'
-import { freshTasks, orderByStages, taskSignature, taskSignatures } from './repeat'
+import { addSeenTasks, freshTasks, orderByStages, taskSignature, taskSignatures } from './repeat'
 
 function word(n: number): Word {
   const kk = 'сөз' + n
@@ -149,5 +149,37 @@ describe('повтор занятия: новые задания из пула',
     const build = (): Task[] => [{ key: 'card-x', kind: 'card', stage: 'words', word: word(1) }]
     const seen = taskSignatures(build())
     expect(freshTasks(build, seen, 6, 20)).toEqual([])
+  })
+})
+
+describe('повтор занятия: пройденные задания копятся за весь сеанс страницы', () => {
+  it('addSeenTasks добавляет подписи к уже виденным и не меняет исходный набор', () => {
+    const card1: Task = { key: 'card-1', kind: 'card', stage: 'words', word: word(1) }
+    const card2: Task = { key: 'card-2', kind: 'card', stage: 'words', word: word(2) }
+    const before = taskSignatures([card1])
+    const after = addSeenTasks(before, [card2])
+    expect(before.has(taskSignature(card2))).toBe(false)
+    expect(before.size).toBe(1)
+    expect(after.has(taskSignature(card1))).toBe(true)
+    expect(after.has(taskSignature(card2))).toBe(true)
+  })
+
+  it('после «Работы над ошибками» повтор не возвращает задания первого занятия (регрессия)', () => {
+    const lesson = lessonTasks(COURSE, data(), 0, seeded(1))
+    const mistakes = lesson.filter((task) => task.kind === 'card').slice(0, 4)
+    expect(mistakes.length).toBeGreaterThan(0)
+    // Как было до исправления: seen помнил только задания повтора ошибок (сброс в start/restore).
+    const forgotten = taskSignatures(mistakes)
+    const oldRepeat = freshTasks((attempt) => lessonTasks(COURSE, data(), 0, seeded(attempt + 2)), forgotten)
+    expect(oldRepeat.some((task) => taskSignatures(lesson).has(taskSignature(task)))).toBe(true)
+    // Как стало: start и retryMistakes копят подписи всех показанных заданий сеанса.
+    let seen = addSeenTasks(new Set<string>(), lesson)
+    seen = addSeenTasks(seen, mistakes)
+    const fresh = freshTasks((attempt) => lessonTasks(COURSE, data(), 0, seeded(attempt + 2)), seen)
+    expect(fresh.length).toBeGreaterThan(0)
+    for (const task of fresh) {
+      expect(seen.has(taskSignature(task))).toBe(false)
+      expect(taskSignatures(lesson).has(taskSignature(task))).toBe(false)
+    }
   })
 })
