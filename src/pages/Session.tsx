@@ -1287,7 +1287,7 @@ function longestPiece(text: string): number {
 /** Казахские буквы, которых нет в русском и английском алфавитах: по ним вариант помечается как казахский. */
 const KAZAKH_LETTER = /[әіңғүұқөһӘІҢҒҮҰҚӨҺ]/
 
-/** Есть ли в тексте казахские буквы: викторина размечает варианты по одному, а не весь набор по ключу options.kk. */
+/** Есть ли в тексте казахские буквы: в казахском наборе вариантов `lang="kk"` ставится только таким вариантам. */
 export function hasKazakhLetters(text: string): boolean {
   return KAZAKH_LETTER.test(text)
 }
@@ -1297,6 +1297,7 @@ function Options({
   promptKk,
   options,
   optionKk,
+  optionKkSet,
   correct,
   picked,
   checked,
@@ -1307,8 +1308,10 @@ function Options({
   prompt?: string
   promptKk?: boolean
   options: string[]
-  /** Варианты на казахском: флаг на весь набор или предикат по каждому варианту. */
+  /** Варианты на казахском: флаг на весь набор или предикат по казахскому тексту варианта. */
   optionKk?: boolean | ((option: string) => boolean)
+  /** Весь набор казахский: класс kk на всех вариантах, lang="kk" — по optionKk. */
+  optionKkSet?: boolean
   correct: number
   picked: number | null
   checked: boolean
@@ -1326,13 +1329,14 @@ function Options({
       <div className="grid gap-3 sm:grid-cols-2">
         {options.map((option, i) => {
           const state = !checked ? undefined : i === correct ? 'right' : i === picked ? 'wrong' : undefined
-          const kk = typeof optionKk === 'function' ? optionKk(option) : !!optionKk
+          const kkLang = typeof optionKk === 'function' ? optionKk(option) : !!optionKk
+          const kkClass = optionKkSet ?? kkLang
           return (
             <button
               key={i}
               type="button"
-              className={cn('option', kk && 'kk')}
-              lang={kk ? 'kk' : undefined}
+              className={cn('option', kkClass && 'kk')}
+              lang={kkLang ? 'kk' : undefined}
               data-option={i + 1}
               data-state={state}
               data-autofocus={i === 0 ? true : undefined}
@@ -1410,6 +1414,10 @@ export function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryR
   const [order] = useState(() => shuffle(raw.map((_, i) => i)))
   const options = order.map((i) => raw[i] ?? '')
   const correct = order.indexOf(task.item.correct)
+  // Набор options.kk казахский: класс kk на всех вариантах (один вес шрифта),
+  // а lang="kk" — только у вариантов с казахскими буквами. Наборы options.ru/en не размечаются:
+  // казахские буквы в цитатах («после «м», «н», «ң»») не делают вариант казахским.
+  const kkSet = 'kk' in task.item.options
 
   const pick = (i: number) => {
     if (checked) return
@@ -1422,7 +1430,8 @@ export function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryR
       <Options
         prompt={task.item[lang].q}
         options={options}
-        optionKk={hasKazakhLetters}
+        optionKk={kkSet ? hasKazakhLetters : false}
+        optionKkSet={kkSet}
         correct={correct}
         picked={picked}
         checked={checked}
