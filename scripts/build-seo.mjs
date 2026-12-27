@@ -174,6 +174,22 @@ export function cheatListPath(lang) {
   return (lang === 'en' ? '/en' : '') + '/cheats/'
 }
 
+export function coursePath(lang) {
+  return (lang === 'en' ? '/en' : '') + '/course/'
+}
+
+export function topicsListPath(lang) {
+  return (lang === 'en' ? '/en' : '') + '/topics/'
+}
+
+export function topicPath(lang, id) {
+  return (lang === 'en' ? '/en' : '') + '/topics/' + id + '/'
+}
+
+export function wordPath(lang, topicId, slug) {
+  return (lang === 'en' ? '/en' : '') + '/words/' + topicId + '/' + slug + '/'
+}
+
 /** Путь файла относительно dist/ для адреса страницы с завершающей косой. */
 export function filePathFor(urlPath) {
   return urlPath.replace(/^\/+/, '') + 'index.html'
@@ -253,6 +269,142 @@ const TEXT = {
     prevCheat: 'Предыдущая шпаргалка',
     nextCheat: 'Следующая шпаргалка',
     pagerCheats: 'Соседние шпаргалки',
+    course: 'Курс',
+    topics: 'Темы',
+    courseH1: 'Курс казахского языка с нуля',
+    courseTitle: (s) =>
+      `Курс казахского языка с нуля: ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')}, ${s.words} слов и грамматика | ${SITE_NAME}`,
+    courseDescription: (s) =>
+      `Бесплатный онлайн-курс казахского языка с нуля: ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')} по уровням ${s.levelsText}, ${s.words} слов с примерами, грамматика, шпаргалки и тест уровня. Прогресс хранится в браузере.`,
+    courseLead: (s) =>
+      `Интерактивный курс-тренажёр казахского языка в браузере: ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')} по уровням ${s.levelsText}, ${s.lessons} уроков и ${s.words} слов с примерами и переводом. Без регистрации: прогресс хранится в вашем браузере.`,
+    courseBadgeFree: 'Бесплатно',
+    courseBadgeLevels: (s) => `Уровни ${s.levelsText}`,
+    courseCtaStart: 'Начать первый урок',
+    courseCtaTest: 'Пройти тест уровня',
+    courseCtaNote: 'Первый урок открывается сразу, регистрация не нужна.',
+    courseWhatH2: 'Что это',
+    courseWhatText:
+      'Қазақ тілі — бесплатный веб-тренажёр казахского языка для русскоязычных и англоязычных учеников. Вместо одного длинного учебника — короткие уроки по 25 слов: слово, перевод и пример сразу, а затем задания разных типов на закрепление. Интерфейс переключается между русским и английским, заниматься можно с компьютера или телефона.',
+    courseInsideH2: 'Что внутри',
+    courseInsideItems: (s) => [
+      `${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')} курса на уровнях ${s.levelsText}: от знакомства и семьи до политики и литературы.`,
+      `${s.lessons} уроков — по ${s.lessonsPerTopic} ${pluralRu(s.lessonsPerTopic, 'урок', 'урока', 'уроков')} в каждой теме, по ${s.wordsPerLesson} слов в уроке.`,
+      `${s.words} слов с переводом на русский и английский, примером и переводом примера.`,
+      `${s.grammar} ${pluralRu(s.grammar, 'раздел', 'раздела', 'разделов')} грамматики с таблицами и примерами — от сингармонизма до синтаксиса и фразеологии.`,
+      `${s.cheats} ${pluralRu(s.cheats, 'шпаргалка', 'шпаргалки', 'шпаргалок')} по уровням: таблицы, списки и тренажёр «вставь пропуск».`,
+      'Тест уровня: 20 вопросов, порог 70 %, вопросы по грамматике и словам уровня.',
+      '7 игр для повторения слов, словарь с поиском и фильтрами, экспорт слов в CSV и Anki.',
+      'Интервальное повторение, серия дней, цель дня и статистика прогресса — всё хранится в браузере.',
+    ],
+    courseAudienceH2: 'Кому подойдёт',
+    courseAudienceItems: [
+      'Тем, кто начинает с нуля: первый урок — знакомство и самые нужные слова, без предварительной подготовки.',
+      'Тем, кто хочет системно повторить слова и грамматику: темы и разделы собраны по уровням от A1 до C1.',
+      'Тем, кто хочет проверить себя: тест уровня из 20 вопросов показывает, с какой ступени начинать.',
+      'Русскоязычным и англоязычным ученикам: интерфейс, переводы и примеры есть на обоих языках.',
+    ],
+    courseLessonH2: 'Как устроен урок',
+    courseLessonIntro: (s) =>
+      `В каждом уроке ${s.wordsPerLesson} слов и 59–68 коротких заданий. Сначала — вступление с планом, словами и теорией, затем шесть этапов:`,
+    courseLessonSteps: [
+      'Карточки: слово, перевод и пример.',
+      'Слова в контексте: пропуск в предложении, перевод предложения, восприятие на слух (голоса браузера) и пары.',
+      'Сборка предложения из блоков.',
+      'Сборка слова из морфем.',
+      'Вопросы по грамматике темы.',
+      'Проверка: выбор ответа и ввод слова.',
+    ],
+    courseLessonOutro:
+      'В конце урока — точность по этапам и список слов для повторения. Ошибки разбираются: что не так, как правильно и какой раздел грамматики открыть.',
+    courseTimeH2: 'Сколько времени занимает',
+    courseTimeText:
+      'Темп вы выбираете сами: урок можно пройти за один заход или возвращаться к нему несколько раз — незаконченное занятие сохраняется черновиком в браузере на 7 дней. В тесте уровня 20 вопросов. Ограничений по времени и регистрации нет.',
+    courseStartH2: 'С чего начать',
+    courseStartSteps: (s, first) => [
+      {
+        title: 'Пройдите первый урок',
+        text: `Урок 1 темы «${first}»: ${s.wordsPerLesson} первых слов с примерами и заданиями.`,
+      },
+      {
+        title: 'Определите уровень',
+        text: 'Тест уровня A1: 20 вопросов, порог 70 %. Если он покажется простым, попробуйте следующий уровень.',
+      },
+      {
+        title: 'Выберите тему',
+        text: `В списке тем — все ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')} с уровнем и словами, а в грамматике и шпаргалках — правила и таблицы.`,
+      },
+    ],
+    courseLinkTopics: 'Все темы',
+    courseMapH2: 'Что посмотреть ещё',
+    courseMapTopics: (s) => `Все темы курса (${s.topics})`,
+    courseMapGrammar: (s) => `Грамматика (${s.grammar})`,
+    courseMapCheats: (s) => `Шпаргалки (${s.cheats})`,
+    courseFaqH2: 'Частые вопросы',
+    courseFaq: (s, first) => [
+      {
+        q: 'Нужна ли регистрация?',
+        a: 'Нет. Тренажёр работает без аккаунта: прогресс хранится в localStorage вашего браузера. Чтобы перенести его на другое устройство, откройте «Прогресс» → «Скачать прогресс», а на другом устройстве — «Загрузить прогресс».',
+      },
+      {
+        q: 'Курс платный?',
+        a: 'Нет, курс бесплатный: уроки, слова, грамматика, шпаргалки, игры и тесты доступны без оплаты и подписок.',
+      },
+      {
+        q: 'Нужно ли что-то устанавливать?',
+        a: 'Нет. Сайт работает в обычном браузере на компьютере, планшете и телефоне. Его можно добавить на главный экран как приложение — сайт поддерживает установку.',
+      },
+      {
+        q: 'С какого уровня начать?',
+        a: `С нуля: откройте первый урок темы «${first}» или сначала пройдите тест уровня A1 (20 вопросов, порог 70 %), чтобы выбрать подходящую ступень из пяти: A1, A2, B1, B2, C1.`,
+      },
+      {
+        q: 'Сколько слов в курсе?',
+        a: `${s.words} слов: ${s.topics} тем × ${s.lessonsPerTopic} урока × ${s.wordsPerLesson} слов. У каждого слова есть перевод на русский и английский, пример и перевод примера.`,
+      },
+      {
+        q: 'Как устроен урок?',
+        a: `${s.wordsPerLesson} слов и 59–68 заданий: вступление с планом и теорией, карточки, слова в контексте, сборка предложения, сборка слова из морфем, вопросы по грамматике и проверка. В конце — точность по этапам и список слов для повторения.`,
+      },
+      {
+        q: 'Это подготовка к официальному экзамену КАЗТЕСТ?',
+        a: 'Нет, это тренажёр, а не официальная подготовка к экзамену. Темы и грамматика соотносятся со шкалой уровней A1–C1 (КАЗТЕСТ и CEFR), но привязка уровней — методическое решение проекта. Тест уровня — внутренний инструмент с порогом 70 %.',
+      },
+    ],
+    topicsH1: 'Темы курса казахского языка',
+    topicsTitle: (n) =>
+      `Темы курса казахского языка: ${n} ${pluralRu(n, 'тема', 'темы', 'тем')} по уровням A1–C1 | ${SITE_NAME}`,
+    topicsDescription: (n, words) =>
+      `Все ${n} тем курса казахского языка по уровням A1–C1: ${words} слов с переводом и примерами. Выберите тему, чтобы увидеть слова и перейти к урокам в тренажёре.`,
+    topicsLead: (n, words, perTopic, perLesson) =>
+      `Курс состоит из ${n} тем на уровнях A1–C1 — ${words} слов с примерами и переводом. В каждой теме ${perTopic} урока по ${perLesson} слов, грамматика и шпаргалки уровня.`,
+    topicsOpenApp: 'Открыть словарь в тренажёре',
+    topicItemMeta: (words, lessons) =>
+      `${words} ${pluralRu(words, 'слово', 'слова', 'слов')} · ${lessons} ${pluralRu(lessons, 'урок', 'урока', 'уроков')}`,
+    topicItemGrammar: (names) => `Грамматика: ${names}`,
+    topicBadge: 'Тема курса',
+    topicH1: (name) => `Казахские слова по теме „${name}“`,
+    topicTitle: (name, n) =>
+      `Казахские слова по теме „${name}“: ${n} слов с примерами и переводом | ${SITE_NAME}`,
+    topicDescription: (name, level, n, lessons) =>
+      `Тема „${name}“ (уровень ${level}): ${n} казахских слов с переводом на русский, примерами и переводом примеров. ${lessons} ${pluralRu(lessons, 'урок', 'урока', 'уроков')}, грамматика и шпаргалки уровня.`,
+    topicLead: (n, lessons, level) =>
+      `${n} слов с переводом и примерами · ${lessons} ${pluralRu(lessons, 'урок', 'урока', 'уроков')} · уровень ${level}`,
+    topicListH2: 'Слова темы с переводом и примерами',
+    topicColWord: 'Слово',
+    topicColTranslation: 'Перевод',
+    topicColExample: 'Пример с переводом',
+    topicOpenLesson: (n) => `Открыть урок ${n} в тренажёре`,
+    topicLessonsH2: 'Уроки темы',
+    topicLessonLabel: (n) => `Урок ${n}`,
+    topicGrammarH2: 'Грамматика темы',
+    topicCheatsH2: (level) => `Шпаргалки уровня ${level}`,
+    topicTopicDict: 'Слова темы в словаре тренажёра',
+    topicAllTopics: 'Все темы',
+    topicAboutCourse: 'О курсе',
+    topicPrev: 'Предыдущая тема',
+    topicNext: 'Следующая тема',
+    pagerTopics: 'Соседние темы',
     ogImageAlt: 'Қазақ тілі — тренажёр казахского языка: 2700 слов, уроки, грамматика, тесты, игры',
     locale: 'ru_RU',
     localeAlt: 'en_US',
@@ -299,6 +451,139 @@ const TEXT = {
     prevCheat: 'Previous cheat sheet',
     nextCheat: 'Next cheat sheet',
     pagerCheats: 'Neighbouring cheat sheets',
+    course: 'Course',
+    topics: 'Topics',
+    courseH1: 'Kazakh course from scratch',
+    courseTitle: (s) =>
+      `Kazakh course from scratch: ${s.topics} topics, ${s.words} words and grammar | ${SITE_NAME}`,
+    courseDescription: (s) =>
+      `Free online Kazakh course from scratch: ${s.topics} topics, ${s.words} words with examples and translations, grammar, cheat sheets and a level test. Progress stays in your browser.`,
+    courseLead: (s) =>
+      `An interactive Kazakh trainer in your browser: ${s.topics} topics across levels ${s.levelsText}, ${s.lessons} lessons and ${s.words} words with examples and translations. No sign-up: your progress stays in your browser.`,
+    courseBadgeFree: 'Free',
+    courseBadgeLevels: (s) => `Levels ${s.levelsText}`,
+    courseCtaStart: 'Start the first lesson',
+    courseCtaTest: 'Take the level test',
+    courseCtaNote: 'The first lesson opens right away — no sign-up needed.',
+    courseWhatH2: 'What it is',
+    courseWhatText:
+      'Қазақ тілі is a free web trainer for Kazakh for Russian- and English-speaking learners. Instead of one long textbook you get short lessons of 25 words: you see a word, its translation and an example right away, then practise with different task types. The interface switches between Russian and English, and it works on a computer or a phone.',
+    courseInsideH2: 'What is inside',
+    courseInsideItems: (s) => [
+      `${s.topics} course topics across levels ${s.levelsText}: from introductions and family to politics and literature.`,
+      `${s.lessons} lessons — ${s.lessonsPerTopic} lessons per topic, ${s.wordsPerLesson} words per lesson.`,
+      `${s.words} words with Russian and English translations, an example and the example translation.`,
+      `${s.grammar} grammar sections with tables and examples — from vowel harmony to syntax and phraseology.`,
+      `${s.cheats} cheat sheets by level: tables, lists and a fill-in-the-gap drill.`,
+      'Level test: 20 questions, 70 % pass mark, questions on the grammar and words of the level.',
+      '7 games for word practice, a dictionary with search and filters, CSV and Anki export.',
+      'Spaced repetition, day streaks, a daily goal and progress statistics — all stored in the browser.',
+    ],
+    courseAudienceH2: 'Who it is for',
+    courseAudienceItems: [
+      'Complete beginners: the first lesson is introductions and the most useful words, with no prior knowledge needed.',
+      'Learners who want to review words and grammar systematically: topics and sections are grouped by levels A1 to C1.',
+      'Anyone who wants to check their level: a 20-question level test shows where to start.',
+      'Russian- and English-speaking learners: the interface, translations and examples are available in both languages.',
+    ],
+    courseLessonH2: 'How a lesson works',
+    courseLessonIntro: (s) =>
+      `Each lesson has ${s.wordsPerLesson} words and 59–68 short tasks. It starts with an introduction: the plan, the words and the theory. Then come six stages:`,
+    courseLessonSteps: [
+      'Flashcards: word, translation and example.',
+      'Words in context: fill the gap, translate the sentence, listening (browser voices) and matching.',
+      'Building a sentence from blocks.',
+      'Building a word from morphemes.',
+      'Grammar questions on the topic.',
+      'Check: multiple choice and typing the word.',
+    ],
+    courseLessonOutro:
+      'At the end you see accuracy by stage and a list of words to review. Mistakes are explained: what went wrong, what is correct and which grammar section to open.',
+    courseTimeH2: 'How long it takes',
+    courseTimeText:
+      'You set the pace: a lesson can be completed in one sitting or revisited several times — an unfinished session is kept as a draft in your browser for 7 days. The level test has 20 questions. There are no time limits and no sign-up.',
+    courseStartH2: 'Where to start',
+    courseStartSteps: (s, first) => [
+      {
+        title: 'Take the first lesson',
+        text: `Lesson 1 of “${first}”: ${s.wordsPerLesson} first words with examples and tasks.`,
+      },
+      {
+        title: 'Check your level',
+        text: 'Level test A1: 20 questions, 70 % pass mark. If it feels easy, try the next level.',
+      },
+      {
+        title: 'Pick a topic',
+        text: `The topic list has all ${s.topics} topics with their level and words; grammar and cheat sheets cover the rules and tables.`,
+      },
+    ],
+    courseLinkTopics: 'All topics',
+    courseMapH2: 'What else to browse',
+    courseMapTopics: (s) => `All course topics (${s.topics})`,
+    courseMapGrammar: (s) => `Grammar (${s.grammar})`,
+    courseMapCheats: (s) => `Cheat sheets (${s.cheats})`,
+    courseFaqH2: 'Frequently asked questions',
+    courseFaq: (s, first) => [
+      {
+        q: 'Do I need to sign up?',
+        a: 'No. The trainer works without an account: your progress is stored in your browser’s localStorage. To move it to another device, open Progress → Download progress, and on the other device use Upload progress.',
+      },
+      {
+        q: 'Is the course paid?',
+        a: 'No, the course is free: lessons, words, grammar, cheat sheets, games and tests are available without payment or subscriptions.',
+      },
+      {
+        q: 'Do I need to install anything?',
+        a: 'No. The site runs in any modern browser on a computer, tablet or phone. You can add it to your home screen as an app — the site supports installation.',
+      },
+      {
+        q: 'Which level should I start from?',
+        a: `From scratch: open the first lesson of “${first}” or take level test A1 first (20 questions, 70 % pass mark) to choose the right step out of five: A1, A2, B1, B2, C1.`,
+      },
+      {
+        q: 'How many words are in the course?',
+        a: `${s.words} words: ${s.topics} topics × ${s.lessonsPerTopic} lessons × ${s.wordsPerLesson} words. Every word has Russian and English translations, an example and the example translation.`,
+      },
+      {
+        q: 'How is a lesson structured?',
+        a: `${s.wordsPerLesson} words and 59–68 tasks: an introduction with the plan and theory, flashcards, words in context, sentence building, word building from morphemes, grammar questions and a check. At the end you get accuracy by stage and a list of words to review.`,
+      },
+      {
+        q: 'Does the course prepare me for the official KAZTEST exam?',
+        a: 'No — this is a trainer, not official exam preparation. Topics and grammar follow the A1–C1 scale (KAZTEST and CEFR), but the level mapping is a methodological decision of the project. The level test is an internal tool with a 70 % pass mark.',
+      },
+    ],
+    topicsH1: 'Kazakh course topics',
+    topicsTitle: (n) => `Kazakh course topics: ${n} topics by levels A1–C1 | ${SITE_NAME}`,
+    topicsDescription: (n, words) =>
+      `All ${n} topics of the Kazakh course by levels A1–C1: ${words} words with translations and examples. Pick a topic to see its words and open the lessons in the trainer.`,
+    topicsLead: (n, words, perTopic, perLesson) =>
+      `The course has ${n} topics across levels A1–C1 — ${words} words with examples and translations. Each topic has ${perTopic} lessons of ${perLesson} words, plus grammar and cheat sheets for its level.`,
+    topicsOpenApp: 'Open the trainer’s dictionary',
+    topicItemMeta: (words, lessons) => `${words} words · ${lessons} lessons`,
+    topicItemGrammar: (names) => `Grammar: ${names}`,
+    topicBadge: 'Course topic',
+    topicH1: (name) => `Kazakh words: ${name}`,
+    topicTitle: (name, n) =>
+      `Kazakh words on the topic “${name}”: ${n} words with examples and translations | ${SITE_NAME}`,
+    topicDescription: (name, level, n, lessons) =>
+      `Topic “${name}” (level ${level}): ${n} Kazakh words with English translations, examples and example translations. ${lessons} lessons, grammar and cheat sheets of the level.`,
+    topicLead: (n, lessons, level) => `${n} words with translations and examples · ${lessons} lessons · level ${level}`,
+    topicListH2: 'Words of the topic with translations and examples',
+    topicColWord: 'Word',
+    topicColTranslation: 'Translation',
+    topicColExample: 'Example with translation',
+    topicOpenLesson: (n) => `Open lesson ${n} in the trainer`,
+    topicLessonsH2: 'Lessons of the topic',
+    topicLessonLabel: (n) => `Lesson ${n}`,
+    topicGrammarH2: 'Grammar for the topic',
+    topicCheatsH2: (level) => `Cheat sheets for level ${level}`,
+    topicTopicDict: 'Topic words in the trainer’s dictionary',
+    topicAllTopics: 'All topics',
+    topicAboutCourse: 'About the course',
+    topicPrev: 'Previous topic',
+    topicNext: 'Next topic',
+    pagerTopics: 'Neighbouring topics',
     ogImageAlt: 'Қазақ тілі — Kazakh language trainer: 2,700 words, lessons, grammar, tests and games',
     locale: 'en_US',
     localeAlt: 'ru_RU',
@@ -306,6 +591,29 @@ const TEXT = {
 }
 
 // --- Данные ---
+
+/** Сводка по данным курса для текстов лендинга и списков: все числа берутся из data/. */
+export function siteStats(data) {
+  const categories = data.course.categories
+  const lessonsPerTopic = data.course.lessonsPerCategory
+  const wordsPerLesson = data.course.lessonSize
+  const presentLevels = LEVELS.filter((level) => categories.some((category) => category.level === level))
+  const levelsText =
+    presentLevels.length > 1
+      ? `${presentLevels[0].toUpperCase()}–${presentLevels[presentLevels.length - 1].toUpperCase()}`
+      : (presentLevels[0] ?? '').toUpperCase()
+  return {
+    topics: categories.length,
+    lessonsPerTopic,
+    lessons: categories.length * lessonsPerTopic,
+    wordsPerLesson,
+    words: categories.reduce((sum, category) => sum + (data.words[category.id]?.length ?? 0), 0),
+    grammar: data.grammar.length,
+    cheats: data.cheatIndex.length,
+    levels: presentLevels,
+    levelsText,
+  }
+}
 
 export function loadSiteData(dataDir) {
   const course = JSON.parse(readFileSync(path.join(dataDir, 'course.json'), 'utf8'))
@@ -333,7 +641,37 @@ export function loadSiteData(dataDir) {
     return sheet
   })
 
-  return { course, grammar, cheatIndex: cheatIndex.items, cheatsheets }
+  const words = {}
+  const wordsPerTopic = course.lessonSize * course.lessonsPerCategory
+  for (const category of course.categories) {
+    const file = path.join(dataDir, 'words', `${category.id}.json`)
+    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    if (parsed.id !== category.id) {
+      throw new Error(`build-seo: id в ${file} не совпадает с course.json (${category.id})`)
+    }
+    const list = parsed.words
+    if (!Array.isArray(list) || list.length !== wordsPerTopic) {
+      throw new Error(`build-seo: в ${file} ожидалось ${wordsPerTopic} слов, найдено ${Array.isArray(list) ? list.length : 0}`)
+    }
+    for (const [index, word] of list.entries()) {
+      for (const lang of LANGS) {
+        const part = word?.[lang]
+        const complete =
+          typeof word?.kk === 'string' &&
+          word.kk.trim() &&
+          typeof word.ex === 'string' &&
+          word.ex.trim() &&
+          typeof part?.w === 'string' &&
+          part.w.trim() &&
+          typeof part?.ex === 'string' &&
+          part.ex.trim()
+        if (!complete) throw new Error(`build-seo: неполное слово №${index + 1} (${lang}) в ${file}`)
+      }
+    }
+    words[category.id] = list
+  }
+
+  return { course, grammar, cheatIndex: cheatIndex.items, cheatsheets, words }
 }
 
 /** Разделы грамматики темы: основной и дополнительные, без повторов (как в приложении). */
@@ -368,7 +706,7 @@ function breadcrumbLd(crumbs) {
   }
 }
 
-function renderPage({ lang, urlPath, switchPath, title, description, canonical, alternates, ogType, crumbs, jsonLd, main }) {
+function renderPage({ lang, urlPath, switchPath, title, description, canonical, alternates, ogType, crumbs, jsonLd, main, navNew = false }) {
   const t = TEXT[lang]
   const prefix = rootPrefix(urlPath)
   const otherLang = lang === 'ru' ? 'en' : 'ru'
@@ -426,7 +764,7 @@ function renderPage({ lang, urlPath, switchPath, title, description, canonical, 
     <div class="wrap header-inner">
       <a class="brand" href="${escapeAttr(prefix)}"><span lang="kk">${escapeHtml(SITE_NAME)}</span></a>
       <nav class="site-nav" aria-label="${escapeAttr(t.siteNav)}">
-        <a href="${escapeAttr(relativeUrl(urlPath, grammarListPath(lang)))}">${escapeHtml(t.grammar)}</a>
+${navNew ? `        <a href="${escapeAttr(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.course)}</a>\n        <a href="${escapeAttr(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topics)}</a>\n` : ''}        <a href="${escapeAttr(relativeUrl(urlPath, grammarListPath(lang)))}">${escapeHtml(t.grammar)}</a>
         <a href="${escapeAttr(relativeUrl(urlPath, cheatListPath(lang)))}">${escapeHtml(t.cheats)}</a>
         <a href="${escapeAttr(relativeUrl(urlPath, switchPath))}" hreflang="${otherLang}" lang="${otherLang}">${escapeHtml(t.switchLabel)}</a>
       </nav>
@@ -445,6 +783,8 @@ function renderPage({ lang, urlPath, switchPath, title, description, canonical, 
         <a href="${escapeAttr(prefix + '#/grammar')}">${escapeHtml(t.grammar)}</a>
         <a href="${escapeAttr(prefix + '#/cheats')}">${escapeHtml(t.cheats)}</a>
         <a href="${escapeAttr(prefix + '#/levels')}">${escapeHtml(t.levels)}</a>
+        <a href="${escapeAttr(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.course)}</a>
+        <a href="${escapeAttr(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topics)}</a>
       </nav>
     </div>
   </footer>
@@ -877,6 +1217,421 @@ export function buildCheatListPage(data, lang) {
   }
 }
 
+// --- Лендинг, темы и слова ---
+
+export function buildWordEntries(words, lessonSize) {
+  return words.map((word, index) => ({
+    word,
+    index,
+    lesson: Math.floor(index / lessonSize) + 1,
+  }))
+}
+
+/** Разделы грамматики темы; неизвестный id — ошибка данных, а не пропущенная ссылка. */
+function grammarSectionsOf(data, category) {
+  return grammarIdsOf(category).map((id) => {
+    const section = data.grammar.find((item) => item.id === id)
+    if (!section) throw new Error(`build-seo: тема ${category.id} ссылается на неизвестный раздел грамматики ${id}`)
+    return section
+  })
+}
+
+/** Ссылки на маршруты приложения внутри страницы (с текущей страницы). */
+function startActionsHtml({ urlPath, t, startHref, testHref }) {
+  return `<p class="actions"><a class="button" href="${escapeHtml(startHref)}">${escapeHtml(t.courseCtaStart)}</a><a class="button button-secondary" href="${escapeHtml(testHref)}">${escapeHtml(t.courseCtaTest)}</a></p>`
+}
+
+export function buildCoursePage(data, lang) {
+  const t = TEXT[lang]
+  const s = siteStats(data)
+  const urlPath = coursePath(lang)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(coursePath('ru'), coursePath('en'))
+  const title = t.courseTitle(s)
+  const description = t.courseDescription(s)
+  const prefix = rootPrefix(urlPath)
+  const firstCategory = data.course.categories[0]
+  if (!firstCategory) throw new Error('build-seo: в course.json нет тем')
+  const faq = t.courseFaq(s, firstCategory.name[lang])
+  const startHref = appHref(urlPath, '/lesson/' + firstCategory.id + '/1')
+  const testHref = appHref(urlPath, '/test/a1')
+  const actionsHtml = startActionsHtml({ urlPath, t, startHref, testHref })
+
+  const insideHtml = t.courseInsideItems(s).map((item) => `<li>${escapeHtml(item)}</li>`).join('')
+  const audienceHtml = t.courseAudienceItems.map((item) => `<li>${escapeHtml(item)}</li>`).join('')
+  const stepsHtml = t.courseLessonSteps.map((item) => `<li>${escapeHtml(item)}</li>`).join('')
+  const startHrefs = [startHref, testHref, relativeUrl(urlPath, topicsListPath(lang))]
+  const startCtas = [t.courseCtaStart, t.courseCtaTest, t.courseLinkTopics]
+  const startStepsHtml = t
+    .courseStartSteps(s, firstCategory.name[lang])
+    .map(
+      (step, i) =>
+        `<li><h3>${escapeHtml(step.title)}</h3><p>${escapeHtml(step.text)}</p><p class="list-links"><a href="${escapeHtml(startHrefs[i])}">${escapeHtml(startCtas[i])}</a></p></li>`,
+    )
+    .join('')
+  const mapLinks = [
+    { href: relativeUrl(urlPath, topicsListPath(lang)), label: t.courseMapTopics(s) },
+    { href: relativeUrl(urlPath, grammarListPath(lang)), label: t.courseMapGrammar(s) },
+    { href: relativeUrl(urlPath, cheatListPath(lang)), label: t.courseMapCheats(s) },
+  ]
+  const mapHtml = mapLinks
+    .map((link) => `<li><a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a></li>`)
+    .join('')
+  const faqHtml = faq
+    .map((item) => `<article class="faq-item"><h3>${escapeHtml(item.q)}</h3><p>${escapeHtml(item.a)}</p></article>`)
+    .join('\n        ')
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.course, href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      name: t.courseH1,
+      description,
+      inLanguage: lang,
+      url: canonical,
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
+      mainEntity: faq.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: { '@type': 'Answer', text: item.a },
+      })),
+    },
+  ]
+
+  const main = `<article class="card">
+      <header class="page-head">
+        <p class="badges"><span class="badge">${escapeHtml(t.courseBadgeFree)}</span><span class="badge">${escapeHtml(t.courseBadgeLevels(s))}</span></p>
+        <h1>${escapeHtml(t.courseH1)}</h1>
+        <p class="lead">${escapeHtml(t.courseLead(s))}</p>
+        ${actionsHtml}
+        <p class="muted">${escapeHtml(t.courseCtaNote)}</p>
+      </header>
+      <section class="section">
+        <h2>${escapeHtml(t.courseWhatH2)}</h2>
+        <p>${escapeHtml(t.courseWhatText)}</p>
+      </section>
+      <section class="section">
+        <h2>${escapeHtml(t.courseInsideH2)}</h2>
+        <ul class="check-list">${insideHtml}</ul>
+      </section>
+      <section class="section">
+        <h2>${escapeHtml(t.courseAudienceH2)}</h2>
+        <ul class="check-list">${audienceHtml}</ul>
+      </section>
+      <section class="section">
+        <h2>${escapeHtml(t.courseLessonH2)}</h2>
+        <p>${escapeHtml(t.courseLessonIntro(s))}</p>
+        <ol class="step-list">${stepsHtml}</ol>
+        <p>${escapeHtml(t.courseLessonOutro)}</p>
+      </section>
+      <section class="section">
+        <h2>${escapeHtml(t.courseTimeH2)}</h2>
+        <p>${escapeHtml(t.courseTimeText)}</p>
+      </section>
+      <section class="section">
+        <h2>${escapeHtml(t.courseStartH2)}</h2>
+        <ol class="start-list">${startStepsHtml}</ol>
+      </section>
+      <section class="section">
+        <h2>${escapeHtml(t.courseMapH2)}</h2>
+        <ul class="topic-list">${mapHtml}</ul>
+      </section>
+      <section class="section faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">${escapeHtml(t.courseFaqH2)}</h2>
+        ${faqHtml}
+      </section>
+      ${actionsHtml}
+    </article>`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: coursePath(otherLangOf(lang)),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'website',
+    crumbs,
+    jsonLd,
+    main,
+    navNew: true,
+  })
+
+  return {
+    kind: 'course',
+    lang,
+    id: null,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
+export function buildTopicsListPage(data, lang) {
+  const t = TEXT[lang]
+  const s = siteStats(data)
+  const urlPath = topicsListPath(lang)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(topicsListPath('ru'), topicsListPath('en'))
+  const count = data.course.categories.length
+  const title = t.topicsTitle(count)
+  const description = t.topicsDescription(count, s.words)
+  const prefix = rootPrefix(urlPath)
+  const firstCategory = data.course.categories[0]
+
+  const groupsHtml = LEVELS.map((level) => {
+    const items = data.course.categories.filter((category) => category.level === level)
+    if (!items.length) return ''
+    const itemsHtml = items
+      .map((category) => {
+        const href = relativeUrl(urlPath, topicPath(lang, category.id))
+        const wordCount = data.words[category.id].length
+        const grammarNames = grammarSectionsOf(data, category)
+          .map((section) => section.title[lang])
+          .join(', ')
+        return `<li class="item">
+          <a class="item-link" href="${escapeHtml(href)}">
+            <span class="item-head"><span class="item-title">${escapeHtml(category.name[lang])}</span><span class="badge badge-level">${escapeHtml(category.level.toUpperCase())}</span></span>
+            <span class="kk" lang="kk">${escapeHtml(category.kk)}</span>
+          </a>
+          <p class="item-desc">${escapeHtml(t.topicItemMeta(wordCount, s.lessonsPerTopic))} · ${escapeHtml(t.topicItemGrammar(grammarNames))}</p>
+        </li>`
+      })
+      .join('\n        ')
+    return `<section class="level-group" aria-labelledby="level-${level}">
+        <h2 id="level-${level}">${escapeHtml(t.levelHeading(level.toUpperCase()))}</h2>
+        <ul class="card-list">
+        ${itemsHtml}
+        </ul>
+      </section>`
+  })
+    .filter(Boolean)
+    .join('\n      ')
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.topics, href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: t.topicsH1,
+      description,
+      inLanguage: lang,
+      url: canonical,
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
+      mainEntity: {
+        '@type': 'ItemList',
+        numberOfItems: count,
+        itemListElement: data.course.categories.map((category, index) => ({
+          '@type': 'ListItem',
+          position: index + 1,
+          name: category.name[lang],
+          url: absoluteUrl(topicPath(lang, category.id)),
+        })),
+      },
+    },
+  ]
+
+  const main = `<header class="page-head">
+        <h1>${escapeHtml(t.topicsH1)}</h1>
+        <p class="lead">${escapeHtml(t.topicsLead(count, s.words, s.lessonsPerTopic, s.wordsPerLesson))}</p>
+        <p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/lesson/' + firstCategory.id + '/1'))}">${escapeHtml(t.courseCtaStart)}</a><a class="button button-secondary" href="${escapeHtml(appHref(urlPath, '/dict'))}">${escapeHtml(t.topicsOpenApp)}</a></p>
+        <p class="list-links"><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a><a href="${escapeHtml(relativeUrl(urlPath, grammarListPath(lang)))}">${escapeHtml(t.grammar)}</a><a href="${escapeHtml(relativeUrl(urlPath, cheatListPath(lang)))}">${escapeHtml(t.cheats)}</a></p>
+      </header>
+      ${groupsHtml}`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: topicsListPath(otherLangOf(lang)),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'website',
+    crumbs,
+    jsonLd,
+    main,
+    navNew: true,
+  })
+
+  return {
+    kind: 'topic-list',
+    lang,
+    id: null,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
+export function buildTopicPage(data, category, lang) {
+  const t = TEXT[lang]
+  const s = siteStats(data)
+  const index = data.course.categories.findIndex((item) => item.id === category.id)
+  if (index < 0) throw new Error(`build-seo: тема ${category.id} не найдена в course.json`)
+  if (!data.words[category.id]) throw new Error(`build-seo: нет слов темы ${category.id}`)
+  const entries = buildWordEntries(data.words[category.id], data.course.lessonSize)
+  const urlPath = topicPath(lang, category.id)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(topicPath('ru', category.id), topicPath('en', category.id))
+  const level = category.level.toUpperCase()
+  const count = entries.length
+  const lessonsPerTopic = s.lessonsPerTopic
+  const title = t.topicTitle(category.name[lang], count)
+  const description = t.topicDescription(category.name[lang], level, count, lessonsPerTopic)
+  const prefix = rootPrefix(urlPath)
+  const grammarSections = grammarSectionsOf(data, category)
+  const cheats = data.cheatIndex.filter((item) => item.level === category.level)
+
+  const rowsHtml = entries
+    .map(({ word }) => {
+      const tr = word[lang]
+      return `<tr><td><strong lang="kk">${escapeHtml(word.kk)}</strong></td><td>${escapeHtml(tr.w)}</td><td><span lang="kk">${escapeHtml(word.ex)}</span><span class="ex-tr">${escapeHtml(tr.ex)}</span></td></tr>`
+    })
+    .join('\n          ')
+
+  const lessonHrefs = []
+  for (let n = 1; n <= lessonsPerTopic; n++) {
+    lessonHrefs.push(appHref(urlPath, '/lesson/' + category.id + '/' + n))
+  }
+  const lessonsHtml = lessonHrefs
+    .map((href, i) => `<li><a href="${escapeHtml(href)}">${escapeHtml(t.topicLessonLabel(i + 1))}</a></li>`)
+    .join('')
+  const grammarHtml = grammarSections
+    .map(
+      (section) =>
+        `<li><a href="${escapeHtml(relativeUrl(urlPath, grammarPath(lang, section.id)))}">${escapeHtml(section.title[lang])}</a></li>`,
+    )
+    .join('')
+  const cheatsHtml = cheats
+    .map(
+      (item) =>
+        `<li><a href="${escapeHtml(relativeUrl(urlPath, cheatPath(lang, item.id)))}">${escapeHtml(item.title[lang])}</a></li>`,
+    )
+    .join('')
+
+  const prev = index > 0 ? data.course.categories[index - 1] : null
+  const next = index + 1 < data.course.categories.length ? data.course.categories[index + 1] : null
+  const pagerHtml = renderPager({
+    ariaLabel: t.pagerTopics,
+    prev: prev
+      ? { href: relativeUrl(urlPath, topicPath(lang, prev.id)), label: t.topicPrev, title: prev.name[lang] }
+      : null,
+    next: next
+      ? { href: relativeUrl(urlPath, topicPath(lang, next.id)), label: t.topicNext, title: next.name[lang] }
+      : null,
+  })
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.topics, href: relativeUrl(urlPath, topicsListPath(lang)), path: topicsListPath(lang) },
+    { name: category.name[lang], href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: t.topicH1(category.name[lang]),
+      description,
+      inLanguage: lang,
+      url: canonical,
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
+      mainEntity: {
+        '@type': 'ItemList',
+        numberOfItems: count,
+        itemListElement: entries.map((entry, i) => ({
+          '@type': 'ListItem',
+          position: i + 1,
+          name: entry.word.kk,
+          description: entry.word[lang].w,
+        })),
+      },
+    },
+  ]
+
+  const main = `<article class="card">
+      <header class="page-head">
+        <p class="badges"><span class="badge badge-level">${escapeHtml(level)}</span><span class="badge">${escapeHtml(t.topicBadge)}</span></p>
+        <h1>${escapeHtml(t.topicH1(category.name[lang]))}</h1>
+        <p class="kk" lang="kk">${escapeHtml(category.kk)}</p>
+        <p class="summary">${escapeHtml(t.topicLead(count, lessonsPerTopic, level))}</p>
+        <p class="actions"><a class="button" href="${escapeHtml(lessonHrefs[0])}">${escapeHtml(t.topicOpenLesson(1))}</a><a class="button button-secondary" href="${escapeHtml(appHref(urlPath, '/dict/' + category.id))}">${escapeHtml(t.topicTopicDict)}</a></p>
+      </header>
+      <h2>${escapeHtml(t.topicListH2)}</h2>
+      <div class="table-wrap"><table class="word-table">
+        <thead><tr><th scope="col">${escapeHtml(t.topicColWord)}</th><th scope="col">${escapeHtml(t.topicColTranslation)}</th><th scope="col">${escapeHtml(t.topicColExample)}</th></tr></thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table></div>
+    </article>
+    <section class="topics">
+      <h2>${escapeHtml(t.topicLessonsH2)}</h2>
+      <ul class="topic-list">${lessonsHtml}</ul>
+    </section>
+    <section class="topics">
+      <h2>${escapeHtml(t.topicGrammarH2)}</h2>
+      <ul class="topic-list">${grammarHtml}</ul>
+    </section>
+    <section class="topics">
+      <h2>${escapeHtml(t.topicCheatsH2(level))}</h2>
+      <ul class="topic-list">${cheatsHtml}</ul>
+    </section>
+    <p class="list-links"><a href="${escapeHtml(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topicAllTopics)}</a><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a></p>
+    ${pagerHtml}`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: topicPath(otherLangOf(lang), category.id),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'article',
+    crumbs,
+    jsonLd,
+    main,
+    navNew: true,
+  })
+
+  return {
+    kind: 'topic',
+    lang,
+    id: category.id,
+    level: category.level,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
 // --- Sitemap и сборка ---
 
 /** Карта сайта: главная, 4 списка и 96 страниц разделов. lastmod не ставим: дата сборки — не дата изменения. */
@@ -915,6 +1670,11 @@ export function buildSite({ dataDir }) {
     const sheet = sheetsById.get(item.id)
     if (!sheet) throw new Error(`build-seo: нет файла шпаргалки ${item.id}.json`)
     for (const lang of LANGS) pages.push(buildCheatPage(data, sheet, lang))
+  }
+  for (const lang of LANGS) pages.push(buildCoursePage(data, lang))
+  for (const lang of LANGS) pages.push(buildTopicsListPage(data, lang))
+  for (const category of data.course.categories) {
+    for (const lang of LANGS) pages.push(buildTopicPage(data, category, lang))
   }
   const sitemap = renderSitemap(pages)
   return { pages, sitemap, data }
@@ -1051,6 +1811,21 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 .site-footer { border-top: 1px solid var(--border); padding: 18px 0 28px; color: var(--muted); font-size: 0.9rem; }
 .footer-note { margin: 0; }
 .footer-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
+.button-secondary { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+.button-secondary:hover { background: var(--accent); color: var(--primary); }
+.section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border); }
+.section > h2:first-child { margin-top: 0; }
+.check-list, .step-list, .start-list { margin: 0 0 12px; padding-left: 22px; }
+.check-list li, .step-list li, .start-list li { margin-bottom: 6px; }
+.start-list h3 { margin: 0 0 2px; font-size: 1.05rem; }
+.start-list p { margin: 0 0 4px; }
+.faq-item { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.faq-item h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.faq-item p { margin: 0; color: var(--muted); }
+.ex-tr { display: block; margin-top: 2px; color: var(--muted); font-size: 0.92em; }
+.word-table td:first-child { min-width: 90px; }
+.word-table td:nth-child(2) { min-width: 110px; }
 @media (max-width: 480px) {
   body { font-size: 16px; }
   h1 { font-size: 1.5rem; }
@@ -1061,7 +1836,7 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 }
 @media print {
   body { background: #fff; color: #000; font-size: 11pt; }
-  .site-header, .site-footer, .breadcrumbs, .pager, .cta, .topics { display: none; }
+  .site-header, .site-footer, .breadcrumbs, .pager, .cta, .topics, .actions { display: none; }
   .wrap { max-width: none; padding: 0; }
   .card { border: 0; border-radius: 0; padding: 0; background: #fff; }
   a { color: #000; }
