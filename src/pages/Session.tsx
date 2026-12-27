@@ -1,12 +1,13 @@
 import { ArrowLeft, BookOpen, Check, Flame, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
+import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Blocks, type BlockItem } from '@/components/Blocks'
-import { ExplainPanel, FeedbackPanel, type Explanation } from '@/components/ExplainPanel'
+import { AnswerHint, ExplainPanel, FeedbackPanel, type Explanation } from '@/components/ExplainPanel'
 import { GrammarSheet } from '@/components/GrammarSheet'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
@@ -40,7 +41,6 @@ import { follow, useLoop } from '@/lib/living-ui'
 import { completeLesson, currentStreak, gradeNoWord, gradeWord, todayCount } from '@/lib/store'
 import {
   lessonTasks,
-  normalizeAnswer,
   planOf,
   practiceTasks,
   quizOptions,
@@ -49,10 +49,11 @@ import {
   type PracticeMode,
   type Task,
 } from '@/lib/tasks'
-import type { CategoryData, Course, Lang, Pool } from '@/lib/types'
+import type { CategoryData, Course, Endings, Lang, Pool } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 type Explainer = ReturnType<typeof createExplainer>
+type EndingsDict = Pick<Endings, 'groups'>
 
 const MODE_IDS: PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix']
 
@@ -285,7 +286,9 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   }, [spec, session, draft])
 
   const exit = useCallback(() => navigate(kind === 'lesson' ? '/' : '/practice'), [kind])
-  const needsExitConfirm = !!session && !session.finished && !session.intro
+  // На экране черновика тренировки терять нечего: подтверждение выхода не нужно.
+  const draftScreen = !!draft && spec?.kind === 'practice'
+  const needsExitConfirm = !!session && !session.finished && !session.intro && !draftScreen
   const requestExit = useCallback(() => {
     if (needsExitConfirm) {
       const active = document.activeElement
@@ -380,11 +383,15 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     spec.kind === 'lesson' && data && !Array.isArray(data.content)
       ? data.content.words.slice(spec.lessonIndex * size, (spec.lessonIndex + 1) * size)
       : []
+  // Заголовок шапки — единственный h1 страницы, когда в содержимом своего h1 нет
+  // (интро, итог, черновик и ошибка загрузки рисуют h1 сами).
+  const contentHasH1 = !!error || (!!session && (session.finished || (session.intro && !!category) || draftScreen))
 
   return (
     <div className="flex min-h-dvh flex-col">
       <SessionHeader
         title={title}
+        heading={!contentHasH1}
         done={session && !session.finished ? session.index : 0}
         total={session?.tasks.length ?? 0}
         today={today}
@@ -425,7 +432,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             onResume={resume}
             onExit={requestExit}
           />
-        ) : draft && spec.kind === 'practice' ? (
+        ) : draftScreen ? (
           <section className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-8">
             <h1 className="text-title">{t('lesson.draft.title')}</h1>
             <p className="max-w-[55ch] text-muted-foreground">{t('lesson.draft.text')}</p>
@@ -446,6 +453,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             session={session}
             course={course}
             explainer={explainer}
+            endings={data?.endings}
             showStages={spec.kind === 'lesson'}
             onResult={record}
             onNext={next}
@@ -505,6 +513,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
 
 function SessionHeader({
   title,
+  heading,
   done,
   total,
   today,
@@ -514,6 +523,8 @@ function SessionHeader({
   onGrammar,
 }: {
   title: string
+  /** Заголовок занятия — h1 страницы, если в содержимом нет своего h1. */
+  heading: boolean
   done: number
   total: number
   today: number
@@ -531,7 +542,11 @@ function SessionHeader({
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('lesson.exit')}
         </Button>
-        <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</span>
+        {heading ? (
+          <h1 className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</h1>
+        ) : (
+          <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</span>
+        )}
         <span
           className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
           title={t('lesson.daily.goal', { today, goal })}
@@ -606,6 +621,7 @@ function Stage({
   session,
   course,
   explainer,
+  endings,
   showStages,
   onResult,
   onNext,
@@ -615,6 +631,8 @@ function Stage({
   session: Session
   course: Course
   explainer: Explainer
+  /** Словарь окончаний для объяснения ошибок ввода и выбора. */
+  endings?: EndingsDict
   /** Показывать этап урока рядом с типом задания. */
   showStages: boolean
   onResult: (ok: boolean) => void
@@ -690,6 +708,7 @@ function Stage({
           task={task}
           course={course}
           explainer={explainer}
+          endings={endings}
           primaryRef={primaryRef}
           liveRef={liveRef}
           stageRef={stageRef}
@@ -713,10 +732,18 @@ interface ViewProps {
   primaryRef: RefObject<HTMLButtonElement | null>
 }
 
+/** Общие данные для разбора неверного ответа в заданиях на ввод и выбор. */
+interface AnswerProps {
+  endings?: EndingsDict
+  grammar: Course['grammar']
+  onOpenGrammar: (id: string) => void
+}
+
 function TaskView({
   task,
   course,
   explainer,
+  endings,
   primaryRef,
   liveRef,
   stageRef,
@@ -728,6 +755,7 @@ function TaskView({
   task: Task
   course: Course
   explainer: Explainer
+  endings?: EndingsDict
   primaryRef: RefObject<HTMLButtonElement | null>
   liveRef: RefObject<HTMLDivElement | null>
   stageRef: RefObject<HTMLDivElement | null>
@@ -789,7 +817,15 @@ function TaskView({
     case 'choice':
       return <ChoiceView task={task} {...view} />
     case 'type':
-      return <TypeView task={task} {...view} />
+      return (
+        <TypeView
+          task={task}
+          endings={endings}
+          grammar={course.grammar}
+          onOpenGrammar={onOpenGrammar}
+          {...view}
+        />
+      )
     case 'sentence':
     case 'morph':
       return (
@@ -805,11 +841,35 @@ function TaskView({
     case 'quiz':
       return <QuizView task={task} {...view} />
     case 'cloze':
-      return <ClozeView task={task} {...view} />
+      return (
+        <ClozeView
+          task={task}
+          endings={endings}
+          grammar={course.grammar}
+          onOpenGrammar={onOpenGrammar}
+          {...view}
+        />
+      )
     case 'translate':
-      return <TranslateView task={task} {...view} />
+      return (
+        <TranslateView
+          task={task}
+          endings={endings}
+          grammar={course.grammar}
+          onOpenGrammar={onOpenGrammar}
+          {...view}
+        />
+      )
     case 'listen':
-      return <ListenView task={task} {...view} />
+      return (
+        <ListenView
+          task={task}
+          endings={endings}
+          grammar={course.grammar}
+          onOpenGrammar={onOpenGrammar}
+          {...view}
+        />
+      )
     case 'match':
       return <MatchView task={task} {...view} />
   }
@@ -1050,16 +1110,30 @@ function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
   )
 }
 
-function TypeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'type' }> } & ViewProps) {
+function TypeView({
+  task,
+  checked,
+  ok,
+  grade,
+  onNext,
+  nextLabel,
+  primaryRef,
+  endings,
+  grammar,
+  onOpenGrammar,
+}: { task: Extract<Task, { kind: 'type' }> } & ViewProps & AnswerProps) {
   const { lang, t } = useI18n()
   const [value, setValue] = useState('')
+  const [result, setResult] = useState<AnswerExplanation | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const word = task.word
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (checked || !value.trim()) return
-    grade(word.id, normalizeAnswer(value) === normalizeAnswer(word.kk))
+    const res = explainAnswer(task, value, { lang, endings })
+    setResult(res)
+    grade(word.id, res.ok)
   }
 
   return (
@@ -1095,6 +1169,9 @@ function TypeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
       {checked ? (
         <>
           <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            {result && !result.ok ? (
+              <AnswerHint result={result} grammar={grammar} onOpenGrammar={onOpenGrammar} />
+            ) : null}
             <p className="mt-1">
               {t('lesson.answerIs')}: <span className="kk">{word.kk}</span>
             </p>
@@ -1213,14 +1290,27 @@ function BlocksView({
   )
 }
 
-function ClozeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'cloze' }> } & ViewProps) {
+function ClozeView({
+  task,
+  checked,
+  ok,
+  grade,
+  onNext,
+  nextLabel,
+  primaryRef,
+  endings,
+  grammar,
+  onOpenGrammar,
+}: { task: Extract<Task, { kind: 'cloze' }> } & ViewProps & AnswerProps) {
   const { lang, t } = useI18n()
   const [picked, setPicked] = useState<number | null>(null)
+  const [explanation, setExplanation] = useState<AnswerExplanation | null>(null)
   const word = task.word
 
   const pick = (i: number) => {
     if (checked) return
     setPicked(i)
+    setExplanation(explainAnswer(task, i, { lang, endings }))
     grade(word.id, i === task.correct)
   }
 
@@ -1254,6 +1344,9 @@ function ClozeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: 
       {checked ? (
         <>
           <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            {checked && !ok && explanation ? (
+              <AnswerHint result={explanation} grammar={grammar} onOpenGrammar={onOpenGrammar} />
+            ) : null}
             <p className="mt-1">
               <span className="kk">{word.ex}</span> — {word[lang].ex}
             </p>
@@ -1272,14 +1365,27 @@ function ClozeView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: 
   )
 }
 
-function TranslateView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'translate' }> } & ViewProps) {
+function TranslateView({
+  task,
+  checked,
+  ok,
+  grade,
+  onNext,
+  nextLabel,
+  primaryRef,
+  endings,
+  grammar,
+  onOpenGrammar,
+}: { task: Extract<Task, { kind: 'translate' }> } & ViewProps & AnswerProps) {
   const { lang, t } = useI18n()
   const [picked, setPicked] = useState<number | null>(null)
+  const [explanation, setExplanation] = useState<AnswerExplanation | null>(null)
   const word = task.word
 
   const pick = (i: number) => {
     if (checked) return
     setPicked(i)
+    setExplanation(explainAnswer(task, i, { lang, endings }))
     grade(word.id, i === task.correct)
   }
 
@@ -1300,6 +1406,9 @@ function TranslateView({ task, checked, ok, grade, onNext, nextLabel, primaryRef
       {checked ? (
         <>
           <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            {checked && !ok && explanation ? (
+              <AnswerHint result={explanation} grammar={grammar} onOpenGrammar={onOpenGrammar} />
+            ) : null}
             <p className="mt-1">
               <span className="kk">{word.ex}</span> — {word[lang].ex}
             </p>
@@ -1315,10 +1424,22 @@ function TranslateView({ task, checked, ok, grade, onNext, nextLabel, primaryRef
   )
 }
 
-function ListenView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: { task: Extract<Task, { kind: 'listen' }> } & ViewProps) {
+function ListenView({
+  task,
+  checked,
+  ok,
+  grade,
+  onNext,
+  nextLabel,
+  primaryRef,
+  endings,
+  grammar,
+  onOpenGrammar,
+}: { task: Extract<Task, { kind: 'listen' }> } & ViewProps & AnswerProps) {
   const { lang, t } = useI18n()
   const voice = useKazakhVoice()
   const [picked, setPicked] = useState<number | null>(null)
+  const [explanation, setExplanation] = useState<AnswerExplanation | null>(null)
   const word = task.word
 
   // Произносим слово при появлении задания; если браузер ждёт жеста, рядом есть кнопка.
@@ -1329,6 +1450,7 @@ function ListenView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }:
   const pick = (i: number) => {
     if (checked) return
     setPicked(i)
+    setExplanation(explainAnswer(task, i, { lang, endings }))
     grade(word.id, i === task.correct)
   }
 
@@ -1361,6 +1483,9 @@ function ListenView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }:
       {checked ? (
         <>
           <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+            {checked && !ok && explanation ? (
+              <AnswerHint result={explanation} grammar={grammar} onOpenGrammar={onOpenGrammar} />
+            ) : null}
             <p className="mt-1">
               <span className="kk">{word.kk}</span> — {word[lang].w}
             </p>

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { checkAnswer, explainAnswer, levenshtein } from './answer-check'
 import type { ClozeTask, ListenTask, TranslateTask, TypeTask } from './tasks'
-import type { Word } from './types'
+import type { Endings, Word, WordEntry } from './types'
 
 function word(kk: string, ru: string = kk, en: string = kk, exRu: string = 'Пример ' + kk + '.', exEn: string = 'Example ' + kk + '.'): Word {
   return { id: 'a:' + kk, catId: 'a', kk, ex: 'Бұл ' + kk + '.', ru: { w: ru, ex: exRu }, en: { w: en, ex: exEn } }
@@ -48,6 +51,16 @@ describe('checkAnswer', () => {
     expect(res.expected).toBe('сәлем әлем')
     expect(res.actual).toBe('сәлемәлем')
     expect(res.distance).toBe(1)
+  })
+
+  it('close: чистое расхождение в пробелах — не опечатка', () => {
+    const missing = checkAnswer('сәлем әлем', 'сәлемәлем')
+    expect(missing.close).toBe(false)
+    const extra = checkAnswer('сәлем', 'сә лем')
+    expect(extra.ok).toBe(false)
+    expect(extra.close).toBe(false)
+    const misplaced = checkAnswer('сәлем әлем', 'сәл ем әлем')
+    expect(misplaced.close).toBe(false)
   })
 
   it('дефис и пробел взаимозаменяемы; для дефисного эталона принимается и слитная форма', () => {
@@ -152,12 +165,94 @@ describe('explainAnswer: задания на ввод (type)', () => {
     const missing = explainAnswer(typeTask('сәлем әлем'), 'сәлемәлем')
     expect(missing.kind).toBe('space')
     expect(missing.space).toBe('missing')
+    expect(missing.close).toBe(false)
     const extra = explainAnswer(typeTask('сәлем'), 'сә лем')
     expect(extra.kind).toBe('space')
     expect(extra.space).toBe('extra')
     const misplaced = explainAnswer(typeTask('сәлем әлем'), 'сәл ем әлем')
     expect(misplaced.kind).toBe('space')
     expect(misplaced.space).toBe('misplaced')
+  })
+
+  it('озвончение основы: п/к/қ остаются в основе, а не в окончании', () => {
+    const cases: Array<[string, string, string, string]> = [
+      ['Сұрақ', 'Сұрағы', 'ы', 'possessive'],
+      ['Жауап', 'Жауабы', 'ы', 'possessive'],
+      ['Жауап', 'Жауабым', 'ым', 'possessive'],
+      ['Жауап', 'Жауабыңыз', 'ыңыз', 'possessive'],
+      ['Кітап', 'кітабы', 'ы', 'possessive'],
+      ['Кітап', 'кітабымыз', 'ымыз', 'possessive'],
+      ['Кітап', 'кітабын', 'ын', 'accusative'],
+      ['Мектеп', 'мектебі', 'і', 'possessive'],
+      ['Балалық', 'балалығың', 'ың', 'possessive'],
+    ]
+    for (const [word, answer, ending, grammar] of cases) {
+      const res = explainAnswer(typeTask(word), answer)
+      expect(res.ok).toBe(false)
+      expect(res.kind, word + ' → ' + answer).toBe('ending')
+      expect(res.ending, word + ' → ' + answer).toEqual({ right: '', wrong: ending })
+      expect(res.grammar, word + ' → ' + answer).toBe(grammar)
+      // согласная основы не попадает в нужное окончание
+      expect(res.ending?.right).toBe('')
+    }
+  })
+
+  it('озвончение основы в обратную сторону: форма в эталоне, словарное слово в ответе', () => {
+    const res = explainAnswer(typeTask('сұрағы'), 'сұрақ')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('ending')
+    expect(res.ending).toEqual({ right: 'ы', wrong: '' })
+    expect(res.grammar).toBe('possessive')
+    const twoForms = explainAnswer(typeTask('сұрағымыз'), 'сұрағың')
+    expect(twoForms.kind).toBe('ending')
+    expect(twoForms.ending).toEqual({ right: 'мыз', wrong: 'ң' })
+    expect(twoForms.grammar).toBe('possessive')
+  })
+
+  it('озвончение не превращает согласную основы в окончание', () => {
+    // «сұраған» — другое слово (причастие от сұрау), а не форма «сұрақ» с окончанием -ған
+    const res = explainAnswer(typeTask('сұрақ'), 'сұраған')
+    expect(res.kind).toBe('word')
+    expect(res.ending).toBeUndefined()
+  })
+
+  it('пары разных слов с озвончением в первом расхождении — «не то слово», а не окончание', () => {
+    const pairs: Array<[string, string]> = [
+      ['қақпа', 'қағу'],
+      ['қақпашы', 'қағу'],
+      ['жаттықтыру', 'жаттығу'],
+      ['тақия', 'тағу'],
+      ['апта', 'абырой'],
+      ['ақын', 'ағаш'],
+      ['ақын', 'аға'],
+      ['екі', 'егер'],
+      ['сапар', 'сабақ'],
+    ]
+    for (const [first, second] of pairs) {
+      for (const [expected, answer] of [
+        [first, second],
+        [second, first],
+      ] as Array<[string, string]>) {
+        const res = explainAnswer(typeTask(expected), answer)
+        expect(res.kind, expected + ' → ' + answer).toBe('word')
+        expect(res.ending, expected + ' → ' + answer).toBeUndefined()
+        expect(res.grammar, expected + ' → ' + answer).toBeUndefined()
+      }
+    }
+  })
+
+  it('двухбуквенная основа «ақ» после озвончения не даёт окончание', () => {
+    // Правило «не меньше двух совпавших букв до озвончённой согласной» отсекает основу из 2 букв.
+    for (const [expected, answer] of [
+      ['ақ', 'ағы'],
+      ['ағы', 'ақ'],
+      ['ақ', 'ағым'],
+      ['ақ', 'ағын'],
+    ] as Array<[string, string]>) {
+      const res = explainAnswer(typeTask(expected), answer)
+      expect(res.kind, expected + ' → ' + answer).toBe('word')
+      expect(res.ending, expected + ' → ' + answer).toBeUndefined()
+    }
   })
 
   it('неверное окончание с разделом грамматики (дательный падеж)', () => {
@@ -265,6 +360,46 @@ describe('explainAnswer: задания на ввод (type)', () => {
   })
 })
 
+describe('explainAnswer: озвончение на реальном словаре', () => {
+  const dataDir = fileURLToPath(new URL('../../data/', import.meta.url))
+  const endings = JSON.parse(fs.readFileSync(path.join(dataDir, 'endings.json'), 'utf8')) as Endings
+  const wordsDir = path.join(dataDir, 'words')
+  const categories = new Map<string, string[]>()
+  for (const file of fs.readdirSync(wordsDir)) {
+    if (!file.endsWith('.json')) continue
+    const data = JSON.parse(fs.readFileSync(path.join(wordsDir, file), 'utf8')) as { id: string; words: WordEntry[] }
+    const lemmas = new Set<string>()
+    for (const w of data.words) {
+      // Сравнение без учёта регистра: слова в данных могут быть в любом регистре.
+      const kk = w.kk.trim().toLowerCase()
+      if (/^[а-яәғқңөұүһі]+$/.test(kk)) lemmas.add(kk)
+    }
+    categories.set(data.id, [...lemmas])
+  }
+  const VOICING: Record<string, string> = { п: 'б', к: 'г', қ: 'ғ' }
+  const isVoicingPair = (a: string | undefined, b: string | undefined): boolean =>
+    !!a && !!b && (VOICING[a] === b || VOICING[b] === a)
+
+  it('пары разных лемм одной темы с озвончением в первом расхождении — не ending и не form', () => {
+    const bad: string[] = []
+    for (const [cat, lemmas] of categories) {
+      for (const a of lemmas) {
+        for (const b of lemmas) {
+          if (a === b) continue
+          let p = 0
+          while (p < a.length && p < b.length && a[p] === b[p]) p++
+          if (!isVoicingPair(a[p], b[p])) continue
+          const res = explainAnswer(typeTask(a), b, { endings })
+          if (res.kind === 'ending' || res.kind === 'form') {
+            bad.push(cat + ': ' + a + ' → ' + b + ' :: ' + res.kind + ' ' + JSON.stringify(res.ending))
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([])
+  })
+})
+
 describe('explainAnswer: cloze', () => {
   const options = [word('кітап', 'книга', 'book'), word('дәптер', 'тетрадь', 'notebook'), word('қалам', 'ручка', 'pen')]
 
@@ -314,6 +449,16 @@ describe('explainAnswer: cloze', () => {
     expect(res.kind).toBe('word')
     expect(res.ending).toBeUndefined()
     expect(res.close).toBe(false)
+  })
+
+  it('неверный вариант: форма того же слова с озвончением основы', () => {
+    const forms = [word('кітап'), word('кітабы'), word('дәптер')]
+    const res = explainAnswer(clozeTask(forms, 0), 1)
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('ending')
+    expect(res.ending).toEqual({ right: '', wrong: 'ы' })
+    expect(res.grammar).toBe('possessive')
+    expect(res.ending?.right).toBe('')
   })
 
   it('неверный вариант: опечатка в одну букву сохраняет kind typo и close', () => {
