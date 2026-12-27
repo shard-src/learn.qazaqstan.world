@@ -1,6 +1,7 @@
 import type { Marked, Tokens } from 'marked'
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/app/i18n'
+import { splitKazakh } from '@/components/grammar/kazakh'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -11,6 +12,23 @@ function escapeHtml(text: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+
+/** Экранирует текст как marked: уже готовые HTML-сущности (&amp; …) не кодируются повторно. */
+function escapeMarkedText(text: string): string {
+  return text.replace(/[<>"']|&(?!(?:#\d{1,7}|#[xX][a-fA-F0-9]{1,6}|\w+);)/g, (ch) => ESCAPES[ch] ?? ch)
+}
+
+/** Текстовая нода Markdown: казахские слова оборачиваются в <span lang="kk">, остальное экранируется. */
+function markKazakhHtml(text: string, alreadyEscaped: boolean): string {
+  return splitKazakh(text)
+    .map((part) => {
+      const safe = alreadyEscaped ? part.text : escapeMarkedText(part.text)
+      return part.kk ? `<span lang="kk">${safe}</span>` : safe
+    })
+    .join('')
 }
 
 let parser: Marked | null = null
@@ -28,6 +46,14 @@ function loadParser(): Promise<Marked> {
           renderer: {
             html(token: Tokens.HTML | Tokens.Tag): string {
               return escapeHtml(token.raw)
+            },
+            // Казахские слова в тексте статьи получают lang="kk" на уровне текстовых узлов:
+            // данные в data/ остаются без разметки, эвристика — по буквам ә і ң ғ ү ұ қ ө һ.
+            text(token: Tokens.Text | Tokens.Escape): string {
+              const nested = 'tokens' in token ? token.tokens : undefined
+              if (nested && nested.length > 0) return this.parser.parseInline(nested)
+              const alreadyEscaped = 'escaped' in token && token.escaped === true
+              return markKazakhHtml(token.text, alreadyEscaped)
             },
           },
         })
@@ -47,11 +73,14 @@ function format(instance: Marked, text: string): string {
   return html
     .replace(/<table>/g, '<div class="table-wrap"><table>')
     .replace(/<\/table>/g, '</table></div>')
-    .replace(/<a href="/g, '<a target="_blank" rel="noopener noreferrer" href="')
+    // Инлайновые ссылки внутри текста — исключение WCAG 2.5.8: не растягиваем их до 44 px,
+    // поэтому помечаем data-touch="exempt" (DESIGN.md, раздел 12).
+    .replace(/<a href="/g, '<a target="_blank" rel="noopener noreferrer" data-touch="exempt" href="')
 }
 
 /**
  * Markdown → HTML. Сырой HTML из файлов не выполняется: теги экранируются.
+ * Казахские слова в текстовых узлах оборачиваются в <span lang="kk"> (эвристика по буквам).
  * Таблицы оборачиваются в прокручиваемый блок, ссылки открываются в новой вкладке.
  * Парсер marked грузится лениво; до его загрузки возвращается экранированный текст.
  */

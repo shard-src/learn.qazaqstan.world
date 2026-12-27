@@ -10,10 +10,10 @@ export function TopicLinks({ categories, className }: { categories: readonly Cat
   return (
     <ul className={cn('flex flex-wrap gap-2', className)}>
       {categories.map((cat) => (
-        <li key={cat.id} className="inline-flex flex-wrap items-center gap-1">
+        <li key={cat.id} className="inline-flex flex-wrap items-center gap-2">
           <Link
             to={'/lesson/' + cat.id + '/1'}
-            className="inline-flex min-h-7 items-center gap-2 rounded-md border bg-background px-2 py-1 text-caption font-medium hover:bg-accent hover:text-accent-foreground"
+            className="inline-flex min-h-touch items-center gap-2 rounded-md border bg-background px-3 py-1 text-caption font-medium hover:bg-accent hover:text-accent-foreground"
           >
             <BookOpen className="size-4 text-muted-foreground" aria-hidden="true" />
             {t('grammar.toLesson', { cat: cat.name[lang] })}
@@ -22,7 +22,7 @@ export function TopicLinks({ categories, className }: { categories: readonly Cat
             to={'/dict/' + cat.id}
             aria-label={t('grammar.dictLinkAria', { cat: cat.name[lang] })}
             title={t('grammar.dictLinkAria', { cat: cat.name[lang] })}
-            className="inline-flex min-h-7 items-center gap-2 rounded-md border bg-background px-2 py-1 text-caption font-medium hover:bg-accent hover:text-accent-foreground"
+            className="inline-flex min-h-touch items-center gap-2 rounded-md border bg-background px-3 py-1 text-caption font-medium hover:bg-accent hover:text-accent-foreground"
           >
             <Library className="size-4 text-muted-foreground" aria-hidden="true" />
             {t('grammar.dictLink')}

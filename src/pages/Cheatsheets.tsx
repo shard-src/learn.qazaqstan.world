@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Printer } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Printer, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { dataClient, useAsync } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -6,6 +6,7 @@ import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
 import { FeedbackPanel } from '@/components/ExplainPanel'
 import { NamedIcon } from '@/components/Icon'
+import { KazakhText } from '@/components/grammar/kazakh'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -46,7 +47,7 @@ export function CheatsheetsPage() {
             aria-pressed={level === id}
             onClick={() => setLevel(id)}
             className={cn(
-              'min-h-9 rounded-full border px-3 py-1.5 text-caption font-medium',
+              'inline-flex min-h-9 min-w-touch items-center justify-center rounded-full border px-3 py-1.5 text-caption font-medium',
               level === id ? 'border-primary bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -67,7 +68,16 @@ export function CheatsheetsPage() {
           <Button onClick={retry}>{t('common.retry')}</Button>
         </div>
       ) : items.length === 0 ? (
-        <p className="text-muted-foreground">{t('cheats.empty')}</p>
+        <div className="clay flex flex-col items-start gap-4 p-6">
+          <div>
+            <h2 className="text-heading">{t('cheats.empty')}</h2>
+            <p className="mt-1 text-muted-foreground">{t('cheats.emptyHint')}</p>
+          </div>
+          <Button onClick={() => setLevel('all')}>
+            <RotateCcw className="size-4" aria-hidden="true" />
+            {t('cheats.resetFilter')}
+          </Button>
+        </div>
       ) : (
         <>
           <p aria-live="polite" className="num text-caption text-muted-foreground">
@@ -82,12 +92,18 @@ export function CheatsheetsPage() {
                       <NamedIcon name={item.icon ?? 'file-text'} className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block font-medium">{item.title[lang]}</span>
-                      <span className="kk block text-caption text-muted-foreground" lang="kk">{item.kk}</span>
+                      <span className="block font-medium">
+                        <KazakhText text={item.title[lang]} />
+                      </span>
+                      <span className="kk block text-caption text-muted-foreground" lang="kk">
+                        {item.kk}
+                      </span>
                     </span>
                     <Badge variant="secondary">{item.level.toUpperCase()}</Badge>
                   </span>
-                  <span className="text-caption text-muted-foreground">{item.summary[lang]}</span>
+                  <span className="text-caption text-muted-foreground">
+                    <KazakhText text={item.summary[lang]} />
+                  </span>
                 </Link>
               </li>
             ))}
@@ -171,19 +187,28 @@ export function CheatsheetPage({ id }: { id: string }) {
             <NamedIcon name={sheet.icon ?? 'file-text'} className="size-6" />
           </span>
           <div className="min-w-0">
-            <h1 className="text-title">{sheet.title[lang]}</h1>
-            <p className="kk text-muted-foreground" lang="kk">{sheet.kk}</p>
+            <h1 className="text-title">
+              <KazakhText text={sheet.title[lang]} />
+            </h1>
+            <p className="kk text-muted-foreground" lang="kk">
+              {sheet.kk}
+            </p>
           </div>
           <Badge variant="secondary" className="ml-auto">
             {sheet.level.toUpperCase()}
           </Badge>
         </div>
-        <p className="max-w-[70ch] text-muted-foreground">{sheet.summary[lang]}</p>
+        <p className="max-w-[70ch] text-muted-foreground">
+          <KazakhText text={sheet.summary[lang]} />
+        </p>
       </header>
 
       <div className="clay flex flex-wrap items-center gap-3 p-4 print-hide">
-        <Switch id="cheat-self" checked={hide} onCheckedChange={setHide} />
-        <Label htmlFor="cheat-self" className="text-sm font-medium">
+        {/* Зона нажатия 44×44 px — у обёртки-метки; сам переключатель 32 px, осознанное исключение (DESIGN.md, раздел 12). */}
+        <label htmlFor="cheat-self" className="grid min-h-touch min-w-touch shrink-0 cursor-pointer place-items-center">
+          <Switch id="cheat-self" data-touch="exempt" checked={hide} onCheckedChange={setHide} />
+        </label>
+        <Label htmlFor="cheat-self" className="min-w-0 text-label font-medium">
           {t('cheats.selfCheck')}
         </Label>
         {hide ? <span className="text-caption text-muted-foreground">{t('cheats.selfCheckHint')}</span> : null}
@@ -240,31 +265,59 @@ interface CellProps {
   onReveal: (id: string) => void
 }
 
-/** Ячейка: казахское слово и перевод; в режиме самопроверки перевод открывается нажатием. */
+/**
+ * Ячейка: казахское слово и перевод; в режиме самопроверки перевод открывается нажатием.
+ * Кнопка раскрытия не размонтируется после нажатия: фокус остаётся на ней, а aria-expanded
+ * сообщает состояние; при печати перевод виден и без раскрытия.
+ */
 function Cell({ cell, id, lang, hide, shown, onReveal }: CellProps) {
   const { t } = useI18n()
-  if (typeof cell === 'string') return <span className="kk" lang="kk">{cell}</span>
-  if (!hide || shown.has(id)) {
+  if (typeof cell === 'string') {
     return (
-      <span>
-        <span className="kk block" lang="kk">{cell.kk}</span>
-        <span className="block text-caption text-muted-foreground">{cell[lang]}</span>
+      <span className="kk" lang="kk">
+        {cell}
       </span>
     )
   }
+  if (!hide) {
+    return (
+      <span>
+        <span className="kk block" lang="kk">
+          {cell.kk}
+        </span>
+        <span className="block text-caption text-muted-foreground">
+          <KazakhText text={cell[lang]} />
+        </span>
+      </span>
+    )
+  }
+  const revealed = shown.has(id)
   return (
     <button
       type="button"
       onClick={() => onReveal(id)}
+      aria-expanded={revealed}
       className="flex w-full flex-col items-start gap-0.5 rounded-sm text-left"
     >
-      <span className="sr-only">{t('cheats.reveal')}: </span>
-      <span className="kk" lang="kk">{cell.kk}</span>
-      <span className="text-caption text-muted-foreground print-hide" aria-hidden="true">
-        •••
-      </span>
-      {/* Перевод всегда в разметке: на экране его заменяет многоточие, при печати он виден. */}
-      <span className="print-reveal text-caption text-muted-foreground" aria-hidden="true">{cell[lang]}</span>
+      {revealed ? (
+        <>
+          <span className="sr-only">{t('cheats.revealed')}: </span>
+          <span className="kk" lang="kk">{cell.kk}</span>
+          <span className="block text-caption text-muted-foreground" aria-hidden="true">
+            <KazakhText text={cell[lang]} />
+          </span>
+        </>
+      ) : (
+        <>
+          <span className="sr-only">{t('cheats.reveal')}: </span>
+          <span className="kk" lang="kk">{cell.kk}</span>
+          <span className="text-caption text-muted-foreground print-hide" aria-hidden="true">
+            •••
+          </span>
+          {/* Перевод всегда в разметке: на экране его заменяет многоточие, при печати он виден. */}
+          <span className="print-reveal text-caption text-muted-foreground" aria-hidden="true">{cell[lang]}</span>
+        </>
+      )}
     </button>
   )
 }
@@ -287,7 +340,7 @@ function BlockView({
   if (block.type === 'note') {
     return (
       <p className="rounded-lg border-l-4 border-primary bg-accent px-4 py-3 text-accent-foreground">
-        {block.text[lang]}
+        <KazakhText text={block.text[lang]} />
       </p>
     )
   }
@@ -306,14 +359,18 @@ function BlockView({
 
   return (
     <section className="flex flex-col gap-2">
-      {block.caption ? <h2 className="text-heading">{block.caption[lang]}</h2> : null}
+      {block.caption ? (
+        <h2 className="text-heading">
+          <KazakhText text={block.caption[lang]} />
+        </h2>
+      ) : null}
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b bg-muted">
               {block.head[lang].map((title, i) => (
                 <th key={i} scope="col" className="px-3 py-2 text-left font-semibold">
-                  {title}
+                  <KazakhText text={title} />
                 </th>
               ))}
             </tr>
@@ -396,9 +453,11 @@ function Drill({ items }: { items: CheatDrill[] }) {
 
   return (
     <section className="clay flex flex-col gap-4 p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-heading">{t('cheats.drill')}</h2>
-        <span className="num text-caption text-muted-foreground print-hide">
+      <div className="flex items-start justify-between gap-3">
+        <h2 id="cheat-drill-title" className="min-w-0 text-heading">
+          {t('cheats.drill')}
+        </h2>
+        <span className="num shrink-0 text-caption text-muted-foreground print-hide">
           {done ? ok + ' / ' + items.length : t('cheats.drillCount', { i: index + 1, n: items.length })}
         </span>
       </div>
@@ -434,16 +493,16 @@ function Drill({ items }: { items: CheatDrill[] }) {
               </span>
               {tail}
             </p>
-            <p className="mt-1 text-muted-foreground">{item[lang]}</p>
+            <p className="mt-1 text-muted-foreground">
+              <KazakhText text={item[lang]} />
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Label htmlFor="cheat-drill" className="sr-only">
-              {t('cheats.drill')}
-            </Label>
             <Input
               id="cheat-drill"
               ref={inputRef}
+              aria-labelledby="cheat-drill-title"
               className="kk h-12 w-40 text-lg"
               value={value}
               onChange={(e) => setValue(e.target.value)}
@@ -471,7 +530,10 @@ function Drill({ items }: { items: CheatDrill[] }) {
               {result?.layout ? <p className="mt-1 text-caption">{t('cheats.drillLayout')}</p> : null}
               {result?.close ? <p className="mt-1 text-caption">{t('cheats.drillClose')}</p> : null}
               <p className="mt-1">
-                <span className="kk" lang="kk">{item.q.replace('___', item.a)}</span> — {item[lang]}
+                <span className="kk" lang="kk">
+                  {item.q.replace('___', item.a)}
+                </span>{' '}
+                — <KazakhText text={item[lang]} />
               </p>
             </FeedbackPanel>
           ) : null}
@@ -484,7 +546,10 @@ function Drill({ items }: { items: CheatDrill[] }) {
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           {items.map((it, i) => (
             <li key={i}>
-              <span className="kk" lang="kk">{it.q.replace('___', it.a)}</span> — {it[lang]}
+              <span className="kk" lang="kk">
+                {it.q.replace('___', it.a)}
+              </span>{' '}
+              — <KazakhText text={it[lang]} />
             </li>
           ))}
         </ol>

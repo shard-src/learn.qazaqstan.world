@@ -1,114 +1,94 @@
 import { describe, expect, it } from 'vitest'
-import {
-  AUTO_LIMIT,
-  autoMore,
-  canAutoLoad,
-  initialPager,
-  manualMore,
-  PAGE,
-  pagerFor,
-  shownCount,
-  type PagerState,
-} from './paging'
+import { hasMore, initialPager, more, PAGE, PAGE_MAX, pagerFor, shownCount } from './paging'
 
-/** Повторяет автоподгрузку, пока она разрешена. */
-function autoAll(pager: PagerState, total: number): { pager: PagerState; steps: number[] } {
-  let current = pager
-  const steps: number[] = []
-  for (let guard = 0; guard < 100 && canAutoLoad(current, total); guard++) {
-    current = autoMore(current, total)
-    steps.push(shownCount(current, total))
-  }
-  return { pager: current, steps }
-}
-
-describe('порции словаря и потолок автоподгрузки', () => {
-  it('константы: порция 60, потолок 300 (пять порций)', () => {
-    expect(PAGE).toBe(60)
-    expect(AUTO_LIMIT).toBe(300)
+describe('постраничная выдача словаря', () => {
+  it('константы: порция 12, максимум карточек в DOM 60', () => {
+    expect(PAGE).toBe(12)
+    expect(PAGE_MAX).toBe(60)
   })
 
-  it('начинает с первой порции и автоподгружает до 300, затем останавливается', () => {
+  it('начинает с первой порции 12 карточек и добавляет по 12 до 60', () => {
     const total = 2700
-    const start = initialPager('all')
-    expect(shownCount(start, total)).toBe(60)
-    expect(canAutoLoad(start, total)).toBe(true)
-    const { pager, steps } = autoAll(start, total)
-    expect(steps).toEqual([120, 180, 240, 300])
-    expect(shownCount(pager, total)).toBe(300)
-    expect(canAutoLoad(pager, total)).toBe(false)
-    // На потолке автоподгрузка не двигает состояние.
-    expect(autoMore(pager, total)).toBe(pager)
+    let pager = initialPager('all')
+    expect(shownCount(pager, total)).toBe(12)
+    expect(hasMore(pager, total)).toBe(true)
+    const steps: number[] = []
+    for (let i = 0; i < 4; i++) {
+      pager = more(pager, total)
+      steps.push(shownCount(pager, total))
+    }
+    expect(steps).toEqual([24, 36, 48, 60])
+    expect(pager.offset).toBe(0)
+    expect(hasMore(pager, total)).toBe(true)
   })
 
-  it('кнопка «Показать ещё» добавляет 60 и снова разрешает автоподгрузку до потолка', () => {
+  it('на заполненной странице следующее нажатие открывает следующую страницу, не превышая 60 карточек', () => {
     const total = 2700
-    const atCap = autoAll(initialPager('all'), total).pager
-    const clicked = manualMore(atCap, total)
-    expect(shownCount(clicked, total)).toBe(360)
-    expect(canAutoLoad(clicked, total)).toBe(true)
-    const next = autoAll(clicked, total)
-    expect(next.steps).toEqual([420, 480, 540, 600, 660])
-    expect(shownCount(next.pager, total)).toBe(660)
-    expect(canAutoLoad(next.pager, total)).toBe(false)
+    let pager = initialPager('all')
+    for (let i = 0; i < 4; i++) pager = more(pager, total)
+    expect(shownCount(pager, total)).toBe(60)
+    pager = more(pager, total)
+    expect(pager.offset).toBe(60)
+    expect(shownCount(pager, total)).toBe(60)
+    pager = more(pager, total)
+    expect(pager.offset).toBe(120)
+    expect(shownCount(pager, total)).toBe(60)
   })
 
-  it('не выходит за конец выборки', () => {
-    const start = initialPager('f')
-    // 150 слов: 60 → 120 → 150, дальше стоп.
-    const small = autoAll(start, 150)
-    expect(small.steps).toEqual([120, 150])
-    expect(canAutoLoad(small.pager, 150)).toBe(false)
-    // 50 слов: счётчик не превышает выборку, кнопка тоже.
-    expect(shownCount(start, 50)).toBe(50)
-    expect(canAutoLoad(start, 50)).toBe(false)
-    const clicked = manualMore(start, 50)
-    expect(shownCount(clicked, 50)).toBe(50)
-    expect(canAutoLoad(clicked, 50)).toBe(false)
-    // 100 слов: кнопка добирает ровно до конца.
-    expect(shownCount(manualMore(start, 100), 100)).toBe(100)
-  })
-
-  it('смена фильтра сбрасывает счётчик на первую порцию, включая возврат к прежнему ключу', () => {
+  it('обходит всю выборку без пропусков и не держит в DOM больше 60 карточек', () => {
     const total = 2700
-    const a = 'a|all|all|'
-    const b = 'b|all|all|'
-    // Страница сохраняет результат pagerFor вместо прежнего состояния.
-    let held = autoAll(initialPager(a), total).pager
-    expect(shownCount(held, total)).toBe(300)
-
-    held = pagerFor(held, b)
-    expect(held).toEqual(initialPager(b))
-    expect(shownCount(held, total)).toBe(60)
-
-    // Возврат к прежнему ключу начинает заново: старый счётчик не всплывает.
-    held = pagerFor(held, a)
-    expect(held).toEqual(initialPager(a))
-    expect(shownCount(held, total)).toBe(60)
+    let pager = initialPager('all')
+    let covered = 0
+    for (let clicks = 0; clicks < 500; clicks++) {
+      const count = shownCount(pager, total)
+      expect(count).toBeGreaterThan(0)
+      expect(count).toBeLessThanOrEqual(PAGE_MAX)
+      // Новая страница начинается ровно там, где закончилась предыдущая: пропусков и повторов нет.
+      if (pager.offset > 0) expect(pager.offset).toBe(covered)
+      const end = pager.offset + count
+      expect(end).toBeGreaterThan(covered)
+      covered = end
+      if (!hasMore(pager, total)) {
+        expect(more(pager, total)).toBe(pager)
+        break
+      }
+      pager = more(pager, total)
+    }
+    expect(covered).toBe(total)
+    expect(hasMore(pager, total)).toBe(false)
   })
 
-  it('регресс: возврат к прежнему фильтру сбрасывает счётчик и потолок автоподгрузки до 300', () => {
+  it('не выходит за конец небольшой выборки', () => {
+    const short = initialPager('f')
+    expect(shownCount(short, 5)).toBe(5)
+    expect(hasMore(short, 5)).toBe(false)
+    expect(more(short, 5)).toBe(short)
+
+    let twenty = initialPager('f')
+    twenty = more(twenty, 20)
+    expect(shownCount(twenty, 20)).toBe(20)
+    expect(hasMore(twenty, 20)).toBe(false)
+    expect(more(twenty, 20)).toBe(twenty)
+
+    // 100 слов: 12 → 24 → 36 → 48 → 60, затем страница 61–100 (40 карточек).
+    let hundred = initialPager('f')
+    for (let i = 0; i < 4; i++) hundred = more(hundred, 100)
+    expect(shownCount(hundred, 100)).toBe(60)
+    hundred = more(hundred, 100)
+    expect(hundred.offset).toBe(60)
+    expect(shownCount(hundred, 100)).toBe(40)
+    expect(hasMore(hundred, 100)).toBe(false)
+  })
+
+  it('смена фильтра сбрасывает страницу и счётчик, включая возврат к прежнему ключу', () => {
     const total = 2700
-    const a = 'a|all|all|'
-    const b = 'b|all|all|'
-    // Фильтр a: кнопка «Показать ещё» и автоподгрузка уводят счётчик к 1020, как в жалобе.
-    let held = autoAll(initialPager(a), total).pager
-    held = autoAll(manualMore(held, total), total).pager
-    held = autoAll(manualMore(held, total), total).pager
-    expect(shownCount(held, total)).toBe(1020)
-    expect(held.autoMax).toBe(1020)
-
-    // Смена фильтра и возврат к прежнему ключу: первая порция и потолок автоподгрузки 300.
-    held = pagerFor(held, b)
-    held = pagerFor(held, a)
-    expect(held).toEqual(initialPager(a))
-    expect(shownCount(held, total)).toBe(60)
-    expect(held.autoMax).toBe(AUTO_LIMIT)
-
-    // Без нового нажатия «Показать ещё» автоподгрузка останавливается на 300.
-    const after = autoAll(held, total)
-    expect(after.steps).toEqual([120, 180, 240, 300])
-    expect(shownCount(after.pager, total)).toBe(300)
-    expect(canAutoLoad(after.pager, total)).toBe(false)
+    let held = initialPager('a|all|all|')
+    for (let i = 0; i < 5; i++) held = more(held, total)
+    expect(held.offset + shownCount(held, total)).toBe(120)
+    held = pagerFor(held, 'b|all|all|')
+    expect(held).toEqual(initialPager('b|all|all|'))
+    held = pagerFor(held, 'a|all|all|')
+    expect(held).toEqual(initialPager('a|all|all|'))
+    expect(shownCount(held, total)).toBe(12)
   })
 })

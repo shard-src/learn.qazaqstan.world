@@ -66,7 +66,7 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
           {prev ? (
             <Link
               to={'/grammar/' + prev.section.id}
-              className="clay flex min-w-0 items-center gap-3 p-4 transition-colors hover:border-primary/40 sm:max-w-[48%]"
+              className="clay flex min-h-touch min-w-0 items-center gap-3 p-4 transition-colors hover:border-primary/40 sm:max-w-[48%]"
             >
               <ArrowLeft className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0">
@@ -80,7 +80,7 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
           {next ? (
             <Link
               to={'/grammar/' + next.section.id}
-              className="clay flex min-w-0 items-center gap-3 p-4 transition-colors hover:border-primary/40 sm:ml-auto sm:max-w-[48%] sm:text-right"
+              className="clay flex min-h-touch min-w-0 items-center gap-3 p-4 transition-colors hover:border-primary/40 sm:ml-auto sm:max-w-[48%] sm:text-right"
             >
               <span className="min-w-0 sm:ml-auto">
                 <span className="block text-caption text-muted-foreground">{t('grammar.nextLabel')}</span>

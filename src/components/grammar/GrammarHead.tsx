@@ -46,7 +46,10 @@ export function GrammarHead({ section, number, categories, to, heading = false }
     <div className="flex flex-col gap-3">
       {to ? (
         // Ссылка растянута на всю карточку: в раздел можно попасть кликом в любое её место.
-        <Link to={to} className="flex items-start gap-3 rounded-md after:absolute after:inset-0 after:content-['']">
+        <Link
+          to={to}
+          className="flex min-h-touch items-start gap-3 rounded-md after:absolute after:inset-0 after:content-['']"
+        >
           {body}
         </Link>
       ) : (

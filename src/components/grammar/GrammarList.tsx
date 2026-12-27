@@ -61,7 +61,7 @@ export function GrammarList({
                 aria-pressed={level === id}
                 onClick={() => onLevelChange(id)}
                 className={cn(
-                  'min-h-8 rounded-full border px-2.5 py-1 text-caption font-medium',
+                  'inline-flex min-h-8 min-w-touch items-center justify-center rounded-full border px-2.5 py-1 text-caption font-medium',
                   level === id ? 'border-primary bg-accent text-accent-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -83,9 +83,13 @@ export function GrammarList({
       </section>
 
       {sections.length === 0 ? (
-        <div className="clay flex flex-col items-start gap-3 p-6">
-          <p className="text-muted-foreground">{t('grammar.empty')}</p>
-          <Button variant="outline" size="sm" onClick={onReset}>
+        <div className="clay flex flex-col items-start gap-4 p-6">
+          <div>
+            <h2 className="text-heading">{t('grammar.empty')}</h2>
+            <p className="mt-1 text-muted-foreground">{t('grammar.emptyHint')}</p>
+          </div>
+          <Button onClick={onReset}>
+            <RotateCcw className="size-4" aria-hidden="true" />
             {t('grammar.resetFilter')}
           </Button>
         </div>
