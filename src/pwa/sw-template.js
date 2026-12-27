@@ -2,8 +2,6 @@
 // константы SW_VERSION, PRECACHE, WARM и функции ядра уже определены выше.
 
 const SHELL_CACHE = shellCacheName(SW_VERSION)
-const NAV_TIMEOUT_MS = 2000
-const DATA_TIMEOUT_MS = 3000
 
 /** Абсолютный URL файла относительно области действия service worker (base: './' работает и в подпапке). */
 function scopedUrl(path) {
@@ -30,6 +28,25 @@ async function cacheResponse(cacheName, url, response, kind) {
   }
 }
 
+// При обновлении версии seo.css мог остаться в старом кэше оболочки: переносим его
+// в текущий кэш, чтобы ранее посещённые SEO-страницы открывались офлайн со стилями.
+async function carryOverSeoCss(obsoleteShells) {
+  const seoUrl = scopedUrl(SEO_CSS_FILE)
+  const current = await caches.open(SHELL_CACHE)
+  if (await current.match(seoUrl)) return
+  for (const name of obsoleteShells) {
+    try {
+      const old = await caches.open(name)
+      const cached = await old.match(seoUrl)
+      if (!cached) continue
+      await cacheResponse(SHELL_CACHE, seoUrl, cached, 'shell')
+      return
+    } catch {
+      // повреждённый старый кэш не должен мешать активации
+    }
+  }
+}
+
 // Установка: только precache оболочки. skipWaiting() здесь не вызывается —
 // новая версия ждёт, пока пользователь нажмёт «Обновить».
 self.addEventListener('install', (event) => {
@@ -48,6 +65,7 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const names = await caches.keys()
       const obsolete = selectCachesToDelete(names, SHELL_CACHE)
+      await carryOverSeoCss(obsolete)
       await Promise.all(obsolete.map((name) => caches.delete(name)))
       await self.clients.claim()
       await warmData()
@@ -90,6 +108,8 @@ async function warmData() {
 }
 
 function fetchWithTimeout(request, timeoutMs) {
+  // 0 — без таймаута service worker: запрос живёт, пока его не отменит клиент.
+  if (!timeoutMs) return fetch(request)
   return new Promise((resolve, reject) => {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -106,14 +126,22 @@ function fetchWithTimeout(request, timeoutMs) {
   })
 }
 
-// Навигация: сеть с коротким таймаутом, затем кэш страницы, затем index.html для оболочки
-// или редирект на корень для вложенного адреса (иначе относительные assets/ не найдутся).
+// Навигация: сеть с таймаутом (коротким, если есть копия в кэше), затем кэш страницы, затем
+// index.html для оболочки или редирект на корень для вложенного адреса (иначе относительные
+// assets/ не найдутся). Непосещённый адрес ждёт сеть дольше, чтобы медленный, но живой сервер
+// успел ответить; офлайн (мгновенный отказ) сразу уходит в фолбэк.
 async function handleNavigation(request) {
   const scope = self.registration.scope
   const appShell = isAppShellUrl(request.url, scope)
+  const pages = await caches.open(PAGES_CACHE)
+  const page = await pages.match(request.url, { ignoreSearch: true })
+  const shell = await caches.open(SHELL_CACHE)
+  const direct = await shell.match(request.url, { ignoreSearch: true })
+  const index = await shell.match(scopedUrl('index.html'))
+  const hasCopy = Boolean(page || direct || (appShell && index))
   let response = null
   try {
-    response = await fetchWithTimeout(request, NAV_TIMEOUT_MS)
+    response = await fetchWithTimeout(request, navigationFetchTimeout(hasCopy))
   } catch {
     response = null
   }
@@ -123,26 +151,29 @@ async function handleNavigation(request) {
     return response
   }
   // Офлайн, таймаут или 5xx сервера — отвечаем из кэша.
-  const pages = await caches.open(PAGES_CACHE)
-  const page = await pages.match(request.url, { ignoreSearch: true })
   if (page) return page
-  const shell = await caches.open(SHELL_CACHE)
-  const direct = await shell.match(request.url, { ignoreSearch: true })
   if (direct) return direct
-  const index = await shell.match(scopedUrl('index.html'))
   const action = offlineNavigationAction(request.url, scope, Boolean(index))
   if (action === 'index') return index
   if (action === 'redirect') return Response.redirect(scope, 302)
   return Response.error()
 }
 
-// Данные: свежий ответ из сети с коротким таймаутом (он же обновляет кэш), при её отсутствии —
-// из кэша данных, а для data/course.json — из precache оболочки.
+// Данные: network-first с таймаутом 3 с, только когда есть копия в кэше (DATA_CACHE, затем
+// SHELL_CACHE); без копии запрос не обрываем — его отменит клиентский таймаут 15 с. Ошибка сети,
+// таймаут или 5xx — отдаём копию.
 async function handleData(request) {
   const url = request.url
+  const data = await caches.open(DATA_CACHE)
+  const hit = await data.match(url, { ignoreSearch: true })
+  let fallback = null
+  if (!hit) {
+    const shell = await caches.open(SHELL_CACHE)
+    fallback = await shell.match(url, { ignoreSearch: true })
+  }
   let response = null
   try {
-    response = await fetchWithTimeout(request, DATA_TIMEOUT_MS)
+    response = await fetchWithTimeout(request, dataFetchTimeout(Boolean(hit || fallback)))
   } catch {
     response = null
   }
@@ -152,11 +183,7 @@ async function handleData(request) {
   }
   // 4xx (кроме таймаута и обрыва) отдаём как есть, 5xx и обрыв — повод взять кэш.
   if (response && response.status < 500) return response
-  const data = await caches.open(DATA_CACHE)
-  const hit = await data.match(url, { ignoreSearch: true })
   if (hit) return hit
-  const shell = await caches.open(SHELL_CACHE)
-  const fallback = await shell.match(url, { ignoreSearch: true })
   if (fallback) return fallback
   if (response) return response
   return Response.error()

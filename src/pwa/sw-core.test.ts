@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   DATA_CACHE,
+  DATA_TIMEOUT_MS,
+  NAV_TIMEOUT_MS,
+  NAV_TIMEOUT_UNVISITED_MS,
   PAGES_CACHE,
   SEO_CSS_FILE,
   buildServiceWorkerScript,
   classifyRequest,
+  dataFetchTimeout,
   dataResponseKind,
   isAppShellUrl,
   isSkipWaitingMessage,
+  navigationFetchTimeout,
   offlineNavigationAction,
   planCacheLists,
   selectCachesToDelete,
@@ -269,6 +274,30 @@ describe('offlineNavigationAction: фолбэк навигации без сет
     expect(offlineNavigationAction('https://learn.example/sub/unknown/deep/path/', scope, true)).toBe('redirect')
     expect(offlineNavigationAction('https://learn.example/sub/en/grammar/intro/', scope, true)).toBe('redirect')
     expect(offlineNavigationAction('https://learn.example/sub/dative.html', scope, true)).toBe('redirect')
+  })
+})
+
+describe('таймауты сети service worker: зависят от наличия копии в кэше', () => {
+  it('data/**: с копией в кэше — короткий таймаут 3 с', () => {
+    expect(DATA_TIMEOUT_MS).toBe(3000)
+    expect(dataFetchTimeout(true)).toBe(3000)
+    expect(dataFetchTimeout(true)).toBe(DATA_TIMEOUT_MS)
+  })
+
+  it('data/**: без копии в кэше — без таймаута service worker (0), запрос отменит клиент', () => {
+    expect(dataFetchTimeout(false)).toBe(0)
+  })
+
+  it('навигация: с точной копией в кэшах — короткий таймаут 2 с', () => {
+    expect(NAV_TIMEOUT_MS).toBe(2000)
+    expect(navigationFetchTimeout(true)).toBe(2000)
+    expect(navigationFetchTimeout(true)).toBe(NAV_TIMEOUT_MS)
+  })
+
+  it('навигация: без копии (непосещённая SEO-страница) — ждём сеть дольше 8 с, затем фолбэк', () => {
+    expect(NAV_TIMEOUT_UNVISITED_MS).toBe(8000)
+    expect(navigationFetchTimeout(false)).toBe(NAV_TIMEOUT_UNVISITED_MS)
+    expect(navigationFetchTimeout(false)).toBeGreaterThan(navigationFetchTimeout(true))
   })
 })
 

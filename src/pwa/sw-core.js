@@ -17,6 +17,13 @@ export const COURSE_FILE = 'data/course.json'
 /** Общий CSS статических SEO-страниц (создаётся scripts/build-seo.mjs после vite build). */
 export const SEO_CSS_FILE = 'seo.css'
 
+/** Таймауты ожидания сети service worker (мс), когда в кэше уже есть копия. */
+export const NAV_TIMEOUT_MS = 2000
+export const DATA_TIMEOUT_MS = 3000
+
+/** Таймаут навигации на адрес без копии в кэше (непосещённая SEO-страница): ждём сеть дольше. */
+export const NAV_TIMEOUT_UNVISITED_MS = 8000
+
 /**
  * Файлы оболочки из корня сайта. Перечислены по именам, чтобы не задеть
  * 404.html, og-image.png, robots.txt, sitemap.xml, sw.js, seo.css и SEO-страницы.
@@ -193,6 +200,29 @@ export function isAppShellUrl(url, scope) {
 export function offlineNavigationAction(url, scope, indexCached) {
   if (isAppShellUrl(url, scope)) return indexCached ? 'index' : 'error'
   return 'redirect'
+}
+
+/**
+ * Таймаут network-first для data/**: копия в кэше (DATA_CACHE или SHELL_CACHE) есть —
+ * 3 с, и при таймауте отдаётся кэш; копии нет — 0 (service worker не обрывает запрос:
+ * его отменяет клиентский таймаут 15 с, иначе медленная сеть давала бы ложную ошибку).
+ * @param {boolean} hasCache
+ * @returns {number} миллисекунды или 0 — без таймаута
+ */
+export function dataFetchTimeout(hasCache) {
+  return hasCache ? DATA_TIMEOUT_MS : 0
+}
+
+/**
+ * Таймаут онлайн-навигации: точная копия в кэшах (оболочка или посещённая страница) есть —
+ * 2 с, и при таймауте отдаётся копия; копии нет (непосещённая SEO-страница) — 8 с, чтобы
+ * медленный, но живой сервер успел ответить до редиректа на корень области. Мгновенный
+ * отказ сети (офлайн) по-прежнему сразу уходит в фолбэк.
+ * @param {boolean} hasCache
+ * @returns {number}
+ */
+export function navigationFetchTimeout(hasCache) {
+  return hasCache ? NAV_TIMEOUT_MS : NAV_TIMEOUT_UNVISITED_MS
 }
 
 /**
