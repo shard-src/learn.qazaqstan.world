@@ -33,7 +33,9 @@ describe('прогресс: прогрессивная подача раздел
       expect(src).toContain(`id="${id}"`)
     }
     expect(links).not.toContain('progress-settings-title')
-    expect(links).toContain('progress-data-title')
+    expect(links).toContain('progress-storage-title')
+    // Якоря не должны попадать под перехват старых адресов #progress-settings* и #progress-data* в App.tsx.
+    expect(links.filter((id) => id.startsWith('progress-data') || id.startsWith('progress-settings'))).toEqual([])
   })
 
   it('у нового пользователя вместо пустых разделов одна короткая карточка', () => {
@@ -51,7 +53,7 @@ describe('прогресс: «Настройки» в шапке и секция
   })
 
   it('секция называется «Данные», а её кнопка — «Открыть настройки»', () => {
-    const start = flatSrc.indexOf('aria-labelledby="progress-data-title"')
+    const start = flatSrc.indexOf('aria-labelledby="progress-storage-title"')
     const section = flatSrc.slice(start)
     expect(start).toBeGreaterThanOrEqual(0)
     expect(section).toContain("t('progress.data.section')")

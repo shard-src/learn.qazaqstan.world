@@ -74,7 +74,7 @@ const SECTION_LINKS: readonly { id: string; labelKey: string; section?: DataSect
   { id: 'progress-words-title', labelKey: 'progress.words.title', section: 'words' },
   { id: 'progress-lessons-title', labelKey: 'progress.sections.lessons', section: 'lessons' },
   { id: 'progress-results-title', labelKey: 'progress.results.title', section: 'results' },
-  { id: 'progress-data-title', labelKey: 'progress.data.section' },
+  { id: 'progress-storage-title', labelKey: 'progress.data.section' },
 ]
 
 interface NextStepProps {
@@ -841,8 +841,8 @@ export function ProgressPage() {
       ) : null}
 
       {/* 7. Данные: где хранится прогресс и как сделать резервную копию. Настройки — по кнопке в шапке. */}
-      <section aria-labelledby="progress-data-title" className="scroll-mt-20">
-        <h2 id="progress-data-title" className="text-title">
+      <section aria-labelledby="progress-storage-title" className="scroll-mt-20">
+        <h2 id="progress-storage-title" className="text-title">
           {t('progress.data.section')}
         </h2>
         <div className="clay mt-4 flex flex-wrap items-center gap-4 p-4 sm:p-6">
