@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AUDIO_CACHE,
   AUDIO_CACHE_LIMIT,
+  AUDIO_TIMEOUT_MS,
   DATA_CACHE,
   DATA_TIMEOUT_MS,
   NAV_TIMEOUT_MS,
@@ -15,6 +16,7 @@ import {
   dataResponseKind,
   isAppShellUrl,
   isSkipWaitingMessage,
+  manifestFetchTimeout,
   navigationFetchTimeout,
   offlineNavigationAction,
   pickNotificationClient,
@@ -447,6 +449,12 @@ describe('таймауты сети service worker: зависят от нали
     expect(NAV_TIMEOUT_UNVISITED_MS).toBe(8000)
     expect(navigationFetchTimeout(false)).toBe(NAV_TIMEOUT_UNVISITED_MS)
     expect(navigationFetchTimeout(false)).toBeGreaterThan(navigationFetchTimeout(true))
+  })
+
+  it('манифест озвучки: с копией в AUDIO_CACHE — таймаут 3 с, без копии — без таймаута (как data/**)', () => {
+    expect(AUDIO_TIMEOUT_MS).toBe(3000)
+    expect(manifestFetchTimeout(true)).toBe(AUDIO_TIMEOUT_MS)
+    expect(manifestFetchTimeout(false)).toBe(0)
   })
 })
 

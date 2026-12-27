@@ -56,9 +56,10 @@ export function SpeakButton({
   className?: string
 }) {
   const { t } = useI18n()
-  const voice = useKazakhVoice()
-  const clip = useAudioClip(wordId, kind)
   const { enabled } = useSoundPrefs()
+  const voice = useKazakhVoice()
+  // При выключенной озвучке манифест не запрашиваем: без wordId хук не запускает загрузку.
+  const clip = useAudioClip(enabled ? wordId : null, kind)
   if (!enabled || (!clip && !voice)) return null
   const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()

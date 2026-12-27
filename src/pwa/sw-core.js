@@ -30,6 +30,9 @@ export const SEO_CSS_FILE = 'seo.css'
 export const NAV_TIMEOUT_MS = 2000
 export const DATA_TIMEOUT_MS = 3000
 
+/** Таймаут сети для манифеста озвучки, когда его копия уже есть в AUDIO_CACHE. */
+export const AUDIO_TIMEOUT_MS = 3000
+
 /** Таймаут навигации на адрес без копии в кэше (непосещённая SEO-страница): ждём сеть дольше. */
 export const NAV_TIMEOUT_UNVISITED_MS = 8000
 
@@ -276,6 +279,17 @@ export function offlineNavigationAction(url, scope, indexCached) {
  */
 export function dataFetchTimeout(hasCache) {
   return hasCache ? DATA_TIMEOUT_MS : 0
+}
+
+/**
+ * Таймаут network-first для манифеста озвучки (audio/manifest.json): копия в AUDIO_CACHE
+ * есть — 3 с, и при таймауте отдаётся копия; копии нет — 0 (запрос не обрываем: его
+ * отменит клиент, а ответ успеет закэшироваться).
+ * @param {boolean} hasCache
+ * @returns {number} миллисекунды или 0 — без таймаута
+ */
+export function manifestFetchTimeout(hasCache) {
+  return hasCache ? AUDIO_TIMEOUT_MS : 0
 }
 
 /**

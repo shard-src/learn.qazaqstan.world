@@ -2,7 +2,7 @@ import { ArrowLeft, BookOpen, Check, ChevronDown, Flame, ListOrdered, Volume2, X
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
-import { hasAudioClips, loadAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
+import { hasAudioClips, waitForAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -173,9 +173,11 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     if (!spec) return null
     const dicts = dataClient.explainDictionaries(signal)
     const content = spec.catId === 'all' ? dataClient.allCategories(signal) : dataClient.category(spec.catId, signal)
-    // Манифест озвучки ждём вместе с данными (одна попытка на сессию, ошибка → null): от него
-    // зависит, будут ли задания «на слух» — клипы работают и без системного голоса.
-    const [d, c] = await Promise.all([dicts, content, loadAudioManifest()])
+    // Манифест озвучки ждём ограниченно (не дольше AUDIO_MANIFEST_WAIT_MS): медленная или
+    // зависшая сеть не задерживает старт занятия. Не успел — занятие начнётся без заданий
+    // «на слух», а загрузка продолжится и кнопки озвучки появятся, когда манифест придёт.
+    // При выключенной озвучке манифест не запрашивается вовсе.
+    const [d, c] = await Promise.all([dicts, content, waitForAudioManifest()])
     return { ...d, content: c }
   }, [spec?.kind, spec?.catId, spec?.lessonIndex, spec?.mode])
 

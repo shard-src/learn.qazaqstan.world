@@ -32,6 +32,14 @@ export interface AudioManifestState {
   settled: boolean
 }
 
+/**
+ * Сколько загрузчик занятия ждёт манифест, прежде чем начать занятие без заданий «на слух».
+ * Манифест — 267 КБ, поэтому медленная или зависшая сеть не должна задерживать старт:
+ * не больше 2 с, а с запасом — 0,9 с, чтобы первое задание появлялось в пределах ~1 с после
+ * готовности данных. Запрос не отменяется: кнопки озвучки появятся, когда манифест придёт.
+ */
+export const AUDIO_MANIFEST_WAIT_MS = 900
+
 /** Путь манифеста относительно базового URL приложения (base: './' работает и в подпапке). */
 export function audioManifestUrl(): string {
   return (import.meta.env.BASE_URL || '/') + 'audio/manifest.json'
@@ -112,13 +120,53 @@ function getManifestState(): AudioManifestState {
   return manifestState
 }
 
+/** Контейнер service worker, если браузер его поддерживает; иначе null. */
+function serviceWorkerContainer(): ServiceWorkerContainer | null {
+  try {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null
+    return navigator.serviceWorker || null
+  } catch {
+    return null
+  }
+}
+
+let manifestSwRefreshStarted = false
+
+/**
+ * Манифест загружен без контроллера service worker (первый визит): запрос прошёл мимо него
+ * и не попал в AUDIO_CACHE. Когда страница оказывается под управлением (controllerchange),
+ * один раз повторяем запрос — handleAudio положит манифест в кэш, и офлайн-перезагрузка
+ * покажет кнопки озвучки. Результат повтора не разбираем: манифест уже загружен.
+ */
+function refreshManifestThroughServiceWorker(container: ServiceWorkerContainer): void {
+  const refresh = () => {
+    if (manifestSwRefreshStarted) return
+    manifestSwRefreshStarted = true
+    try {
+      void fetch(audioManifestUrl()).catch(() => {})
+    } catch {
+      // сеть недоступна — манифест уже в памяти, повтор не критичен
+    }
+  }
+  // Контроллер появился, пока шёл запрос (controllerchange уже прошёл) — повторяем сразу.
+  if (container.controller) {
+    refresh()
+    return
+  }
+  container.addEventListener('controllerchange', refresh, { once: true })
+}
+
 /**
  * Загружает манифест один раз за сессию (без повторов): сеть, 404, неверный JSON или форма —
- * null, приложение продолжает работать со звуком браузера.
+ * null, приложение продолжает работать со звуком браузера. При выключенной озвучке манифест
+ * не запрашивается вовсе (включение звука запустит загрузку при следующем обращении).
  */
 export function loadAudioManifest(): Promise<AudioManifest | null> {
   if (manifestRequest) return manifestRequest
+  if (!readSoundEnabled()) return Promise.resolve(null)
   manifestRequest = (async () => {
+    const container = serviceWorkerContainer()
+    const controlledAtStart = Boolean(container && container.controller)
     let parsed: AudioManifest | null = null
     try {
       const response = await fetch(audioManifestUrl())
@@ -128,9 +176,35 @@ export function loadAudioManifest(): Promise<AudioManifest | null> {
     }
     manifestState = { manifest: parsed, settled: true }
     emitManifest()
+    if (parsed && container && !controlledAtStart) refreshManifestThroughServiceWorker(container)
     return parsed
   })()
   return manifestRequest
+}
+
+/**
+ * Ограниченное ожидание манифеста для загрузчика занятия: не дольше timeoutMs (по умолчанию
+ * AUDIO_MANIFEST_WAIT_MS). Не успел — null, но запрос не отменяется и синглтон не запоминает
+ * null из-за таймаута: когда манифест придёт, состояние обновится и кнопки озвучки появятся.
+ * При выключенной озвучке манифест не запрашивается вовсе.
+ */
+export function waitForAudioManifest(timeoutMs: number = AUDIO_MANIFEST_WAIT_MS): Promise<AudioManifest | null> {
+  if (!readSoundEnabled()) return Promise.resolve(null)
+  const request = loadAudioManifest()
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (value: AudioManifest | null) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(value)
+    }
+    const timer = setTimeout(() => finish(null), timeoutMs)
+    request.then(
+      (value) => finish(value),
+      () => finish(null),
+    )
+  })
 }
 
 /** Текущее состояние манифеста (для тестов и хуков). */

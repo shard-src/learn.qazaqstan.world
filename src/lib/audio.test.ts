@@ -327,3 +327,171 @@ describe('audio: общий плеер', () => {
     expect(() => playAudioClip('audio/animals/b0dc8829a7.mp3')).not.toThrow()
   })
 })
+
+/** Заглушка ServiceWorkerContainer: слушатели и ручной вызов controllerchange. */
+function fakeServiceWorker(controller: unknown = null) {
+  const listeners: Record<string, Array<() => void>> = {}
+  const container = {
+    controller,
+    addEventListener: (type: string, fn: () => void) => {
+      ;(listeners[type] ??= []).push(fn)
+    },
+    removeEventListener: (type: string, fn: () => void) => {
+      listeners[type] = (listeners[type] ?? []).filter((item) => item !== fn)
+    },
+  }
+  return {
+    container,
+    fire: (type: string) => {
+      for (const fn of [...(listeners[type] ?? [])]) fn()
+    },
+  }
+}
+
+describe('audio: загрузчик занятия не ждёт манифест дольше порога (фейковые таймеры)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('порог ожидания — именованная константа не больше 2000 мс', async () => {
+    const { AUDIO_MANIFEST_WAIT_MS } = await freshAudio()
+    expect(AUDIO_MANIFEST_WAIT_MS).toBeGreaterThan(0)
+    expect(AUDIO_MANIFEST_WAIT_MS).toBeLessThanOrEqual(2000)
+  })
+
+  it('задержка дольше порога: загрузчик завершается без манифеста, синглтон резолвится позже и клипы появляются', async () => {
+    vi.useFakeTimers()
+    const audio = await freshAudio()
+    let resolveFetch: (value: unknown) => void = () => {}
+    const fetchMock = stubFetch(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+    let waited: unknown = 'pending'
+    const waiting = audio.waitForAudioManifest().then((value) => {
+      waited = value
+      return value
+    })
+    await vi.advanceTimersByTimeAsync(audio.AUDIO_MANIFEST_WAIT_MS - 1)
+    expect(waited).toBe('pending')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await waiting).toBeNull()
+    // Таймаут — не ошибка: состояние не «settled», клипов пока нет, «на слух» не появится.
+    expect(audio.getAudioManifestState()).toEqual({ manifest: null, settled: false })
+    expect(audio.hasAudioClips(audio.getAudioManifestState().manifest)).toBe(false)
+    expect(audio.clipUrl('animals:акула', 'w')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    // Запрос не отменён: манифест приходит позже, синглтон не запомнил null из-за таймаута.
+    resolveFetch({ ok: true, status: 200, json: async () => VALID })
+    const manifest = await audio.loadAudioManifest()
+    expect(manifest?.version).toBe(1)
+    expect(audio.getAudioManifestState().settled).toBe(true)
+    expect(audio.hasAudioClips(audio.getAudioManifestState().manifest)).toBe(true)
+    expect(audio.clipUrl('animals:акула', 'w')).toMatch(/audio\/animals\/b0dc8829a7\.mp3$/)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('зависший манифест: загрузчик завершается по порогу, запрос остаётся один', async () => {
+    vi.useFakeTimers()
+    const audio = await freshAudio()
+    const fetchMock = stubFetch(() => new Promise(() => {}))
+    const waiting = audio.waitForAudioManifest()
+    await vi.advanceTimersByTimeAsync(audio.AUDIO_MANIFEST_WAIT_MS)
+    expect(await waiting).toBeNull()
+    // Повторное ожидание использует тот же зависший запрос, второй не создаётся.
+    const again = audio.waitForAudioManifest()
+    await vi.advanceTimersByTimeAsync(audio.AUDIO_MANIFEST_WAIT_MS)
+    expect(await again).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('манифест пришёл раньше порога: ожидание возвращает его сразу', async () => {
+    vi.useFakeTimers()
+    const { waitForAudioManifest } = await freshAudio()
+    stubFetch(async () => ({ ok: true, status: 200, json: async () => VALID }))
+    const manifest = await waitForAudioManifest()
+    expect(manifest?.version).toBe(1)
+  })
+
+  it('звук выключен: манифест не запрашивается ни ожиданием, ни синглтоном; после включения — загружается', async () => {
+    const storage = memoryStorage({ [SOUND_KEY]: '0' })
+    vi.stubGlobal('localStorage', storage)
+    const audio = await freshAudio()
+    const fetchMock = stubFetch(async () => ({ ok: true, status: 200, json: async () => VALID }))
+    expect(await audio.waitForAudioManifest()).toBeNull()
+    expect(await audio.loadAudioManifest()).toBeNull()
+    expect(audio.getAudioManifestState()).toEqual({ manifest: null, settled: false })
+    expect(fetchMock).not.toHaveBeenCalled()
+    storage.setItem(SOUND_KEY, '1')
+    const manifest = await audio.loadAudioManifest()
+    expect(manifest?.version).toBe(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('audio: первый визит без контроллера SW — манифест кэшируется после controllerchange', () => {
+  it('успешный манифест без контроллера → при controllerchange один повтор запроса (через SW)', async () => {
+    const sw = fakeServiceWorker(null)
+    vi.stubGlobal('navigator', { serviceWorker: sw.container })
+    vi.stubGlobal('localStorage', memoryStorage())
+    const audio = await freshAudio()
+    const fetchMock = stubFetch(async () => ({ ok: true, status: 200, json: async () => VALID }))
+    const manifest = await audio.loadAudioManifest()
+    expect(manifest?.version).toBe(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // controllerchange пришёл после загрузки манифеста — один повторный запрос.
+    sw.fire('controllerchange')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    // Повторный controllerchange и повторные вызовы загрузки новых запросов не дают.
+    sw.fire('controllerchange')
+    await audio.loadAudioManifest()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('SW уже управлял страницей в момент загрузки — повтора нет', async () => {
+    const sw = fakeServiceWorker({})
+    vi.stubGlobal('navigator', { serviceWorker: sw.container })
+    vi.stubGlobal('localStorage', memoryStorage())
+    const audio = await freshAudio()
+    const fetchMock = stubFetch(async () => ({ ok: true, status: 200, json: async () => VALID }))
+    await audio.loadAudioManifest()
+    sw.fire('controllerchange')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('манифест 404 — один запрос на сеанс страницы, controllerchange его не повторяет', async () => {
+    const sw = fakeServiceWorker(null)
+    vi.stubGlobal('navigator', { serviceWorker: sw.container })
+    vi.stubGlobal('localStorage', memoryStorage())
+    const audio = await freshAudio()
+    const fetchMock = stubFetch(async () => ({ ok: false, status: 404, json: async () => ({}) }))
+    expect(await audio.loadAudioManifest()).toBeNull()
+    sw.fire('controllerchange')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('контроллер появился, пока шёл запрос: повтор выполняется сразу, без controllerchange', async () => {
+    const sw = fakeServiceWorker(null)
+    vi.stubGlobal('navigator', { serviceWorker: sw.container })
+    vi.stubGlobal('localStorage', memoryStorage())
+    const audio = await freshAudio()
+    let resolveFetch: (value: unknown) => void = () => {}
+    const fetchMock = stubFetch(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+    const loading = audio.loadAudioManifest()
+    // Страница получила контроллер, пока манифест ещё грузился.
+    sw.container.controller = {}
+    resolveFetch({ ok: true, status: 200, json: async () => VALID })
+    expect((await loading)?.version).toBe(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    sw.fire('controllerchange')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})

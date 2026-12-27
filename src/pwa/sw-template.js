@@ -292,8 +292,8 @@ async function cacheAudio(cache, url, response) {
   }
 }
 
-// Звук (audio/**): манифест — сначала сеть, при неудаче кэш (новый манифест подхватывается
-// онлайн, офлайн работает); клипы неизменяемы (имя — хеш текста) — сначала кэш.
+// Звук (audio/**): манифест — сначала сеть с таймаутом (при зависании — кэш; новый манифест
+// подхватывается онлайн, офлайн работает); клипы неизменяемы (имя — хеш текста) — сначала кэш.
 async function handleAudio(request) {
   const url = request.url
   const audio = await caches.open(AUDIO_CACHE)
@@ -310,9 +310,12 @@ async function handleAudio(request) {
       return Response.error()
     }
   }
+  // Манифест: сеть с таймаутом (3 с, если копия уже в кэше), затем копия из кэша — как в
+  // handleData: зависшая сеть не мешает отдать закэшированный манифест.
+  const hit = await audio.match(url, { ignoreSearch: true })
   let response = null
   try {
-    response = await fetch(request)
+    response = await fetchWithTimeout(request, manifestFetchTimeout(Boolean(hit)))
   } catch {
     response = null
   }
@@ -320,7 +323,6 @@ async function handleAudio(request) {
     await cacheAudio(audio, url, response)
     return response
   }
-  const hit = await audio.match(url, { ignoreSearch: true })
   if (hit) return hit
   return response || Response.error()
 }

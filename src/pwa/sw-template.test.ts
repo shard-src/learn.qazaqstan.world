@@ -2,8 +2,36 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
-import { describe, expect, it } from 'vitest'
-import { AUDIO_CACHE, AUDIO_CACHE_LIMIT, PAGES_CACHE, buildServiceWorkerScript, shellCacheName } from './sw-core.js'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  AUDIO_CACHE,
+  AUDIO_CACHE_LIMIT,
+  AUDIO_TIMEOUT_MS,
+  PAGES_CACHE,
+  buildServiceWorkerScript,
+  shellCacheName,
+} from './sw-core.js'
+
+// Настоящие таймеры для страховки тестов: сами тесты с таймаутом SW работают на фейковых.
+const realSetTimeout = setTimeout
+const realClearTimeout = clearTimeout
+
+/** Страховка от зависания теста: отклоняет ожидание через ms реального времени. */
+function withRealDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = realSetTimeout(() => reject(new Error(label)), ms)
+    promise.then(
+      (value) => {
+        realClearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        realClearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+}
 
 const SCOPE = 'https://learn.example/sub/'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -178,10 +206,24 @@ function createSw(options: SwHarnessOptions = {}) {
   const core = readFileSync(path.join(HERE, 'sw-core.js'), 'utf8')
   const template = readFileSync(path.join(HERE, 'sw-template.js'), 'utf8')
   const script = buildServiceWorkerScript({ version, precache, warm, core, template, seo: options.seo ?? '' })
+  // fetch с поддержкой AbortSignal: fetchWithTimeout обрывает зависший запрос по signal.
+  const fetchWithSignal = (input: string | FakeRequest, init?: { signal?: AbortSignal }) => {
+    const url = typeof input === 'string' ? input : input.url
+    const signal = init && init.signal
+    if (!signal) return fetchUrl(url)
+    return new Promise<FakeResponse>((resolve, reject) => {
+      if (signal.aborted) {
+        reject(new Error('Aborted'))
+        return
+      }
+      signal.addEventListener('abort', () => reject(new Error('Aborted')))
+      fetchUrl(url).then(resolve, reject)
+    })
+  }
   const context = vm.createContext({
     self,
     caches,
-    fetch: (input: string | FakeRequest) => fetchUrl(typeof input === 'string' ? input : input.url),
+    fetch: fetchWithSignal,
     Request: FakeRequest,
     Response: FakeResponse,
     URL,
@@ -397,6 +439,55 @@ describe('шаблон service worker: кэш аудио', () => {
     const offline = await sw.fetchAsset(manifestUrl)
     expect(offline.status).toBe(200)
     expect(offline.body).toBe(body)
+  })
+
+  it('манифест: зависшая сеть при копии в кэше — через таймаут отдаётся копия из кэша', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const sw = createSw({ precache: ['index.html'] })
+      await sw.install()
+      const cached = '{"version":1,"words":{"animals:акула":{"w":"b0dc8829a7.mp3","e":"d7cb8fcf04.mp3"}}}'
+      const store = new Map<string, FakeResponse>()
+      sw.cacheMap.set(AUDIO_CACHE, store)
+      store.set(manifestUrl, new FakeResponse(cached, { status: 200, contentType: 'application/json' }))
+      // Сеть «висит»: запрос не отвечает и не отклоняется.
+      sw.setFetch(() => new Promise<FakeResponse>(() => {}))
+      let settled = false
+      const pending = sw.fetchAsset(manifestUrl).then((response) => {
+        settled = true
+        return response
+      })
+      await vi.advanceTimersByTimeAsync(AUDIO_TIMEOUT_MS - 1)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      const response = await withRealDeadline(pending, 1000, 'манифест завис: таймаут сети не сработал')
+      expect(response.status).toBe(200)
+      expect(response.body).toBe(cached)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('манифест: без копии в кэше запрос не обрывается таймаутом (как data/**)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const sw = createSw({ precache: ['index.html'] })
+      await sw.install()
+      let calls = 0
+      sw.setFetch(() => {
+        calls += 1
+        return new Promise<FakeResponse>(() => {})
+      })
+      let settled = false
+      void sw.fetchAsset(manifestUrl).then(() => {
+        settled = true
+      })
+      await vi.advanceTimersByTimeAsync(AUDIO_TIMEOUT_MS * 3)
+      expect(settled).toBe(false)
+      expect(calls).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('клип .mp3: сначала кэш, повторный запрос офлайн отдаётся без сети', async () => {
