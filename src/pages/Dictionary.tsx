@@ -4,6 +4,7 @@ import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
+import { DictLiveStatus } from '@/components/dict/DictLiveStatus'
 import { WordItem } from '@/components/dict/WordItem'
 import {
   autoMore,
@@ -85,6 +86,8 @@ export function DictionaryPage() {
   // Сторож внизу списка: сам подгружает порцию с запасом 600 px, пока не достигнут потолок.
   // Кнопка «Показать ещё» остаётся запасным путём и для клавиатуры.
   const sentinelRef = useRef<HTMLDivElement | null>(null)
+  // Кнопка «Показать ещё»: к ней ведёт ссылка-переход над списком.
+  const moreRef = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
     if (!canMore) return
     const node = sentinelRef.current
@@ -142,6 +145,9 @@ export function DictionaryPage() {
         <h1 className="text-title">{t('dict.title')}</h1>
         <p className="mt-1 text-muted-foreground">{t('dict.lead', { n: totalWords })}</p>
       </header>
+
+      {/* Одно объявление счётчика на серию изменений: видимые счётчики ниже обновляются мгновенно и не объявляются. */}
+      {!loading && !error ? <DictLiveStatus shown={shown} total={total} /> : null}
 
       <section aria-label={t('dict.filters')} className="clay flex flex-col gap-4 p-4 sm:p-6">
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_15rem_13rem]">
@@ -224,7 +230,7 @@ export function DictionaryPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p aria-live="polite" className="num text-caption text-muted-foreground">
+          <p className="num text-caption text-muted-foreground">
             {!loading && !error ? plural(total, 'dict.found') : null}
           </p>
           <Button variant="ghost" size="sm" onClick={resetFilters} disabled={!hasActiveFilters}>
@@ -294,6 +300,16 @@ export function DictionaryPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
+          {/* Переход к «Показать ещё»: виден при фокусе, в обычном потоке не занимает места и не дублирует кнопку. */}
+          {shown < total ? (
+            <button
+              type="button"
+              className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-input focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium"
+              onClick={() => moreRef.current?.focus()}
+            >
+              {t('dict.skipToMore')}
+            </button>
+          ) : null}
           <ul aria-label={t('dict.listLabel')} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {visible.map((word) => (
               <WordItem
@@ -310,11 +326,12 @@ export function DictionaryPage() {
           <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
 
           <div className="flex flex-wrap items-center gap-4">
-            <p aria-live="polite" aria-atomic="true" className="num text-caption text-muted-foreground">
+            <p className="num text-caption text-muted-foreground">
               {t('dict.shown', { shown, total })}
             </p>
             {shown < total ? (
               <Button
+                ref={moreRef}
                 variant="outline"
                 onClick={() => setPagerState((prev) => manualMore(pagerFor(prev, filterKey), total))}
               >
