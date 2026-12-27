@@ -56,10 +56,13 @@ function Boot({ children }: { children: React.ReactNode }) {
   return (
     <I18nProvider lang={state.lang}>
       <SaveStatusBanner />
-      <PwaBanner />
-      <DataProvider fallback={(status, retry) => <BootScreen status={status} onRetry={retry} />}>
-        {children}
-      </DataProvider>
+      <RouterProvider>
+        {/* PwaBanner должен быть внутри RouterProvider: он скрывает установку на #/settings. */}
+        <PwaBanner />
+        <DataProvider fallback={(status, retry) => <BootScreen status={status} onRetry={retry} />}>
+          {children}
+        </DataProvider>
+      </RouterProvider>
     </I18nProvider>
   )
 }
@@ -76,9 +79,7 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <StoreProvider>
         <Boot>
-          <RouterProvider>
-            <App />
-          </RouterProvider>
+          <App />
         </Boot>
       </StoreProvider>
     </ErrorBoundary>
