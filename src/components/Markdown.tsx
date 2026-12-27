@@ -1,6 +1,7 @@
 import type { Marked, Tokens } from 'marked'
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '@/app/i18n'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -66,13 +67,17 @@ export function Markdown({ text, className }: { text: string; className?: string
   const { t } = useI18n()
   const [ready, setReady] = useState(() => parser !== null)
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (parser) return
     let alive = true
+    // loadParser() резолвится сразу, если парсер уже загружен другим экземпляром,
+    // поэтому гонка «загрузился между рендером и эффектом» не оставляет компонент в скелетоне.
     loadParser().then(
       () => {
-        if (alive) setReady(true)
+        if (!alive) return
+        setFailed(false)
+        setReady(true)
       },
       () => {
         if (alive) setFailed(true)
@@ -81,7 +86,7 @@ export function Markdown({ text, className }: { text: string; className?: string
     return () => {
       alive = false
     }
-  }, [])
+  }, [attempt])
 
   const html = useMemo(() => (ready && !failed ? renderMarkdown(text) : ''), [ready, failed, text])
 
@@ -89,7 +94,20 @@ export function Markdown({ text, className }: { text: string; className?: string
     return (
       <div className={cn('prose', className)} aria-busy={!failed} role={failed ? undefined : 'status'}>
         {failed ? (
-          <p className="text-muted-foreground">{t('common.error')}</p>
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-muted-foreground">{t('common.error')}</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setFailed(false)
+                setAttempt((n) => n + 1)
+              }}
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
         ) : (
           <>
             <span className="sr-only">{t('common.loading')}</span>
