@@ -61,7 +61,7 @@ function LangSwitch() {
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
           className={cn(
-            'rounded-sm px-1.5 text-caption font-medium uppercase',
+            'rounded-sm px-1 text-caption font-medium uppercase sm:px-1.5 xl:px-1',
             lang === code ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -84,10 +84,10 @@ function Stats() {
   const freezeShort = freezeOk ? t('stats.freeze.short.available') : plural(freezeLeft, 'stats.freeze.short')
   const streakText = `${t('stats.streak')}: ${plural(streak, 'stats.days')}`
   return (
-    <div className="flex shrink-0 items-center gap-1">
+    <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 xl:gap-0.5">
       <Link
         to="/progress"
-        className="flex h-8 items-center gap-2 rounded-full border bg-card px-2 text-caption"
+        className="flex h-8 items-center gap-1.5 rounded-full border bg-card px-1.5 text-caption sm:gap-2 sm:px-2 xl:gap-1.5 xl:px-1.5"
         title={t('stats.goal')}
         aria-label={`${t('stats.goal')}: ${today} / ${state.goal}`}
       >
@@ -98,24 +98,34 @@ function Stats() {
       </Link>
       <Link
         to="/progress"
-        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2 text-caption min-[360px]:flex"
+        className="hidden h-8 items-center gap-1 rounded-full border bg-card px-1.5 text-caption min-[360px]:flex sm:gap-1.5 sm:px-2 xl:gap-1 xl:px-1.5"
         title={`${streakText} · ${freezeText}`}
         aria-label={`${streakText} · ${freezeText}`}
       >
         <Flame className="size-4 text-gold" aria-hidden="true" />
         <span className="num font-medium">{streak}</span>
-        <Snowflake
-          className={cn('size-4 shrink-0', freezeOk ? 'text-primary' : 'text-muted-foreground')}
+        {/* На узких экранах статус заморозки различается и формой значка: доступна — снежинка,
+            использована — перечёркнутая снежинка; текст статуса добавляется с 640 px. */}
+        <span
+          className="relative inline-grid shrink-0 place-items-center"
           aria-hidden="true"
-        />
-        {/* На узких экранах статус заморозки — только значком и title/aria-label; текст с 640 px. */}
+          data-freeze-state={freezeOk ? 'available' : 'used'}
+        >
+          <Snowflake className={cn('size-4', freezeOk ? 'text-primary' : 'text-muted-foreground')} />
+          {freezeOk ? null : (
+            <span
+              data-freeze-slash="true"
+              className="pointer-events-none absolute top-1/2 left-1/2 h-[1.5px] w-[18px] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-muted-foreground sm:hidden"
+            />
+          )}
+        </span>
         <span className={cn('hidden text-caption sm:inline', freezeOk ? 'text-foreground' : 'text-muted-foreground')}>
           {freezeShort}
         </span>
       </Link>
       <Link
         to="/progress"
-        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2 text-caption xl:flex"
+        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2 text-caption xl:flex xl:gap-1 xl:px-1.5"
         title={`${t('stats.xp')}: ${state.xp} XP`}
         aria-label={`${t('stats.xp')}: ${state.xp} XP`}
       >
@@ -145,14 +155,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           e.preventDefault()
           document.getElementById('main')?.focus()
         }}
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 print-hide"
       >
         {t('common.skipToContent')}
       </a>
 
-      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
-          <Link to="/" className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-2">
+      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md print-hide">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 px-4 sm:gap-3 sm:px-6 xl:gap-2">
+          <Link to="/" className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-0 sm:pr-2 xl:pr-0">
             <span
               className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground"
               aria-hidden="true"
@@ -162,7 +172,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="hidden whitespace-nowrap font-semibold lg:inline xl:hidden">{t('app.name')}</span>
           </Link>
 
-          <nav aria-label={t('nav.label')} className="ml-auto hidden shrink-0 items-center gap-0.5 md:flex">
+          <nav aria-label={t('nav.label')} className="ml-auto hidden shrink-0 items-center gap-0.5 md:flex xl:gap-0">
             {NAV.map((item) => {
               const Icon = item.icon
               const active = isActive(route.path, item.to)
@@ -175,7 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label={label}
                   title={label}
                   className={cn(
-                    'flex h-8 items-center gap-2 rounded-md px-1.5 text-sm font-medium whitespace-nowrap',
+                    'flex h-8 items-center gap-2 rounded-md px-1.5 text-sm font-medium whitespace-nowrap xl:px-1 xl:tracking-tight',
                     active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                   )}
                 >
@@ -186,7 +196,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-1 md:ml-2">
+          <div className="ml-auto flex items-center gap-0.5 sm:gap-1 md:ml-2 xl:ml-0">
             <Stats />
             <LangSwitch />
             <button
@@ -212,7 +222,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label={t('nav.label')}
-        className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden print-hide"
       >
         <ul className="mx-auto grid max-w-lg grid-cols-5">
           {PRIMARY_NAV.map((item) => {
