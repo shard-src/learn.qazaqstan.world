@@ -162,7 +162,10 @@ function readTests(value: unknown): Record<string, LevelTestState> {
     const attempts = finite(item.attempts)
     const at = finite(item.at)
     if (best === null || last === null || attempts === null || at === null) continue
-    const seen = Array.isArray(item.seen) ? item.seen.filter((s): s is string => typeof s === 'string') : []
+    // id вопросов и слов в нижнем регистре: старые сохранения хранили kk с заглавной.
+    const seen = Array.isArray(item.seen)
+      ? item.seen.filter((s): s is string => typeof s === 'string').map((s) => s.toLowerCase())
+      : []
     out[id] = {
       best: Math.min(100, Math.max(0, Math.round(best))),
       last: Math.min(100, Math.max(0, Math.round(last))),
@@ -858,7 +861,7 @@ export function completeLevelTest(
         attempts: (prev?.attempts ?? 0) + 1,
         passed: passed || prev?.passed === true,
         at: now,
-        seen: [...(prev?.seen ?? []), ...seen].slice(-SEEN_LIMIT),
+        seen: [...(prev?.seen ?? []), ...seen.map((s) => s.toLowerCase())].slice(-SEEN_LIMIT),
       },
     },
   }
