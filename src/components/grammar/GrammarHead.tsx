@@ -34,7 +34,7 @@ export function GrammarHead({ section, number, categories, to, heading = false }
       </span>
       <span className="min-w-0 flex-1">
         <Title className={cn('block', heading ? 'text-title' : 'font-medium')}>{section.title[lang]}</Title>
-        <span className="kk mt-1 block text-caption text-muted-foreground">{section.kk}</span>
+        <span className="kk mt-1 block text-caption text-muted-foreground" lang="kk">{section.kk}</span>
       </span>
       <Badge variant="secondary" className="mt-0.5">
         {section.level.toUpperCase()}

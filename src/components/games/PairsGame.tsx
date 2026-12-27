@@ -88,6 +88,7 @@ export function PairsGame({ words, lang, rounds, onFinish, onScore }: GameProps)
                 card.kk && 'kk',
                 isOpen && !isMatched && !isWrong && 'border-primary bg-accent',
               )}
+              lang={card.kk ? 'kk' : undefined}
               data-state={isMatched ? 'right' : isWrong ? 'wrong' : undefined}
               aria-pressed={isOpen}
               disabled={isMatched}

@@ -54,7 +54,7 @@ export function LevelsPage() {
               <>
                 <Badge>{current.id.toUpperCase()}</Badge>
                 <span className="font-medium">{current.name[lang]}</span>
-                <span className="kk text-muted-foreground">{current.kk}</span>
+                <span className="kk text-muted-foreground" lang="kk">{current.kk}</span>
               </>
             ) : (
               <span className="text-muted-foreground">{t('levels.currentNone')}</span>
@@ -131,7 +131,7 @@ function LevelTab({ level, active, onSelect }: { level: LevelInfo; active: boole
       </span>
       <span className="min-w-0">
         <span className="block text-sm font-medium">{level.name[lang]}</span>
-        <span className="kk block text-caption text-muted-foreground">{level.kk}</span>
+        <span className="kk block text-caption text-muted-foreground" lang="kk">{level.kk}</span>
       </span>
     </button>
   )
@@ -188,7 +188,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
           </span>
           <div className="min-w-0">
             <h2 className="text-title">{level.name[lang]}</h2>
-            <p className="kk text-muted-foreground">{level.kk}</p>
+            <p className="kk text-muted-foreground" lang="kk">{level.kk}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {testable ? (
@@ -246,7 +246,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
         <ul className="flex flex-wrap gap-2">
           {level.spheres.kk.map((kk, i) => (
             <li key={kk} className="rounded-full border bg-sunken/60 px-3 py-1 text-caption">
-              <span className="kk">{kk}</span>
+              <span className="kk" lang="kk">{kk}</span>
               {level.spheres[lang][i] ? <span className="text-muted-foreground"> — {level.spheres[lang][i]}</span> : null}
             </li>
           ))}
@@ -284,7 +284,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
                       <NamedIcon name={cat.icon} className="mt-1 size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0">
                         <span className="block">{cat.name[lang]}</span>
-                        <span className="kk block text-caption text-muted-foreground">{cat.kk}</span>
+                        <span className="kk block text-caption text-muted-foreground" lang="kk">{cat.kk}</span>
                       </span>
                     </Link>
                   </li>
@@ -303,7 +303,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
                   <li key={rule.id}>
                     <Link to={'/grammar/' + rule.id} className="flex flex-col rounded-md py-1 hover:text-primary">
                       <span>{rule.title[lang]}</span>
-                      <span className="kk text-caption text-muted-foreground">{rule.kk}</span>
+                      <span className="kk text-caption text-muted-foreground" lang="kk">{rule.kk}</span>
                     </Link>
                   </li>
                 ))}
