@@ -18,8 +18,20 @@
   * имя файла — первые 10 символов SHA-1 от "<идентификатор голоса>\\u0000<нормализованный текст>"
     (идентификатор голоса включает провайдера: "edge:kk-KZ-AigulNeural", "kokoro:km_m1",
     "azure:kk-KZ-AigulNeural");
-  * выход — моно 24 кГц MP3 нужного битрейта (--bitrate), тишина по краям обрезана
-    (остаток не больше 100 мс);
+  * выход — моно 24 кГц MP3 нужного битрейта (--bitrate; для отдельных шипящих клипов — 48 кбит/с),
+    тишина по краям обрезана (остаток не больше 100 мс);
+  * постобработка клипа (postprocess_audio): края обрезаются по пиковому порогу и RMS-огибающей
+    (срезает «мёртвый» тихий хвост); внутренние паузы >= INNER_PAUSE_DETECT_MS (350 мс, запас до
+    порога --verify 400 мс) сжимаются до INNER_PAUSE_REPAIR_MS (150 мс), и после сжатия пауз
+    >= MAX_INNER_PAUSE_MS (400 мс) быть не должно (иначе ошибка клипа); громкость выравнивается
+    по активной речи (RMS кадров выше порога тишины): если она тише ACTIVE_RMS_FLOOR_DBFS
+    (-22 dBFS), клип поднимается до ACTIVE_RMS_TARGET_DBFS (-20 dBFS) с ограничением пика
+    PEAK_CEILING (0.98) и усиления MAX_GAIN (6x); после кодирования MP3 декодируется и
+    проверяется (check_encoded_clip): если клип потерял больше ENCODE_LOSS_MAX_DB (3 дБ) активной
+    громкости или в MP3 появились паузы/тихие края >= MAX_INNER_PAUSE_MS (LAME на 24 кбит/с
+    срезает шипящие выше ~7–8 кГц, и короткое слово вроде «түс» почти не слышно), клип
+    перекодируется с битрейтом не ниже HIGH_BITRATE_FALLBACK_KBPS (48 кбит/с, сигнал сохраняется);
+    если дефект остался и там — ошибка клипа (errors.json);
   * обычный режим: клипы public/audio/<catId>/<имя>.mp3 и манифест public/audio/manifest.json
     вида {"version": 1, "voice": "<идентификатор голоса>", "words": {"<id слова>": {"w": ..., "e": ...}}}.
     id слова — catId + ":" + kk.toLowerCase() (та же формула, что в приложении, src/lib/data.ts).
@@ -30,12 +42,19 @@
     клипы. В обычном режиме манифест сохраняется по ходу работы (каждые MANIFEST_CHECKPOINT_EVERY
     клипов и в конце), поэтому прерванный запуск продолжается с места остановки;
   * сиротские файлы: в обычном режиме после прохода скрипт удаляет из public/audio/** файлы,
-    не упомянутые в манифесте (кроме самого manifest.json); errors.json удаляется, когда ошибок нет;
+    не упомянутые в манифесте (кроме самого manifest.json); при --only/--clip очистка ограничена
+    выбранными темами, а если манифест пришлось пересобирать с нуля (отсутствовал, битый,
+    чужой голос), сироты не удаляются вовсе; errors.json удаляется, когда ошибок нет;
   * --verify — проверка без синтеза: пересчитывает ожидаемые имена из текстов data/words/*.json,
     сверяет манифест (version, voice, ключи, имена, канонический формат), наличие и непустоту
-    каждого файла, отсутствие лишних файлов в public/audio/** и суммарный объём; код возврата 1
-    при расхождениях;
+    каждого файла, отсутствие лишних файлов в public/audio/**, суммарный объём и внутренние
+    паузы/тихие края >= MAX_INNER_PAUSE_MS (через ffmpeg; если ffmpeg недоступен, проверка пауз
+    пропускается с предупреждением — --verify остаётся на стандартной библиотеке Python); код
+    возврата 1 при расхождениях;
   * --only <catId> — только эта тема (можно список через запятую или несколько --only);
+  * --clip ID[.w|.e] — только указанное слово (id = catId + ':' + kk.toLowerCase(), например
+    words:бірақ) или один клип (words:бірақ.e); можно несколько раз; удобно для точечной
+    перегенерации: --clip words:бірақ.e --force;
   * --dry-run — разбор текстов без синтеза: цифры, латиница, сокращения, необычные символы,
     пустые/длинные строки, дубли; при --out сохраняется <out>/dry-run.json;
   * --limit N — детерминированная стратифицированная выборка N клипов (ceil(N/2) слов и floor(N/2)
@@ -61,10 +80,12 @@ HTTP 403/429/5xx и обрыве соединения — экспоненциа
 from __future__ import annotations
 
 import argparse
+import array
 import asyncio
 import hashlib
 import html
 import json
+import math
 import os
 import random
 import re
@@ -120,6 +141,28 @@ TRIM_ABS_THRESHOLD = 0.003
 TRIM_LEAD_MS = 30
 TRIM_TAIL_MS = 50
 MAX_EDGE_SILENCE_MS = 100
+
+# Внутренние паузы и «мёртвый» хвост: RMS-огибающая кадрами по 10 мс.
+SILENCE_FRAME_MS = 10
+MAX_INNER_PAUSE_MS = 400        # внутренняя пауза длиннее — дефект клипа (порог --verify)
+INNER_PAUSE_DETECT_MS = 350     # запас на MP3-кодек до порога --verify: пауза >= 350 мс сжимается
+INNER_PAUSE_REPAIR_MS = 150     # сколько тишины оставить при сжатии внутренней паузы
+
+# Громкость: клипы, где активная речь (RMS кадров выше порога тишины) тише ACTIVE_RMS_FLOOR_DBFS,
+# поднимаются до ACTIVE_RMS_TARGET_DBFS, но не выше пика PEAK_CEILING и не больше MAX_GAIN:
+# так громкость не зависит от одиночных сэмплов-выбросов в сырье TTS.
+ACTIVE_RMS_FLOOR_DBFS = -22.0
+ACTIVE_RMS_TARGET_DBFS = -20.0
+PEAK_CEILING = 0.98
+MAX_GAIN = 6.0
+
+# Проверка закодированного MP3 (конвейер, не --verify): если при кодировании клип потерял больше
+# ENCODE_LOSS_MAX_DB громкости (LAME на 24 кбит/с срезает шипящие выше ~7–8 кГц, и короткое слово
+# становится почти неслышным) или в декодированном MP3 появились паузы/тихие края
+# >= MAX_INNER_PAUSE_MS (шипящее «с» внутри фразы превращается в паузу), клип перекодируется с
+# битрейтом не ниже HIGH_BITRATE_FALLBACK_KBPS: 48 кбит/с сохраняет сигнал полностью.
+ENCODE_LOSS_MAX_DB = 3.0
+HIGH_BITRATE_FALLBACK_KBPS = 48
 
 KZ_UPPER = "АӘБВГҒДЕЁЖЗИЙКҚЛМНҢОӨПРСТУҰҮФХҺЦЧШЩЪЫІЬЭЮЯ"
 KZ_LOWER = "аәбвгғдеёжзийкқлмнңоөпрстуұүфхһцчшщъыіьэюя"
@@ -330,29 +373,56 @@ def save_repo_manifest(audio_dir: Path, voice_id: str, words: dict) -> bool:
     return True
 
 
-def load_repo_manifest(audio_dir: Path, voice_id: str) -> dict:
-    """Читает существующий манифест обычного режима; чужие голоса и битый файл игнорируются."""
+def load_repo_manifest(audio_dir: Path, voice_id: str) -> tuple:
+    """Читает существующий манифест обычного режима.
+
+    Возвращает (words, ok): ok=True только если манифест существовал, разобрался как JSON
+    и совпал по version/voice. При ok=False words пустой, а вызывающий код не удаляет сирот:
+    манифест пересобирается с нуля, и клипы других тем не должны пострадать.
+    """
     path = audio_dir / "manifest.json"
     if not path.is_file():
-        return {}
+        return {}, False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
         print(f"Предупреждение: не удалось прочитать {path} ({exc}); манифест будет пересобран.", file=sys.stderr, flush=True)
-        return {}
+        return {}, False
     if data.get("version") != MANIFEST_VERSION or data.get("voice") != voice_id or not isinstance(data.get("words"), dict):
         print(
             f"Предупреждение: {path} не соответствует голосу {voice_id}; прежние записи манифеста не используются.",
             file=sys.stderr, flush=True,
         )
-        return {}
-    return {k: v for k, v in data["words"].items() if isinstance(v, dict)}
+        return {}, False
+    return {k: v for k, v in data["words"].items() if isinstance(v, dict)}, True
 
 
-def cleanup_orphans(audio_dir: Path, words: dict) -> list:
-    """Удаляет из audio_dir файлы, не упомянутые в манифесте (кроме manifest.json), и пустые каталоги."""
+def orphan_cleanup_policy(manifest_ok: bool, only_ids: list, clip_filter: bool, selected_cat_ids) -> tuple:
+    """Политика очистки сирот в обычном режиме: (enabled, scope).
+
+    * enabled=False, если манифест пересобран с нуля (отсутствовал, битый или чужой голос):
+      файлы не удаляются, чтобы не снести клипы, которых нет в новом манифесте;
+    * scope — набор catId, которые разрешено чистить: при --only это выбранные темы, при --clip —
+      темы выбранных клипов; None — чистить весь каталог (полный запуск).
+    """
+    if not manifest_ok:
+        return False, None
+    if only_ids:
+        return True, set(only_ids)
+    if clip_filter:
+        return True, set(selected_cat_ids)
+    return True, None
+
+
+def cleanup_orphans(audio_dir: Path, words: dict, only_cat_ids=None) -> list:
+    """Удаляет из audio_dir файлы, не упомянутые в манифесте (кроме manifest.json), и пустые каталоги.
+
+    only_cat_ids (набор catId) ограничивает очистку выбранными темами: файлы остальных тем
+    не трогаются, даже если их нет в переданном words. only_cat_ids=None — чистить весь каталог.
+    """
     if not audio_dir.is_dir():
         return []
+    scope = set(only_cat_ids) if only_cat_ids is not None else None
     referenced = {"manifest.json"}
     for word_id, entry in words.items():
         if not isinstance(entry, dict):
@@ -369,10 +439,15 @@ def cleanup_orphans(audio_dir: Path, words: dict) -> list:
         rel = path.relative_to(audio_dir).as_posix()
         if rel in referenced:
             continue
+        if scope is not None and rel.split("/", 1)[0] not in scope:
+            continue
         path.unlink()
         removed.append(rel)
     for path in sorted(audio_dir.rglob("*"), reverse=True):
         if path.is_dir() and not any(path.iterdir()):
+            rel = path.relative_to(audio_dir).as_posix()
+            if scope is not None and rel.split("/", 1)[0] not in scope:
+                continue
             path.rmdir()
     return removed
 
@@ -508,6 +583,272 @@ def trim_silence(samples, sr: int = SAMPLE_RATE) -> tuple:
             f"{lead_after_ms:.0f}/{tail_after_ms:.0f} мс"
         )
     return trimmed, stats
+
+
+def _rms_silence_runs(samples, sr: int = SAMPLE_RATE, rel_threshold: float = TRIM_REL_THRESHOLD,
+                      frame_ms: int = SILENCE_FRAME_MS):
+    """RMS-огибающая кадрами frame_ms: (peak, runs), runs — [(start_ms, end_ms), ...] тихих кадров.
+
+    Не требует numpy: samples — любая последовательность float (numpy-массив, array('f'), список).
+    Кадр тихий, если его RMS ниже порога max(TRIM_ABS_THRESHOLD, rel_threshold * peak).
+    """
+    if hasattr(samples, "tolist"):  # numpy-массив: индексация списка быстрее скаляров numpy
+        samples = samples.tolist()
+    n = len(samples)
+    if n == 0:
+        return 0.0, []
+    peak = 0.0
+    for v in samples:
+        if v < 0:
+            v = -v
+        if v > peak:
+            peak = v
+    thr = max(TRIM_ABS_THRESHOLD, rel_threshold * peak)
+    frame = max(1, int(sr * frame_ms / 1000))
+    runs = []
+    run_start = None
+    start_idx = 0
+    while start_idx < n:
+        end_idx = min(n, start_idx + frame)
+        acc = 0.0
+        for v in samples[start_idx:end_idx]:
+            acc += v * v
+        rms = (acc / (end_idx - start_idx)) ** 0.5
+        ms = int(round(start_idx * 1000.0 / sr))
+        if rms < thr:
+            if run_start is None:
+                run_start = ms
+        elif run_start is not None:
+            runs.append((run_start, ms))
+            run_start = None
+        start_idx = end_idx
+    if run_start is not None:
+        runs.append((run_start, int(round(n * 1000.0 / sr))))
+    return peak, runs
+
+
+def inner_pauses(samples, sr: int = SAMPLE_RATE, min_ms: int = MAX_INNER_PAUSE_MS,
+                 rel_threshold: float = TRIM_REL_THRESHOLD) -> list:
+    """Внутренние паузы (тихие участки между речью) не короче min_ms.
+
+    Возвращает [{"startMs", "endMs", "durMs"}]. Ведущая и хвостовая тишина сюда не входят —
+    это забота обрезки краёв. Чистый Python (без numpy): пригодно для --verify и тестов.
+    """
+    if len(samples) == 0:
+        return []
+    _peak, runs = _rms_silence_runs(samples, sr, rel_threshold)
+    total_ms = int(round(len(samples) * 1000.0 / sr))
+    out = []
+    for start, end in runs:
+        if start <= SILENCE_FRAME_MS:
+            continue
+        if end >= total_ms - SILENCE_FRAME_MS:
+            continue
+        dur = end - start
+        if dur >= min_ms:
+            out.append({"startMs": start, "endMs": end, "durMs": dur})
+    return out
+
+
+def edge_quiet_ms(samples, sr: int = SAMPLE_RATE, rel_threshold: float = TRIM_REL_THRESHOLD) -> tuple:
+    """Длительность тихих участков по краям (мс) по RMS-огибающей: (lead_ms, tail_ms)."""
+    if len(samples) == 0:
+        return 0, 0
+    _peak, runs = _rms_silence_runs(samples, sr, rel_threshold)
+    if not runs:
+        return 0, 0
+    total_ms = int(round(len(samples) * 1000.0 / sr))
+    lead = runs[0][1] if runs[0][0] <= SILENCE_FRAME_MS else 0
+    tail = total_ms - runs[-1][0] if runs[-1][1] >= total_ms - SILENCE_FRAME_MS else 0
+    return lead, tail
+
+
+def trim_quiet_edges(samples, sr: int = SAMPLE_RATE) -> tuple:
+    """Срезает тихие по RMS края до остатка <= TRIM_LEAD_MS / TRIM_TAIL_MS (оба <= 100 мс).
+
+    Нужна после trim_silence: одиночный остаточный всплеск выше пикового порога не даёт
+    обрезать «мёртвый» хвост, а RMS-огибающая его видит. Возвращает (audio, статистика).
+    """
+    import numpy as np
+
+    arr = np.asarray(samples, dtype="float32").reshape(-1)
+    n = arr.size
+    if n == 0:
+        raise SynthesisError("пустое аудио после обрезки")
+    total_ms = int(round(n * 1000.0 / sr))
+    _peak, runs = _rms_silence_runs(arr, sr)
+    lead_ms = runs[0][1] if runs and runs[0][0] <= SILENCE_FRAME_MS else 0
+    tail_ms = total_ms - runs[-1][0] if runs and runs[-1][1] >= total_ms - SILENCE_FRAME_MS else 0
+    loud_start_ms = lead_ms
+    loud_end_ms = total_ms - tail_ms
+    if loud_end_ms <= loud_start_ms:
+        raise SynthesisError("не найден речевой сигнал выше порога тишины (RMS)")
+    lead_pad = int(sr * TRIM_LEAD_MS / 1000)
+    tail_pad = int(sr * TRIM_TAIL_MS / 1000)
+    start = max(0, int(round(loud_start_ms * sr / 1000.0)) - lead_pad)
+    end = min(n, int(round(loud_end_ms * sr / 1000.0)) + tail_pad)
+    trimmed = arr[start:end].copy()
+    lead_after = loud_start_ms - start * 1000.0 / sr
+    tail_after = end * 1000.0 / sr - loud_end_ms
+    if start > 0 or end < n:
+        fade = int(sr * 0.005)
+        if trimmed.size > 2 * fade:
+            ramp = np.linspace(0.0, 1.0, fade, dtype="float32")
+            trimmed[:fade] *= ramp
+            trimmed[-fade:] *= ramp[::-1]
+    stats = {
+        "lead_quiet_ms_before": round(lead_ms, 1),
+        "tail_quiet_ms_before": round(tail_ms, 1),
+        "lead_quiet_trimmed_ms": round(max(0.0, lead_ms - lead_after), 1),
+        "tail_quiet_trimmed_ms": round(max(0.0, tail_ms - tail_after), 1),
+        "lead_silence_ms_after": round(lead_after, 1),
+        "tail_silence_ms_after": round(tail_after, 1),
+    }
+    if lead_after > MAX_EDGE_SILENCE_MS + 5 or tail_after > MAX_EDGE_SILENCE_MS + 5:
+        raise SynthesisError(
+            f"после обрезки тишина по краям больше {MAX_EDGE_SILENCE_MS} мс: "
+            f"{lead_after:.0f}/{tail_after:.0f} мс"
+        )
+    return trimmed, stats
+
+
+def suppress_inner_pauses(samples, sr: int = SAMPLE_RATE, keep_ms: int = INNER_PAUSE_REPAIR_MS,
+                          min_ms: int = MAX_INNER_PAUSE_MS) -> tuple:
+    """Сжимает внутренние паузы >= min_ms: оставляет от каждой keep_ms тишины.
+
+    Вырезает середину паузы, склеивает речевые части с 5 мс fade на стыках. Чистый Python
+    (без numpy). Возвращает (audio, [{"startMs", "endMs", "durMs", "cutMs"}]).
+    """
+    pauses = inner_pauses(samples, sr, min_ms=min_ms)
+    if not pauses:
+        return samples, []
+    n = len(samples)
+    keep_head = keep_ms // 2
+    keep_tail = keep_ms - keep_head
+    spans = []
+    repaired = []
+    cursor_ms = 0
+    for pause in pauses:
+        start_ms, end_ms, dur_ms = pause["startMs"], pause["endMs"], pause["durMs"]
+        if dur_ms <= keep_ms:
+            continue
+        cut_a = start_ms + keep_head
+        cut_b = end_ms - keep_tail
+        spans.append((cursor_ms, cut_a))
+        repaired.append({"startMs": start_ms, "endMs": end_ms, "durMs": dur_ms, "cutMs": cut_b - cut_a})
+        cursor_ms = cut_b
+    if not repaired:
+        return samples, []
+    spans.append((cursor_ms, None))
+    pieces = []
+    for a_ms, b_ms in spans:
+        i0 = max(0, min(n, int(round(a_ms * sr / 1000.0))))
+        i1 = n if b_ms is None else max(0, min(n, int(round(b_ms * sr / 1000.0))))
+        if i1 > i0:
+            piece = samples[i0:i1]
+            pieces.append([float(v) for v in piece])
+        else:
+            pieces.append([])
+    out = []
+    for piece in pieces:
+        out.extend(piece)
+    fade = int(sr * 0.005)
+    pos = 0
+    for idx in range(len(pieces) - 1):
+        pos += len(pieces[idx])
+        if pos - fade >= 0 and pos + fade <= len(out):
+            for i in range(fade):
+                g = (i + 1) / fade
+                out[pos - fade + i] *= 1.0 - g
+                out[pos + i] *= g
+    return out, repaired
+
+
+def active_rms_db(samples, sr: int = SAMPLE_RATE, rel_threshold: float = TRIM_REL_THRESHOLD,
+                  frame_ms: int = SILENCE_FRAME_MS) -> tuple:
+    """(активный RMS речи, пик): RMS кадров frame_ms, которые не тише порога тишины.
+
+    Кадр тихий, если его RMS < max(TRIM_ABS_THRESHOLD, rel_threshold * peak). Чистый Python
+    (без numpy): пригодно для тестов. Возвращает (active_rms, peak); (0.0, 0.0) для пустого аудио.
+    """
+    if hasattr(samples, "tolist"):
+        samples = samples.tolist()
+    n = len(samples)
+    if n == 0:
+        return 0.0, 0.0
+    peak = 0.0
+    for v in samples:
+        if v < 0:
+            v = -v
+        if v > peak:
+            peak = v
+    thr = max(TRIM_ABS_THRESHOLD, rel_threshold * peak)
+    frame = max(1, int(sr * frame_ms / 1000))
+    acc = 0.0
+    count = 0
+    start = 0
+    while start < n:
+        end = min(n, start + frame)
+        s = 0.0
+        for v in samples[start:end]:
+            s += v * v
+        if (s / (end - start)) ** 0.5 >= thr:
+            acc += s
+            count += end - start
+        start = end
+    if count == 0:
+        return 0.0, peak
+    return (acc / count) ** 0.5, peak
+
+
+def postprocess_audio(samples, sr: int = SAMPLE_RATE) -> tuple:
+    """Полная подготовка клипа к кодированию; возвращает (audio float32, статистика).
+
+    1) trim_silence — обрезка краёв по пиковому порогу;
+    2) trim_quiet_edges — срез «мёртвых» тихих краёв по RMS-огибающей (остаток <= TRIM_LEAD/TAIL_MS);
+    3) suppress_inner_pauses — внутренние паузы >= INNER_PAUSE_DETECT_MS (350 мс) сжимаются до
+       INNER_PAUSE_REPAIR_MS (150 мс);
+    4) контроль: после сжатия внутренних пауз >= MAX_INNER_PAUSE_MS (400 мс) быть не должно (иначе
+       SynthesisError — клип не записывается и попадёт в errors.json);
+    5) громкость: если активная речь (RMS кадров выше порога тишины) тише ACTIVE_RMS_FLOOR_DBFS
+       (-22 dBFS), клип поднимается до ACTIVE_RMS_TARGET_DBFS (-20 dBFS), но не выше пика
+       PEAK_CEILING (0.98) и не больше MAX_GAIN (6x).
+    """
+    import numpy as np
+
+    arr, stats = trim_silence(samples, sr)
+    arr, edge_stats = trim_quiet_edges(arr, sr)
+    stats.update(edge_stats)
+    pauses_before = inner_pauses(arr, sr, min_ms=INNER_PAUSE_DETECT_MS)
+    repaired = []
+    if pauses_before:
+        arr, repaired = suppress_inner_pauses(arr, sr, min_ms=INNER_PAUSE_DETECT_MS)
+        after = inner_pauses(arr, sr, min_ms=MAX_INNER_PAUSE_MS)
+        if after:
+            raise SynthesisError(
+                "внутренняя пауза осталась после сжатия: " + ", ".join(f"{p['durMs']} мс" for p in after)
+            )
+    arr = np.asarray(arr, dtype="float32").reshape(-1)
+    stats["inner_pauses_before_ms"] = [p["durMs"] for p in pauses_before]
+    stats["inner_pauses_cut_ms"] = [p["cutMs"] for p in repaired]
+    active_rms, peak = active_rms_db(arr, sr)
+    gain = 1.0
+    if 0.0 < active_rms < 10 ** (ACTIVE_RMS_FLOOR_DBFS / 20.0) and peak > 0.0:
+        gain = min(
+            (10 ** (ACTIVE_RMS_TARGET_DBFS / 20.0)) / active_rms,
+            MAX_GAIN,
+            PEAK_CEILING / peak,
+        )
+        if gain > 1.0:
+            arr = (arr * gain).astype("float32")
+        else:
+            gain = 1.0
+    stats["peak_before_gain"] = round(peak, 4)
+    stats["active_rms_before_gain_db"] = round(20 * math.log10(active_rms), 1) if active_rms > 0 else None
+    stats["gain"] = round(gain, 3)
+    stats["peak"] = round(peak * gain, 4)
+    stats["duration_sec"] = round(arr.size / sr, 3)
+    return arr, stats
 
 
 def mp3_duration(path: Path):
@@ -746,6 +1087,39 @@ def select_clips(categories: list, limit: int | None) -> list:
 # Разбор текстов (dry-run)
 # ---------------------------------------------------------------------------
 
+def filter_clips(clips: list, categories: list, specs: list) -> list:
+    """Оставляет клипы по --clip ID[.w|.e]; ID — catId + ':' + kk.toLowerCase()."""
+    words_by_cat = {c["id"]: c["data"]["words"] for c in categories}
+    known = set()
+    for cat in categories:
+        for word in cat["data"]["words"]:
+            known.add(manifest_word_id(cat["id"], word["kk"]))
+    wanted = []
+    for raw in specs:
+        spec = (raw or "").strip()
+        if not spec:
+            continue
+        kind = None
+        for suffix in (".w", ".e"):
+            if spec.endswith(suffix):
+                kind = suffix[1]
+                spec = spec[: -len(suffix)]
+                break
+        wanted.append((spec, kind))
+    unknown = sorted({sid for sid, _ in wanted if sid not in known})
+    if unknown:
+        raise FatalError(
+            f"Неизвестные слова в --clip: {', '.join(unknown)} "
+            "(ожидается id вида catId:слово в нижнем регистре или catId:слово.w|.e)"
+        )
+    out = []
+    for cat_id, index, kind, raw in clips:
+        wid = manifest_word_id(cat_id, words_by_cat[cat_id][index]["kk"])
+        if any(wid == sid and (wk is None or wk == kind) for sid, wk in wanted):
+            out.append((cat_id, index, kind, raw))
+    return out
+
+
 def _length_stats(values: list) -> dict:
     if not values:
         return {"min": 0, "median": 0, "max": 0}
@@ -958,6 +1332,7 @@ def main(argv=None) -> int:
             "  python scripts/build-audio.py --provider edge --dry-run\n"
             "  python scripts/build-audio.py --provider edge\n"
             "  python scripts/build-audio.py --provider edge --only food --force\n"
+            "  python scripts/build-audio.py --provider edge --clip words:бірақ.e --force\n"
             "  python scripts/build-audio.py --provider edge --limit 150 --out pilot --bitrate 24\n"
             "  python scripts/build-audio.py --verify\n"
             "  python scripts/build-audio.py --provider azure --only city   (нужны AZURE_SPEECH_KEY и AZURE_SPEECH_REGION)\n"
@@ -967,6 +1342,8 @@ def main(argv=None) -> int:
     parser.add_argument("--voice", default=None, help="голос провайдера (по умолчанию km_m1 / kk-KZ-AigulNeural)")
     parser.add_argument("--only", action="append", default=None, metavar="CAT[,CAT]",
                         help="только указанная тема (catId), можно списком через запятую или несколько --only")
+    parser.add_argument("--clip", action="append", default=None, metavar="ID[.w|.e]",
+                        help="только указанное слово (id вида catId:слово) или клип (catId:слово.w|.e); можно несколько раз")
     parser.add_argument("--force", action="store_true", help="перегенерировать выбранные клипы, даже если готовы")
     parser.add_argument("--dry-run", action="store_true", help="только разбор текстов, без синтеза и записи аудио")
     parser.add_argument("--verify", action="store_true",
@@ -991,6 +1368,91 @@ def main(argv=None) -> int:
     except FatalError as exc:
         print(f"ОШИБКА: {exc}", file=sys.stderr, flush=True)
         return 2
+
+
+def decode_mp3_std(path: Path, sr: int = SAMPLE_RATE):
+    """Декодирует MP3 в моно float (array('f'), stdlib) через ffmpeg; None при ошибке.
+
+    Не требует numpy: используется и конвейером (check_encoded_clip), и --verify.
+    """
+    try:
+        exe = ffmpeg_exe()
+    except FatalError:
+        return None
+    proc = subprocess.run(
+        [exe, "-hide_banner", "-loglevel", "error", "-i", str(path),
+         "-f", "f32le", "-ac", "1", "-ar", str(sr), "pipe:1"],
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        return None
+    raw = proc.stdout[: len(proc.stdout) - (len(proc.stdout) % 4)]
+    if not raw:
+        return None
+    samples = array.array("f")
+    samples.frombytes(raw)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return samples
+
+
+def clip_pause_issues(samples, sr: int = SAMPLE_RATE) -> list:
+    """Нарушения клипа по аудио: внутренние паузы и тихие начало/хвост >= MAX_INNER_PAUSE_MS."""
+    issues = []
+    for pause in inner_pauses(samples, sr=sr):
+        issues.append(f"внутренняя пауза {pause['durMs']} мс ({pause['startMs']}–{pause['endMs']} мс)")
+    lead, tail = edge_quiet_ms(samples, sr=sr)
+    if lead >= MAX_INNER_PAUSE_MS:
+        issues.append(f"тихое начало {lead} мс")
+    if tail >= MAX_INNER_PAUSE_MS:
+        issues.append(f"тихий хвост {tail} мс")
+    return issues
+
+
+def check_encoded_clip(path: Path, active_before_db=None, sr: int = SAMPLE_RATE):
+    """Проверка закодированного MP3: {"issues": [...], "loss_db": ...} или None, если не декодирован.
+
+    loss_db — потеря активной громкости речи (дБ) относительно аудио до кодирования
+    (active_before_db — активный RMS до кодирования, dBFS).
+    """
+    samples = decode_mp3_std(path, sr=sr)
+    if not samples:
+        return None
+    issues = clip_pause_issues(samples, sr=sr)
+    loss = None
+    if active_before_db is not None:
+        active_after, _peak = active_rms_db(samples, sr)
+        if active_after > 0:
+            loss = round(active_before_db - 20 * math.log10(active_after), 1)
+    return {"issues": issues, "loss_db": loss}
+
+
+def verify_audio_pauses(audio_dir: Path, rel_paths: list, workers: int = 6):
+    """Проверка внутренних пауз и тихих краёв клипов (декодирование MP3 через ffmpeg, stdlib).
+
+    Возвращает (checked, skipped_reason, violations). Если ffmpeg недоступен, checked=0,
+    skipped_reason — причина, violations пуст: --verify не требует ffmpeg и numpy.
+    """
+    try:
+        ffmpeg_exe()
+    except FatalError as exc:
+        return 0, str(exc), []
+    if not rel_paths:
+        return 0, None, []
+
+    def check_one(rel: str):
+        samples = decode_mp3_std(audio_dir / rel, sr=16000)
+        if not samples:
+            return rel, "ffmpeg не декодировал файл"
+        issues = clip_pause_issues(samples, sr=16000)
+        return rel, "; ".join(issues) if issues else None
+
+    violations = []
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for rel, issue in pool.map(check_one, rel_paths):
+            if issue:
+                violations.append((rel, issue))
+    return len(rel_paths), None, violations
 
 
 def run_verify(categories: list, audio_dir: Path) -> int:
@@ -1083,6 +1545,12 @@ def run_verify(categories: list, audio_dir: Path) -> int:
             else:
                 file_count += 1
 
+    pause_checked, pause_skipped, pause_violations = verify_audio_pauses(
+        audio_dir, sorted(rel for rel in referenced if rel != "manifest.json")
+    )
+    if pause_violations:
+        problems.append(f"внутренние паузы/тихие края >= {MAX_INNER_PAUSE_MS} мс: {len(pause_violations)}")
+        problems.extend(f"  {rel}: {issue}" for rel, issue in pause_violations[:10])
     if mismatched:
         problems.append(f"несовпадений имён в манифесте: {len(mismatched)}")
         problems.extend("  " + item for item in mismatched[:10])
@@ -1104,24 +1572,65 @@ def run_verify(categories: list, audio_dir: Path) -> int:
     print(f"  голос: {voice_id}; слов в data: {len(expected)}; записей в манифесте: {len(words)}", flush=True)
     print(f"  файлов по манифесту: {len(referenced) - 1}; найдено допустимых файлов: {file_count}; "
           f"байт всего: {total_bytes} ({total_bytes / 1e6:.2f} МБ)", flush=True)
+    if pause_skipped:
+        print(f"  проверка внутренних пауз пропущена: {pause_skipped}", flush=True)
+    else:
+        print(f"  проверка внутренних пауз (ffmpeg, порог {MAX_INNER_PAUSE_MS} мс): файлов {pause_checked}, "
+              f"нарушений {len(pause_violations)}", flush=True)
     if problems:
         print("НАЙДЕНЫ РАСХОЖДЕНИЯ:", flush=True)
         for item in problems:
             print("  - " + item, flush=True)
         return 1
-    print("OK: манифест и файлы совпадают с ожидаемыми именами из data/words/*.json.", flush=True)
+    print("OK: манифест и файлы совпадают с ожидаемыми именами из data/words/*.json; "
+          "внутренние паузы и тихие края в норме" + (" (не проверялись: нет ffmpeg)" if pause_skipped else "") + ".", flush=True)
     return 0
 
 
 def _generate_clip(task: dict, synth, bitrate_kbps: int):
-    """Синтез + обрезка тишины + кодирование одного клипа: (stats, size, synth_sec, encode_sec)."""
+    """Синтез + постобработка (края, паузы, громкость) + кодирование клипа с проверкой MP3.
+
+    После кодирования MP3 декодируется (check_encoded_clip): потеря активной громкости больше
+    ENCODE_LOSS_MAX_DB или паузы/тихие края >= MAX_INNER_PAUSE_MS (так ведут себя шипящие
+    короткие слова на 24 кбит/с) — повод перекодировать клип с битрейтом HIGH_BITRATE_FALLBACK_KBPS;
+    если дефект остался и там, клип считается ошибочным (SynthesisError -> errors.json).
+    """
     t0 = time.perf_counter()
     samples = synth.synthesize(task["normalized"])
     synth_sec = time.perf_counter() - t0
-    trimmed, stats = trim_silence(samples, sr=SAMPLE_RATE)
+    processed, stats = postprocess_audio(samples, sr=SAMPLE_RATE)
+    active_before_db = None
+    if stats.get("active_rms_before_gain_db") is not None:
+        active_before_db = stats["active_rms_before_gain_db"] + 20 * math.log10(max(stats.get("gain", 1.0), 1e-9))
+    bitrate = bitrate_kbps
     t1 = time.perf_counter()
-    size = encode_mp3(trimmed, bitrate_kbps, task["path"], sr=SAMPLE_RATE)
+    size = encode_mp3(processed, bitrate, task["path"], sr=SAMPLE_RATE)
+    check = check_encoded_clip(task["path"], active_before_db)
+    if check is None:
+        raise SynthesisError("не удалось декодировать только что закодированный MP3 (ffmpeg)")
+    retry_reason = None
+    if check["issues"]:
+        retry_reason = "в MP3 " + "; ".join(check["issues"])
+    elif check["loss_db"] is not None and check["loss_db"] > ENCODE_LOSS_MAX_DB:
+        retry_reason = f"потеря громкости {check['loss_db']:.1f} дБ при {bitrate} кбит/с"
+    if retry_reason and bitrate < HIGH_BITRATE_FALLBACK_KBPS:
+        bitrate = HIGH_BITRATE_FALLBACK_KBPS
+        size = encode_mp3(processed, bitrate, task["path"], sr=SAMPLE_RATE)
+        check = check_encoded_clip(task["path"], active_before_db)
+        if check is None:
+            raise SynthesisError(f"не удалось декодировать MP3 {bitrate} кбит/с (ffmpeg)")
+        if check["issues"]:
+            raise SynthesisError(
+                f"в MP3 остались паузы/тихие края >= {MAX_INNER_PAUSE_MS} мс: " + "; ".join(check["issues"])
+            )
+        if check["loss_db"] is not None and check["loss_db"] > ENCODE_LOSS_MAX_DB:
+            raise SynthesisError(f"кодирование {bitrate} кбит/с потеряло {check['loss_db']:.1f} дБ громкости")
+    elif retry_reason:
+        raise SynthesisError(retry_reason)
     encode_sec = time.perf_counter() - t1
+    stats["bitrateKbps"] = bitrate
+    stats["encode_loss_db"] = check["loss_db"]
+    stats["bitrate_retry"] = retry_reason
     return stats, size, synth_sec, encode_sec
 
 
@@ -1162,6 +1671,8 @@ def _run(args) -> int:
         categories = all_categories
 
     clips = select_clips(categories, args.limit)
+    if args.clip:
+        clips = filter_clips(clips, categories, args.clip)
     if not clips:
         print("Выборка пуста — нечего делать.", file=sys.stderr)
         return 0
@@ -1178,7 +1689,7 @@ def _run(args) -> int:
         except Exception as exc:
             print(f"Предупреждение: не удалось прочитать manifest.json ({exc}); пересоберу.", file=sys.stderr)
 
-    repo_words = {} if pilot else load_repo_manifest(audio_dir, voice_id)
+    repo_words, manifest_ok = ({}, False) if pilot else load_repo_manifest(audio_dir, voice_id)
 
     errors = []
     plan = build_plan(clips, categories, voice_id, audio_dir, manifest_map, args.force, pilot, errors, repo_words)
@@ -1238,7 +1749,7 @@ def _run(args) -> int:
             "file": task["rel"],
             "voiceId": voice_id,
             "provider": args.provider,
-            "bitrateKbps": args.bitrate,
+            "bitrateKbps": stats.get("bitrateKbps", args.bitrate),
             "bytes": size,
             "mp3DurationSec": duration_mp3,
             "synthSec": round(synth_sec, 3),
@@ -1254,7 +1765,23 @@ def _run(args) -> int:
             if checkpoint["since"] >= MANIFEST_CHECKPOINT_EVERY:
                 checkpoint["since"] = 0
                 save_repo_manifest(audio_dir, voice_id, manifest_words_live)
-        note = f" [внимание: {warning}]" if warning else ""
+        notes = []
+        if warning:
+            notes.append(warning)
+        if stats.get("inner_pauses_cut_ms"):
+            notes.append("сжата внутренняя пауза " + ", ".join(str(v) for v in stats.get('inner_pauses_before_ms') or []) + f" мс до {INNER_PAUSE_REPAIR_MS} мс")
+        if stats.get("tail_quiet_trimmed_ms", 0) >= 100:
+            notes.append(f"срезан тихий хвост {stats['tail_quiet_trimmed_ms']} мс")
+        if stats.get("gain", 1.0) != 1.0:
+            notes.append(
+                f"громкость поднята в x{stats['gain']:.2f} "
+                f"(активная речь была {stats.get('active_rms_before_gain_db')} dBFS)"
+            )
+        if stats.get("bitrateKbps", args.bitrate) != args.bitrate:
+            notes.append(
+                f"битрейт {stats['bitrateKbps']} кбит/с вместо {args.bitrate} ({stats.get('bitrate_retry')})"
+            )
+        note = f" [внимание: {'; '.join(notes)}]" if notes else ""
         print(
             f"{label} «{task['normalized']}» -> {task['name']} | {stats['duration_sec']:.2f} с, "
             f"{size} Б | синтез {synth_sec:.2f} с, кодирование {encode_sec:.2f} с{note}",
@@ -1369,9 +1896,17 @@ def _run(args) -> int:
             + (" (обновлён)" if changed else " (без изменений)"),
             flush=True,
         )
-        removed = cleanup_orphans(audio_dir, cleaned)
-        if removed:
-            print(f"Удалены сиротские файлы: {len(removed)}", flush=True)
+        enabled, scope = orphan_cleanup_policy(manifest_ok, only_ids, bool(args.clip), {c[0] for c in clips})
+        if not enabled:
+            print(
+                "Манифест пересобран с нуля (отсутствовал, битый или чужой голос) — сиротские файлы не удаляются.",
+                flush=True,
+            )
+        else:
+            removed = cleanup_orphans(audio_dir, cleaned, only_cat_ids=scope)
+            if removed:
+                where = f" (только темы: {', '.join(sorted(scope))})" if scope is not None else ""
+                print(f"Удалены сиротские файлы{where}: {len(removed)}", flush=True)
 
     # Отчёт об ошибках.
     if errors:
