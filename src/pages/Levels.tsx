@@ -5,6 +5,7 @@ import { useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
 import { useStore } from '@/app/store'
 import { NamedIcon } from '@/components/Icon'
+import { KazakhText } from '@/components/grammar/kazakh'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -105,7 +106,7 @@ export function LevelsPage() {
                       rel="noreferrer"
                       className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-label text-primary underline underline-offset-4"
                     >
-                      {source.title[lang]}
+                      <KazakhText text={source.title[lang]} />
                       <ExternalLink className="size-3.5" aria-hidden="true" />
                     </a>
                   </li>

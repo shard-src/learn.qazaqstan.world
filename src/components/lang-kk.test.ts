@@ -24,6 +24,7 @@ const ZONE = [
   '../pages/Course.tsx',
   '../pages/LevelTest.tsx',
   '../pages/Levels.tsx',
+  '../pages/Progress.tsx',
   '../pages/Session.tsx',
 ]
 
@@ -33,7 +34,6 @@ const INTERFACE_ONLY = [
   './Ring.tsx',
   './SaveStatusBanner.tsx',
   './StatTile.tsx',
-  '../pages/Achievements.tsx',
   '../pages/GamePlay.tsx',
   '../pages/Games.tsx',
   '../pages/Grammar.tsx',
@@ -140,5 +140,44 @@ describe('разметка lang="kk" в шпаргалках, на главно�
     expect(source).toContain(
       'className="flip-face flip-back card-fit clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center" aria-hidden="true"',
     )
+  })
+})
+
+describe('остатки разметки lang="kk": бренд, уровни, достижения, слабые слова', () => {
+  it('ссылка на главную в шапке помечена lang="kk", знак «Қ» остаётся декоративным', () => {
+    const shell = read('./AppShell.tsx')
+    const source = flat(shell)
+    expect(source).toContain("aria-label={t('app.name')}")
+    expect(source).toMatch(/<Link to="\/" [^>]*lang="kk"/)
+    expect(source).toMatch(/<span className="grid size-9 [^"]*" aria-hidden="true"\s*> Қ <\/span>/)
+  })
+
+  it('уровни: справочная ссылка размечена через KazakhText', () => {
+    const levels = read('../pages/Levels.tsx')
+    expect(levels).toContain("import { KazakhText } from '@/components/grammar/kazakh'")
+    expect(flat(levels)).toContain('<KazakhText text={source.title[lang]} />')
+  })
+
+  it('достижения: первое слово названия уровня — lang="kk", остальное — на языке интерфейса', () => {
+    const xp = read('./XpLevelName.tsx')
+    expect(xp).toContain('<span lang="kk">{first}</span>')
+    expect(xp).toContain('{rest}')
+
+    const ach = read('../pages/Achievements.tsx')
+    const source = flat(ach)
+    expect(ach).toContain("import { XpLevelName } from '@/components/XpLevelName'")
+    // Текущий уровень и строка «До уровня …» выводят название компонентом.
+    expect(source).toContain('<p className="text-heading"> <XpLevelName name={levelName} /> </p>')
+    expect(source).toContain('<XpLevelName name={nextName} />')
+    // Доступные подписи остаются строками.
+    expect(source).toContain(
+      "aria-label={t('achievements.xp.progressLabel', { n: xp.level.number, name: levelName, pct })}",
+    )
+    expect(source).toContain('aria-valuetext={xpValueText}')
+  })
+
+  it('прогресс: слабое слово помечено lang="kk"', () => {
+    const progress = read('../pages/Progress.tsx')
+    expect(progress).toContain('<span className="kk block break-words" lang="kk">{item.kk}</span>')
   })
 })

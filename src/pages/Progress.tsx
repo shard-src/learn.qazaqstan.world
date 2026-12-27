@@ -634,7 +634,7 @@ export function ProgressPage() {
                         className="flex items-center gap-3 rounded-md border border-input px-3 py-2.5 hover:bg-accent/60"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="kk block break-words">{item.kk}</span>
+                          <span className="kk block break-words" lang="kk">{item.kk}</span>
                           <span className="block break-words text-caption text-muted-foreground">
                             {entry ? entry[lang].w : ''}
                             {cat ? ` · ${cat.name[lang]}` : ''}
