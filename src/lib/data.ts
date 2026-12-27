@@ -261,7 +261,7 @@ export function createDataClient(opts: DataClientOptions = {}): DataClient {
       'words:' + id,
       async (s) => {
         const file = await getJson<WordsFile>('words/' + id + '.json', s)
-        return file.words.map((w) => ({ ...w, id: id + ':' + w.kk, catId: id }))
+        return file.words.map((w) => ({ ...w, id: id + ':' + w.kk.toLowerCase(), catId: id }))
       },
       signal,
     )

@@ -199,6 +199,30 @@ function isTask(value: unknown): value is Task {
   }
 }
 
+/** Копия слова с id в нижнем регистре: id слова не зависит от регистра kk. */
+function lowerWord(word: Word): Word {
+  return { ...word, id: word.id.toLowerCase() }
+}
+
+/** Приводит id слов задания к нижнему регистру; ключи заданий и результаты не трогает. */
+function normalizeTaskIds(task: Task): Task {
+  switch (task.kind) {
+    case 'card':
+    case 'type':
+    case 'sentence':
+      return { ...task, word: lowerWord(task.word) }
+    case 'choice':
+    case 'cloze':
+    case 'translate':
+    case 'listen':
+      return { ...task, word: lowerWord(task.word), options: task.options.map(lowerWord) }
+    case 'match':
+      return { ...task, words: task.words.map(lowerWord) }
+    default:
+      return task
+  }
+}
+
 function readSpec(value: unknown): DraftSpec | null {
   if (!isDict(value)) return null
   if (!isStr(value.catId) || value.catId === '') return null
@@ -234,7 +258,7 @@ export function normalizeDraft(raw: unknown, now: number = Date.now()): SessionD
 
   if (!Array.isArray(raw.tasks) || raw.tasks.length === 0 || raw.tasks.length > MAX_TASKS) return null
   if (!raw.tasks.every(isTask)) return null
-  const tasks = raw.tasks as Task[]
+  const tasks = (raw.tasks as Task[]).map(normalizeTaskIds)
   const keys = new Set<string>()
   for (const task of tasks) {
     if (keys.has(task.key)) return null

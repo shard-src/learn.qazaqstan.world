@@ -106,13 +106,36 @@ function readWordState(value: unknown): WordState | null {
   }
 }
 
+/**
+ * Приводит ключи слов к нижнему регистру: id слова не зависит от регистра kk.
+ * Проверка isSafeKey идёт и для исходного, и для приведённого ключа: «__PROTO__»
+ * после приведения стал бы «__proto__». Если две формы одного ключа совпали,
+ * записи сливаются детерминированно: берётся запись с более поздним t, при равенстве —
+ * с большим l; счётчики n, c, w складываются, l и due — от выбранной записи.
+ */
 function readWords(value: unknown): Record<string, WordState> {
   const out: Record<string, WordState> = {}
   if (!isDict(value)) return out
   for (const id of Object.keys(value)) {
     if (!Object.hasOwn(value, id) || !isSafeKey(id)) continue
+    const key = id.toLowerCase()
+    if (!isSafeKey(key)) continue
     const ws = readWordState(value[id])
-    if (ws) out[id] = ws
+    if (!ws) continue
+    const prev = out[key]
+    if (!prev) {
+      out[key] = ws
+      continue
+    }
+    const win = ws.t > prev.t || (ws.t === prev.t && ws.l > prev.l) ? ws : prev
+    out[key] = {
+      l: win.l,
+      n: prev.n + ws.n,
+      c: prev.c + ws.c,
+      w: prev.w + ws.w,
+      due: win.due,
+      t: win.t,
+    }
   }
   return out
 }

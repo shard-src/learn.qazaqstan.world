@@ -408,6 +408,45 @@ describe('битые данные', () => {
     expect(normalizeDraft(JSON.parse(JSON.stringify(draft)), T0 + 10)).toEqual(draft)
   })
 
+  it('старый черновик с id слов в верхнем регистре валиден и приводит id к нижнему', () => {
+    const upperWord = (w: Word): Word => ({ ...w, id: w.id.toUpperCase() })
+    const base = makeDraft({ mistakes: ['choice-2'], results: { 'card-1': true, 'choice-2': false } })
+    const old = {
+      ...base,
+      tasks: base.tasks.map((task) => {
+        switch (task.kind) {
+          case 'card':
+          case 'type':
+          case 'sentence':
+            return { ...task, word: upperWord(task.word) }
+          case 'choice':
+          case 'cloze':
+          case 'translate':
+          case 'listen':
+            return { ...task, word: upperWord(task.word), options: task.options.map(upperWord) }
+          case 'match':
+            return { ...task, words: task.words.map(upperWord) }
+          default:
+            return task
+        }
+      }),
+    }
+    const draft = normalizeDraft(JSON.parse(JSON.stringify(old)), T0 + 1000)
+    expect(draft).not.toBeNull()
+    expect(draft?.results).toEqual(base.results)
+    expect(draft?.mistakes).toEqual(['choice-2'])
+    expect(draft?.tasks.map((task) => task.key)).toEqual(base.tasks.map((task) => task.key))
+    const ids: string[] = []
+    for (const task of draft?.tasks ?? []) {
+      if ('word' in task) ids.push(task.word.id)
+      if ('options' in task) for (const option of task.options) ids.push(option.id)
+      if ('words' in task) for (const item of task.words) ids.push(item.id)
+    }
+    expect(ids.length).toBeGreaterThan(0)
+    expect(ids.every((id) => id === id.toLowerCase())).toBe(true)
+    expect(draft).toEqual(base)
+  })
+
   it('принимает quiz с вариантами ru и en одинаковой длины', () => {
     const draft = makeDraft()
     const tasks = draft.tasks.map((task, i) =>

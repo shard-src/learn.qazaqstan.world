@@ -61,7 +61,7 @@ describe('createDataClient', () => {
       expect(cat.quiz.length).toBeGreaterThan(0)
       for (const w of cat.words) {
         expect(w.catId).toBe(cat.id)
-        expect(w.id).toBe(cat.id + ':' + w.kk)
+        expect(w.id).toBe(cat.id + ':' + w.kk.toLowerCase())
         expect(w.kk.trim().length).toBeGreaterThan(0)
         expect(w.ex.trim().length).toBeGreaterThan(0)
         expect(w.ru.w.trim().length).toBeGreaterThan(0)
@@ -108,7 +108,7 @@ describe('createDataClient', () => {
     expect(list).toHaveLength(200)
     expect(list.filter((w) => w.catId === 'greetings')).toHaveLength(100)
     expect(list.filter((w) => w.catId === 'family')).toHaveLength(100)
-    expect(list.every((w) => w.id === w.catId + ':' + w.kk)).toBe(true)
+    expect(list.every((w) => w.id === w.catId + ':' + w.kk.toLowerCase())).toBe(true)
     expect(calls).toEqual([BASE + 'course.json', BASE + 'words/greetings.json', BASE + 'words/family.json'])
     // повторный вызов берёт слова из кэша
     await client.words(['greetings'])
