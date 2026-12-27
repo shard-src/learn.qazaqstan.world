@@ -106,8 +106,10 @@ export function LevelsPage() {
                       rel="noreferrer"
                       className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-label text-primary underline underline-offset-4"
                     >
-                      <KazakhText text={source.title[lang]} />
-                      <ExternalLink className="size-3.5" aria-hidden="true" />
+                      <span>
+                        <KazakhText text={source.title[lang]} />
+                      </span>
+                      <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
                     </a>
                   </li>
                 ))}
