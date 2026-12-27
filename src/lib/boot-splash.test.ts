@@ -37,10 +37,26 @@ describe('заставка: без JS виден noscript', () => {
   })
 })
 
-describe('заставка: 12-секундный таймер не срабатывает после старта бандла', () => {
+describe('заставка: таймер 12 с страхует и зависший запрос данных (повторная проверка на 30 с)', () => {
   it('main.tsx ставит метку data-app-boot, таймер её проверяет', () => {
     expect(mainSrc).toContain("document.documentElement.dataset.appBoot = '1'")
     expect(htmlSrc).toContain("hasAttribute('data-app-boot')")
+  })
+
+  it('если бандл стартовал и React отрисовал экран, ошибка на 12 с откладывается до 30 с', () => {
+    expect(htmlSrc).toContain("document.documentElement.hasAttribute('data-app-boot') && root && root.childElementCount > 0")
+    expect(htmlSrc).toContain('setTimeout(bootSplashError, 18000)')
+    expect(htmlSrc).toContain('}, 12000);')
+    expect(htmlSrc).toContain('function bootSplashError()')
+    expect(htmlSrc).toContain('bootSplashError();')
+    // Повторная проверка не перетирает уже показанную ошибку и не трогает снятую заставку.
+    expect(htmlSrc).toContain("if (!splash || splash.getAttribute('data-state') === 'error') return;")
+  })
+
+  it('ErrorBoundary при ошибке рендера снимает заставку (иначе ErrorFallback скрыт)', () => {
+    const ebSrc = read('../components/ErrorBoundary.tsx')
+    expect(ebSrc).toContain("import { removeBootSplash } from '@/lib/boot-splash'")
+    expect(ebSrc).toContain('removeBootSplash()')
   })
 })
 

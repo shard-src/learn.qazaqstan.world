@@ -461,15 +461,10 @@
       </div>
     </div>
     <script>
-      // Если JS-бандл не загрузился или упал, через 12 секунд показываем понятное сообщение (ru/en).
-      setTimeout(function () {
+      // Показывает на заставке экран ошибки с перезагрузкой (ru/en), если её ещё не сняли.
+      function bootSplashError() {
         var splash = document.getElementById('boot-splash');
         if (!splash || splash.getAttribute('data-state') === 'error') return;
-        // Бандл уже загрузился и исполняется (метка data-app-boot из main.tsx): за ошибку данных
-        // отвечает BootScreen, а не этот таймер — медленные данные (>12 с) не дают ложной ошибки.
-        if (document.documentElement.hasAttribute('data-app-boot')) return;
-        var root = document.getElementById('root');
-        if (root && root.childElementCount > 0) return;
         var en = (document.documentElement.getAttribute('lang') || 'ru') === 'en';
         var title = splash.querySelector('.bs-error-title');
         var text = splash.querySelector('.bs-error-text');
@@ -480,6 +475,20 @@
           : 'Проверьте подключение к интернету и попробуйте ещё раз.';
         if (link) link.textContent = en ? 'Reload page' : 'Обновить страницу';
         splash.setAttribute('data-state', 'error');
+      }
+      // Если JS-бандл не загрузился или упал, через 12 секунд показываем понятное сообщение (ru/en).
+      setTimeout(function () {
+        var splash = document.getElementById('boot-splash');
+        if (!splash || splash.getAttribute('data-state') === 'error') return;
+        var root = document.getElementById('root');
+        // Бандл уже исполнился (метка data-app-boot из main.tsx) и React что-то отрисовал,
+        // а заставка всё ещё висит: это может быть зависший запрос данных (BootScreen под
+        // заставкой) — не ошибка на 12 с. Проверяем ещё раз через 18 с (итого 30 с).
+        if (document.documentElement.hasAttribute('data-app-boot') && root && root.childElementCount > 0) {
+          setTimeout(bootSplashError, 18000);
+          return;
+        }
+        bootSplashError();
       }, 12000);
     </script>
     <div id="root"></div>
