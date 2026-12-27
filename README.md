@@ -41,6 +41,8 @@ npm run preview  # посмотреть собранную версию
 
 В репозитории лежит `.github/workflows/pages.yml`: при каждом push в `main` он собирает проект и публикует `dist/`. Один раз включите публикацию: **Settings → Pages → Build and deployment → Source: GitHub Actions**, а свой домен укажите в **Settings → Pages → Custom domain**.
 
+Каждый pull request и push в `main` также проверяет `.github/workflows/ci.yml`: `npm ci`, проверка типов, тесты и сборка.
+
 ## Данные
 
 Весь материал лежит в `data/` и читается как обычные файлы:
@@ -86,6 +88,6 @@ Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 
 
 The site is published at **https://learn.qazaqstan.world** (custom domain, GitHub Pages).
 
-Deployment: the included GitHub Actions workflow builds and publishes `dist/` on every push to `main`. Enable it once: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and set the custom domain in **Settings → Pages → Custom domain**.
+Deployment: the included GitHub Actions workflow builds and publishes `dist/` on every push to `main`. Enable it once: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and set the custom domain in **Settings → Pages → Custom domain**. Every pull request and push to `main` is also checked by `.github/workflows/ci.yml` (`npm ci`, type check, tests and build).
 
 Note: Kazakh texts and translations were prepared with AI and have not been verified by a native speaker. Mapping topics and grammar sections to levels is a methodological decision of the project, not an official КАЗТЕСТ classification; the 70 % pass mark is a trainer rule as well. Speech uses browser voices; a Kazakh voice (`kk-KZ`) is not available in every browser.
