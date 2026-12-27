@@ -267,7 +267,11 @@ export function GamePlayPage() {
             <ArrowLeft className="size-4" aria-hidden="true" />
             {t('games.exit')}
           </Button>
-          <span className="min-w-0 text-sm font-medium">{t('games.name.' + meta.id)}</span>
+          {!result && !error ? (
+            <h1 className="min-w-0 text-sm font-medium">{t('games.name.' + meta.id)}</h1>
+          ) : (
+            <span className="min-w-0 text-sm font-medium">{t('games.name.' + meta.id)}</span>
+          )}
           {endless ? (
             <Badge variant="secondary">
               <InfinityIcon aria-hidden="true" />

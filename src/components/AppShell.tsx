@@ -162,7 +162,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md print-hide">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-1 px-4 sm:gap-3 sm:px-6 xl:gap-2">
-          <Link to="/" className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-0 sm:pr-2 xl:pr-0">
+          <Link
+            to="/"
+            aria-label={t('app.name')}
+            className="flex shrink-0 items-center gap-2.5 rounded-md py-1 pr-0 sm:pr-2 xl:pr-0"
+          >
             <span
               className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground"
               aria-hidden="true"

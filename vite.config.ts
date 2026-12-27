@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -6,7 +5,13 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { Resvg } from '@resvg/resvg-js'
-import { buildServiceWorkerScript, planCacheLists } from './src/pwa/sw-core.js'
+import { SEO_CSS } from './scripts/build-seo.mjs'
+import {
+  SEO_CSS_FILE,
+  buildServiceWorkerScript,
+  planCacheLists,
+  serviceWorkerVersionHash,
+} from './src/pwa/sw-core.js'
 
 /**
  * Копирует data/ в dist/data/, чтобы сайт читал JSON и Markdown как обычные файлы.
@@ -86,7 +91,9 @@ function listFiles(dir: string, prefix = ''): string[] {
 /**
  * Версия кэша оболочки: текст логики service worker (sw-core.js и sw-template.js),
  * содержимое файлов оболочки (кроме PNG-иконок: они рендерятся шрифтами ОС и различаются
- * между машинами) и список данных для фоновой догрузки. Изменение логики SW или оболочки
+ * между машинами), список данных для фоновой догрузки и содержимое seo.css (он отдаётся
+ * cache-first из SHELL_CACHE, но генерируется после vite build, поэтому берём его исходник
+ * SEO_CSS из scripts/build-seo.mjs). Изменение логики SW, оболочки или стилей SEO-страниц
  * меняет версию; сборка из одного и того же исходника даёт одну и ту же версию.
  */
 function serviceWorkerVersion(
@@ -96,21 +103,20 @@ function serviceWorkerVersion(
   core: string,
   template: string,
 ): string {
-  const hash = createHash('sha256')
-  hash.update(core)
-  hash.update('\0')
-  hash.update(template)
-  hash.update('\0')
+  const contents: Record<string, Uint8Array> = {}
   for (const file of precache) {
-    hash.update(file)
-    hash.update('\0')
     if (!/\.(png|jpe?g|webp|ico)$/i.test(file)) {
-      hash.update(readFileSync(path.join(outDir, file)))
-      hash.update('\0')
+      contents[file] = readFileSync(path.join(outDir, file))
     }
   }
-  hash.update(JSON.stringify(warm))
-  return hash.digest('hex').slice(0, 12)
+  return serviceWorkerVersionHash({
+    core,
+    template,
+    precache,
+    warm,
+    contents,
+    extra: { [SEO_CSS_FILE]: SEO_CSS },
+  })
 }
 
 /**

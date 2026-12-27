@@ -4,6 +4,9 @@
   "version": "1.0.0",
   "description": "Тренажёр казахского языка: 2700 слов с примерами, сборка предложений и морфем, грамматика, уровни, тесты, игры и шпаргалки. Чистый фронтенд без бэкенда.",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/build-seo.mjs",

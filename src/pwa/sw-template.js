@@ -54,7 +54,9 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(SHELL_CACHE)
       const requests = PRECACHE.map((path) => new Request(scopedUrl(path), { cache: 'reload' }))
-      await cache.addAll(requests)
+      // Один недоступный файл не должен отменять установку всей версии: каждый файл
+      // кладётся независимо (allSettled), недостающее догрузится при первом запросе.
+      await Promise.allSettled(requests.map((request) => cache.add(request)))
     })(),
   )
 })
@@ -146,8 +148,10 @@ async function handleNavigation(request) {
     response = null
   }
   if (response && response.status < 500) {
-    // Статические SEO-страницы запоминаем для офлайна; оболочку обновляет только установка новой версии.
-    if (!appShell) await cacheResponse(PAGES_CACHE, request.url, response, 'page')
+    // Статические SEO-страницы запоминаем для офлайна только при успешном ответе:
+    // 404 и другой не-2xx в кэш не попадают (иначе офлайн-повтор показал бы закэшированную 404).
+    // Оболочку обновляет только установка новой версии.
+    if (shouldCacheNavigation(response, appShell)) await cacheResponse(PAGES_CACHE, request.url, response, 'page')
     return response
   }
   // Офлайн, таймаут или 5xx сервера — отвечаем из кэша.

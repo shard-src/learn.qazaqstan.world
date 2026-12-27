@@ -7,6 +7,7 @@ import {
   draftAfterAnswer,
   draftPosition,
   mayReplaceDraft,
+  mergeDrafts,
   normalizeDraft,
   readDraft,
   sameSpec,
@@ -500,5 +501,103 @@ describe('битые данные', () => {
     expect(() => clearDraft(brokenRemove)).not.toThrow()
     expect(() => readDraft(T0)).not.toThrow()
     expect(() => clearDraft()).not.toThrow()
+  })
+})
+
+describe('слияние черновика и владение вкладкой', () => {
+  it('mergeDrafts: более продвинутый черновик остаётся основой, результаты объединяются', () => {
+    const early = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true }, savedAt: T0 })
+    const late = makeDraft({
+      index: 3,
+      ok: 3,
+      bad: 0,
+      results: { 'card-1': true, 'choice-2': true, 'type-3': true },
+      savedAt: T0 + 1000,
+    })
+    expect(mergeDrafts(early, late)).toEqual(late)
+    const merged = mergeDrafts(late, early)
+    expect(merged.index).toBe(3)
+    expect(merged.ok).toBe(3)
+    expect(merged.savedAt).toBe(T0 + 1000)
+    expect(merged.results).toEqual(late.results)
+  })
+
+  it('mergeDrafts: ответы обеих ревизий сохраняются, чужое занятие не сливается', () => {
+    const existing = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true }, savedAt: T0 })
+    const incoming = makeDraft({
+      index: 2,
+      ok: 1,
+      bad: 1,
+      mistakes: ['choice-2'],
+      results: { 'card-1': true, 'choice-2': false, 'type-3': true },
+      savedAt: T0 + 500,
+    })
+    const merged = mergeDrafts(existing, incoming)
+    // при равном index побеждает более поздний savedAt, ответы объединяются
+    expect(merged.ok).toBe(1)
+    expect(merged.bad).toBe(1)
+    expect(merged.results['card-1']).toBe(true)
+    expect(merged.results['type-3']).toBe(true)
+    expect(merged.results['choice-2']).toBe(false)
+    expect(merged.mistakes).toEqual(['choice-2'])
+    expect(mergeDrafts(null, incoming)).toEqual(incoming)
+    const practice: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'mix' }
+    const other = makeDraft({ spec: practice })
+    expect(mergeDrafts(existing, other)).toEqual(other)
+  })
+
+  it('устаревшая вкладка не затирает более поздний черновик при saveDraft', () => {
+    const storage = memoryStorage()
+    const late = makeDraft({
+      index: 3,
+      ok: 3,
+      bad: 0,
+      results: { 'card-1': true, 'choice-2': true, 'type-3': true },
+      savedAt: T0 + 5000,
+    })
+    expect(saveDraft(late, storage)).toBe(true)
+    const stale = makeDraft({ index: 1, ok: 1, bad: 0, results: { 'card-1': true }, savedAt: T0 })
+    expect(saveDraft(stale, storage)).toBe(true)
+    const loaded = readDraft(T0 + 6000, storage)
+    expect(loaded?.index).toBe(3)
+    expect(loaded?.ok).toBe(3)
+    expect(loaded?.results['type-3']).toBe(true)
+    expect(loaded?.savedAt).toBe(T0 + 5000)
+    // метка вкладки хранится в сыром JSON и не попадает в нормализованный черновик
+    const raw = JSON.parse(String(storage.data.get(DRAFT_KEY))) as Record<string, unknown>
+    expect(typeof raw.owner).toBe('string')
+    expect(loaded).not.toHaveProperty('owner')
+  })
+
+  it('более свежая вкладка дописывает ответы и сохраняет дальнейший прогресс', () => {
+    const storage = memoryStorage()
+    const base = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true }, savedAt: T0 })
+    saveDraft(base, storage)
+    const next = makeDraft({
+      index: 3,
+      ok: 2,
+      bad: 1,
+      mistakes: ['type-3'],
+      results: { 'card-1': true, 'choice-2': true, 'type-3': false },
+      savedAt: T0 + 1000,
+    })
+    saveDraft(next, storage)
+    expect(readDraft(T0 + 2000, storage)).toEqual(next)
+  })
+
+  it('clearDraft не удаляет черновик другой вкладки и удаляет свой и старый без метки', () => {
+    const storage = memoryStorage()
+    saveDraft(makeDraft(), storage)
+    expect(clearDraft(storage)).toBe(true)
+    expect(storage.data.has(DRAFT_KEY)).toBe(false)
+    // черновик, который записала другая вкладка, сохраняется
+    storage.data.set(DRAFT_KEY, JSON.stringify({ ...makeDraft(), owner: 'other-tab' }))
+    expect(clearDraft(storage)).toBe(false)
+    expect(storage.data.has(DRAFT_KEY)).toBe(true)
+    expect(readDraft(T0 + 1000, storage)).not.toBeNull()
+    // черновик старой версии без метки удаляется как раньше
+    storage.data.set(DRAFT_KEY, JSON.stringify(makeDraft()))
+    expect(clearDraft(storage)).toBe(true)
+    expect(storage.data.has(DRAFT_KEY)).toBe(false)
   })
 })

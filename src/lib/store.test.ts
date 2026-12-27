@@ -7,6 +7,8 @@ import {
   GOAL_MIN,
   IMPORT_LIMIT,
   LEARNED_LEVEL,
+  MAX_COUNT,
+  MAX_TIME,
   STEPS,
   STORE_KEY,
   UNRECOGNIZED_KEY,
@@ -45,6 +47,7 @@ import {
   readRawState,
   readUnrecognized,
   resetStoredProgress,
+  restoreBackup,
   saveEndless,
   saveState,
   setGameRounds,
@@ -2245,6 +2248,326 @@ describe('очистка объявленных достижений при сб
     expect(resetStoredProgress(throwingReset)).toBe(true)
     expect(mem2.data.get(ACHIEVEMENTS_KEY)).toBe(announced)
     expect(mem2.data.has(BACKUP_KEY)).toBe(true)
+  })
+})
+
+describe('крайние значения импорта и сохранения: даты, числа, прототипы', () => {
+  it('normalizeState отбрасывает даты вне диапазона Date и не даёт RangeError', () => {
+    const raw = {
+      ...blankState(),
+      lastDay: '2026-02-30',
+      days: { [D1]: 2, '2026-02-30': 1, '9999-99-99': 1, '2026-1-1': 1 },
+      freeze: { day: '2026-01-09', at: MAX_TIME },
+      words: {
+        ok: { l: 1, n: 1, c: 1, w: 0, due: MAX_TIME, t: 0 },
+        hugeDue: { l: 1, n: 1, c: 1, w: 0, due: MAX_TIME + 1, t: 100 },
+        negT: { l: 1, n: 1, c: 1, w: 0, due: 100, t: -1 },
+      },
+      tests: {
+        a1: { best: 50, last: 40, attempts: 1, passed: false, at: MAX_TIME, seen: [] },
+        b1: { best: 50, last: 40, attempts: 1, passed: false, at: MAX_TIME + 1, seen: [] },
+        b2: { best: 50, last: 40, attempts: 1, passed: false, at: -1, seen: [] },
+      },
+    }
+    const s = normalizeState(raw)
+    expect(s?.lastDay).toBe('')
+    expect(s?.days).toEqual({ [D1]: 2 })
+    expect(s?.freeze).toEqual({ day: '2026-01-09', at: MAX_TIME })
+    expect(Object.keys(s?.words ?? {})).toEqual(['ok'])
+    expect(Object.keys(s?.tests ?? {})).toEqual(['a1'])
+    for (const t of Object.values(s?.tests ?? {})) {
+      expect(() => new Date(t.at)).not.toThrow()
+      expect(Number.isNaN(new Date(t.at).getTime())).toBe(false)
+    }
+  })
+
+  it('заморозка с датой вне диапазона Date сбрасывается в «не использована»', () => {
+    for (const at of [MAX_TIME + 1, 1e300, -1, Infinity, -Infinity, NaN]) {
+      expect(normalizeState({ ...blankState(), freeze: { day: '2026-01-09', at } })?.freeze).toBeNull()
+    }
+  })
+
+  it('огромные и отрицательные числа зажимаются, счётчики не переполняются', () => {
+    const raw = {
+      ...blankState(),
+      goal: 1e308,
+      xp: 1e308,
+      streak: 1e308,
+      c: 1e308,
+      w: 1e308,
+      days: { [D1]: 1e308 },
+      words: { 'a:1': { l: 1, n: 1e308, c: 1e308, w: 1e308, due: 1, t: 1 } },
+      lessons: { 'a-1': { done: true, best: 1e308 } },
+      tests: { a1: { best: 1e308, last: 1e308, attempts: 1e308, passed: true, at: 1, seen: [] } },
+      games: { pairs: { best: { '6': 1e308 }, plays: 1e308, endless: 1e308 } },
+    }
+    const s = normalizeState(raw)
+    expect(s?.goal).toBe(GOAL_MAX)
+    expect(s?.xp).toBe(MAX_COUNT)
+    expect(s?.streak).toBe(MAX_COUNT)
+    expect(s?.c).toBe(MAX_COUNT)
+    expect(s?.w).toBe(MAX_COUNT)
+    expect(s?.days[D1]).toBe(MAX_COUNT)
+    expect(s?.words['a:1']).toEqual({ l: 1, n: MAX_COUNT, c: MAX_COUNT, w: MAX_COUNT, due: 1, t: 1 })
+    expect(s?.lessons['a-1'].best).toBe(100)
+    expect(s?.tests.a1).toMatchObject({ best: 100, last: 100, attempts: MAX_COUNT })
+    expect(s?.games.pairs).toEqual({ best: { '6': MAX_COUNT }, plays: MAX_COUNT, endless: MAX_COUNT })
+    expect(Number.isFinite((s?.xp ?? 0) + 10)).toBe(true)
+    expect(normalizeState({ ...blankState(), goal: 1e308, xp: -1e308, c: Infinity })?.xp).toBe(0)
+  })
+
+  it('parseImport с битыми датами и числами нормализует файл и не роняет приложение', () => {
+    const raw = {
+      ...blankState(),
+      xp: 'много',
+      goal: -10,
+      lastDay: 'не-дата',
+      freeze: { day: '2026-13-01', at: 1e300 },
+      tests: {
+        a1: { best: 80, last: 70, attempts: 2, passed: true, at: 1e300, seen: [] },
+        b1: { best: 80, last: 70, attempts: 2, passed: true, at: 1_700_000_000_000, seen: [] },
+      },
+      words: { 'a:1': { l: 1, n: 1, c: 1, w: 0, due: 1e300, t: 1 } },
+    }
+    const state = parseImport(JSON.stringify(raw))
+    expect(state.xp).toBe(0)
+    expect(state.goal).toBe(20)
+    expect(state.lastDay).toBe('')
+    expect(state.freeze).toBeNull()
+    expect(Object.keys(state.tests)).toEqual(['b1'])
+    expect(new Date(state.tests.b1.at).getTime()).toBe(1_700_000_000_000)
+    expect(state.words).toEqual({})
+  })
+
+  it('__proto__ в данных не меняет прототип и игнорируется', () => {
+    const text =
+      '{"v":1,"xp":5,"__proto__":{"xp":999,"polluted":true},"days":{"__proto__":5,"' +
+      D1 +
+      '":2},"words":{"__proto__":{"l":1,"n":1,"c":1,"w":0,"due":1,"t":1},"__PROTO__":{"l":1,"n":1,"c":1,"w":0,"due":1,"t":1}},"tests":{"__proto__":{"best":80,"last":70,"attempts":1,"passed":true,"at":1,"seen":[]}},"games":{"__proto__":{"best":1,"plays":1}}}'
+    const state = parseImport(text)
+    expect(state.xp).toBe(5)
+    expect(state.days).toEqual({ [D1]: 2 })
+    expect(state.words).toEqual({})
+    expect(state.tests).toEqual({})
+    expect(state.games).toEqual({})
+    expect(Object.getPrototypeOf(state)).toBe(Object.prototype)
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+})
+
+describe('applyChange: межвкладочная гонка одной ревизии (CAS с повтором)', () => {
+  it('обе вкладки прочитали одну ревизию: правка, пришедшая во время edit, не теряется', () => {
+    const start = blankState({ xp: 10 })
+    const raw0 = exportState(start)
+    const mem = memoryStorage({ [STORE_KEY]: raw0 })
+    let interleaved = false
+    const a = applyChange({
+      kind: 'edit',
+      current: start,
+      lastRaw: raw0,
+      unrecognized: false,
+      raw: null,
+      edit: (s) => {
+        if (!interleaved) {
+          interleaved = true
+          const b = applyChange({
+            kind: 'edit',
+            current: start,
+            lastRaw: raw0,
+            unrecognized: false,
+            raw: null,
+            edit: (x) => gradeWord(x, 'b:1', true, T0),
+            storage: mem,
+          })
+          expect(b.saved).toBe(true)
+          expect(b.rebased).toBe(false)
+          expect(b.state.xp).toBe(20)
+        }
+        return gradeWord(s, 'a:1', true, T0)
+      },
+      storage: mem,
+    })
+    expect(interleaved).toBe(true)
+    expect(a.saved).toBe(true)
+    expect(a.rebased).toBe(true)
+    expect(a.state.xp).toBe(30)
+    expect(a.state.words['a:1']).toBeDefined()
+    expect(a.state.words['b:1']).toBeDefined()
+    expect(loadState(mem)).toEqual(a.state)
+    expect(mem.data.get(STORE_KEY)).toBe(a.lastRaw)
+  })
+
+  it('нашу запись перезаписали между проверкой и setItem: правка повторяется на свежей ревизии', () => {
+    const start = blankState({ xp: 10 })
+    const raw0 = exportState(start)
+    const otherRaw = exportState(gradeWord(start, 'b:1', true, T0))
+    const mem = memoryStorage({ [STORE_KEY]: raw0 })
+    let injected = false
+    const racing = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        mem.setItem(key, value)
+        if (!injected && key === STORE_KEY) {
+          injected = true
+          mem.setItem(STORE_KEY, otherRaw)
+        }
+      },
+    }
+    const a = applyChange({
+      kind: 'edit',
+      current: start,
+      lastRaw: raw0,
+      unrecognized: false,
+      raw: null,
+      edit: (s) => gradeWord(s, 'a:1', true, T0),
+      storage: racing,
+    })
+    expect(injected).toBe(true)
+    expect(a.saved).toBe(true)
+    expect(a.rebased).toBe(true)
+    expect(a.state.xp).toBe(30)
+    expect(a.state.words['a:1']).toBeDefined()
+    expect(a.state.words['b:1']).toBeDefined()
+    expect(mem.data.get(STORE_KEY)).toBe(a.lastRaw)
+  })
+
+  it('постоянный конфликт ограничен числом попыток и не зацикливается', () => {
+    const start = blankState({ xp: 10 })
+    const raw0 = exportState(start)
+    const foreignRaw = exportState(blankState({ xp: 100 }))
+    const mem = memoryStorage({ [STORE_KEY]: raw0 })
+    let sets = 0
+    const stuck = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key !== STORE_KEY) {
+          mem.setItem(key, value)
+          return
+        }
+        sets += 1
+        mem.setItem(key, foreignRaw)
+      },
+    }
+    let calls = 0
+    const res = applyChange({
+      kind: 'edit',
+      current: start,
+      lastRaw: raw0,
+      unrecognized: false,
+      raw: null,
+      edit: (s) => {
+        calls += 1
+        return { ...s, xp: s.xp + 1 }
+      },
+      storage: stuck,
+    })
+    expect(sets).toBe(4)
+    expect(calls).toBe(4)
+    expect(res.changed).toBe(true)
+    expect(res.saved).toBe(false)
+    expect(res.saveFailed).toBe(true)
+    expect(mem.data.get(STORE_KEY)).toBe(foreignRaw)
+  })
+})
+
+describe('restoreBackup: восстановление прогресса из резервной копии', () => {
+  const saved = blankState({ xp: 777, goal: 40, streak: 5, lastDay: D1, days: { [D1]: 3 }, lang: 'en', theme: 'dark' })
+  const savedRaw = exportState(saved)
+  const withRemove = (initial: Record<string, string>) => {
+    const data = new Map<string, string>(Object.entries(initial))
+    return {
+      data,
+      getItem: (key: string): string | null => data.get(key) ?? null,
+      setItem: (key: string, value: string): void => {
+        data.set(key, value)
+      },
+      removeItem: (key: string): void => {
+        data.delete(key)
+      },
+    }
+  }
+
+  it('пустое хранилище и отсутствие копии — empty, ничего не пишется', () => {
+    const mem = withRemove({})
+    expect(restoreBackup(mem)).toEqual({ status: 'empty', state: null })
+    expect(mem.data.has(STORE_KEY)).toBe(false)
+  })
+
+  it('успешное восстановление пишет прогресс, не удаляет копию и чистит достижения', () => {
+    const current = blankState({ xp: 5, lang: 'ru' })
+    const mem = withRemove({ [STORE_KEY]: exportState(current), [BACKUP_KEY]: savedRaw, [ACHIEVEMENTS_KEY]: '["a"]' })
+    const res = restoreBackup(mem)
+    expect(res.status).toBe('ok')
+    expect(res.state).toEqual(saved)
+    expect(loadState(mem)).toEqual(saved)
+    expect(mem.data.get(STORE_KEY)).toBe(exportState(saved))
+    expect(mem.data.get(BACKUP_KEY)).toBe(savedRaw)
+    expect(mem.data.has(ACHIEVEMENTS_KEY)).toBe(false)
+    // повторное восстановление из той же копии работает
+    expect(restoreBackup(mem).status).toBe('ok')
+  })
+
+  it('битая или чужая копия — invalid, текущий прогресс не тронут', () => {
+    for (const bad of ['{не json', JSON.stringify({ v: 2 }), '"строка"', 'null']) {
+      const current = blankState({ xp: 5 })
+      const mem = withRemove({ [STORE_KEY]: exportState(current), [BACKUP_KEY]: bad })
+      expect(restoreBackup(mem)).toEqual({ status: 'invalid', state: null })
+      expect(mem.data.get(STORE_KEY)).toBe(exportState(current))
+    }
+  })
+
+  it('битые даты и числа в копии нормализуются, а не роняют восстановление', () => {
+    const dirty = JSON.stringify({
+      ...saved,
+      tests: { a1: { best: 80, last: 70, attempts: 2, passed: true, at: 1e300, seen: [] } },
+      words: { 'a:1': { l: 1, n: 1, c: 1, w: 0, due: -5, t: 1 } },
+    })
+    const mem = withRemove({ [BACKUP_KEY]: dirty })
+    const res = restoreBackup(mem)
+    expect(res.status).toBe('ok')
+    expect(res.state?.tests).toEqual({})
+    expect(res.state?.words).toEqual({})
+    expect(loadState(mem).xp).toBe(777)
+  })
+
+  it('нераспознанное текущее сохранение перед восстановлением копируется в отдельный ключ', () => {
+    const mem = withRemove({ [STORE_KEY]: '{битый', [BACKUP_KEY]: savedRaw })
+    const res = restoreBackup(mem)
+    expect(res.status).toBe('ok')
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('{битый')
+    expect(loadState(mem)).toEqual(saved)
+  })
+
+  it('если сырьё нераспознанного сохранения сохранить не удалось, восстановление отменяется', () => {
+    const mem = withRemove({ [STORE_KEY]: '{битый', [BACKUP_KEY]: savedRaw })
+    const failUnrecognized = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      removeItem: (key: string): void => mem.removeItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === UNRECOGNIZED_KEY) throw new Error('quota')
+        mem.setItem(key, value)
+      },
+    }
+    expect(restoreBackup(failUnrecognized)).toEqual({ status: 'backup-failed', state: null })
+    expect(mem.data.get(STORE_KEY)).toBe('{битый')
+  })
+
+  it('ошибка записи STORE_KEY — save-failed, ключ не тронут', () => {
+    const current = blankState({ xp: 5 })
+    const mem = withRemove({ [STORE_KEY]: exportState(current), [BACKUP_KEY]: savedRaw })
+    const failWrite = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      removeItem: (key: string): void => mem.removeItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === STORE_KEY) throw new Error('quota')
+        mem.setItem(key, value)
+      },
+    }
+    const res = restoreBackup(failWrite)
+    expect(res.status).toBe('save-failed')
+    expect(res.state).toEqual(saved)
+    expect(mem.data.get(STORE_KEY)).toBe(exportState(current))
+    expect(mem.data.get(BACKUP_KEY)).toBe(savedRaw)
   })
 })
 

@@ -152,6 +152,22 @@ export function shouldCacheResponse(meta, kind) {
 }
 
 /**
+ * Можно ли сохранить ответ навигации в PAGES_CACHE: только успешный ответ сети
+ * (response.ok, статус 2xx) и только не для оболочки приложения. 404 и прочие
+ * не-2xx (например, HTML-страница ошибки хостинга) в кэш не попадают, иначе
+ * офлайн-повтор показал бы закэшированную 404.
+ * @param {{ ok?: boolean, status?: number } | null | undefined} response
+ * @param {boolean} appShell
+ * @returns {boolean}
+ */
+export function shouldCacheNavigation(response, appShell) {
+  if (appShell) return false
+  if (!response || response.ok !== true) return false
+  const status = typeof response.status === 'number' ? response.status : 200
+  return status >= 200 && status < 300
+}
+
+/**
  * Нужно ли догружать данные в фоне: есть сеть, нет экономии трафика и не 2G.
  * @param {{ onLine?: boolean, connection?: { saveData?: boolean, effectiveType?: string } } | null | undefined} nav
  * @returns {boolean}
@@ -241,6 +257,66 @@ export function isSkipWaitingMessage(data) {
  */
 export function stripModuleExports(source) {
   return source.replace(/^export\s+(?=(?:const|let|var|function|async\s+function|class)\b)/gm, '')
+}
+
+const FNV_OFFSET = 0xcbf29ce484222325n
+const FNV_PRIME = 0x100000001b3n
+const FNV_MASK = 0xffffffffffffffffn
+
+/** FNV-1a 64 бита по байтам: детерминированный хеш без зависимостей от node:crypto. */
+function hashBytes(hash, bytes) {
+  let h = hash
+  for (let i = 0; i < bytes.length; i++) {
+    h ^= BigInt(bytes[i])
+    h = (h * FNV_PRIME) & FNV_MASK
+  }
+  return h
+}
+
+function hashPart(hash, part) {
+  if (part instanceof Uint8Array) return hashBytes(hash, part)
+  const text = String(part)
+  if (typeof TextEncoder !== 'undefined') return hashBytes(hash, new TextEncoder().encode(text))
+  let h = hash
+  for (let i = 0; i < text.length; i++) {
+    h ^= BigInt(text.charCodeAt(i) & 0xff)
+    h = (h * FNV_PRIME) & FNV_MASK
+  }
+  return h
+}
+
+/**
+ * Версия кэша оболочки: детерминированный хеш (12 hex-символов) логики service worker,
+ * содержимого файлов precache (contents), списка фоновой догрузки и дополнительных
+ * файлов вне precache (extra, например seo.css). seo.css отдаётся cache-first из
+ * SHELL_CACHE, поэтому его правка обязана менять версию — иначе вернувшиеся
+ * пользователи получат старые стили SEO-страниц.
+ * @param {{ core: string, template: string, precache: string[], warm: string[], contents?: Record<string, string | Uint8Array>, extra?: Record<string, string | Uint8Array> }} input
+ * @returns {string}
+ */
+export function serviceWorkerVersionHash({ core, template, precache, warm, contents = {}, extra = {} }) {
+  let h = FNV_OFFSET
+  h = hashPart(h, core)
+  h = hashPart(h, '\0')
+  h = hashPart(h, template)
+  h = hashPart(h, '\0')
+  for (const file of precache) {
+    h = hashPart(h, file)
+    h = hashPart(h, '\0')
+    const content = contents[file]
+    if (content !== undefined) {
+      h = hashPart(h, content)
+      h = hashPart(h, '\0')
+    }
+  }
+  h = hashPart(h, JSON.stringify(warm))
+  for (const name of Object.keys(extra).sort()) {
+    h = hashPart(h, '\0')
+    h = hashPart(h, name)
+    h = hashPart(h, '\0')
+    h = hashPart(h, extra[name])
+  }
+  return h.toString(16).padStart(16, '0').slice(0, 12)
 }
 
 /**

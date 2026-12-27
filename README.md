@@ -25,21 +25,22 @@
 
 ## Запуск локально
 
-Нужен Node.js 20.19+ или 22.12+.
+Нужен Node.js 22 или новее (`engines` в `package.json`: зависимость `cn@0.5.2` требует Node ≥ 22).
 
 ```bash
 npm install
-npm run dev      # режим разработки
-npm test         # 191 тестов
-npm run build    # проверка типов и сборка в dist/
-npm run preview  # посмотреть собранную версию
+npm run dev        # режим разработки
+npm test           # запуск тестов
+npm run typecheck  # проверка типов
+npm run build      # проверка типов и сборка в dist/
+npm run preview    # посмотреть собранную версию
 ```
 
 ## Публикация на GitHub Pages
 
 Сайт работает на своём домене: **https://learn.qazaqstan.world** (GitHub Pages).
 
-В репозитории лежит `.github/workflows/pages.yml`: при каждом push в `main` он собирает проект и публикует `dist/`. Один раз включите публикацию: **Settings → Pages → Build and deployment → Source: GitHub Actions**, а свой домен укажите в **Settings → Pages → Custom domain**.
+В репозитории лежит `.github/workflows/pages.yml`: при каждом push в `main` он проверяет типы, запускает тесты, собирает проект и только после этого публикует `dist/` (падение тестов останавливает деплой). Один раз включите публикацию: **Settings → Pages → Build and deployment → Source: GitHub Actions**, а свой домен укажите в **Settings → Pages → Custom domain**.
 
 Каждый pull request и push в `main` также проверяет `.github/workflows/ci.yml`: `npm ci`, проверка типов, тесты и сборка.
 
@@ -88,11 +89,11 @@ Kazakh language trainer as a single-page app: 2700 words with examples, sentence
 - Dictionary with search and filters, grammar reference with 28 sections, progress page with analytics (next step, 14-day activity with the daily goal, words by level and topic, review forecast, words with mistakes, test and game results) and export/import.
 - Light, dark and system themes, reduced-motion support, keyboard navigation.
 
-Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 20.19+ or 22.12+).
+Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 22+).
 
 The site is published at **https://learn.qazaqstan.world** (custom domain, GitHub Pages).
 
-Deployment: the included GitHub Actions workflow builds and publishes `dist/` on every push to `main`. Enable it once: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and set the custom domain in **Settings → Pages → Custom domain**. Every pull request and push to `main` is also checked by `.github/workflows/ci.yml` (`npm ci`, type check, tests and build).
+Deployment: the included GitHub Actions workflow runs the type check and tests, builds, and only then publishes `dist/` on every push to `main` (failing tests stop the deploy). Enable it once: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and set the custom domain in **Settings → Pages → Custom domain**. Every pull request and push to `main` is also checked by `.github/workflows/ci.yml` (`npm ci`, type check, tests and build).
 
 The build also generates static SEO pages for grammar sections and cheat sheets (`/grammar/<id>/`, `/cheats/<id>/`, `/grammar/`, `/cheats/` and their `/en/` versions) plus `dist/sitemap.xml`; see `scripts/build-seo.mjs`.
 

@@ -16,7 +16,9 @@ import {
   offlineNavigationAction,
   planCacheLists,
   selectCachesToDelete,
+  serviceWorkerVersionHash,
   shellCacheName,
+  shouldCacheNavigation,
   shouldCacheResponse,
   shouldWarmData,
   stripModuleExports,
@@ -251,6 +253,70 @@ describe('shouldCacheResponse: чужие ответы не портят кэш'
     }
     expect(shouldCacheResponse(null, 'data')).toBe(false)
     expect(shouldCacheResponse(undefined, 'page')).toBe(false)
+  })
+})
+
+describe('shouldCacheNavigation: в кэш страниц попадает только успешный ответ', () => {
+  it('успешный 2xx-ответ SEO-страницы кэшируется, 404 и 5xx — нет', () => {
+    expect(shouldCacheNavigation({ ok: true, status: 200 }, false)).toBe(true)
+    expect(shouldCacheNavigation({ ok: true, status: 301 }, false)).toBe(false)
+    expect(shouldCacheNavigation({ ok: false, status: 404 }, false)).toBe(false)
+    expect(shouldCacheNavigation({ ok: false, status: 500 }, false)).toBe(false)
+    expect(shouldCacheNavigation({ ok: true, status: 404 }, false)).toBe(false)
+    expect(shouldCacheNavigation(null, false)).toBe(false)
+    expect(shouldCacheNavigation(undefined, false)).toBe(false)
+  })
+
+  it('оболочку приложения в кэш страниц не кладём никогда', () => {
+    expect(shouldCacheNavigation({ ok: true, status: 200 }, true)).toBe(false)
+  })
+})
+
+describe('serviceWorkerVersionHash: версия зависит от seo.css и оболочки', () => {
+  const base = {
+    core: 'core-code',
+    template: 'template-code',
+    precache: ['index.html', 'assets/app.js'],
+    warm: ['data/words/a.json'],
+    contents: { 'index.html': '<html></html>', 'assets/app.js': 'console.log(1)' },
+  }
+
+  it('детерминирован: одинаковый вход даёт одну версию (12 hex)', () => {
+    const a = serviceWorkerVersionHash(base)
+    const b = serviceWorkerVersionHash({ ...base, contents: { ...base.contents } })
+    expect(a).toBe(b)
+    expect(a).toMatch(/^[0-9a-f]{12}$/)
+  })
+
+  it('правка seo.css (extra вне precache) меняет версию', () => {
+    const before = serviceWorkerVersionHash({ ...base, extra: { 'seo.css': ':root { --bg: #fff; }' } })
+    const after = serviceWorkerVersionHash({ ...base, extra: { 'seo.css': ':root { --bg: #000; }' } })
+    expect(after).not.toBe(before)
+    expect(serviceWorkerVersionHash({ ...base, extra: { 'seo.css': ':root { --bg: #fff; }' } })).toBe(before)
+  })
+
+  it('меняются логика SW, шаблон, файл оболочки и список данных — версия другая', () => {
+    const original = serviceWorkerVersionHash({ ...base, extra: { 'seo.css': 'x' } })
+    expect(serviceWorkerVersionHash({ ...base, core: 'core-code-2', extra: { 'seo.css': 'x' } })).not.toBe(original)
+    expect(serviceWorkerVersionHash({ ...base, template: 'template-code-2', extra: { 'seo.css': 'x' } })).not.toBe(original)
+    expect(serviceWorkerVersionHash({ ...base, warm: ['data/words/b.json'], extra: { 'seo.css': 'x' } })).not.toBe(original)
+    expect(
+      serviceWorkerVersionHash({
+        ...base,
+        contents: { ...base.contents, 'assets/app.js': 'console.log(2)' },
+        extra: { 'seo.css': 'x' },
+      }),
+    ).not.toBe(original)
+  })
+
+  it('принимает байты файлов (Uint8Array) и строки одинаково', () => {
+    const bytes = new TextEncoder().encode('console.log(1)')
+    const asString = serviceWorkerVersionHash(base)
+    const asBytes = serviceWorkerVersionHash({
+      ...base,
+      contents: { 'index.html': new TextEncoder().encode('<html></html>'), 'assets/app.js': bytes },
+    })
+    expect(asBytes).toBe(asString)
   })
 })
 

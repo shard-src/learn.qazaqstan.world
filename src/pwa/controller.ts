@@ -81,10 +81,36 @@ export function startPwa(): void {
   registerServiceWorker()
 }
 
+/**
+ * Проверка обновления service worker при возврате на вкладку: только когда вкладка
+ * стала видимой и регистрация уже есть. Возвращает промис update() или null, если
+ * проверка не нужна; ошибки update() (сеть, запрет) не всплывают наружу.
+ */
+export function checkUpdateOnVisible(
+  visibilityState: DocumentVisibilityState,
+  reg: Pick<ServiceWorkerRegistration, 'update'> | null,
+): Promise<void> | null {
+  if (visibilityState !== 'visible' || !reg) return null
+  try {
+    return Promise.resolve(reg.update()).then(
+      () => undefined,
+      () => undefined,
+    )
+  } catch {
+    return null
+  }
+}
+
 function registerServiceWorker(): void {
   if (!('serviceWorker' in navigator)) return
   const swUrl = resolveServiceWorkerUrl(import.meta.url, document.baseURI)
   if (!swUrl) return
+
+  // Установленное приложение подолгу живёт открытым: при возврате на вкладку
+  // проверяем новую версию один раз (без таймеров и агрессивного опроса).
+  document.addEventListener('visibilitychange', () => {
+    checkUpdateOnVisible(document.visibilityState, registration)
+  })
 
   // Страница не перезагружается сама: только один раз по controllerchange после «Обновить».
   navigator.serviceWorker.addEventListener('controllerchange', () => {
