@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowRight, Check, Flame, Snowflake, Zap } from 'lucide-react'
+import { AlarmClock, ArrowRight, Check, Flame, RotateCcw, Snowflake, Zap } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -17,8 +17,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { preloadDraftModules, readCourseDrafts, type CourseDrafts } from '@/lib/draft-loader'
 import { LEVEL_IDS } from '@/lib/levels'
 import { estimateMinutes, QUICK_MAX_TASKS } from '@/lib/tasks'
-import { accuracy, currentStreak, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount, todayKey } from '@/lib/store'
-import type { Category } from '@/lib/types'
+import { accuracy, currentStreak, DAY, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount, todayKey } from '@/lib/store'
+import type { AppState, Category, Course } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 /** Ключ sessionStorage: день, в который сообщение о заморозке уже объявили. */
@@ -43,6 +43,92 @@ function markFreezeAnnounced(day: string): void {
   } catch {
     // Хранилище недоступно (приватный режим, запрет): достаточно следа в памяти.
   }
+}
+
+/** Календарных дней прошло с последнего ответа: 0 — сегодня, 1 — вчера. */
+export function daysSinceLastDay(lastDay: string, now: number = Date.now()): number {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lastDay)
+  if (!m) return 0
+  const last = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime()
+  if (Number.isNaN(last)) return 0
+  const d = new Date(now)
+  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime()
+  return Math.max(0, Math.round((today - last) / DAY))
+}
+
+export type TodayState = 'fresh' | 'normal' | 'threat' | 'return'
+
+/**
+ * Состояние блока «Сегодня»:
+ * - threat — сегодня ответов ещё нет, а серия жива;
+ * - return — серия обнулилась, последний ответ был 2+ дня назад;
+ * - fresh — ответов ещё не было;
+ * - normal — обычный день.
+ */
+export function todayStateOf(state: AppState, now: number = Date.now()): TodayState {
+  const streak = currentStreak(state, now)
+  const today = todayCount(state, now)
+  if (today === 0 && streak > 0) return 'threat'
+  if (streak === 0 && state.lastDay !== '' && daysSinceLastDay(state.lastDay, now) >= 2) return 'return'
+  if (!state.lastDay) return 'fresh'
+  return 'normal'
+}
+
+export type TodayPrimary = 'lesson' | 'quick' | 'restart' | 'allDone'
+
+/** Главное действие первого экрана: в угрожаемый день и при возврате — короткая тренировка. */
+export function primaryActionOf(kind: TodayState, hasContinue: boolean): TodayPrimary {
+  if (kind === 'threat') return 'quick'
+  if (kind === 'return') return 'restart'
+  return hasContinue ? 'lesson' : 'allDone'
+}
+
+/** Слов к повторению сейчас: слово уже встречалось и срок повторения наступил (как в dueIds). */
+export function dueCountOf(state: AppState, course: Course, now: number = Date.now()): number {
+  const cats = new Set(course.categories.map((cat) => cat.id))
+  let count = 0
+  for (const id in state.words) {
+    const word = state.words[id]
+    if (!word || word.n <= 0 || word.due > now) continue
+    const sep = id.indexOf(':')
+    if (sep <= 0 || !cats.has(id.slice(0, sep))) continue
+    count += 1
+  }
+  return count
+}
+
+export interface WordProgress {
+  /** Всего слов в курсе. */
+  total: number
+  /** Изученные: уровень слова не ниже LEARNED_LEVEL (isLearned). */
+  learned: number
+  /** Слова с ответами, но ещё не изученные. */
+  inWork: number
+  /** Изученные слова по темам — для плиток тем. */
+  byCat: Record<string, number>
+}
+
+/** Прогресс по словам для главной: изученные и «в работе» по тем же правилам, что в store.ts. */
+export function wordProgressOf(state: AppState, course: Course): WordProgress {
+  const perCategory = course.lessonSize * course.lessonsPerCategory
+  const total = course.categories.length * perCategory
+  const byCat: Record<string, number> = {}
+  for (const cat of course.categories) byCat[cat.id] = 0
+  let seen = 0
+  let learned = 0
+  for (const id in state.words) {
+    const word = state.words[id]
+    if (!word || word.n <= 0) continue
+    const sep = id.indexOf(':')
+    const catId = sep > 0 ? id.slice(0, sep) : ''
+    if (!(catId in byCat)) continue
+    seen += 1
+    if (isLearned(state, id)) {
+      learned += 1
+      byCat[catId] += 1
+    }
+  }
+  return { total, learned, inWork: Math.max(0, seen - learned), byCat }
 }
 
 /**
@@ -75,20 +161,13 @@ export function CoursePage() {
   }, [state.level])
 
   const perCategory = course.lessonSize * course.lessonsPerCategory
-  const totalWords = course.categories.length * perCategory
 
-  // Изученные слова считаем по префиксу id «тема:слово» — файлы слов для этого не нужны.
-  const learnedByCat = useMemo(() => {
-    const counts: Record<string, number> = {}
-    for (const id in state.words) {
-      if (!isLearned(state, id)) continue
-      const catId = id.slice(0, id.indexOf(':'))
-      counts[catId] = (counts[catId] ?? 0) + 1
-    }
-    return counts
-  }, [state])
-
-  const learned = Object.values(learnedByCat).reduce((sum, n) => sum + n, 0)
+  // Изученные слова и слова «в работе» считаем по state.words — файлы слов для этого не нужны.
+  const wordProgress = useMemo(() => wordProgressOf(state, course), [state, course])
+  const totalWords = wordProgress.total
+  const learned = wordProgress.learned
+  const inWork = wordProgress.inWork
+  const learnedByCat = wordProgress.byCat
   const next = nextLesson(state, course)
   const nextCat = next ? course.categories.find((c) => c.id === next.catId) : undefined
   const started = state.xp > 0 || Object.keys(state.words).length > 0
@@ -98,8 +177,13 @@ export function CoursePage() {
   const freezeLeft = freezeDaysLeft(state, now)
   const freezeOk = freezeLeft === 0
   const freezeText = freezeOk ? t('stats.freeze.available') : plural(freezeLeft, 'stats.freeze.used')
+  // Состояние блока «Сегодня»: угрожаемый день, возврат после 2+ дней, первый день или обычный день.
+  const todayState = todayStateOf(state, now)
   // Подсказка «серия под угрозой»: сегодня ещё нет ответов, а серия жива.
-  const threat = today === 0 && streak > 0
+  const threat = todayState === 'threat'
+  const returnAfterBreak = todayState === 'return'
+  // Слова к повторению сегодня: есть ответы и срок повторения наступил (как в dueIds).
+  const dueCount = dueCountOf(state, course, now)
   // Заморозка сработала сегодня: вчерашний пропуск закрыт ею, серия сохранена.
   const freezeFired = freezeFiredToday(state, now)
   const freezeAnnouncement = useFreezeAnnouncement(freezeFired, todayKey(now), t('course.today.freezeFired'))
@@ -164,6 +248,10 @@ export function CoursePage() {
     continueLabel = t(started ? 'course.continue' : 'course.start', { n: next.lessonIndex + 1, cat: topicName(nextCat.name[lang]) })
   }
 
+  // Главное действие первого экрана: в угрожаемый день и при возврате — короткая тренировка.
+  const primaryAction = primaryActionOf(todayState, continueTo !== null || !draftsReady)
+  const quickPrimary = primaryAction === 'quick' || primaryAction === 'restart'
+
   const levelTabs = levelTab === 'all' ? LEVEL_IDS : [levelTab]
 
   return (
@@ -175,6 +263,10 @@ export function CoursePage() {
           <div className="flex flex-col items-center gap-2">
             <Ring value={learned} max={totalWords} label={t('course.learned')} valueClassName="text-title" />
             <p className="text-caption text-muted-foreground">{t('course.learnedOf', { n: totalWords })}</p>
+            <p className="num text-caption text-muted-foreground">
+              {t('course.inWork', { words: plural(inWork, 'common.words') })}
+            </p>
+            <p className="max-w-[34ch] text-center text-caption text-muted-foreground">{t('course.learnedHint')}</p>
           </div>
 
           <div className="flex flex-col gap-4">
@@ -208,39 +300,60 @@ export function CoursePage() {
               <StatTile value={`${today} / ${goal}`} label={t('course.goal')} />
             </div>
 
-            {!draftsReady ? (
-              // Пока черновики не загружены, не показываем ложное «Продолжить: урок N»:
-              // нейтральный скелетон кнопки фиксированного размера, чтобы текст не «прыгал».
-              <div className="flex flex-col items-start gap-1">
-                <Skeleton className="h-11 w-60 max-w-full" aria-hidden="true" />
-                <Skeleton className="h-4 w-24" aria-hidden="true" />
-                <span className="sr-only" role="status">
-                  {t('common.loading')}
-                </span>
-              </div>
-            ) : continueTo ? (
-              <div className="flex flex-col items-start gap-1">
-                <Button
-                  size="lg"
-                  className="h-auto max-w-full whitespace-normal py-2 text-left"
-                  onClick={() => navigate(continueTo as string)}
-                >
-                  {continueLabel}
-                  <ArrowRight className="size-4" aria-hidden="true" />
+            <div className="flex flex-col items-start gap-3">
+              {quickPrimary ? (
+                <div className="flex flex-col items-start gap-1">
+                  {/* Угрожаемый день или возврат: главное действие — короткая тренировка ~ 3 мин. */}
+                  <Button
+                    size="lg"
+                    className="h-auto max-w-full whitespace-normal py-2 text-left"
+                    onClick={() => navigate('/practice/quick/all')}
+                  >
+                    <Zap className="size-4" aria-hidden="true" />
+                    {primaryAction === 'restart'
+                      ? t('course.today.restart', { n: quickMinutes })
+                      : t('course.today.quick', { n: quickMinutes })}
+                  </Button>
+                  {draftsReady && quickMeta ? (
+                    <span className="num text-caption text-muted-foreground">{quickMeta}</span>
+                  ) : null}
+                </div>
+              ) : null}
+              {!draftsReady ? (
+                // Пока черновики не загружены, не показываем ложное «Продолжить: урок N»:
+                // нейтральный скелетон кнопки фиксированного размера, чтобы текст не «прыгал».
+                <div className="flex flex-col items-start gap-1">
+                  <Skeleton className="h-11 w-60 max-w-full" aria-hidden="true" />
+                  <Skeleton className="h-4 w-24" aria-hidden="true" />
+                  <span className="sr-only" role="status">
+                    {t('common.loading')}
+                  </span>
+                </div>
+              ) : continueTo ? (
+                <div className="flex flex-col items-start gap-1">
+                  <Button
+                    variant={quickPrimary ? 'outline' : undefined}
+                    size="lg"
+                    className="h-auto max-w-full whitespace-normal py-2 text-left"
+                    onClick={() => navigate(continueTo as string)}
+                  >
+                    {continueLabel}
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  </Button>
+                  {/* Черновик важнее следующего урока: подпись та же, что в «Сегодня» и в интро. */}
+                  {continueMeta ? (
+                    <span className="num text-caption text-muted-foreground">{continueMeta}</span>
+                  ) : (
+                    // Оценка времени до старта: ожидание совпадает с реальностью.
+                    <span className="text-caption text-muted-foreground">{t('course.lessonTime')}</span>
+                  )}
+                </div>
+              ) : quickPrimary ? null : (
+                <Button size="lg" className="h-auto max-w-full self-start whitespace-normal py-2 text-left" onClick={() => navigate('/practice')}>
+                  {t('course.allDone')}
                 </Button>
-                {/* Черновик важнее следующего урока: подпись та же, что в «Сегодня» и в интро. */}
-                {continueMeta ? (
-                  <span className="num text-caption text-muted-foreground">{continueMeta}</span>
-                ) : (
-                  // Оценка времени до старта: ожидание совпадает с реальностью.
-                  <span className="text-caption text-muted-foreground">{t('course.lessonTime')}</span>
-                )}
-              </div>
-            ) : (
-              <Button size="lg" className="h-auto max-w-full self-start whitespace-normal py-2 text-left" onClick={() => navigate('/practice')}>
-                {t('course.allDone')}
-              </Button>
-            )}
+              )}
+            </div>
           </div>
         </section>
       )}
@@ -295,26 +408,46 @@ export function CoursePage() {
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
-            {/* Короткая тренировка — вторичное действие: главный CTA на экране один (в hero или онбординге). */}
-            <div className="flex flex-col gap-1 sm:items-end">
-              <Button
-                variant="outline"
-                size="lg"
-                className="h-auto max-w-full whitespace-normal py-2 text-left"
-                onClick={() => navigate('/practice/quick/all')}
-              >
-                <Zap className="size-4 text-gold" aria-hidden="true" />
-                {t('course.today.quick', { n: quickMinutes })}
-              </Button>
-              {!draftsReady ? (
-                <Skeleton className="h-4 w-20" aria-hidden="true" />
-              ) : quickMeta ? (
-                <span className="num text-caption text-muted-foreground">{quickMeta}</span>
-              ) : null}
+          {!quickPrimary ? (
+            <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+              {/* Короткая тренировка — вторичное действие: главный CTA на экране один (в hero или онбординге). */}
+              <div className="flex flex-col gap-1 sm:items-end">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="h-auto max-w-full whitespace-normal py-2 text-left"
+                  onClick={() => navigate('/practice/quick/all')}
+                >
+                  <Zap className="size-4 text-gold" aria-hidden="true" />
+                  {t('course.today.quick', { n: quickMinutes })}
+                </Button>
+                {!draftsReady ? (
+                  <Skeleton className="h-4 w-20" aria-hidden="true" />
+                ) : quickMeta ? (
+                  <span className="num text-caption text-muted-foreground">{quickMeta}</span>
+                ) : null}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
+        {dueCount > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
+            <p className="flex min-w-0 items-center gap-2 text-caption">
+              <RotateCcw className="size-4 shrink-0 text-warning" aria-hidden="true" />
+              <span>{t('course.today.due', { words: plural(dueCount, 'common.words') })}</span>
+            </p>
+            {/* Повторение — вторичное действие: главная кнопка остаётся одна. */}
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-auto max-w-full whitespace-normal py-2 text-left"
+              onClick={() => navigate('/practice/cards/all')}
+            >
+              {t('course.today.review')}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+        ) : null}
         {freezeFired ? (
           <p className="flex items-start gap-2 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-caption">
             <Snowflake className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
@@ -332,6 +465,12 @@ export function CoursePage() {
               {plural(streak, 'course.today.threat')}
               {freezeOk ? ` ${t('course.today.threatFreeze')}` : ''}
             </span>
+          </p>
+        ) : null}
+        {returnAfterBreak ? (
+          <p className="flex items-start gap-2 rounded-md border border-primary/40 bg-accent px-3 py-2 text-caption text-accent-foreground">
+            <RotateCcw className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{t('course.today.return', { n: quickMinutes })}</span>
           </p>
         ) : null}
       </section>

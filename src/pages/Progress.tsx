@@ -192,6 +192,8 @@ export function ProgressPage() {
     : t('progress.activity.best')
 
   const seen = words.learning + words.learned + words.due
+  // Слова с ответами, но ещё не изученные (уровень ниже порога isLearned).
+  const inWork = Math.max(0, seen - words.known)
 
   const statusSlices = useMemo<DonutSlice[]>(
     () => [
@@ -382,6 +384,12 @@ export function ProgressPage() {
           />
           <p className="text-caption text-muted-foreground">
             {t('progress.summary.of', { words: plural(words.total, 'common.words') })}
+          </p>
+          <p className="num text-caption text-muted-foreground">
+            {t('progress.summary.inWork', { words: plural(inWork, 'common.words') })}
+          </p>
+          <p className="max-w-[34ch] text-center text-caption text-muted-foreground">
+            {t('progress.summary.learnedHint')}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
