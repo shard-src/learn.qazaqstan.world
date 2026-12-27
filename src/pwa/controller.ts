@@ -260,15 +260,26 @@ export function dismissInstall(): void {
 }
 
 /**
+ * Токены сторонних браузеров и встроенных webview на iOS: у них своё меню, и подсказка
+ * «Поделиться → На экран „Домой“» из Safari может не совпасть.
+ */
+const IOS_NON_SAFARI_RE =
+  /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|GSA\/|DuckDuckGo|Vivaldi|Brave|AlohaBrowser|Puffin|UCBrowser|MQQBrowser|FBAN|FBAV|FBIOS|Instagram|MicroMessenger|Telegram|Line\/|Twitter|LinkedInApp|Snapchat|TikTok|musical_ly|BytedanceWebview|WebView|\bwv\b/i
+
+/**
  * iOS Safari: iPhone/iPad/iPod, а также iPadOS 13+ с десктопным UA (Macintosh и касания).
- * Другие браузеры на iOS (Chrome, Firefox, Edge, Opera) не считаем: у них своё меню,
- * и подсказка про «Поделиться» в Safari может не совпасть. UA используется только для этой подсказки.
+ * UA используется только для подсказки про установку. Разрешающий признак — полный UA Safari:
+ * `Version/…` и `Safari/…` в конце строки; сторонние браузеры (Chrome, Firefox, Edge, Opera,
+ * Opera Touch, Yandex, Google), встроенные webview соцсетей и приложений и generic webview
+ * исключаются по своим токенам. Лучше не показать подсказку в Safari (ложноотрицательный
+ * результат безопасен), чем показать чужое меню.
  */
 export function isIosSafari(userAgent: string, maxTouchPoints = 0): boolean {
   const iosDevice = /iPad|iPhone|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)
   if (!iosDevice) return false
-  if (!/Safari\//.test(userAgent)) return false
-  return !/CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|GSA\//.test(userAgent)
+  if (!/Version\/[\d.]+/.test(userAgent)) return false
+  if (!/Safari\/[\d.]+\s*$/.test(userAgent)) return false
+  return !IOS_NON_SAFARI_RE.test(userAgent)
 }
 
 export interface StandaloneEnv {
