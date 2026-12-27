@@ -444,12 +444,80 @@ describe('normalizeState', () => {
     }
     const snapshot = JSON.stringify(old)
     const s = normalizeState(old)
-    expect(s).toEqual({ ...old, lang: 'ru', hidePunct: true, level: null, tests: {}, games: {}, gameRounds: {} })
+    expect(s).toEqual({
+      ...old,
+      words: { 'greetings:сәлем': old.words['greetings:Сәлем'] },
+      lang: 'ru',
+      hidePunct: true,
+      level: null,
+      tests: {},
+      games: {},
+      gameRounds: {},
+    })
     expect(s).not.toBe(old)
     expect(s?.words).not.toBe(old.words)
-    expect(s?.words['greetings:Сәлем']).not.toBe(old.words['greetings:Сәлем'])
+    expect(s?.words['greetings:сәлем']).not.toBe(old.words['greetings:Сәлем'])
     expect(s?.lessons).not.toBe(old.lessons)
     expect(JSON.stringify(old)).toBe(snapshot)
+  })
+
+  it('приводит ключи слов к нижнему регистру и идемпотентен', () => {
+    const raw = {
+      ...blankState(),
+      words: {
+        'greetings:Сәлем': { l: 2, n: 3, c: 2, w: 1, due: 100, t: 50 },
+        'Family:Ана': { l: 1, n: 1, c: 1, w: 0, due: 70, t: 60 },
+      },
+    }
+    const s = normalizeState(raw)
+    expect(s?.words).toEqual({
+      'greetings:сәлем': { l: 2, n: 3, c: 2, w: 1, due: 100, t: 50 },
+      'family:ана': { l: 1, n: 1, c: 1, w: 0, due: 70, t: 60 },
+    })
+    expect(normalizeState(s)).toEqual(s)
+    expect(normalizeState(JSON.parse(JSON.stringify(s)))).toEqual(s)
+  })
+
+  it('сливает две формы одного ключа: побеждает более поздний t, счётчики складываются', () => {
+    const older = { l: 4, n: 5, c: 4, w: 1, due: 500, t: 100 }
+    const newer = { l: 1, n: 2, c: 1, w: 1, due: 900, t: 200 }
+    const merged = { 'greetings:сәлем': { l: 1, n: 7, c: 5, w: 2, due: 900, t: 200 } }
+    const direct = normalizeState({
+      ...blankState(),
+      words: { 'greetings:Сәлем': older, 'greetings:сәлем': newer },
+    })
+    const reversed = normalizeState({
+      ...blankState(),
+      words: { 'greetings:сәлем': newer, 'greetings:Сәлем': older },
+    })
+    expect(direct?.words).toEqual(merged)
+    expect(reversed?.words).toEqual(merged)
+    expect(normalizeState(direct)?.words).toEqual(merged)
+  })
+
+  it('при равном t в слиянии побеждает запись с большим уровнем l', () => {
+    const s = normalizeState({
+      ...blankState(),
+      words: {
+        'greetings:Сәлем': { l: 1, n: 2, c: 1, w: 1, due: 900, t: 200 },
+        'greetings:сәлем': { l: 4, n: 5, c: 4, w: 1, due: 500, t: 200 },
+      },
+    })
+    expect(s?.words).toEqual({ 'greetings:сәлем': { l: 4, n: 7, c: 5, w: 2, due: 500, t: 200 } })
+  })
+
+  it('отбрасывает небезопасные ключи слов и после приведения к нижнему регистру', () => {
+    const s = normalizeState({
+      ...blankState(),
+      words: {
+        __PROTO__: { l: 1, n: 1, c: 1, w: 0, due: 1, t: 1 },
+        CONSTRUCTOR: { l: 1, n: 1, c: 1, w: 0, due: 1, t: 1 },
+        Prototype: { l: 1, n: 1, c: 1, w: 0, due: 1, t: 1 },
+        'ok:w': { l: 1, n: 1, c: 1, w: 0, due: 1, t: 1 },
+      },
+    })
+    expect(Object.keys(s?.words ?? {})).toEqual(['ok:w'])
+    expect(Object.getPrototypeOf(s?.words)).toBe(Object.prototype)
   })
 
   it('сохраняет lang и hidePunct нового формата', () => {
@@ -667,9 +735,9 @@ describe('уровень, тесты и игры', () => {
 describe('экспорт и импорт', () => {
   function sampleState(): AppState {
     let s = blankState()
-    s = gradeWord(s, 'greetings:Сәлем', true, T0)
-    s = gradeWord(s, 'greetings:Сәлем', false, T0 + 1000)
-    s = gradeWord(s, 'family:Ана', true, T0 + 2000)
+    s = gradeWord(s, 'greetings:сәлем', true, T0)
+    s = gradeWord(s, 'greetings:сәлем', false, T0 + 1000)
+    s = gradeWord(s, 'family:ана', true, T0 + 2000)
     s = gradeNoWord(s, true, T0 + 3000)
     s = completeLesson(s, 'greetings', 0, 80)
     return s
@@ -684,7 +752,7 @@ describe('экспорт и импорт', () => {
     expect(back).toEqual(s)
     expect(back).not.toBe(s)
     expect(back.words).not.toBe(s.words)
-    expect(back.words['greetings:Сәлем']).not.toBe(s.words['greetings:Сәлем'])
+    expect(back.words['greetings:сәлем']).not.toBe(s.words['greetings:сәлем'])
     expect(back.lessons).not.toBe(s.lessons)
     expect(back.days).not.toBe(s.days)
   })
@@ -705,6 +773,33 @@ describe('экспорт и импорт', () => {
     }
     const back = parseImport(JSON.stringify(legacy))
     expect(back).toMatchObject({ ...legacy, lang: 'ru', hidePunct: true })
+  })
+
+  it('импорт старого файла с ключами слов в верхнем регистре приводит их к нижнему', () => {
+    const legacy = {
+      v: 1,
+      theme: 'auto',
+      goal: 20,
+      xp: 10,
+      streak: 1,
+      lastDay: D1,
+      days: { [D1]: 1 },
+      words: {
+        'greetings:Сәлем': { l: 3, n: 5, c: 4, w: 1, due: 1000, t: 500 },
+        'family:Ана': { l: 1, n: 1, c: 1, w: 0, due: 2000, t: 600 },
+      },
+      lessons: {},
+      c: 1,
+      w: 0,
+    }
+    const back = parseImport(JSON.stringify(legacy))
+    expect(Object.keys(back.words).sort()).toEqual(['family:ана', 'greetings:сәлем'])
+    expect(back.words['greetings:сәлем']).toEqual({ l: 3, n: 5, c: 4, w: 1, due: 1000, t: 500 })
+    expect(back.words['family:ана']).toEqual({ l: 1, n: 1, c: 1, w: 0, due: 2000, t: 600 })
+    // ответ по id из новых данных попадает в ту же запись прогресса
+    const next = gradeWord(back, 'greetings:сәлем', true, T0)
+    expect(next.words['greetings:сәлем'].n).toBe(6)
+    expect(Object.keys(next.words).sort()).toEqual(['family:ана', 'greetings:сәлем'])
   })
 
   it('parseImport бросает Error с понятным текстом', () => {

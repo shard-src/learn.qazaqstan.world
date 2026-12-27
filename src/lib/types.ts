@@ -41,7 +41,7 @@ export interface WordEntry {
   en: { w: string; ex: string }
 }
 
-/** Слово с идентификатором темы: id = catId + ':' + kk. */
+/** Слово с идентификатором темы: id = catId + ':' + kk.toLowerCase(). */
 export interface Word extends WordEntry {
   id: string
   catId: string
