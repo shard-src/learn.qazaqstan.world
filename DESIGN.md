@@ -158,9 +158,9 @@
 | Токен | Значение | Утилита | Компонент / где применяется |
 |---|---|---|---|
 | `--size-touch` | 44 px | `min-h-touch`, `size-touch` | Минимальная тач-цель (iOS 44×44 pt; M3 ориентир 48 dp). В `@media (pointer: coarse)` — `min-height` для button/a/[role]/input/select и `min-width` для иконочных кнопок |
-| `--size-control-sm` | 32 px | `h-control-sm` | Компактная кнопка на десктопе (`Button size="sm"`); на сенсорных поднимается до 44 |
-| `--size-control` | 40 px | `h-control` | Стандартная кнопка, поле ввода, селект (`h-10`) |
-| `--size-control-lg` | 48 px | `h-control-lg` | Крупная кнопка главного действия (старт урока, «Проверить») |
+| `--size-control-sm` | 36 px | `h-control-sm` | Компактная кнопка на десктопе (`Button size="sm"` → `h-9`); на сенсорных поднимается до 44 |
+| `--size-control` | 40 px | `h-control` | Стандартная кнопка, поле ввода, селект (целевое `h-10`; у `Button` default и `Input` пока 36 — раздел 13) |
+| `--size-control-lg` | 44 px | `h-control-lg` | Крупная кнопка (`Button size="lg"` → `h-11 min-h-11`): не меньше 44 px на всех устройствах |
 | `--size-option` | 52 px | `min-h-option` | Вариант ответа `.option` (`min-height`), padding 12×16, радиус 12 |
 | `--size-word-block` | 44 px | `min-h-word-block` | Блок-слово `.word-block` (`min-height`), padding 8×14, кегль 17, радиус 12 |
 | `--size-header` | 64 px | `h-header` (`min-h-header`) | Шапка (`h-16`), sticky сверху |
@@ -169,7 +169,7 @@
 | `--size-row-compact` | 40 px | `min-h-row-compact` | Плотная строка таблиц и списков на десктопе (Carbon-плотность) |
 | `--size-chip` | 32 px | `min-h-chip` | Чип/пилюля в шапке и фильтрах на десктопе; на сенсорных — 44 (`--size-touch`) |
 
-Иконки: 16 px (`size-4`) в кнопках и навигации десктопа, 20 px (`size-5`) в нижней панели и списках, 24 px (`size-6`) в шапках листов шпаргалок и крупных блоках (`Cheatsheets.tsx:171`). Кнопки shadcn (`ui/button.tsx`): `default` 36 `h-9`, `sm` 32 `h-8`, `lg` 40 `h-10`, `icon` 36 `size-9` — целевые значения см. в разделе 13.
+Иконки: 16 px (`size-4`) в кнопках и навигации десктопа, 20 px (`size-5`) в нижней панели и списках, 24 px (`size-6`) в шапках листов шпаргалок и крупных блоках (`Cheatsheets.tsx:171`). Кнопки (`ui/button.tsx`): `sm` 36 (`h-9`), `default` 36 (`h-9`), `lg` 44 (`h-11 min-h-11`; `h-auto` у вызывающего кода не отменяет минимум), `icon` 36 (`size-9`); `xs`/`icon-xs` — служебные, не для основных действий. На `pointer: coarse` любая кнопка без `data-touch="exempt"` получает ≥ 44 px.
 
 ## 11. Движение
 
@@ -222,7 +222,7 @@
 | Что | Где | Чем заменить по системе |
 |---|---|---|
 | Унаследованные кегли `text-sm`/`text-xs`/`text-lg`/`text-[0.6875rem]` | `AppShell`, `Course`, `Levels`, `Progress` и др. | `text-label`, `text-caption`, `text-heading`, `text-micro` |
-| `Button`: default 36 px, lg 40 px | `ui/button.tsx` | `h-control` (40), `h-control-lg` (48) |
+| `Button`: default 36 px (целевое 40) | `ui/button.tsx` | `h-control` (40) в фазе 2; `sm` 36 и `lg` 44 уже соответствуют системе |
 | `Input`/`SelectTrigger` 36 px; страницы вручную ставят `h-10` | `ui/input.tsx`, `ui/select.tsx`, `Dictionary.tsx` | `h-control` |
 | `warning` на `warning-soft` — 4.27:1 в светлой теме | токены `--warn-700` | затемнить `--warning` или осветлить `--warning-soft` |
 | Сегменты выбора и `Switch` уже 44 px на мобильном | `Settings.tsx` (16×44 и 32×44), найдено `visual-check` | обёртка/зона нажатия ≥ 44×44 |

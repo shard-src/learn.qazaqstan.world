@@ -88,9 +88,9 @@
 
   /* размеры компонентов */
   --size-touch: 2.75rem; /* 44 px — минимальная тач-цель */
-  --size-control-sm: 2rem; /* 32 px — компактная кнопка/поле (десктоп) */
+  --size-control-sm: 2.25rem; /* 36 px — компактная кнопка (Button size="sm", десктоп) */
   --size-control: 2.5rem; /* 40 px — стандартная кнопка/поле/селект */
-  --size-control-lg: 3rem; /* 48 px — крупная кнопка главного действия */
+  --size-control-lg: 2.75rem; /* 44 px — крупная кнопка (Button size="lg"), не меньше тач-цели */
   --size-option: 3.25rem; /* 52 px — вариант ответа (.option) */
   --size-word-block: 2.75rem; /* 44 px — блок-слово (.word-block) */
   --size-header: 4rem; /* 64 px — шапка */

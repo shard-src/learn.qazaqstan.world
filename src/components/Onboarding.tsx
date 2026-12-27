@@ -172,19 +172,19 @@ export function Onboarding() {
       </label>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" className="min-h-11" onClick={startA1}>
+        <Button size="lg" onClick={startA1}>
           {t('onboarding.startA1')}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
-        <Button variant="outline" size="lg" className="min-h-11" onClick={openIntro}>
+        <Button variant="outline" size="lg" onClick={openIntro}>
           <BookOpen className="size-4" aria-hidden="true" />
           {t('onboarding.intro')}
         </Button>
-        <Button variant="outline" size="lg" className="min-h-11" aria-expanded={testOpen} onClick={() => setTestOpen((v) => !v)}>
+        <Button variant="outline" size="lg" aria-expanded={testOpen} onClick={() => setTestOpen((v) => !v)}>
           <Gauge className="size-4" aria-hidden="true" />
           {t('onboarding.takeTest')}
         </Button>
-        <Button variant="ghost" className="min-h-11" onClick={close}>
+        <Button variant="ghost" onClick={close}>
           {t('onboarding.skip')}
         </Button>
       </div>
@@ -197,7 +197,7 @@ export function Onboarding() {
           </p>
           <div role="group" aria-labelledby="onboarding-test-level" className="flex flex-wrap gap-2">
             {LEVEL_IDS.map((id) => (
-              <Button key={id} variant="outline" className="min-h-11" onClick={() => startTest(id)}>
+              <Button key={id} variant="outline" onClick={() => startTest(id)}>
                 <span className="num">{id.toUpperCase()}</span>
                 <span className="text-caption text-muted-foreground">{t('level.name.' + id)}</span>
               </Button>

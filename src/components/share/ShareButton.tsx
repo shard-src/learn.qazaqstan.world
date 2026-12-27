@@ -110,7 +110,7 @@ export function ShareButton({ share, className }: { share: ShareText; className?
       <Button
         type="button"
         variant="outline"
-        className="min-h-11 min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+        className="min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
         onClick={onClick}
       >
         {copied ? (

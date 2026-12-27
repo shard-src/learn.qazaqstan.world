@@ -193,22 +193,22 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
       <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-center gap-3 rounded-b-xl border-t bg-background/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:-mx-8 sm:-mb-8 sm:px-8">
         {draft && onResume ? (
           <>
-            <Button size="lg" className="min-h-11" onClick={onResume}>
+            <Button size="lg" onClick={onResume}>
               {t('lesson.draft.continue')}
             </Button>
-            <Button variant="outline" size="lg" className="min-h-11" onClick={onStart}>
+            <Button variant="outline" size="lg" onClick={onStart}>
               {t('lesson.draft.restart')}
             </Button>
-            <Button variant="ghost" className="min-h-11" onClick={onExit}>
+            <Button variant="ghost" onClick={onExit}>
               {t('lesson.summary.toCourse')}
             </Button>
           </>
         ) : (
           <>
-            <Button size="lg" className="min-h-11" onClick={onStart}>
+            <Button size="lg" onClick={onStart}>
               {t('lesson.intro.start')}
             </Button>
-            <Button variant="ghost" className="min-h-11" onClick={onExit}>
+            <Button variant="ghost" onClick={onExit}>
               {t('lesson.summary.toCourse')}
             </Button>
           </>

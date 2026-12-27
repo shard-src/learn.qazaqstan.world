@@ -251,7 +251,6 @@ export function DictionaryPage() {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
             disabled={exportDisabled}
             onClick={() => handleExport('csv')}
           >
@@ -261,7 +260,6 @@ export function DictionaryPage() {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
             disabled={exportDisabled}
             onClick={() => handleExport('anki')}
           >
