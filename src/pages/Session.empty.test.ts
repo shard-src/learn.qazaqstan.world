@@ -250,7 +250,12 @@ describe('занятие: компактная шапка', () => {
   })
 
   it('«Пройти ещё раз» собирает новые задания и показывает сообщение, если новых нет', () => {
-    expect(flatSrc).toContain("import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages } from './session/repeat'")
+    const repeatImport = flatSrc.match(/import \{([^}]*)\} from '\.\/session\/repeat'/)
+    expect(repeatImport, 'нет импорта из ./session/repeat').not.toBeNull()
+    const imported = (repeatImport as RegExpMatchArray)[1] ?? ''
+    for (const name of ['REPEAT_ATTEMPTS', 'addSeenTasks', 'freshTasks', 'orderByStages', 'restoreSeen']) {
+      expect(imported, 'нет импорта ' + name).toMatch(new RegExp('\\b' + name + '\\b'))
+    }
     expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)')
     expect(flatSrc).toContain("t('lesson.summary.noNewTasks')")
     expect(flatSrc).toContain('noNewTasks={repeatEmpty}')
@@ -292,7 +297,11 @@ describe('занятие: «Пройти ещё раз» помнит задан
   it('старт, восстановление из черновика и повтор ошибок пополняют seenTasksRef, а не сбрасывают его', () => {
     expect(start).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, tasks)')
     expect(start).not.toContain('seenTasksRef.current = new Set()')
-    expect(restore).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, saved.tasks)')
+    // Восстановление из черновика идёт через restoreSeen: она берёт и seen черновика, и подписи
+    // его заданий, поэтому после перезагрузки не теряются задания до «Работы над ошибками».
+    expect(restore).toMatch(/seenTasksRef\.current\s*=\s*restoreSeen\(/)
+    expect(restore).toMatch(/restoreSeen\([^)]*\bsaved\b/)
+    expect(restore).not.toContain('seenTasksRef.current = new Set()')
     // Повтор ошибок подменяет session.tasks ошибками — их подписи тоже остаются в seen.
     expect(retry).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, session.mistakes)')
     expect(again).toContain('const seen = addSeenTasks(seenTasksRef.current, session.tasks)')

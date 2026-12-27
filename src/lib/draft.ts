@@ -13,6 +13,10 @@ export const DRAFT_VERSION = 1
 export const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000
 /** Разумный предел числа заданий в черновике. */
 const MAX_TASKS = 300
+/** Разумный предел числа подписей пройденных заданий в черновике. */
+export const MAX_SEEN = 2000
+/** Разумный предел длины одной подписи задания. */
+export const MAX_SEEN_SIGNATURE = 500
 /**
  * Отдельный ключ черновика теста уровня: тест не конфликтует с черновиком урока
  * или тренировки (у них свои DRAFT_KEY и QUICK_DRAFT_KEY).
@@ -56,6 +60,12 @@ export interface SessionDraft {
   startedAt: number
   xp0: number
   retry: boolean
+  /**
+   * Подписи пройденных заданий сеанса страницы (taskSignature): по ним «Пройти ещё раз»
+   * не возвращает задания, пройденные до перезагрузки. Поле необязательное: старые
+   * черновики без него читаются как раньше.
+   */
+  seen?: string[]
 }
 
 type Dict = Record<string, unknown>
@@ -313,6 +323,18 @@ export function normalizeDraft(raw: unknown, now: number = Date.now()): SessionD
   }
   if (typeof raw.retry !== 'boolean') return null
 
+  // Необязательное поле: старый черновик без seen читается как раньше.
+  let seen: string[] | undefined
+  if (raw.seen !== undefined) {
+    if (!Array.isArray(raw.seen) || raw.seen.length > MAX_SEEN) return null
+    const unique = new Set<string>()
+    for (const item of raw.seen) {
+      if (!isStr(item) || item === '' || item.length > MAX_SEEN_SIGNATURE || unique.has(item)) return null
+      unique.add(item)
+    }
+    seen = raw.seen as string[]
+  }
+
   return {
     v: DRAFT_VERSION,
     spec,
@@ -326,7 +348,22 @@ export function normalizeDraft(raw: unknown, now: number = Date.now()): SessionD
     startedAt,
     xp0,
     retry: raw.retry,
+    ...(seen !== undefined ? { seen } : {}),
   }
+}
+
+/**
+ * Приводит подписи пройденных заданий к безопасному виду: только непустые строки
+ * разумной длины, без дублей и не больше MAX_SEEN. Новые подписи идут в конце,
+ * их и сохраняем при превышении предела.
+ */
+function cleanSeen(seen: readonly unknown[]): string[] {
+  const unique = new Set<string>()
+  for (const item of seen) {
+    if (typeof item === 'string' && item !== '' && item.length <= MAX_SEEN_SIGNATURE) unique.add(item)
+  }
+  const list = Array.from(unique)
+  return list.length > MAX_SEEN ? list.slice(-MAX_SEEN) : list
 }
 
 export interface AnsweredDraftInput {
@@ -344,6 +381,8 @@ export interface AnsweredDraftInput {
   startedAt: number
   xp0: number
   retry: boolean
+  /** Подписи пройденных заданий сеанса страницы. */
+  seen?: string[]
   savedAt: number
 }
 
@@ -367,6 +406,7 @@ export function draftAfterAnswer(input: AnsweredDraftInput): SessionDraft {
     startedAt: input.startedAt,
     xp0: input.xp0,
     retry: input.retry,
+    ...(input.seen !== undefined ? { seen: cleanSeen(input.seen) } : {}),
   }
 }
 
@@ -491,12 +531,22 @@ export function mergeDrafts(existing: SessionDraft | null, incoming: SessionDraf
   for (const [key, value] of Object.entries(winner.results)) {
     if (keys.has(key)) results[key] = value
   }
+  // Побеждает более продвинутый черновик, но подписи пройденного из обоих сохраняются:
+  // работа над ошибками, открытая в двух вкладках, не должна забывать задания другой вкладки.
+  const seen = mergeSeen(winner.seen, loser.seen)
   return {
     ...winner,
     savedAt: Math.max(existing.savedAt, incoming.savedAt),
     results,
     mistakes: winner.mistakes.filter((key) => keys.has(key)),
+    ...(seen !== undefined ? { seen } : {}),
   }
+}
+
+/** Объединение подписей пройденного двух ревизий одного занятия; нет ни в одной — поля нет. */
+function mergeSeen(a?: readonly string[], b?: readonly string[]): string[] | undefined {
+  if (a === undefined && b === undefined) return undefined
+  return cleanSeen([...(a ?? []), ...(b ?? [])])
 }
 
 /**
@@ -523,8 +573,9 @@ export function saveDraft(
       // битый или чужой черновик в хранилище не мешает сохранить новый
     }
   }
+  const payload = merged.seen !== undefined ? { ...merged, seen: cleanSeen(merged.seen) } : merged
   try {
-    store.setItem(DRAFT_KEY, JSON.stringify({ ...merged, owner: currentTabOwner() }))
+    store.setItem(DRAFT_KEY, JSON.stringify({ ...payload, owner: currentTabOwner() }))
     return true
   } catch {
     return false

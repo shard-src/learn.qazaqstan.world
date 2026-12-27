@@ -50,6 +50,21 @@ export function addSeenTasks(seen: ReadonlySet<string>, tasks: readonly Task[]):
 }
 
 /**
+ * Восстановление подписей пройденных заданий из черновика: сохранённые в черновике подписи
+ * сеанса (включая задания первого занятия перед «Работой над ошибками») плюс подписи заданий
+ * самого черновика. Возвращает новый набор, исходный не меняет.
+ */
+export function restoreSeen(
+  prior: ReadonlySet<string>,
+  saved: { seen?: readonly string[]; tasks: readonly Task[] },
+): Set<string> {
+  const next = new Set(prior)
+  for (const signature of saved.seen ?? []) next.add(signature)
+  for (const task of saved.tasks) next.add(taskSignature(task))
+  return next
+}
+
+/**
  * Новые задания для повтора: несколько сборок из пула, из которых берутся только задания
  * без пройденных подписей (seen) и без повторов внутри набора. Сначала идут свежие задания
  * первой сборки, затем — добор из следующих, но всего не больше limit (длина исходного

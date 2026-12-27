@@ -60,7 +60,7 @@ import {
 import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
-import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages } from './session/repeat'
+import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages, restoreSeen } from './session/repeat'
 import { levelMixPool } from './session/level'
 import { summaryActions } from './session-summary'
 
@@ -234,7 +234,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       // поэтому его длину длиной полного занятия не считаем.
       if (!saved.retry) fullSizeRef.current = saved.tasks.length
       // Восстановленное занятие тоже считается пройденным в этом сеансе страницы: его задания не повторяем.
-      seenTasksRef.current = addSeenTasks(seenTasksRef.current, saved.tasks)
+      // Подписи берём из черновика (seen — в том числе задания до «Работы над ошибками») и из его заданий.
+      seenTasksRef.current = restoreSeen(seenTasksRef.current, saved)
       setSession({
         title: currentTitle,
         tasks: saved.tasks,
@@ -407,6 +408,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       startedAt: session.startedAt,
       xp0: session.xp0,
       retry: session.retry,
+      seen: Array.from(seenTasksRef.current),
     })
   }, [spec, session])
 
@@ -454,6 +456,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         startedAt: session.startedAt,
         xp0: session.xp0,
         retry: session.retry,
+        seen: Array.from(seenTasksRef.current),
         savedAt: Date.now(),
       }),
     )

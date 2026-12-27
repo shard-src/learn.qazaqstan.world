@@ -3,6 +3,8 @@ import {
   DRAFT_KEY,
   DRAFT_TTL,
   DRAFT_VERSION,
+  MAX_SEEN,
+  MAX_SEEN_SIGNATURE,
   TEST_DRAFT_KEY,
   TEST_DRAFT_VERSION,
   clearDraft,
@@ -656,6 +658,167 @@ describe('слияние черновика и владение вкладкой
     expect(clearDraft(storage)).toBe(true)
     expect(storage.data.has(DRAFT_KEY)).toBe(false)
   })
+
+describe('черновик хранит подписи пройденных заданий (seen)', () => {
+  const seen = ['card:greetings:сәлем-1', 'quiz:вопрос']
+
+  it('сохраняет и читает seen вместе с остальными полями, в том числе у повтора ошибок', () => {
+    const storage = memoryStorage()
+    const draft = makeDraft({ retry: true, mistakes: ['card-1'], results: { 'card-1': false }, seen })
+    expect(saveDraft(draft, storage)).toBe(true)
+    const loaded = readDraft(T0 + 1000, storage)
+    expect(loaded).toEqual(draft)
+    expect(loaded?.seen).toEqual(seen)
+    expect(normalizeDraft(JSON.parse(JSON.stringify(draft)), T0 + 1000)).toEqual(draft)
+  })
+
+  it('старый черновик без seen читается как раньше: поле отсутствует', () => {
+    const legacy = makeDraft()
+    expect(legacy).not.toHaveProperty('seen')
+    const storage = memoryStorage({ [DRAFT_KEY]: JSON.stringify(legacy) })
+    const loaded = readDraft(T0 + 1000, storage)
+    expect(loaded).toEqual(legacy)
+    expect(loaded).not.toHaveProperty('seen')
+    expect(normalizeDraft(legacy, T0 + 1000)).toEqual(legacy)
+  })
+
+  it('битый seen отбрасывает черновик целиком и не бросает исключений', () => {
+    const base = makeDraft({ seen })
+    const bad: unknown[] = [
+      null,
+      'нет',
+      {},
+      42,
+      [1],
+      [null],
+      [''],
+      ['card:1', ''],
+      ['card:1', 5],
+      ['card:1', 'card:1'],
+      ['x'.repeat(MAX_SEEN_SIGNATURE + 1)],
+      Array.from({ length: MAX_SEEN + 1 }, (_, i) => 'sig-' + i),
+      { seen: ['a'] },
+    ]
+    for (const value of bad) {
+      expect(normalizeDraft({ ...base, seen: value }, T0 + 1000)).toBeNull()
+    }
+    const storage = memoryStorage({ [DRAFT_KEY]: JSON.stringify({ ...base, seen: ['card:1', 'card:1'] }) })
+    expect(readDraft(T0 + 1000, storage)).toBeNull()
+    expect(storage.data.has(DRAFT_KEY)).toBe(false)
+  })
+
+  it('пределы seen: ровно MAX_SEEN подписей и подпись ровно MAX_SEEN_SIGNATURE валидны', () => {
+    const atLimit = Array.from({ length: MAX_SEEN }, (_, i) => 'sig-' + i)
+    expect(normalizeDraft(makeDraft({ seen: atLimit }), T0 + 1000)?.seen).toHaveLength(MAX_SEEN)
+    const longest = 'x'.repeat(MAX_SEEN_SIGNATURE)
+    expect(normalizeDraft(makeDraft({ seen: [longest] }), T0 + 1000)?.seen).toEqual([longest])
+    // пустой набор — допустимое значение: пройденных заданий ещё нет
+    expect(normalizeDraft(makeDraft({ seen: [] }), T0 + 1000)?.seen).toEqual([])
+  })
+
+  it('draftAfterAnswer сохраняет seen, а без него не добавляет поле', () => {
+    const base = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true } })
+    const after = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 2,
+      ok: 2,
+      bad: 0,
+      mistakes: [],
+      results: base.results,
+      taskKey: 'type-3',
+      good: true,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: true,
+      seen,
+      savedAt: T0 + 1000,
+    })
+    expect(after.seen).toEqual(seen)
+    expect(normalizeDraft(after, T0 + 2000)).toEqual(after)
+
+    const without = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 2,
+      ok: 2,
+      bad: 0,
+      mistakes: [],
+      results: base.results,
+      taskKey: 'type-3',
+      good: true,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: false,
+      savedAt: T0 + 1000,
+    })
+    expect(without).not.toHaveProperty('seen')
+  })
+
+  it('mergeDrafts объединяет seen обоих черновиков и не теряет подписи проигравшего', () => {
+    const early = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true }, seen: ['sig:early', 'sig:both'], savedAt: T0 })
+    const late = makeDraft({
+      index: 3,
+      ok: 3,
+      bad: 0,
+      results: { 'card-1': true, 'choice-2': true, 'type-3': true },
+      seen: ['sig:both', 'sig:late'],
+      savedAt: T0 + 1000,
+    })
+    const merged = mergeDrafts(early, late)
+    expect(merged.index).toBe(3)
+    expect(merged.seen ?? []).toHaveLength(3)
+    expect(new Set(merged.seen)).toEqual(new Set(['sig:early', 'sig:both', 'sig:late']))
+    // и наоборот: проигравший (early) не теряет свои подписи
+    const reversed = mergeDrafts(late, early)
+    expect(new Set(reversed.seen)).toEqual(new Set(['sig:early', 'sig:both', 'sig:late']))
+    // если seen нет только у одного — подписи второго сохраняются
+    const onlyLate = mergeDrafts(
+      makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true }, savedAt: T0 }),
+      late,
+    )
+    expect(new Set(onlyLate.seen)).toEqual(new Set(['sig:both', 'sig:late']))
+    // если seen нет ни у одного — поля нет
+    const neither = mergeDrafts(
+      makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true }, savedAt: T0 }),
+      makeDraft({
+        index: 3,
+        ok: 3,
+        bad: 0,
+        results: { 'card-1': true, 'choice-2': true, 'type-3': true },
+        savedAt: T0 + 1000,
+      }),
+    )
+    expect(neither).not.toHaveProperty('seen')
+  })
+
+  it('черновик другого занятия не сливается и его seen не примешивается', () => {
+    const existing = makeDraft({ seen: ['sig:lesson'] })
+    const practice: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'mix' }
+    const other = makeDraft({ spec: practice, seen: ['sig:practice'] })
+    const merged = mergeDrafts(existing, other)
+    expect(merged.spec).toEqual(practice)
+    expect(merged.seen).toEqual(['sig:practice'])
+  })
+
+  it('устаревшая вкладка при saveDraft сохраняет seen обеих ревизий', () => {
+    const storage = memoryStorage()
+    const late = makeDraft({
+      index: 3,
+      ok: 3,
+      bad: 0,
+      results: { 'card-1': true, 'choice-2': true, 'type-3': true },
+      seen: ['sig:late'],
+      savedAt: T0 + 5000,
+    })
+    expect(saveDraft(late, storage)).toBe(true)
+    const stale = makeDraft({ index: 1, ok: 1, bad: 0, results: { 'card-1': true }, seen: ['sig:stale'], savedAt: T0 })
+    expect(saveDraft(stale, storage)).toBe(true)
+    const loaded = readDraft(T0 + 6000, storage)
+    expect(loaded?.index).toBe(3)
+    expect(new Set(loaded?.seen)).toEqual(new Set(['sig:late', 'sig:stale']))
+  })
+})
 
 describe('черновик теста уровня', () => {
   function question(n: number): TestQuestion {
