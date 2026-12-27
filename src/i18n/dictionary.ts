@@ -26,6 +26,7 @@ export const dictionary = {
   'dict.found.many': { ru: 'Найдено: {n} слов', en: '{n} words found' },
   'dict.shown': { ru: 'Показано {shown} из {total}', en: 'Showing {shown} of {total}' },
   'dict.more': { ru: 'Показать ещё', en: 'Show more' },
+  'dict.skipToMore': { ru: 'Перейти к кнопке «Показать ещё»', en: 'Skip to Show more' },
   'dict.listLabel': { ru: 'Список слов', en: 'Word list' },
   'dict.empty': { ru: 'Ничего не найдено', en: 'Nothing found' },
   'dict.emptyHint': {
