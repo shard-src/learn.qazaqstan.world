@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Clock, Layers, ListChecks, Target, X } from 'lucide-react'
+import { ArrowLeft, Check, Clock, Flame, Layers, ListChecks, Target, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -9,11 +9,19 @@ import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isLevelId, nextLevel } from '@/lib/levels'
 import { buildLevelTest, questionOptions, scoreByTopic, testPercent, type TestQuestion } from '@/lib/leveltest'
 import { follow, useLoop } from '@/lib/living-ui'
-import { completeLevelTest, gradeWord, TEST_PASS } from '@/lib/store'
+import { completeLevelTest, currentStreak, gradeWord, TEST_PASS, todayCount } from '@/lib/store'
 import type { LevelId } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -55,7 +63,24 @@ export function LevelTestPage() {
   const [answers, setAnswers] = useState<boolean[]>([])
   const [picked, setPicked] = useState<number | null>(null)
   const [result, setResult] = useState<Result | null>(null)
+  const [confirmExit, setConfirmExit] = useState(false)
+  const [cheer, setCheer] = useState(false)
+  const exitOpenerRef = useRef<HTMLElement | null>(null)
   const started = useRef({ at: 0, xp: 0 })
+
+  const today = todayCount(state)
+  const goal = state.goal
+  const streak = currentStreak(state)
+  const met = today >= goal
+  const prevMetRef = useRef(met)
+  useEffect(() => {
+    const was = prevMetRef.current
+    prevMetRef.current = met
+    if (was || !met) return
+    setCheer(true)
+    const timer = window.setTimeout(() => setCheer(false), 4500)
+    return () => window.clearTimeout(timer)
+  }, [met])
 
   const start = useCallback(() => {
     if (!data || !level) return
@@ -102,12 +127,24 @@ export function LevelTestPage() {
     setPhase('done')
   }
 
-  // Клавиши: 1–4 — вариант, Enter — дальше, Esc — выход.
+  const exit = () => navigate('/levels')
+  const requestExit = () => {
+    if (phase === 'run') {
+      const active = document.activeElement
+      exitOpenerRef.current = active instanceof HTMLElement ? active : null
+      setConfirmExit(true)
+      return
+    }
+    exit()
+  }
+
+  // Клавиши: 1–4 — вариант, Enter — дальше, Esc — запрос выхода; открытый диалог Esc закрывает сам.
   useEffect(() => {
     if (phase !== 'run') return
     const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return
       if (e.key === 'Escape') {
-        navigate('/levels')
+        requestExit()
         return
       }
       const tag = (e.target as HTMLElement | null)?.tagName
@@ -122,8 +159,6 @@ export function LevelTestPage() {
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   })
-
-  const exit = () => navigate('/levels')
 
   if (!level) {
     return (
@@ -140,7 +175,15 @@ export function LevelTestPage() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TestHeader title={t('test.title') + ' ' + level.toUpperCase()} done={done} total={phase === 'intro' ? 0 : questions.length} onExit={exit} />
+      <TestHeader
+        title={t('test.title') + ' ' + level.toUpperCase()}
+        done={done}
+        total={phase === 'intro' ? 0 : questions.length}
+        today={today}
+        goal={goal}
+        streak={streak}
+        onExit={requestExit}
+      />
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
         {error ? (
@@ -166,12 +209,71 @@ export function LevelTestPage() {
           />
         )}
       </main>
+
+      {cheer ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4"
+        >
+          <p className="clay flex items-center gap-2 rounded-full px-4 py-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+            <Flame className="size-4 text-gold" aria-hidden="true" />
+            {t('lesson.daily.cheer')}
+          </p>
+        </div>
+      ) : null}
+
+      <Dialog open={confirmExit} onOpenChange={(open) => { if (!open) setConfirmExit(false) }}>
+        <DialogContent
+          showCloseButton={false}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            exitOpenerRef.current?.focus({ preventScroll: true })
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('lesson.exitConfirm.testTitle')}</DialogTitle>
+            <DialogDescription>{t('lesson.exitConfirm.testText')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmExit(false)}>
+              {t('lesson.exitConfirm.stay')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                exitOpenerRef.current = null
+                setConfirmExit(false)
+                exit()
+              }}
+            >
+              {t('lesson.exitConfirm.leave')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
 
-function TestHeader({ title, done, total, onExit }: { title: string; done: number; total: number; onExit: () => void }) {
-  const { t } = useI18n()
+function TestHeader({
+  title,
+  done,
+  total,
+  today,
+  goal,
+  streak,
+  onExit,
+}: {
+  title: string
+  done: number
+  total: number
+  today: number
+  goal: number
+  streak: number
+  onExit: () => void
+}) {
+  const { t, plural } = useI18n()
   const fillRef = useRef<HTMLElement>(null)
   const model = useRef({ v: 0, target: 0 })
 
@@ -190,12 +292,37 @@ function TestHeader({ title, done, total, onExit }: { title: string; done: numbe
 
   return (
     <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
         <Button variant="ghost" size="sm" onClick={onExit}>
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('test.exit')}
         </Button>
-        <span className="min-w-0 text-sm font-medium leading-snug">{title}</span>
+        <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</span>
+        <span
+          className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+          title={t('lesson.daily.goal', { today, goal })}
+        >
+          <Ring
+            value={Math.min(today, goal)}
+            max={goal}
+            size={20}
+            stroke={4}
+            label={t('lesson.daily.goalLabel')}
+            showValue={false}
+          />
+          <span className="num font-medium">
+            {today}/{goal}
+          </span>
+        </span>
+        <span
+          className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+          title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+          role="img"
+          aria-label={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+        >
+          <Flame className="size-4 text-gold" aria-hidden="true" />
+          <span className="num font-medium">{streak}</span>
+        </span>
       </div>
       <div
         role="progressbar"
@@ -368,9 +495,14 @@ function ResultView({
   onAgain: () => void
   onExit: () => void
 }) {
-  const { lang, t } = useI18n()
+  const { lang, t, plural } = useI18n()
   const course = useCourse()
   const { state } = useStore()
+  const today = todayCount(state)
+  const goal = state.goal
+  const streak = currentStreak(state)
+  const left = Math.max(0, goal - today)
+  const met = today >= goal
   const passed = result.pct >= TEST_PASS
   const next = nextLevel(level)
   const time = Math.floor(result.seconds / 60) + ':' + String(result.seconds % 60).padStart(2, '0')
@@ -408,6 +540,29 @@ function ResultView({
         <StatTile className="items-center text-center" value={result.ok + ' / ' + result.total} label={t('test.result.correct')} />
         <StatTile className="items-center text-center" value={'+' + (state.xp - result.xp0)} label={t('test.result.xp')} />
         <StatTile className="items-center text-center" value={time} label={t('test.result.time')} />
+      </div>
+
+      <div className="flex w-full max-w-md flex-col gap-2 rounded-md border bg-card p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <Ring
+              value={Math.min(today, goal)}
+              max={goal}
+              size={28}
+              stroke={5}
+              label={t('lesson.daily.goalLabel')}
+              showValue={false}
+            />
+            <span className="num">{t('lesson.daily.progress', { today, goal })}</span>
+          </span>
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <Flame className="size-4 text-gold" aria-hidden="true" />
+            <span className="num">{t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}</span>
+          </span>
+        </div>
+        <p className="text-caption text-muted-foreground">
+          {met ? t('lesson.daily.met') : t('lesson.daily.left', { answers: plural(left, 'common.answers') })}
+        </p>
       </div>
 
       <div className="w-full max-w-md text-left">

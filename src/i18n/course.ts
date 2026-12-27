@@ -30,4 +30,35 @@ export const course = {
   'course.lessonNew': { ru: 'новый', en: 'new' },
   'course.learnedCount': { ru: 'изучено {n} из {total}', en: '{n} of {total} learned' },
   'course.grammar': { ru: 'Грамматика: {title}', en: 'Grammar: {title}' },
+
+  // Онбординг первого запуска на главной.
+  'onboarding.title': { ru: 'Добро пожаловать в тренажёр казахского языка', en: 'Welcome to the Kazakh trainer' },
+  'onboarding.lead': {
+    ru: 'Здесь слова с примерами и озвучкой, сборка предложений, грамматика, тесты уровня и игры. Один урок занимает 10–15 минут.',
+    en: 'Words with examples and audio, sentence building, grammar, level tests and games. One lesson takes 10–15 minutes.',
+  },
+  'onboarding.goalTitle': { ru: 'Выберите цель дня', en: 'Choose a daily goal' },
+  'onboarding.goalHint': {
+    ru: 'Сколько ответов в день вы хотите давать: от этого зависят прогресс дня и серия.',
+    en: 'How many answers per day you want to give: daily progress and your streak follow it.',
+  },
+  'onboarding.startA1': { ru: 'Начать с A1', en: 'Start with A1' },
+  'onboarding.takeTest': { ru: 'Пройти тест уровня', en: 'Take the level test' },
+  'onboarding.skip': { ru: 'Пропустить', en: 'Skip' },
+
+  // Блок «Сегодня» на главной.
+  'course.today.title': { ru: 'Сегодня', en: 'Today' },
+  'course.today.goalAria': { ru: 'Цель дня: {today} из {goal}', en: 'Daily goal: {today} of {goal}' },
+  'course.today.progress': { ru: 'Ответов сегодня: {today} из {goal}', en: 'Answers today: {today} of {goal}' },
+  'course.today.left': { ru: 'До цели дня осталось: {answers}', en: 'Left to daily goal: {answers}' },
+  'course.today.met': { ru: 'Цель дня выполнена', en: 'Daily goal reached' },
+  'course.today.streak': { ru: 'Серия: {value}', en: 'Streak: {value}' },
+  'course.today.continue': { ru: 'Продолжить', en: 'Continue' },
+  'course.today.continueLesson': { ru: 'Продолжить: урок {n} · {cat}', en: 'Continue: lesson {n} · {cat}' },
+  'course.today.continuePractice': { ru: 'Продолжить тренировку', en: 'Continue practice' },
+  'course.today.draftProgress': { ru: 'Задание {i} из {n}', en: 'Task {i} of {n}' },
+  'course.today.nothing': {
+    ru: 'Все уроки курса пройдены — можно повторить слова в тренажёре.',
+    en: 'Every lesson is complete — review words in practice.',
+  },
 } satisfies Record<string, Record<Lang, string>>

@@ -1,0 +1,382 @@
+// Черновик текущего занятия: отдельный ключ хранилища, версия схемы и срок жизни.
+// Чистые функции без DOM: хранилище и текущее время передаются параметрами.
+
+import { STAGES, type PracticeMode, type Task } from './tasks'
+import type { MorphItem, QuizItem, Word } from './types'
+
+/** Отдельный ключ: сохранение прогресса kazakh-trainer-v1 не затрагивается. */
+export const DRAFT_KEY = 'kazakh-trainer-draft-v1'
+/** Версия схемы черновика. */
+export const DRAFT_VERSION = 1
+/** Сколько живёт черновик — 7 дней. */
+export const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000
+/** Разумный предел числа заданий в черновике. */
+const MAX_TASKS = 300
+/** Режимы тренировки: те же значения, что PracticeMode в tasks.ts. */
+const PRACTICE_MODES: readonly PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix']
+
+export type DraftKind = 'lesson' | 'practice'
+
+/** К какому занятию относится черновик. */
+export interface DraftSpec {
+  kind: DraftKind
+  catId: string
+  /** Номер урока с нуля; у тренировки -1. */
+  lessonIndex: number
+  /** Режим тренировки; у урока null. */
+  mode: string | null
+}
+
+export interface SessionDraft {
+  v: typeof DRAFT_VERSION
+  spec: DraftSpec
+  savedAt: number
+  tasks: Task[]
+  /** Номер следующего неотвеченного задания; tasks.length — все задания уже отвечены. */
+  index: number
+  ok: number
+  bad: number
+  /** Ключи ошибочных заданий: сами задания берутся из tasks. */
+  mistakes: string[]
+  results: Record<string, boolean>
+  startedAt: number
+  xp0: number
+  retry: boolean
+}
+
+type Dict = Record<string, unknown>
+
+function isDict(value: unknown): value is Dict {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Ключи, которые нельзя присваивать обычному объекту: они меняют его прототип. */
+function isSafeKey(key: string): boolean {
+  return key !== '__proto__' && key !== 'prototype' && key !== 'constructor'
+}
+
+function isStr(value: unknown): value is string {
+  return typeof value === 'string'
+}
+
+function finite(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function integer(value: unknown, min = 0): number | null {
+  const n = finite(value)
+  return n !== null && Number.isInteger(n) && n >= min ? n : null
+}
+
+/** Одно и то же ли это занятие. */
+export function sameSpec(a: DraftSpec, b: DraftSpec): boolean {
+  return a.kind === b.kind && a.catId === b.catId && a.lessonIndex === b.lessonIndex && a.mode === b.mode
+}
+
+/**
+ * Можно ли заменить сохранённый черновик.
+ * Черновик другого занятия не затираем, пока в новом занятии не дан первый ответ.
+ */
+export function mayReplaceDraft(stored: SessionDraft | null, spec: DraftSpec, answered: number): boolean {
+  return stored === null || sameSpec(stored.spec, spec) || answered > 0
+}
+
+function isLangText(value: unknown): boolean {
+  return isDict(value) && isStr(value.w) && isStr(value.ex)
+}
+
+function isWord(value: unknown): value is Word {
+  return (
+    isDict(value) &&
+    isStr(value.id) &&
+    value.id !== '' &&
+    isStr(value.catId) &&
+    isStr(value.kk) &&
+    isStr(value.ex) &&
+    isLangText(value.ru) &&
+    isLangText(value.en)
+  )
+}
+
+function isStringList(value: unknown, min = 0): value is string[] {
+  return Array.isArray(value) && value.length >= min && value.every(isStr)
+}
+
+function isPartList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.every((part) => isDict(part) && isStr(part.text) && isStr(part.punct))
+  )
+}
+
+function isOptionList(value: unknown): value is Word[] {
+  return Array.isArray(value) && value.length >= 1 && value.every(isWord)
+}
+
+function isPrompt(value: unknown): boolean {
+  return isDict(value) && isStr(value.prompt) && isStr(value.hint)
+}
+
+function isMorphItem(value: unknown): value is MorphItem {
+  return isDict(value) && isStringList(value.blocks, 1) && isStringList(value.wrong) && isPrompt(value.ru) && isPrompt(value.en)
+}
+
+function isQuizItem(value: unknown): value is QuizItem {
+  if (!isDict(value)) return false
+  if (!isDict(value.options)) return false
+  const options = value.options
+  let optionCount: number
+  if ('kk' in options) {
+    if (!Array.isArray(options.kk) || !isStringList(options.kk, 1)) return false
+    optionCount = options.kk.length
+  } else if (isStringList(options.ru, 1) && isStringList(options.en, 1)) {
+    if (options.ru.length !== options.en.length) return false
+    optionCount = options.ru.length
+  } else {
+    return false
+  }
+  const correct = integer(value.correct, 0)
+  if (correct === null || correct >= optionCount) return false
+  const langOk = (v: unknown): boolean => isDict(v) && isStr(v.q) && isStr(v.why)
+  return langOk(value.ru) && langOk(value.en)
+}
+
+function isCorrectIndex(value: unknown, options: unknown): boolean {
+  if (!Array.isArray(options) || options.length === 0) return false
+  const n = integer(value, 0)
+  return n !== null && n < options.length
+}
+
+function isTask(value: unknown): value is Task {
+  if (!isDict(value)) return false
+  if (!isStr(value.key) || value.key === '' || !isStr(value.kind) || !isStr(value.stage)) return false
+  if (!(STAGES as readonly string[]).includes(value.stage)) return false
+  switch (value.kind) {
+    case 'card':
+    case 'type':
+      return isWord(value.word)
+    case 'choice':
+      return (
+        isWord(value.word) &&
+        (value.dir === 'toKk' || value.dir === 'fromKk') &&
+        isOptionList(value.options) &&
+        isCorrectIndex(value.correct, value.options)
+      )
+    case 'sentence':
+      return (
+        isWord(value.word) &&
+        isPartList(value.parts) &&
+        isPartList(value.bank) &&
+        (value.bank as unknown[]).length === (value.parts as unknown[]).length
+      )
+    case 'morph':
+      return isMorphItem(value.item) && isStringList(value.bank, 1)
+    case 'quiz':
+      return isQuizItem(value.item)
+    case 'cloze':
+      return (
+        isWord(value.word) &&
+        isStr(value.before) &&
+        isStr(value.after) &&
+        isStr(value.form) &&
+        isOptionList(value.options) &&
+        isCorrectIndex(value.correct, value.options)
+      )
+    case 'translate':
+    case 'listen':
+      return isWord(value.word) && isOptionList(value.options) && isCorrectIndex(value.correct, value.options)
+    case 'match':
+      return Array.isArray(value.words) && value.words.length >= 1 && value.words.every(isWord)
+    default:
+      return false
+  }
+}
+
+function readSpec(value: unknown): DraftSpec | null {
+  if (!isDict(value)) return null
+  if (!isStr(value.catId) || value.catId === '') return null
+  const lessonIndex = integer(value.lessonIndex, -1)
+  if (lessonIndex === null) return null
+  if (value.kind === 'lesson') {
+    if (value.mode !== null || lessonIndex < 0) return null
+    return { kind: 'lesson', catId: value.catId, lessonIndex, mode: null }
+  }
+  if (value.kind === 'practice') {
+    if (lessonIndex !== -1 || !isStr(value.mode) || !(PRACTICE_MODES as readonly string[]).includes(value.mode)) return null
+    return { kind: 'practice', catId: value.catId, lessonIndex: -1, mode: value.mode }
+  }
+  return null
+}
+
+/**
+ * Проверяет распарсенный черновик и приводит его к SessionDraft.
+ * Возвращает null для чужой версии, просроченных и повреждённых данных.
+ */
+export function normalizeDraft(raw: unknown, now: number = Date.now()): SessionDraft | null {
+  if (!isDict(raw) || raw.v !== DRAFT_VERSION) return null
+  const spec = readSpec(raw.spec)
+  if (!spec) return null
+
+  const savedAt = finite(raw.savedAt)
+  const startedAt = finite(raw.startedAt)
+  const xp0 = finite(raw.xp0)
+  if (savedAt === null || startedAt === null || xp0 === null) return null
+  if (savedAt <= 0 || startedAt <= 0 || startedAt > savedAt || xp0 < 0) return null
+  const age = now - savedAt
+  if (age < 0 || age > DRAFT_TTL) return null
+
+  if (!Array.isArray(raw.tasks) || raw.tasks.length === 0 || raw.tasks.length > MAX_TASKS) return null
+  if (!raw.tasks.every(isTask)) return null
+  const tasks = raw.tasks as Task[]
+  const keys = new Set<string>()
+  for (const task of tasks) {
+    if (keys.has(task.key)) return null
+    keys.add(task.key)
+  }
+
+  const index = integer(raw.index, 0)
+  const ok = integer(raw.ok, 0)
+  const bad = integer(raw.bad, 0)
+  if (index === null || index > tasks.length) return null
+  if (ok === null || bad === null) return null
+  // index — номер следующего неотвеченного задания: отвечено не больше, чем пройдено.
+  if (ok + bad > index) return null
+  // index === tasks.length значит, что отвечены все задания: счётчики должны совпасть.
+  if (index === tasks.length && ok + bad !== tasks.length) return null
+
+  if (!Array.isArray(raw.mistakes) || !raw.mistakes.every((key) => isStr(key) && keys.has(key))) return null
+  if (!isDict(raw.results)) return null
+  const results: Record<string, boolean> = {}
+  for (const key of Object.keys(raw.results)) {
+    if (!Object.hasOwn(raw.results, key) || !isSafeKey(key) || !keys.has(key)) return null
+    const value = raw.results[key]
+    if (typeof value !== 'boolean') return null
+    results[key] = value
+  }
+  if (typeof raw.retry !== 'boolean') return null
+
+  return {
+    v: DRAFT_VERSION,
+    spec,
+    savedAt,
+    tasks,
+    index,
+    ok,
+    bad,
+    mistakes: raw.mistakes as string[],
+    results,
+    startedAt,
+    xp0,
+    retry: raw.retry,
+  }
+}
+
+export interface AnsweredDraftInput {
+  spec: DraftSpec
+  tasks: Task[]
+  /** Номер задания, на которое дан ответ. */
+  index: number
+  ok: number
+  bad: number
+  /** Ключи уже ошибочных заданий. */
+  mistakes: string[]
+  results: Record<string, boolean>
+  taskKey: string
+  good: boolean
+  startedAt: number
+  xp0: number
+  retry: boolean
+  savedAt: number
+}
+
+/**
+ * Черновик после ответа: позиция сразу сдвигается на следующее задание
+ * (или на tasks.length после последнего), чтобы перезагрузка до «Дальше»
+ * не открыла уже оплаченное задание заново.
+ */
+export function draftAfterAnswer(input: AnsweredDraftInput): SessionDraft {
+  const hasMistake = input.mistakes.includes(input.taskKey)
+  return {
+    v: DRAFT_VERSION,
+    spec: input.spec,
+    savedAt: input.savedAt,
+    tasks: input.tasks,
+    index: input.index + 1,
+    ok: input.ok + (input.good ? 1 : 0),
+    bad: input.bad + (input.good ? 0 : 1),
+    mistakes: input.good || hasMistake ? input.mistakes : [...input.mistakes, input.taskKey],
+    results: { ...input.results, [input.taskKey]: input.good },
+    startedAt: input.startedAt,
+    xp0: input.xp0,
+    retry: input.retry,
+  }
+}
+
+type FullStorage = {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
+}
+
+/** localStorage, если он доступен; в Node и при запрете хранилища — null. */
+function defaultStorage(): FullStorage | null {
+  try {
+    const store = typeof globalThis.localStorage === 'undefined' ? null : globalThis.localStorage
+    if (!store || typeof store.getItem !== 'function' || typeof store.setItem !== 'function') return null
+    if (typeof store.removeItem !== 'function') return null
+    return store
+  } catch {
+    return null
+  }
+}
+
+function remove(store: Pick<FullStorage, 'removeItem'>): void {
+  try {
+    store.removeItem(DRAFT_KEY)
+  } catch {
+    // Хранилище недоступно или запрещено: чистить нечего.
+  }
+}
+
+/** Читает черновик; битые, просроченные и чужие данные дают null и удаляются. */
+export function readDraft(now: number = Date.now(), storage?: FullStorage): SessionDraft | null {
+  const store = storage ?? defaultStorage()
+  if (!store) return null
+  let text: string | null
+  try {
+    text = store.getItem(DRAFT_KEY)
+  } catch {
+    return null
+  }
+  if (text === null || text === '') return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text) as unknown
+  } catch {
+    remove(store)
+    return null
+  }
+  const draft = normalizeDraft(parsed, now)
+  if (!draft) remove(store)
+  return draft
+}
+
+/** Сохраняет черновик; false — хранилище недоступно или запись не удалась. */
+export function saveDraft(draft: SessionDraft, storage?: Pick<FullStorage, 'setItem'>): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  try {
+    store.setItem(DRAFT_KEY, JSON.stringify(draft))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Удаляет черновик (после завершения занятия или выбора «Начать заново»). */
+export function clearDraft(storage?: Pick<FullStorage, 'removeItem'>): void {
+  const store = storage ?? defaultStorage()
+  if (!store) return
+  remove(store)
+}

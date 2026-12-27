@@ -121,4 +121,42 @@ export const lesson = {
   'lesson.summary.stages': { ru: 'По этапам', en: 'By stage' },
   'lesson.summary.review': { ru: 'Слова для повторения', en: 'Words to review' },
   'lesson.summary.more': { ru: 'и ещё {n}', en: 'and {n} more' },
+
+  // Подтверждение выхода из незавершённого занятия.
+  'lesson.exitConfirm.title': { ru: 'Выйти из занятия?', en: 'Leave the session?' },
+  'lesson.exitConfirm.testTitle': { ru: 'Выйти из теста?', en: 'Leave the test?' },
+  'lesson.exitConfirm.gameTitle': { ru: 'Выйти из игры?', en: 'Leave the game?' },
+  'lesson.exitConfirm.text': {
+    ru: 'Занятие ещё не завершено. Если выйти сейчас, результат не будет засчитан.',
+    en: 'The session is not finished. If you leave now, the result will not be counted.',
+  },
+  'lesson.exitConfirm.testText': {
+    ru: 'Тест ещё не завершён. Если выйти сейчас, ответы не будут засчитаны.',
+    en: 'The test is not finished. If you leave now, your answers will not be counted.',
+  },
+  'lesson.exitConfirm.gameText': {
+    ru: 'Партия ещё не завершена. Если выйти сейчас, текущий счёт не попадёт в результат.',
+    en: 'The game is not finished. If you leave now, the current score will not be counted.',
+  },
+  'lesson.exitConfirm.stay': { ru: 'Остаться', en: 'Stay' },
+  'lesson.exitConfirm.leave': { ru: 'Выйти', en: 'Leave' },
+
+  // Черновик незавершённого занятия.
+  'lesson.draft.title': { ru: 'У вас есть незавершённое занятие', en: 'You have an unfinished session' },
+  'lesson.draft.text': {
+    ru: 'Можно вернуться к тому же заданию или начать заново.',
+    en: 'You can return to the same task or start over.',
+  },
+  'lesson.draft.continue': { ru: 'Продолжить', en: 'Continue' },
+  'lesson.draft.restart': { ru: 'Начать заново', en: 'Start over' },
+  'lesson.draft.progress': { ru: 'Задание {i} из {n}', en: 'Task {i} of {n}' },
+
+  // Дневная цель и серия в занятии, тесте и игре.
+  'lesson.daily.goal': { ru: 'Цель дня: {today} из {goal}', en: 'Daily goal: {today} of {goal}' },
+  'lesson.daily.goalLabel': { ru: 'Цель дня', en: 'Daily goal' },
+  'lesson.daily.streak': { ru: 'Серия: {value}', en: 'Streak: {value}' },
+  'lesson.daily.progress': { ru: 'Сегодня: {today} из {goal}', en: 'Today: {today} of {goal}' },
+  'lesson.daily.left': { ru: 'До цели дня осталось: {answers}', en: 'Left to daily goal: {answers}' },
+  'lesson.daily.met': { ru: 'Цель дня выполнена', en: 'Daily goal reached' },
+  'lesson.daily.cheer': { ru: 'Цель дня выполнена! Так держать.', en: 'Daily goal reached! Keep it up.' },
 } satisfies Record<string, Record<Lang, string>>

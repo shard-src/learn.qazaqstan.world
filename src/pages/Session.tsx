@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Check, Volume2, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, Flame, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
@@ -15,10 +15,29 @@ import { SpeakButton, speak, useKazakhVoice } from '@/components/SpeakButton'
 import { StatTile } from '@/components/StatTile'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  DRAFT_VERSION,
+  clearDraft,
+  draftAfterAnswer,
+  mayReplaceDraft,
+  readDraft,
+  sameSpec,
+  saveDraft,
+  type DraftSpec,
+  type SessionDraft,
+} from '@/lib/draft'
 import { follow, useLoop } from '@/lib/living-ui'
-import { completeLesson, gradeNoWord, gradeWord } from '@/lib/store'
+import { completeLesson, currentStreak, gradeNoWord, gradeWord, todayCount } from '@/lib/store'
 import {
   lessonTasks,
   normalizeAnswer,
@@ -54,6 +73,8 @@ interface Session {
   mistakes: Task[]
   /** Ответы по ключу задания: нужны для разбивки итога по этапам. */
   results: Record<string, boolean>
+  /** Текущее задание уже отвечено: черновик пишется только между заданиями. */
+  answered: boolean
   startedAt: number
   xp0: number
   /** Идёт повтор ошибок: запись урока при этом не обновляется. */
@@ -62,6 +83,11 @@ interface Session {
   intro: boolean
   finished: boolean
   pct: number
+}
+
+/** Описание занятия для черновика. */
+function toDraftSpec(spec: Spec): DraftSpec {
+  return { kind: spec.kind, catId: spec.catId, lessonIndex: spec.lessonIndex, mode: spec.mode }
 }
 
 /** Занятие: урок темы или тренировка в выбранном режиме. */
@@ -73,6 +99,24 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const voice = useKazakhVoice()
   const [session, setSession] = useState<Session | null>(null)
   const [grammarId, setGrammarId] = useState<string | null>(null)
+  const [draft, setDraft] = useState<SessionDraft | null>(null)
+  const [confirmExit, setConfirmExit] = useState(false)
+  const [cheer, setCheer] = useState(false)
+  const exitOpenerRef = useRef<HTMLElement | null>(null)
+
+  const today = todayCount(state)
+  const goal = state.goal
+  const streak = currentStreak(state)
+  const met = today >= goal
+  const prevMetRef = useRef(met)
+  useEffect(() => {
+    const was = prevMetRef.current
+    prevMetRef.current = met
+    if (was || !met) return
+    setCheer(true)
+    const timer = window.setTimeout(() => setCheer(false), 4500)
+    return () => window.clearTimeout(timer)
+  }, [met])
 
   const spec = useMemo<Spec | null>(() => {
     if (kind === 'lesson') {
@@ -132,6 +176,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       spec.kind === 'lesson'
         ? lessonTasks(course, content as CategoryData, spec.lessonIndex, Math.random, { listen })
         : practiceTasks(spec.mode as PracticeMode, pool, now, Math.random, { listen })
+    const saved = readDraft()
+    setDraft(saved && sameSpec(saved.spec, toDraftSpec(spec)) ? saved : null)
     setSession({
       title: currentTitle,
       tasks,
@@ -140,6 +186,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       bad: 0,
       mistakes: [],
       results: {},
+      answered: false,
       startedAt: Date.now(),
       xp0: now.xp,
       retry: false,
@@ -157,24 +204,137 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     setSession((s) => (s ? { ...s, title } : s))
   }, [title])
 
+  // Продолжить с черновика: задания, позиция, счётчики и результаты возвращаются как были.
+  const resume = useCallback(() => {
+    if (!data || !spec) return
+    const saved = readDraft()
+    if (!saved || !sameSpec(saved.spec, toDraftSpec(spec))) {
+      setDraft(null)
+      return
+    }
+    const byKey = new Map(saved.tasks.map((task) => [task.key, task] as const))
+    const mistakes = saved.mistakes.map((key) => byKey.get(key)).filter((task): task is Task => !!task)
+    const now = Date.now()
+    // Время закрытой вкладки в длительность занятия не входит.
+    const elapsed = Math.max(0, saved.savedAt - saved.startedAt)
+    // Последнее задание уже отвечено до перезагрузки: показываем итог, не открывая его заново.
+    const finished = saved.index >= saved.tasks.length
+    const pct = finished ? Math.round((saved.ok / saved.tasks.length) * 100) : 0
+    if (finished && spec.kind === 'lesson' && !saved.retry) {
+      update((s) => completeLesson(s, spec.catId, spec.lessonIndex, pct))
+    }
+    setSession({
+      title: latest.current.title,
+      tasks: saved.tasks,
+      index: finished ? saved.tasks.length - 1 : saved.index,
+      ok: saved.ok,
+      bad: saved.bad,
+      mistakes,
+      results: saved.results,
+      answered: false,
+      startedAt: now - elapsed,
+      xp0: saved.xp0,
+      retry: saved.retry,
+      intro: false,
+      finished,
+      pct,
+    })
+    setDraft(null)
+  }, [data, spec, update])
+
+  // Начать заново: черновик этого занятия удаляется, занятие идёт с первого задания.
+  // Чужой черновик не трогаем: он сохранится до первого ответа в новом занятии.
+  const restart = useCallback(() => {
+    if (!spec) return
+    const saved = readDraft()
+    if (!saved || sameSpec(saved.spec, toDraftSpec(spec))) clearDraft()
+    setDraft(null)
+    setSession((s) => (s ? { ...s, intro: false } : s))
+  }, [spec])
+
+  // Черновик пишется между заданиями: пока текущее задание отвечено, не перезаписываем его.
+  useEffect(() => {
+    if (!spec || !session) return
+    if (session.finished) {
+      const stored = readDraft()
+      if (!stored || sameSpec(stored.spec, toDraftSpec(spec))) clearDraft()
+      return
+    }
+    if (session.intro || session.answered || draft || session.tasks.length === 0) return
+    const currentSpec = toDraftSpec(spec)
+    if (!mayReplaceDraft(readDraft(), currentSpec, session.ok + session.bad)) return
+    const keys = new Set(session.tasks.map((task) => task.key))
+    const results: Record<string, boolean> = {}
+    for (const [key, value] of Object.entries(session.results)) {
+      if (keys.has(key)) results[key] = value
+    }
+    saveDraft({
+      v: DRAFT_VERSION,
+      spec: currentSpec,
+      savedAt: Date.now(),
+      tasks: session.tasks,
+      index: session.index,
+      ok: session.ok,
+      bad: session.bad,
+      mistakes: session.mistakes.map((task) => task.key),
+      results,
+      startedAt: session.startedAt,
+      xp0: session.xp0,
+      retry: session.retry,
+    })
+  }, [spec, session, draft])
+
   const exit = useCallback(() => navigate(kind === 'lesson' ? '/' : '/practice'), [kind])
+  const needsExitConfirm = !!session && !session.finished && !session.intro
+  const requestExit = useCallback(() => {
+    if (needsExitConfirm) {
+      const active = document.activeElement
+      exitOpenerRef.current = active instanceof HTMLElement ? active : null
+      setConfirmExit(true)
+      return
+    }
+    exit()
+  }, [needsExitConfirm, exit])
 
   const record = (ok: boolean) => {
-    if (!session) return
+    if (!session || !spec) return
     const task = session.tasks[session.index]
+    const nextMistakes = ok || !task ? session.mistakes : [...session.mistakes, task]
+    const nextResults = task ? { ...session.results, [task.key]: ok } : session.results
     setSession({
       ...session,
       ok: session.ok + (ok ? 1 : 0),
       bad: session.bad + (ok ? 0 : 1),
-      mistakes: ok || !task ? session.mistakes : [...session.mistakes, task],
-      results: task ? { ...session.results, [task.key]: ok } : session.results,
+      mistakes: nextMistakes,
+      results: nextResults,
+      answered: true,
     })
+    if (!task) return
+    // Сразу сохраняем черновик уже со следующим заданием: перезагрузка до «Дальше»
+    // не должна открыть оплаченное задание заново и начислить XP и статистику ещё раз.
+    saveDraft(
+      draftAfterAnswer({
+        spec: toDraftSpec(spec),
+        tasks: session.tasks,
+        index: session.index,
+        ok: session.ok,
+        bad: session.bad,
+        mistakes: session.mistakes.map((item) => item.key),
+        results: session.results,
+        taskKey: task.key,
+        good: ok,
+        startedAt: session.startedAt,
+        xp0: session.xp0,
+        retry: session.retry,
+        savedAt: Date.now(),
+      }),
+    )
   }
 
   const next = () => {
     if (!session) return
     if (session.index + 1 < session.tasks.length) {
-      setSession({ ...session, index: session.index + 1 })
+      setSession({ ...session, index: session.index + 1, answered: false })
       return
     }
     const pct = Math.round((session.ok / session.tasks.length) * 100)
@@ -192,6 +352,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       ok: 0,
       bad: 0,
       mistakes: [],
+      answered: false,
       startedAt: Date.now(),
       xp0: state.xp,
       retry: true,
@@ -226,7 +387,10 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         title={title}
         done={session && !session.finished ? session.index : 0}
         total={session?.tasks.length ?? 0}
-        onExit={exit}
+        today={today}
+        goal={goal}
+        streak={streak}
+        onExit={requestExit}
         onGrammar={spec.kind === 'lesson' && category ? () => setGrammarId(category.grammar) : undefined}
       />
 
@@ -256,9 +420,27 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             number={spec.number}
             words={lessonWords}
             tasks={session.tasks}
-            onStart={() => setSession({ ...session, intro: false })}
-            onExit={exit}
+            draft={draft ? { index: draft.index, total: draft.tasks.length } : null}
+            onStart={restart}
+            onResume={resume}
+            onExit={requestExit}
           />
+        ) : draft && spec.kind === 'practice' ? (
+          <section className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-8">
+            <h1 className="text-title">{t('lesson.draft.title')}</h1>
+            <p className="max-w-[55ch] text-muted-foreground">{t('lesson.draft.text')}</p>
+            <p className="num text-caption text-muted-foreground">
+              {t('lesson.draft.progress', { i: Math.min(draft.tasks.length, draft.index + 1), n: draft.tasks.length })}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <Button size="lg" onClick={resume}>
+                {t('lesson.draft.continue')}
+              </Button>
+              <Button variant="outline" size="lg" onClick={restart}>
+                {t('lesson.draft.restart')}
+              </Button>
+            </div>
+          </section>
         ) : (
           <Stage
             session={session}
@@ -267,11 +449,54 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             showStages={spec.kind === 'lesson'}
             onResult={record}
             onNext={next}
-            onExit={exit}
+            onExit={requestExit}
             onOpenGrammar={setGrammarId}
           />
         )}
       </main>
+
+      {cheer ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4"
+        >
+          <p className="clay flex items-center gap-2 rounded-full px-4 py-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+            <Flame className="size-4 text-gold" aria-hidden="true" />
+            {t('lesson.daily.cheer')}
+          </p>
+        </div>
+      ) : null}
+
+      <Dialog open={confirmExit} onOpenChange={(open) => { if (!open) setConfirmExit(false) }}>
+        <DialogContent
+          showCloseButton={false}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            exitOpenerRef.current?.focus({ preventScroll: true })
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('lesson.exitConfirm.title')}</DialogTitle>
+            <DialogDescription>{t('lesson.exitConfirm.text')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmExit(false)}>
+              {t('lesson.exitConfirm.stay')}
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                exitOpenerRef.current = null
+                setConfirmExit(false)
+                exit()
+              }}
+            >
+              {t('lesson.exitConfirm.leave')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <GrammarSheet grammarId={grammarId} onClose={() => setGrammarId(null)} />
     </div>
@@ -282,27 +507,58 @@ function SessionHeader({
   title,
   done,
   total,
+  today,
+  goal,
+  streak,
   onExit,
   onGrammar,
 }: {
   title: string
   done: number
   total: number
+  today: number
+  goal: number
+  streak: number
   onExit: () => void
   /** Открыть грамматику темы; у тренировки кнопки нет. */
   onGrammar?: () => void
 }) {
-  const { t } = useI18n()
+  const { t, plural } = useI18n()
   return (
     <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
         <Button variant="ghost" size="sm" onClick={onExit}>
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('lesson.exit')}
         </Button>
-        <span className="min-w-0 text-sm font-medium leading-snug">{title}</span>
+        <span className="min-w-0 flex-1 text-sm font-medium leading-snug">{title}</span>
+        <span
+          className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+          title={t('lesson.daily.goal', { today, goal })}
+        >
+          <Ring
+            value={Math.min(today, goal)}
+            max={goal}
+            size={20}
+            stroke={4}
+            label={t('lesson.daily.goalLabel')}
+            showValue={false}
+          />
+          <span className="num font-medium">
+            {today}/{goal}
+          </span>
+        </span>
+        <span
+          className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+          title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+          role="img"
+          aria-label={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+        >
+          <Flame className="size-4 text-gold" aria-hidden="true" />
+          <span className="num font-medium">{streak}</span>
+        </span>
         {onGrammar ? (
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={onGrammar}>
+          <Button variant="ghost" size="sm" onClick={onGrammar}>
             <BookOpen className="size-4" aria-hidden="true" />
             {t('lesson.grammar')}
           </Button>
@@ -383,8 +639,8 @@ function Stage({
       const stage = stageRef.current
       // Удержание клавиши не должно повторять действие.
       if (!stage || e.repeat) return
-      // Пока открыта панель грамматики, клавиши принадлежат ей: Esc закрывает панель, а не занятие.
-      if (document.querySelector('[role="dialog"]')) return
+      // Пока открыта панель грамматики или диалог выхода, клавиши принадлежат им: Esc закрывает диалог.
+      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return
       if (e.key === 'Escape') {
         onExit()
         return
@@ -1290,11 +1546,16 @@ function Summary({
   onAgain: () => void
   onExit: () => void
 }) {
-  const { lang, t } = useI18n()
+  const { lang, t, plural } = useI18n()
   const { state } = useStore()
   const [now] = useState(() => Date.now())
   const total = session.tasks.length
-  const xp = state.xp - session.xp0
+  const xp = Math.max(0, state.xp - session.xp0)
+  const today = todayCount(state)
+  const goal = state.goal
+  const streak = currentStreak(state)
+  const left = Math.max(0, goal - today)
+  const met = today >= goal
   const seconds = Math.max(0, Math.round((now - session.startedAt) / 1000))
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   const hasNextLesson = spec.kind === 'lesson' && spec.number < course.lessonsPerCategory
@@ -1333,6 +1594,29 @@ function Summary({
         <StatTile className="items-center text-center" value={`${session.ok} / ${total}`} label={t('lesson.summary.correct')} />
         <StatTile className="items-center text-center" value={`+${xp}`} label={t('lesson.summary.xp')} />
         <StatTile className="items-center text-center" value={time} label={t('lesson.summary.time')} />
+      </div>
+
+      <div className="flex w-full max-w-md flex-col gap-2 rounded-md border bg-card p-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <Ring
+              value={Math.min(today, goal)}
+              max={goal}
+              size={28}
+              stroke={5}
+              label={t('lesson.daily.goalLabel')}
+              showValue={false}
+            />
+            <span className="num">{t('lesson.daily.progress', { today, goal })}</span>
+          </span>
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <Flame className="size-4 text-gold" aria-hidden="true" />
+            <span className="num">{t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}</span>
+          </span>
+        </div>
+        <p className="text-caption text-muted-foreground">
+          {met ? t('lesson.daily.met') : t('lesson.daily.left', { answers: plural(left, 'common.answers') })}
+        </p>
       </div>
 
       {stages.length > 1 ? (

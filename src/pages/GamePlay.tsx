@@ -1,9 +1,10 @@
-import { ArrowLeft, Infinity as InfinityIcon, Trophy } from 'lucide-react'
+import { ArrowLeft, Flame, Infinity as InfinityIcon, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
+import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
 import { AssembleGame } from '@/components/games/AssembleGame'
 import { EndingsGame } from '@/components/games/EndingsGame'
@@ -28,7 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { resolveRounds } from '@/lib/game-config'
 import { categoryIds, gameMeta, isGameId } from '@/lib/games'
 import { isLevelId, LEVEL_IDS } from '@/lib/levels'
-import { finishGame, gameBest, saveEndless, setGameRounds } from '@/lib/store'
+import { currentStreak, finishGame, gameBest, saveEndless, setGameRounds, todayCount } from '@/lib/store'
 import type { LevelId } from '@/lib/types'
 
 interface GameResult {
@@ -78,6 +79,22 @@ export function GamePlayPage() {
   const [leave, setLeave] = useState<Leave | null>(null)
   const liveRef = useRef(0)
   const stayRef = useRef<HTMLButtonElement>(null)
+  const leaveOpenerRef = useRef<HTMLElement | null>(null)
+  const [cheer, setCheer] = useState(false)
+
+  const today = todayCount(state)
+  const goal = state.goal
+  const streak = currentStreak(state)
+  const met = today >= goal
+  const prevMetRef = useRef(met)
+  useEffect(() => {
+    const was = prevMetRef.current
+    prevMetRef.current = met
+    if (was || !met) return
+    setCheer(true)
+    const timer = window.setTimeout(() => setCheer(false), 4500)
+    return () => window.clearTimeout(timer)
+  }, [met])
 
   const reset = useCallback(() => {
     setResult(null)
@@ -154,33 +171,54 @@ export function GamePlayPage() {
     setRound((n) => n + 1)
   }
 
-  // В бесконечном режиме выход и смена настроек спрашивают подтверждения: счёт не должен пропасть.
+  // Незавершённая партия (обычная или бесконечная) спрашивает подтверждения: счёт не должен пропасть.
+  const playing =
+    !!meta && !result && !limit && !loading && !error && (!meta.words || (data?.length ?? 0) >= 4)
+  const rememberOpener = () => {
+    const active = document.activeElement
+    leaveOpenerRef.current = active instanceof HTMLElement ? active : null
+  }
+
   const requestExit = () => {
-    if (endless && !result) setLeave({ kind: 'exit' })
-    else navigate('/games')
+    if (playing) {
+      rememberOpener()
+      setLeave({ kind: 'exit' })
+    } else navigate('/games')
   }
 
   const requestLevel = (value: string) => {
     if (!meta || value === scope) return
-    if (endless && !result) setLeave({ kind: 'level', value })
-    else navigate('/games/' + meta.id + '/' + value)
+    if (playing) {
+      rememberOpener()
+      setLeave({ kind: 'level', value })
+    } else navigate('/games/' + meta.id + '/' + value)
   }
 
   const requestRounds = (value: number) => {
     if (!meta || value === rounds) return
-    if (endless && !result) setLeave({ kind: 'rounds', value })
-    else applyRounds(value)
+    if (playing) {
+      rememberOpener()
+      setLeave({ kind: 'rounds', value })
+    } else applyRounds(value)
   }
 
   const confirmLeave = () => {
     if (!leave || !meta) return
-    const score = total + liveRef.current
-    const best = score > (state.games[meta.id]?.endless ?? 0)
-    update((s) => saveEndless(s, meta.id, score))
     setLeave(null)
-    if (leave.kind === 'exit') setResult({ score, xp, best, endless: true })
-    else if (leave.kind === 'level') navigate('/games/' + meta.id + '/' + leave.value)
-    else applyRounds(leave.value)
+    if (endless) {
+      const score = total + liveRef.current
+      const best = score > (state.games[meta.id]?.endless ?? 0)
+      update((s) => saveEndless(s, meta.id, score))
+      if (leave.kind === 'exit') {
+        setResult({ score, xp, best, endless: true })
+        return
+      }
+    } else if (leave.kind === 'exit') {
+      navigate('/games')
+      return
+    }
+    if (leave.kind === 'level') navigate('/games/' + meta.id + '/' + leave.value)
+    else if (leave.kind === 'rounds') applyRounds(leave.value)
   }
 
   if (!meta) {
@@ -224,6 +262,31 @@ export function GamePlayPage() {
             </Badge>
           ) : null}
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <span
+              className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+              title={t('lesson.daily.goal', { today, goal })}
+            >
+              <Ring
+                value={Math.min(today, goal)}
+                max={goal}
+                size={20}
+                stroke={4}
+                label={t('lesson.daily.goalLabel')}
+                showValue={false}
+              />
+              <span className="num font-medium">
+                {today}/{goal}
+              </span>
+            </span>
+            <span
+              className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+              title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+              role="img"
+              aria-label={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+            >
+              <Flame className="size-4 text-gold" aria-hidden="true" />
+              <span className="num font-medium">{streak}</span>
+            </span>
             <Label htmlFor="game-rounds" className="text-caption text-muted-foreground">
               {t('games.rounds')}
             </Label>
@@ -290,6 +353,28 @@ export function GamePlayPage() {
               <StatTile className="items-center text-center" value={'+' + result.xp} label={t('games.xp')} />
             </div>
             {result.best ? <Badge>{t(result.endless ? 'games.endlessNewBest' : 'games.newBest')}</Badge> : null}
+            <div className="flex w-full max-w-md flex-col gap-2 rounded-md border bg-card p-4 text-left text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <Ring
+                    value={Math.min(today, goal)}
+                    max={goal}
+                    size={28}
+                    stroke={5}
+                    label={t('lesson.daily.goalLabel')}
+                    showValue={false}
+                  />
+                  <span className="num">{t('lesson.daily.progress', { today, goal })}</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <Flame className="size-4 text-gold" aria-hidden="true" />
+                  <span className="num">{t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}</span>
+                </span>
+              </div>
+              <p className="text-caption text-muted-foreground">
+                {met ? t('lesson.daily.met') : t('lesson.daily.left', { answers: plural(Math.max(0, goal - today), 'common.answers') })}
+              </p>
+            </div>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Button onClick={again}>{t('games.again')}</Button>
               <Button variant="ghost" onClick={() => navigate('/games')}>
@@ -333,21 +418,46 @@ export function GamePlayPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Выход из бесконечного режима: закрытие диалога означает «остаться». */}
-      <Dialog open={!!leave} onOpenChange={(open) => !open && setLeave(null)}>
-        <DialogContent showCloseButton={false}>
+      {/* Выход из незавершённой партии: закрытие диалога означает «остаться». */}
+      <Dialog open={!!leave} onOpenChange={(open) => { if (!open) setLeave(null) }}>
+        <DialogContent
+          showCloseButton={false}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            leaveOpenerRef.current?.focus({ preventScroll: true })
+          }}
+        >
           <DialogHeader>
-            <DialogTitle>{t('games.leave.title')}</DialogTitle>
-            <DialogDescription>{t('games.leave.text', { score: volume, unit: plural(volume, meta.endlessUnit) })}</DialogDescription>
+            <DialogTitle>{t('lesson.exitConfirm.gameTitle')}</DialogTitle>
+            <DialogDescription>
+              {endless
+                ? t('games.leave.text', { score: volume, unit: plural(volume, meta.endlessUnit) })
+                : t('lesson.exitConfirm.gameText')}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setLeave(null)}>
-              {t('games.leave.no')}
+              {t('lesson.exitConfirm.stay')}
             </Button>
-            <Button onClick={confirmLeave}>{t('games.leave.yes')}</Button>
+            <Button variant="destructive" onClick={confirmLeave}>
+              {t('lesson.exitConfirm.leave')}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {cheer ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4"
+        >
+          <p className="clay flex items-center gap-2 rounded-full px-4 py-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+            <Flame className="size-4 text-gold" aria-hidden="true" />
+            {t('lesson.daily.cheer')}
+          </p>
+        </div>
+      ) : null}
     </div>
   )
 }

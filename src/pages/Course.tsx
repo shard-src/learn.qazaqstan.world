@@ -1,14 +1,16 @@
-import { ArrowRight, Check } from 'lucide-react'
-import { useMemo } from 'react'
+import { ArrowRight, Check, Flame } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
 import { useStore } from '@/app/store'
 import { NamedIcon } from '@/components/Icon'
+import { Onboarding } from '@/components/Onboarding'
 import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { readDraft } from '@/lib/draft'
 import { LEVEL_IDS } from '@/lib/levels'
 import { accuracy, currentStreak, isLearned, lessonId, nextLesson, todayCount } from '@/lib/store'
 import type { Category } from '@/lib/types'
@@ -39,9 +41,40 @@ export function CoursePage() {
   const nextCat = next ? course.categories.find((c) => c.id === next.catId) : undefined
   const started = state.xp > 0 || Object.keys(state.words).length > 0
   const streak = currentStreak(state)
+  const today = todayCount(state)
+  const goal = state.goal
+  const met = today >= goal
+  const left = Math.max(0, goal - today)
+  // Черновик читаем один раз при открытии главной: он важнее следующего урока для «Продолжить».
+  const [draft] = useState(() => readDraft())
+  const draftCat = draft ? course.categories.find((c) => c.id === draft.spec.catId) : undefined
+  const draftValid =
+    draft !== null &&
+    (draft.spec.kind === 'lesson'
+      ? draftCat !== undefined && draft.spec.lessonIndex >= 0 && draft.spec.lessonIndex < course.lessonsPerCategory
+      : draft.spec.catId === 'all' || draftCat !== undefined)
+  let continueTo: string | null = null
+  let continueLabel = ''
+  let continueMeta = ''
+  if (draftValid && draft) {
+    if (draft.spec.kind === 'lesson' && draftCat) {
+      continueTo = '/lesson/' + draftCat.id + '/' + (draft.spec.lessonIndex + 1)
+      continueLabel = t('course.today.continueLesson', { n: draft.spec.lessonIndex + 1, cat: draftCat.name[lang] })
+      continueMeta = t('course.today.draftProgress', { i: draft.index + 1, n: draft.tasks.length })
+    } else if (draft.spec.kind === 'practice' && draft.spec.mode) {
+      continueTo = '/practice/' + draft.spec.mode + '/' + draft.spec.catId
+      continueLabel = t('course.today.continuePractice')
+      continueMeta = t('course.today.draftProgress', { i: draft.index + 1, n: draft.tasks.length })
+    }
+  } else if (next && nextCat) {
+    continueTo = '/lesson/' + next.catId + '/' + (next.lessonIndex + 1)
+    continueLabel = t(started ? 'course.continue' : 'course.start', { n: next.lessonIndex + 1, cat: nextCat.name[lang] })
+  }
 
   return (
     <div className="flex flex-col gap-8">
+      <Onboarding />
+
       <section className="clay clay-raised grid gap-6 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8">
         <div className="flex flex-col items-center gap-2">
           <Ring value={learned} max={totalWords} label={t('course.learned')} valueClassName="text-title" />
@@ -76,7 +109,7 @@ export function CoursePage() {
           <div className="grid grid-cols-3 gap-3">
             <StatTile value={`${accuracy(state)}%`} label={t('course.accuracy')} />
             <StatTile value={streak} label={plural(streak, 'course.streakDays')} />
-            <StatTile value={`${todayCount(state)} / ${state.goal}`} label={t('course.goal')} />
+            <StatTile value={`${today} / ${goal}`} label={t('course.goal')} />
           </div>
 
           {next && nextCat ? (
@@ -92,6 +125,54 @@ export function CoursePage() {
             <Button size="lg" className="h-auto max-w-full self-start whitespace-normal py-2 text-left" onClick={() => navigate('/practice')}>
               {t('course.allDone')}
             </Button>
+          )}
+        </div>
+      </section>
+
+      <section className="clay flex flex-col gap-4 p-5 sm:p-6" aria-labelledby="course-today-title">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="course-today-title" className="text-heading">
+            {t('course.today.title')}
+          </h2>
+          <span
+            className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption"
+            title={t('course.today.streak', { value: plural(streak, 'course.streakDays') })}
+          >
+            <Flame className="size-4 text-gold" aria-hidden="true" />
+            <span className="num font-medium">{t('course.today.streak', { value: plural(streak, 'course.streakDays') })}</span>
+          </span>
+        </div>
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex items-center gap-3">
+            <Ring
+              value={Math.min(today, goal)}
+              max={goal}
+              size={56}
+              stroke={7}
+              label={t('course.today.goalAria', { today, goal })}
+              valueClassName="num text-sm"
+            />
+            <div>
+              <p className="text-sm font-medium">
+                {met ? t('course.today.met') : t('course.today.left', { answers: plural(left, 'common.answers') })}
+              </p>
+              <p className="num text-caption text-muted-foreground">{t('course.today.progress', { today, goal })}</p>
+            </div>
+          </div>
+          {continueTo ? (
+            <div className="flex flex-col gap-1 sm:ml-auto sm:items-end">
+              <Button
+                size="lg"
+                className="h-auto max-w-full whitespace-normal py-2 text-left"
+                onClick={() => navigate(continueTo as string)}
+              >
+                {continueLabel}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Button>
+              {continueMeta ? <span className="num text-caption text-muted-foreground">{continueMeta}</span> : null}
+            </div>
+          ) : (
+            <p className="text-caption text-muted-foreground sm:ml-auto">{t('course.today.nothing')}</p>
           )}
         </div>
       </section>

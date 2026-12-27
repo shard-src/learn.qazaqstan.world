@@ -1,0 +1,437 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DRAFT_KEY,
+  DRAFT_TTL,
+  DRAFT_VERSION,
+  clearDraft,
+  draftAfterAnswer,
+  mayReplaceDraft,
+  normalizeDraft,
+  readDraft,
+  sameSpec,
+  saveDraft,
+  type DraftSpec,
+  type SessionDraft,
+} from './draft'
+import { STORE_KEY } from './store'
+import type { Task } from './tasks'
+import type { Word } from './types'
+
+function word(n = 1): Word {
+  return {
+    id: 'greetings:сәлем-' + n,
+    catId: 'greetings',
+    kk: 'сәлем-' + n,
+    ex: 'Сәлем, досым!',
+    ru: { w: 'привет-' + n, ex: 'Привет, друг!' },
+    en: { w: 'hello-' + n, ex: 'Hello, friend!' },
+  }
+}
+
+function sampleTasks(): Task[] {
+  const w = word()
+  return [
+    { key: 'card-1', kind: 'card', stage: 'words', word: w },
+    { key: 'choice-2', kind: 'choice', stage: 'check', word: w, dir: 'toKk', options: [w, word(2)], correct: 0 },
+    { key: 'type-3', kind: 'type', stage: 'check', word: w },
+    {
+      key: 'sentence-4',
+      kind: 'sentence',
+      stage: 'sentences',
+      word: w,
+      parts: [
+        { text: 'Сәлем', punct: ',' },
+        { text: 'досым', punct: '!' },
+      ],
+      bank: [
+        { text: 'досым', punct: '!' },
+        { text: 'Сәлем', punct: ',' },
+      ],
+    },
+    {
+      key: 'morph-5',
+      kind: 'morph',
+      stage: 'morph',
+      item: {
+        blocks: ['кітап', '-тар'],
+        wrong: ['-лар'],
+        ru: { prompt: 'книги', hint: '' },
+        en: { prompt: 'books', hint: '' },
+      },
+      bank: ['кітап', '-тар', '-лар'],
+    },
+    {
+      key: 'quiz-6',
+      kind: 'quiz',
+      stage: 'grammar',
+      item: {
+        options: { kk: ['а', 'ә'] },
+        correct: 1,
+        ru: { q: 'вопрос', why: 'ответ' },
+        en: { q: 'question', why: 'answer' },
+      },
+    },
+    {
+      key: 'cloze-7',
+      kind: 'cloze',
+      stage: 'context',
+      word: w,
+      before: 'Мен',
+      after: 'айттым',
+      form: 'сәлем',
+      options: [w, word(2)],
+      correct: 1,
+    },
+    { key: 'translate-8', kind: 'translate', stage: 'context', word: w, options: [w, word(2)], correct: 0 },
+    { key: 'listen-9', kind: 'listen', stage: 'context', word: w, options: [w, word(2)], correct: 0 },
+    { key: 'match-10', kind: 'match', stage: 'context', words: [w, word(2)] },
+  ]
+}
+
+const SPEC: DraftSpec = { kind: 'lesson', catId: 'greetings', lessonIndex: 1, mode: null }
+const T0 = 1_700_000_000_000
+
+function makeDraft(patch: Partial<SessionDraft> = {}): SessionDraft {
+  return {
+    v: DRAFT_VERSION,
+    spec: SPEC,
+    savedAt: T0,
+    tasks: sampleTasks(),
+    index: 2,
+    ok: 2,
+    bad: 0,
+    mistakes: [],
+    results: { 'card-1': true, 'choice-2': true },
+    startedAt: T0 - 60_000,
+    xp0: 10,
+    retry: false,
+    ...patch,
+  }
+}
+
+function memoryStorage(initial: Record<string, string> = {}) {
+  const data = new Map<string, string>(Object.entries(initial))
+  return {
+    data,
+    getItem: (key: string): string | null => data.get(key) ?? null,
+    setItem: (key: string, value: string): void => {
+      data.set(key, value)
+    },
+    removeItem: (key: string): void => {
+      data.delete(key)
+    },
+  }
+}
+
+describe('константы черновика', () => {
+  it('живёт в отдельном ключе и имеет отдельную версию схемы', () => {
+    expect(DRAFT_KEY).not.toBe(STORE_KEY)
+    expect(DRAFT_VERSION).toBe(1)
+    expect(DRAFT_TTL).toBe(7 * 24 * 60 * 60 * 1000)
+  })
+
+  it('sameSpec сравнивает занятие по виду, теме, уроку и режиму', () => {
+    expect(sameSpec(SPEC, { ...SPEC })).toBe(true)
+    expect(sameSpec(SPEC, { ...SPEC, lessonIndex: 2 })).toBe(false)
+    expect(sameSpec(SPEC, { ...SPEC, catId: 'food' })).toBe(false)
+    const practice: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'mix' }
+    expect(sameSpec(practice, { ...practice })).toBe(true)
+    expect(sameSpec(practice, { ...practice, mode: 'cards' })).toBe(false)
+    expect(sameSpec(SPEC, practice)).toBe(false)
+  })
+})
+
+describe('чтение и запись', () => {
+  it('сохраняет и читает черновик со всеми видами заданий', () => {
+    const storage = memoryStorage()
+    const draft = makeDraft()
+    expect(saveDraft(draft, storage)).toBe(true)
+    expect(storage.data.has(DRAFT_KEY)).toBe(true)
+    expect(storage.data.has(STORE_KEY)).toBe(false)
+    const loaded = readDraft(T0 + 1000, storage)
+    expect(loaded).toEqual(draft)
+    expect(loaded?.tasks.map((task) => task.kind)).toEqual([
+      'card',
+      'choice',
+      'type',
+      'sentence',
+      'morph',
+      'quiz',
+      'cloze',
+      'translate',
+      'listen',
+      'match',
+    ])
+  })
+
+  it('сохраняет черновик тренировки', () => {
+    const storage = memoryStorage()
+    const practice: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'mix' }
+    const draft = makeDraft({ spec: practice, retry: true, mistakes: ['card-1'], results: { 'card-1': false } })
+    expect(saveDraft(draft, storage)).toBe(true)
+    expect(readDraft(T0, storage)).toEqual(draft)
+  })
+
+  it('clearDraft удаляет черновик и не падает без него', () => {
+    const storage = memoryStorage()
+    saveDraft(makeDraft(), storage)
+    clearDraft(storage)
+    expect(storage.data.has(DRAFT_KEY)).toBe(false)
+    expect(readDraft(T0, storage)).toBeNull()
+    expect(() => clearDraft(storage)).not.toThrow()
+  })
+})
+
+describe('черновик после ответа и чужое занятие', () => {
+  it('после ответа сдвигает позицию на следующее задание и сохраняет счётчики', () => {
+    const base = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true } })
+    const after = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 2,
+      ok: 2,
+      bad: 0,
+      mistakes: [],
+      results: base.results,
+      taskKey: 'type-3',
+      good: true,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: false,
+      savedAt: T0 + 1000,
+    })
+    expect(after.index).toBe(3)
+    expect(after.ok).toBe(3)
+    expect(after.bad).toBe(0)
+    expect(after.results['type-3']).toBe(true)
+    expect(after.mistakes).toEqual([])
+
+    const storage = memoryStorage()
+    saveDraft(after, storage)
+    const loaded = readDraft(T0 + 2000, storage)
+    // Перезагрузка до «Дальше» открывает уже следующее задание, а не оплаченное заново.
+    expect(loaded?.index).toBe(3)
+    expect(loaded?.ok).toBe(3)
+    expect(loaded?.results['type-3']).toBe(true)
+  })
+
+  it('неверный ответ учитывает ошибку и ключ задания для повтора', () => {
+    const base = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true } })
+    const after = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 2,
+      ok: 2,
+      bad: 0,
+      mistakes: [],
+      results: base.results,
+      taskKey: 'type-3',
+      good: false,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: false,
+      savedAt: T0 + 1000,
+    })
+    expect(after.index).toBe(3)
+    expect(after.ok).toBe(2)
+    expect(after.bad).toBe(1)
+    expect(after.results['type-3']).toBe(false)
+    expect(after.mistakes).toEqual(['type-3'])
+    expect(normalizeDraft(after, T0 + 2000)).toEqual(after)
+  })
+
+  it('после последнего ответа индекс равен числу заданий и такой черновик читается', () => {
+    const base = makeDraft({ index: 9, ok: 8, bad: 1, mistakes: ['card-1'], results: { 'card-1': false } })
+    const after = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 9,
+      ok: 8,
+      bad: 1,
+      mistakes: ['card-1'],
+      results: base.results,
+      taskKey: 'match-10',
+      good: true,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: false,
+      savedAt: T0 + 1000,
+    })
+    expect(after.index).toBe(base.tasks.length)
+    expect(after.ok).toBe(9)
+    expect(normalizeDraft(after, T0 + 2000)).toEqual(after)
+    // Неполные счётчики при index = tasks.length — повреждённый черновик.
+    expect(normalizeDraft({ ...after, ok: 5, bad: 0 }, T0 + 2000)).toBeNull()
+  })
+
+  it('чужой черновик не затирается до первого ответа', () => {
+    const storage = memoryStorage()
+    const lessonDraft = makeDraft({ index: 1, ok: 1, bad: 0, results: { 'card-1': true } })
+    saveDraft(lessonDraft, storage)
+    const practice: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'mix' }
+    const stored = readDraft(T0 + 1000, storage)
+    expect(mayReplaceDraft(stored, practice, 0)).toBe(false)
+    expect(readDraft(T0 + 1000, storage)).toEqual(lessonDraft)
+    expect(mayReplaceDraft(stored, practice, 1)).toBe(true)
+    expect(mayReplaceDraft(stored, SPEC, 0)).toBe(true)
+    expect(mayReplaceDraft(null, practice, 0)).toBe(true)
+  })
+})
+
+describe('срок жизни', () => {
+  it('черновик помоложе 7 дней читается', () => {
+    const storage = memoryStorage({ [DRAFT_KEY]: JSON.stringify(makeDraft()) })
+    expect(readDraft(T0 + DRAFT_TTL, storage)).not.toBeNull()
+  })
+
+  it('просроченный черновик не читается и удаляется', () => {
+    const storage = memoryStorage({ [DRAFT_KEY]: JSON.stringify(makeDraft()) })
+    expect(readDraft(T0 + DRAFT_TTL + 1, storage)).toBeNull()
+    expect(storage.data.has(DRAFT_KEY)).toBe(false)
+  })
+
+  it('черновик из будущего и с началом позже сохранения отбрасывается', () => {
+    expect(normalizeDraft(makeDraft(), T0 - 1)).toBeNull()
+    expect(normalizeDraft(makeDraft({ startedAt: T0 + 1 }), T0)).toBeNull()
+    expect(normalizeDraft(makeDraft({ startedAt: 0 }), T0)).toBeNull()
+  })
+})
+
+describe('битые данные', () => {
+  it('битый JSON, не объект и чужая версия дают null и очищают ключ', () => {
+    const raw = [
+      '{not json',
+      '"строка"',
+      '[]',
+      'null',
+      JSON.stringify({ ...makeDraft(), v: 2 }),
+      JSON.stringify({ ...makeDraft(), v: '1' }),
+    ]
+    for (const text of raw) {
+      const storage = memoryStorage({ [DRAFT_KEY]: text })
+      expect(readDraft(T0, storage)).toBeNull()
+      expect(storage.data.has(DRAFT_KEY)).toBe(false)
+    }
+  })
+
+  it('пустой ключ даёт null', () => {
+    expect(readDraft(T0, memoryStorage())).toBeNull()
+    expect(readDraft(T0, memoryStorage({ [DRAFT_KEY]: '' }))).toBeNull()
+  })
+
+  it('некорректные поля и задания отбрасываются', () => {
+    const base = makeDraft()
+    const withTask = (index: number, patch: Record<string, unknown>) => {
+      const tasks = base.tasks.map((task, i) => (i === index ? { ...task, ...patch } : task))
+      return { ...base, tasks }
+    }
+    const bad: unknown[] = [
+      null,
+      { ...base, spec: null },
+      { ...base, spec: { ...SPEC, kind: 'test' } },
+      { ...base, spec: { ...SPEC, catId: '' } },
+      { ...base, spec: { ...SPEC, mode: 'mix' } },
+      { ...base, spec: { kind: 'lesson', catId: 'greetings', lessonIndex: -1, mode: null } },
+      { ...base, spec: { kind: 'practice', catId: 'all', lessonIndex: 0, mode: 'mix' } },
+      { ...base, spec: { kind: 'practice', catId: 'all', lessonIndex: -1, mode: '' } },
+      { ...base, spec: { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'unknown' } },
+      { ...base, spec: { kind: 'practice', catId: 'all', lessonIndex: -1, mode: null } },
+      { ...base, savedAt: 'вчера' },
+      { ...base, savedAt: 0 },
+      { ...base, xp0: -1 },
+      { ...base, xp0: Number.NaN },
+      { ...base, tasks: [] },
+      { ...base, tasks: 'нет' },
+      { ...base, index: -1 },
+      { ...base, index: 1.5 },
+      { ...base, index: base.tasks.length },
+      { ...base, ok: -1 },
+      { ...base, ok: 2, bad: 1 },
+      { ...base, mistakes: ['нет-такого'] },
+      { ...base, mistakes: [1] },
+      { ...base, results: { 'нет-такого': true } },
+      { ...base, results: { 'card-1': 'да' } },
+      { ...base, results: { ['__proto__']: true } },
+      { ...base, results: [] },
+      { ...base, retry: 'нет' },
+      { ...base, tasks: [base.tasks[0], base.tasks[0]] },
+      withTask(0, { kind: 'unknown' }),
+      withTask(0, { stage: 'unknown' }),
+      withTask(0, { key: '' }),
+      withTask(0, { word: null }),
+      withTask(0, { word: { ...word(), ru: null } }),
+      withTask(1, { dir: 'sideways' }),
+      withTask(1, { options: [] }),
+      withTask(1, { correct: 5 }),
+      withTask(2, { word: { ...word(), kk: 42 } }),
+      withTask(3, { parts: [] }),
+      withTask(3, { bank: [{ text: 'одно', punct: '' }] }),
+      withTask(4, { bank: [] }),
+      withTask(4, { item: { blocks: [] } }),
+      withTask(5, { item: { options: { kk: ['а'] }, correct: 1, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { kk: 'а' }, correct: 0, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { kk: 'а', ru: ['а'], en: ['a'] }, correct: 0, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { ru: ['а', 'б'], en: ['a'] }, correct: 1, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { ru: ['а', 'б'], en: ['a'] }, correct: 0, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { ru: ['а'], en: ['a'] }, correct: 0, ru: { q: 'q' }, en: { q: 'q', why: 'w' } } }),
+      withTask(6, { form: null }),
+      withTask(7, { options: [{ ...word(), en: { w: 'x' } }] }),
+      withTask(9, { words: [] }),
+    ]
+    for (const item of bad) {
+      expect(normalizeDraft(item, T0 + 1000)).toBeNull()
+    }
+  })
+
+  it('валидный черновик нормализуется с сохранёнными полями', () => {
+    const draft = makeDraft({ mistakes: ['choice-2'], results: { 'card-1': true, 'choice-2': false } })
+    expect(normalizeDraft(JSON.parse(JSON.stringify(draft)), T0 + 10)).toEqual(draft)
+  })
+
+  it('принимает quiz с вариантами ru и en одинаковой длины', () => {
+    const draft = makeDraft()
+    const tasks = draft.tasks.map((task, i) =>
+      i === 5
+        ? {
+            ...task,
+            item: {
+              options: { ru: ['а', 'б'], en: ['a', 'b'] },
+              correct: 1,
+              ru: { q: 'q', why: 'w' },
+              en: { q: 'q', why: 'w' },
+            },
+          }
+        : task,
+    )
+    expect(normalizeDraft({ ...draft, tasks }, T0 + 1000)).not.toBeNull()
+  })
+
+  it('ошибки хранилища не роняют приложение', () => {
+    const brokenRead = {
+      getItem: (): string | null => {
+        throw new Error('storage disabled')
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    }
+    expect(readDraft(T0, brokenRead)).toBeNull()
+    const brokenWrite = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('quota')
+      },
+      removeItem: () => {},
+    }
+    expect(saveDraft(makeDraft(), brokenWrite)).toBe(false)
+    const brokenRemove = {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {
+        throw new Error('denied')
+      },
+    }
+    expect(() => clearDraft(brokenRemove)).not.toThrow()
+    expect(() => readDraft(T0)).not.toThrow()
+    expect(() => clearDraft()).not.toThrow()
+  })
+})
