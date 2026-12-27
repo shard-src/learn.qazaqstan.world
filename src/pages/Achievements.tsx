@@ -18,6 +18,7 @@ import {
 import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
+import { XpLevelName } from '@/components/XpLevelName'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -119,6 +120,12 @@ export function AchievementsPage() {
   const unlocked = openedAchievements(state)
   const xp = xpProgress(state.xp)
   const levelName = t(xp.level.titleKey)
+  const nextName = xp.next ? t(xp.next.titleKey) : ''
+  const nextSentence = xp.next
+    ? t('achievements.xp.next', { n: xp.next.number, name: nextName, xp: xp.remaining })
+    : ''
+  // Название уровня в предложении рендерится компонентом XpLevelName: ищем его в готовой строке перевода.
+  const nextAt = nextName ? nextSentence.indexOf(nextName) : -1
   const pct = Math.round(xp.fraction * 100)
   // Текст для чтения с экрана: сколько опыта внутри уровня или сообщение о последнем уровне.
   const xpValueText = xp.next ? t('achievements.xp.value', { into: xp.into, span: xp.span }) : t('achievements.xp.max')
@@ -157,7 +164,9 @@ export function AchievementsPage() {
 
         <div>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <p className="text-heading">{levelName}</p>
+            <p className="text-heading">
+              <XpLevelName name={levelName} />
+            </p>
             <p className="num text-caption text-muted-foreground">{state.xp} XP</p>
           </div>
           <Progress
@@ -168,13 +177,19 @@ export function AchievementsPage() {
             aria-label={t('achievements.xp.progressLabel', { n: xp.level.number, name: levelName, pct })}
           />
           <p className="mt-2 text-caption text-muted-foreground">
-            {xp.next
-              ? t('achievements.xp.next', {
-                  n: xp.next.number,
-                  name: t(xp.next.titleKey),
-                  xp: xp.remaining,
-                })
-              : t('achievements.xp.max')}
+            {xp.next ? (
+              nextAt >= 0 ? (
+                <>
+                  {nextSentence.slice(0, nextAt)}
+                  <XpLevelName name={nextName} />
+                  {nextSentence.slice(nextAt + nextName.length)}
+                </>
+              ) : (
+                nextSentence
+              )
+            ) : (
+              t('achievements.xp.max')
+            )}
           </p>
         </div>
       </section>

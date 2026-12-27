@@ -209,6 +209,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             to="/"
             aria-label={t('app.name')}
             className="flex min-h-11 min-w-11 shrink-0 items-center gap-2.5 rounded-md py-1 pr-0 sm:pr-2 xl:pr-0"
+            lang="kk"
           >
             <span
               className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-lg font-semibold text-primary-foreground"
