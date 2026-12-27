@@ -40,7 +40,7 @@
 |---|---|---|---|
 | `--text-display` | 36 px / 1.1 / 600 / −0.02em | `text-display` | Заголовок-герой главной (`h1`), крупное казахское слово в шпаргалках; не больше одного на экран |
 | `--text-title` | 24 px / 1.2 / 600 / −0.015em | `text-title` | `h1` страницы, самостоятельный `h2` раздела, значение кольца прогресса |
-| `--text-heading` | 18 px / 1.3 / 600 / 0 | `text-heading` | `h2` внутри карточки, заголовок группы, значение плитки на десктопе |
+| `--text-heading` | 18 px / 1.3 / 600 / 0 | `text-heading` | `h2` внутри карточки, заголовок группы, значение плитки на десктопе, заголовок диалога и шторки (`DialogTitle`, `SheetTitle`) |
 | `--text-body` | 16 px / 1.5 / 400 / 0 | `text-body` (и базовый `body`) | Основной текст, поля ввода, формулировки заданий, варианты ответа |
 | `--text-label` | 14 px / 1.4 / 500 / 0 | `text-label` | Подписи полей, пункты навигации, вторичные кнопки |
 | `--text-caption` | 13 px / 1.4 / 400 / 0 | `text-caption` | Подписи под числами, лиды-подсказки, метаданные, бейджи |
@@ -73,7 +73,7 @@
 | Внимание | `--warning` / `--warning-soft` | `oklch(0.53 0.14 55)` / `oklch(0.955 0.035 75)` | `oklch(0.82 0.12 75)` / `oklch(0.32 0.06 60)` | Слова к повторению, низкая точность; текст на `warning-soft` — 4.84:1 в светлой теме |
 | Достижения | `--gold` / `--gold-soft` | `oklch(0.5 0.1 72)` / `oklch(0.95 0.05 85)` | `oklch(0.86 0.12 85)` / `oklch(0.32 0.06 80)` | Серия, XP, награды — и только они |
 | Граница | `--border` / `border-border` | `oklch(0.855 0.011 240)` | `oklch(0.345 0.022 245)` | Декоративные разделители и обводки (контраст < 3:1) |
-| Граница полей | `--input` / `border-input` | `oklch(0.58 0.018 240)` | `oklch(0.58 0.018 240)` | Рамки инпутов, `.option`, `.word-block` (≥ 3:1) |
+| Граница полей | `--input` / `border-input` | `oklch(0.58 0.018 240)` | `oklch(0.58 0.018 240)` | Рамки инпутов, outline-кнопок (в обеих темах), `.option`, `.word-block` (≥ 3:1) |
 | Фокус | `--ring` / `outline-ring` | `oklch(0.495 0.08 205)` | `oklch(0.7 0.11 205)` | Контур `:focus-visible` 2 px |
 | Утопленная поверхность | `--surface-sunken` / `bg-sunken` | `oklch(0.95 0.006 240)` | `oklch(0.17 0.016 245)` | Чётные строки таблиц `.prose` |
 | Блик и тени | `--highlight`, `--shade`, `--shadow-color` | `oklch(1 0 0 / 0.7)`, `oklch(0.5 0.02 240 / 0.05)`, `oklch(0.25 0.03 245 / 0.1)` | `oklch(1 0 0 / 0.06)`, `oklch(0 0 0 / 0.25)`, `oklch(0 0 0 / 0.4)` | Объём `.clay*`, все тени |
@@ -131,7 +131,7 @@
 
 | Токен | Значение | Класс | Где применять |
 |---|---|---|---|
-| — (Tailwind) | 2 px | `rounded-xs` | Унаследовано (крестик закрытия Sheet/Dialog); для новых элементов не использовать |
+| — (Tailwind) | 2 px | `rounded-xs` | Вне шкалы; в компонентах не используется, для новых элементов не применять |
 | `--radius-sm` | 8 px | `rounded-sm` | Сегмент переключателя языка, `SelectItem`, `code` |
 | `--radius-md` | 12 px | `rounded-md` | Кнопки, поля ввода, селекты, пункты навигации, `.option`, `.word-block` |
 | `--radius-lg` | 16 px | `rounded-lg` | Dialog, крупные блоки, обёртки таблиц |
@@ -161,7 +161,7 @@
 |---|---|---|---|
 | `--size-touch` | 44 px | `min-h-touch`, `size-touch` | Минимальная тач-цель (iOS 44×44 pt; M3 ориентир 48 dp). В `@media (pointer: coarse)` — `min-height` для button/a/[role]/input/select и `min-width` для иконочных кнопок; селекторы исключают элементы с `data-touch="exempt"` |
 | `--size-control-sm` | 36 px | `h-control-sm` | Компактная кнопка на десктопе (`Button size="sm"` → `h-9`); на сенсорных поднимается до 44 |
-| `--size-control` | 40 px | `h-control` | Стандартная кнопка, поле ввода, селект (целевое `h-10`; у `Button` default и `Input` пока 36 — раздел 13) |
+| `--size-control` | 40 px | `h-control` | Стандартная кнопка (`Button` default), поле ввода (`Input`), селект (`SelectTrigger` default) |
 | `--size-control-lg` | 44 px | `h-control-lg` | Крупная кнопка (`Button size="lg"` → `h-11 min-h-11`): не меньше 44 px на всех устройствах |
 | `--size-option` | 52 px | `min-h-option` | Вариант ответа `.option` (`min-height`), padding 12×16, радиус 12 |
 | `--size-word-block` | 44 px | `min-h-word-block` | Блок-слово `.word-block` (`min-height`), padding 8×14, кегль 17, радиус 12 |
@@ -171,15 +171,17 @@
 | `--size-row-compact` | 40 px | `min-h-row-compact` | Плотная строка таблиц и списков на десктопе (Carbon-плотность) |
 | `--size-chip` | 32 px | `min-h-chip` | Чип/пилюля в шапке и фильтрах на десктопе; на сенсорных — 44 (`--size-touch`) |
 
-Иконки: 16 px (`size-4`) в кнопках и навигации десктопа, 20 px (`size-5`) в нижней панели и списках, 24 px (`size-6`) в шапках листов шпаргалок и крупных блоках (`Cheatsheets.tsx:171`). Кнопки (`ui/button.tsx`): `sm` 36 (`h-9`), `default` 36 (`h-9`), `lg` 44 (`h-11 min-h-11`; `h-auto` у вызывающего кода не отменяет минимум), `icon` 36 (`size-9`); `xs`/`icon-xs` — служебные, не для основных действий. На `pointer: coarse` любая кнопка без `data-touch="exempt"` получает ≥ 44 px.
+Иконки: 16 px (`size-4`) в кнопках и навигации десктопа, 20 px (`size-5`) в нижней панели и списках, 24 px (`size-6`) в шапках листов шпаргалок и крупных блоках (`Cheatsheets.tsx:171`). Кнопки (`ui/button.tsx`): `sm` 36 (`h-9`), `default` 40 (`h-control`), `lg` 44 (`h-11 min-h-11`; `h-auto` у вызывающего кода не отменяет минимум), `icon` 36 (`size-9`); `xs`/`icon-xs` — служебные, не для основных действий. На `pointer: coarse` любая кнопка без `data-touch="exempt"` получает ≥ 44 px.
+
+`Switch` (`ui/switch.tsx`): зона нажатия 44×44 px (`size-11`) на всех устройствах, внутри визуальная дорожка 40×24 px (`h-6 w-10`), у `size="sm"` — 28×16 px. `SelectItem` (`ui/select.tsx`): `min-h-9` (36 px) на десктопе и `pointer-coarse:min-h-touch` (44 px) на сенсорных. `SelectTrigger` по умолчанию — `h-control` (40 px), `size="sm"` — `h-control-sm` (36 px).
 
 ## 11. Движение
 
 | Токен | Значение | Где |
 |---|---|---|
 | `--dur-fast` | 150 ms | Отклик на нажатие: `.clay-primary`, `.option`, `.word-block` (сдвиг на 1 px) |
-| `--dur-base` | 200 ms | Стандартные переходы: `.punct`, смена состояний, появление точек |
-| `--dur-slow` | 300 ms | Крупное движение: переворот карточки `.flip-inner` (300 ms), появление панелей `.rise` |
+| `--dur-base` | 200 ms | Стандартные переходы: `.punct`, смена состояний, появление точек; закрытие шторки и диалога, анимация overlay и `SelectContent` |
+| `--dur-slow` | 300 ms | Крупное движение: переворот карточки `.flip-inner` (300 ms), появление панелей `.rise`, открытие шторки |
 | `--ease-out` | `cubic-bezier(0.2, 0, 0, 1)` | Всё движение по умолчанию (UI-кривая) |
 | `--ease-spring` | `cubic-bezier(0.34, 1.56, 0.64, 1)` | Только награды/достижения; не для навигации |
 
@@ -188,8 +190,8 @@
 ## 12. Доступность
 
 - **Фокус.** `:focus-visible` — `outline: var(--focus-width) solid var(--ring)` (2 px) с `outline-offset: var(--focus-offset)` (2 px); `--focus-width` / `--focus-offset` — в блоке 1b `:root`, правило — в `@layer base`. Снимать фокус без видимой замены запрещено.
-- **Тач-цели.** Минимум 44×44 px (`--size-touch`): на `pointer: coarse` гарантируется глобальным правилом (`src/index.css`, раздел 5); между контролами ≥ 8 px (`gap-2`/`gap-3`; Apple рекомендует ~12 pt запаса). Инлайновые ссылки внутри текста — исключение (WCAG 2.5.8).
-- **Исключение `data-touch="exempt"`.** Атрибут на элементе выводит его из-под глобального `min-height`/`min-width` 44 px и из проверки тач-целей `visual-check`. Ставят только осознанно: инлайновая ссылка в тексте, контрол со своей зоной нажатия ≥ 44×44 px (обёртка/метка) или компромисс, где WCAG 2.5.8 (≥ 24×24) выполняется, — например, переключатели языка RU/EN 32×44 px в шапке ради 360 px. Тест-стражи — `AppShell.test.ts`.
+- **Тач-цели.** Минимум 44×44 px (`--size-touch`): `Switch` держит зону 44×44 px на всех устройствах; на `pointer: coarse` минимум гарантируется глобальным правилом (`src/index.css`, раздел 5); между контролами ≥ 8 px (`gap-2`/`gap-3`; Apple рекомендует ~12 pt запаса). Инлайновые ссылки внутри текста — исключение (WCAG 2.5.8).
+- **Исключение `data-touch="exempt"`.** Атрибут на элементе выводит его из-под глобального `min-height`/`min-width` 44 px и из проверки тач-целей `visual-check`. Ставят только осознанно: инлайновая ссылка в тексте, контрол со своей зоной нажатия ≥ 44×44 px (обёртка/метка) или компромисс, где WCAG 2.5.8 (≥ 24×24) выполняется, — например, переключатели языка RU/EN 32×44 px в шапке ради 360 px. Компоненту `Switch` атрибут не нужен: его зона нажатия 44×44 px задана внутри. Тест-стражи — `AppShell.test.ts`.
 - **Контраст.** Текст ≥ 4.5:1, крупный текст (≥ 24 px или ≥ 18.66 px bold) ≥ 3:1, границы полей и фокус ≥ 3:1 — см. таблицу раздела 5.
 - **Кегль.** Ниже 12 px текста нет: `text-micro` (12 px / 1.35) — подписи нижней навигации, оси и метки графиков, служебные метки; смысловой текст — не меньше 13 px (`text-caption`).
 - **Семантика.** Один `h1` на страницу; ориентиры `header`/`nav`/`main`; `aria-current="page"` у активного пункта; ссылка «к содержимому» (skip-link в `AppShell`); `role="status"`/`aria-live="polite"` для неблокирующих сообщений; у иконочных кнопок `aria-label`; модальные окна — Radix `Dialog`/`Sheet` с `Title`.
@@ -208,14 +210,14 @@
 | Карточка | `section.clay.p-4.sm:p-6` (16 → 24); hero — `.clay.clay-raised.p-6.md:p-8`; вложенных карточек нет | `Dictionary.tsx:152`, `Course.tsx:139` |
 | Плитка показателя | `StatTile`: `.clay px-2.5 py-3 sm:px-4`, значение `text-heading sm:text-title` + `.num`, подпись `text-caption text-muted-foreground`; сетка `grid-cols-2 lg:grid-cols-4` или `grid-cols-3` | `StatTile.tsx:7` |
 | Кнопка: главная | `<Button>` (default) → `.clay-primary`, радиус 12, на сенсорных ≥ 44 px; одна на экран/секцию; текст — глагол результата | `ui/button.tsx:11`, `Course.tsx:178` |
-| Кнопка: вторичная / третичная | `variant="outline"` — обычное второе действие; `variant="ghost"` — в плотных рядах и шапке; `variant="link"` — ссылка внутри текста; `variant="destructive"` — только подтверждение необратимого | `Progress.tsx:300`, `ExplainPanel.tsx:100` |
+| Кнопка: вторичная / третичная | `variant="outline"` — обычное второе действие, граница `border-input` в обеих темах (ручной `border-input` в разметке не нужен); `variant="ghost"` — в плотных рядах и шапке; `variant="link"` — ссылка внутри текста; `variant="destructive"` — только подтверждение необратимого | `Progress.tsx:300`, `ExplainPanel.tsx:100` |
 | Иконка-кнопка | `Button size="icon"` или `button.size-11` с иконкой 16–20 px, обязательный `aria-label`, на сенсорных 44×44 | `AppShell.tsx:214` (переключатель темы) |
 | Пустое состояние | `.clay p-6`: `h2.text-heading` + `p.text-muted-foreground` с объяснением + одно действие `Button` | `Dictionary.tsx:290` |
 | Загрузка | `div[role="status"]` + `sr-only` «Загрузка» + `<Skeleton>` (`animate-pulse rounded-md bg-accent`); только для первой загрузки данных | `Levels.tsx:39` |
 | Ошибка | Встроенная: `.clay p-6`, `h2.text-title` «Ошибка», `common.errorHint`, `Button` «Повторить». Падение: `ErrorBoundary` — `role="alert"`, центр экрана, перезагрузка / скачать прогресс / сброс через `Dialog` | `Levels.tsx:44`, `ErrorBoundary.tsx:37` |
 | Тост | `AchievementsToast`: `fixed` под шапкой (`top = высота шапки + 16`), `right-4 left-4 sm:left-auto sm:max-w-xs`, `.clay rounded-xl p-3 shadow-md`, `role="status" aria-live="polite"`, 5000 мс, `pointer-events-none`, фокус не забирает | `AchievementsToast.tsx:61` |
-| Диалог | Radix `Dialog`: центр, `max-w-lg` (512 px), `p-6`, `rounded-lg` (16), `gap-4`, overlay `--scrim`, крестик с `aria-label`; заголовок `DialogTitle` обязателен; действия: отмена `outline` + подтверждение `destructive` | `ui/dialog.tsx:61`, `ErrorBoundary.tsx:48` |
-| Нижняя шторка | `Sheet side="bottom"`: `max-h-[80dvh]`, прокрутка внутри, `pb-[env(safe-area-inset-bottom)]`, строки `min-h-12` (48), `SheetTitle` + описание (можно `sr-only`); для «Ещё» и листа грамматики | `AppShell.tsx:287`, `GrammarSheet.tsx` |
+| Диалог | Radix `Dialog`: центр, `max-w-lg` (512 px), `p-6`, `rounded-lg` (16), `gap-4`, overlay `--scrim`, крестик с `aria-label`; заголовок `DialogTitle` (`text-heading`, 18 px) обязателен; анимация `--dur-base` (200 ms); действия: отмена `outline` + подтверждение `destructive` | `ui/dialog.tsx:61`, `ErrorBoundary.tsx:48` |
+| Нижняя шторка | `Sheet side="bottom"`: `max-h-[80dvh]`, прокрутка внутри, `pb-[env(safe-area-inset-bottom)]`, строки `min-h-12` (48), `SheetTitle` (`text-heading`, 18 px) + описание (можно `sr-only`); открытие `--dur-slow` (300 ms), закрытие `--dur-base` (200 ms); для «Ещё» и листа грамматики | `AppShell.tsx:287`, `GrammarSheet.tsx` |
 | Таблица | Обёртка `overflow-x-auto rounded-lg border`, `table.w-full.border-collapse.text-sm`; в markdown — `.prose .table-wrap`; ячейки 8×12, нижняя граница `--border`, `overflow-wrap: anywhere`, `th` — `bg-muted font-semibold`, чётные строки — `bg-sunken`; числа — `.num` по правому краю; на ≤ 480 px кегль 13.6 px | `Cheatsheets.tsx:310`, `index.css` `.prose table` |
 | Форма | `Label` (14/500) → контрол `h-control` (40; на сенсорных 44) → подсказка `text-caption text-muted-foreground`; ошибка — `text-caption text-destructive` + `aria-invalid`; между label и полем 8, между полями 16; 1 колонка на мобильном, 2 с `md`; одна главная кнопка отправки | `Dictionary.tsx:152`, `Practice.tsx:42` |
 | Навигация | Шапка: sticky 64 px, `bg-background/85 backdrop-blur-md`; с `md` — горизонтальная навигация-иконки, с `xl` — с подписями; до `md` — нижняя панель: 5 вкладок, `min-h-14` + safe-area, активная — `text-primary` и полоска 32×2 сверху | `AppShell.tsx:170`, `AppShell.tsx:234` |
@@ -224,14 +226,9 @@
 
 | Что | Где | Чем заменить по системе |
 |---|---|---|
-| Унаследованные кегли `text-sm`/`text-xs`/`text-lg` | `AppShell`, `Course`, `Levels`, `Progress` и др. | `text-label`, `text-caption`, `text-heading`, `text-micro` |
-| `Button`: default 36 px (целевое 40) | `ui/button.tsx` | `h-control` (40) в фазе 2; `sm` 36 и `lg` 44 уже соответствуют системе |
-| `Input`/`SelectTrigger` 36 px; страницы вручную ставят `h-10` | `ui/input.tsx`, `ui/select.tsx`, `Dictionary.tsx` | `h-control` |
-| Сегменты выбора и `Switch` уже 44 px на мобильном | `Settings.tsx` (16×44 и 32×44), найдено `visual-check` | обёртка/зона нажатия ≥ 44×44 |
+| Унаследованные кегли `text-sm`/`text-xs`/`text-lg` | `Cheatsheets`, `Course`, `Session`, `GamePlay`, `LevelTest`, `Dictionary`, `Practice` и др. | `text-label`, `text-caption`, `text-heading`, `text-micro` |
+| Поля и селекты вручную дублируют `h-10` (40 px) | `Dictionary.tsx`, `GrammarList.tsx` | `h-control` (то же значение, но из компонента) |
 | Переключатели языка RU/EN в шапке — 32×44 px (ширина < 44) | `AppShell.tsx` (`LangSwitch`), помечены `data-touch="exempt"` | компромисс ради шапки на 360 px; WCAG 2.5.8 (24×24) выполняется, `visual-check` элемент пропускает |
-| Пункты `SelectItem` (`py-1.5 text-sm`) не покрыты правилом 44 px | `ui/select.tsx` | строка ≥ 44 px на `pointer: coarse` |
-| Анимация шторки 500/300 мс | `ui/sheet.tsx` | 300/200 мс (`--dur-slow`/`--dur-base`) |
-| Заголовки `DialogTitle` (`text-lg leading-none`) и `SheetTitle` (16 px) вне шкалы | `ui/dialog.tsx`, `ui/sheet.tsx` | `text-heading` |
 | Название приложения в шапке видно только на 1024–1279 px | `AppShell.tsx:183` | показывать на `lg` и шире либо только на `xl` вместе с подписями |
 | `--radius-xl` дублирует `--radius-lg` (16 px) | `src/index.css` | оставить алиас до миграции `.clay` |
 
@@ -260,16 +257,16 @@
 | Цвета-роли | `--background` … `--scrim` (роли из таблицы раздела 5) | `src/index.css` → `:root` (светлая), `.dark` (тёмная); мост `@theme inline` → `--color-*` (`bg-background`, `text-foreground`, `bg-card`, `bg-sunken`, `border-input`, `outline-ring` …) |
 | Примитивы | `--n-*`, `--a-*`, `--ok-*`, `--bad-*`, `--warn-*`, `--g-*` | `src/index.css` → первый `:root` (блок «1. Примитивы»); компоненты используют только роли |
 | Отступы | `--space-half`, `--space-1` … `--space-24` | `src/index.css` → `:root` (блок «1b»); утилиты `p-1`…`p-24`, `m-*`, `gap-*` — из `@theme --spacing: 0.25rem` |
-| Размеры компонентов | `--size-touch`, `--size-control-sm`, `--size-control`, `--size-control-lg`, `--size-option`, `--size-word-block`, `--size-header`, `--size-bottom-nav`, `--size-row`, `--size-row-compact`, `--size-chip` | `src/index.css` → `:root` (блок «1b»); утилиты `min-h-touch`, `size-touch`, `h-control`, `h-control-lg`, `min-h-row`, `min-h-option`, `h-bottom-nav`, `min-h-chip` … — через `@theme inline --spacing-*`; переменные используются в `.option`, `.word-block`, `@media (pointer: coarse)` |
+| Размеры компонентов | `--size-touch`, `--size-control-sm`, `--size-control`, `--size-control-lg`, `--size-option`, `--size-word-block`, `--size-header`, `--size-bottom-nav`, `--size-row`, `--size-row-compact`, `--size-chip` | `src/index.css` → `:root` (блок «1b»); утилиты `min-h-touch`, `size-touch`, `h-control`, `h-control-lg`, `min-h-row`, `min-h-option`, `h-bottom-nav`, `min-h-chip` … — через `@theme inline --spacing-*`; переменные используются в `.option`, `.word-block`, `@media (pointer: coarse)`; `Button`/`Input`/`SelectTrigger` default — `h-control`, `Switch` — `size-11`, `SelectItem` — `min-h-9` + `pointer-coarse:min-h-touch` |
 | Контейнер | `--content-max` (72rem) | `src/index.css` → `:root` (блок «1b»); `max-w-content` через `--container-content`; текущие страницы — `max-w-6xl` в `AppShell.tsx` (72rem) |
 | Поля | `--gutter` (16 → 24 px) | `src/index.css` → `:root` и `@media (min-width: 40rem)`; в вёрстке — `px-4 sm:px-6` |
 | Брейкпоинты | `--breakpoint-sm/md/lg/xl` = 40/48/64/80 rem | `src/index.css` → `@theme`; утилиты `sm:`, `md:`, `lg:`, `xl:` (значения встраиваются в `@media`) |
 | Скругления | `--radius-sm` 8, `--radius-md` 12, `--radius-lg` 16, `--radius-xl` 16 | `src/index.css` → `@theme inline` (`rounded-sm/md/lg/xl`); `rounded-xs` (2 px) и `rounded-full` — из Tailwind |
 | Тени и высота | `--shadow-2xs` … `--shadow-xl`, `--shadow-color`, `--highlight`, `--shade` | `src/index.css` → `@theme inline` (тени) и `:root`/`.dark` (цвета); классы `.clay`, `.clay-raised`, `.clay-primary` — `@layer components` |
 | Затемнение | `--scrim` | `src/index.css` → `:root`/`.dark`; `ui/dialog.tsx`, `ui/sheet.tsx` → `bg-(--scrim)` |
-| Движение | `--dur-fast`, `--dur-base`, `--dur-slow`, `--ease-out`, `--ease-spring` | `src/index.css` → `:root` (длительности) и `@theme inline` (`ease-out`, `ease-spring`); применяются в `.clay-primary`, `.option`, `.word-block`, `.flip-inner`, `.rise`, `@keyframes punct-in`/`rise` |
+| Движение | `--dur-fast`, `--dur-base`, `--dur-slow`, `--ease-out`, `--ease-spring` | `src/index.css` → `:root` (длительности) и `@theme inline` (`ease-out`, `ease-spring`); применяются в `.clay-primary`, `.option`, `.word-block`, `.flip-inner`, `.rise`, `@keyframes punct-in`/`rise` и в `ui/dialog.tsx`, `ui/sheet.tsx`, `ui/select.tsx` (анимации слоёв) |
 | Reduced motion | — | `src/index.css`, раздел 6: `@media (prefers-reduced-motion: reduce)` |
 | Фокус | `--focus-width`, `--focus-offset`, `--ring` | `src/index.css` → `:root` (блок «1b») и `@layer base :focus-visible`; shadcn-компоненты — `focus-visible:outline-2 outline-offset-2 outline-ring` |
-| Тач-цели | `--size-touch`, `data-touch="exempt"` | `src/index.css` → `@media (pointer: coarse)`: `min-height: var(--size-touch)` для button/a/[role]/input/select и `min-width: var(--size-touch)` для иконочных кнопок; все селекторы с `:not([data-touch='exempt'])`; `scripts/visual-check.mjs` пропускает `[data-touch="exempt"]` |
+| Тач-цели | `--size-touch`, `data-touch="exempt"` | `src/index.css` → `@media (pointer: coarse)`: `min-height: var(--size-touch)` для button/a/[role]/input/select и `min-width: var(--size-touch)` для иконочных кнопок; все селекторы с `:not([data-touch='exempt'])`; `scripts/visual-check.mjs` пропускает `[data-touch="exempt"]`; `Switch` задаёт зону 44×44 в компоненте (`size-11`) |
 
 Проверка «токен существует»: `npm run build` + поиск класса/переменной в `dist/assets/*.css`; значения цветов и контраст — скриптом из `src/index.css` (см. раздел 5). Процесс правки страницы — [SKILL.md](SKILL.md).

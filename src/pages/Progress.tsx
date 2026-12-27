@@ -343,7 +343,7 @@ export function ProgressPage() {
             <h1 className="text-title">{t('nav.progress')}</h1>
             <p className="mt-1 text-muted-foreground">{t('progress.lead')}</p>
           </div>
-          <Button asChild variant="outline" className="border-input">
+          <Button asChild variant="outline">
             <Link to="/settings">
               <Settings className="size-4" aria-hidden="true" />
               {t('progress.settings.open')}
@@ -601,7 +601,7 @@ export function ProgressPage() {
           ) : weakError ? (
             <div role="alert" className="mt-4 flex flex-col items-start gap-3">
               <p className="text-caption text-muted-foreground">{t('progress.words.weakError')}</p>
-              <Button type="button" variant="outline" size="sm" className="border-input" onClick={weakRetry}>
+              <Button type="button" variant="outline" size="sm" onClick={weakRetry}>
                 {t('progress.words.weakRetry')}
               </Button>
             </div>
@@ -746,7 +746,7 @@ export function ProgressPage() {
                   asChild
                   variant="outline"
                   size="sm"
-                  className="col-start-2 justify-self-start border-input sm:col-start-3 sm:row-span-2 sm:justify-self-end"
+                  className="col-start-2 justify-self-start sm:col-start-3 sm:row-span-2 sm:justify-self-end"
                 >
                   <Link to={`/test/${id}`}>{test ? t('progress.results.retake') : t('levels.startTest')}</Link>
                 </Button>
@@ -792,7 +792,7 @@ export function ProgressPage() {
                 ) : (
                   <span className="text-caption text-muted-foreground">{t('progress.results.gameNone')}</span>
                 )}
-                <Button asChild variant="outline" size="sm" className="border-input sm:ml-auto">
+                <Button asChild variant="outline" size="sm" className="sm:ml-auto">
                   <Link to={`/games/${game.id}`}>{t('games.play')}</Link>
                 </Button>
               </li>

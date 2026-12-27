@@ -204,9 +204,8 @@ export function CheatsheetPage({ id }: { id: string }) {
       </header>
 
       <div className="clay flex flex-wrap items-center gap-3 p-4 print-hide">
-        {/* Зона нажатия 44×44 px — у обёртки-метки; сам переключатель 32 px, осознанное исключение (DESIGN.md, раздел 12). */}
         <label htmlFor="cheat-self" className="grid min-h-touch min-w-touch shrink-0 cursor-pointer place-items-center">
-          <Switch id="cheat-self" data-touch="exempt" checked={hide} onCheckedChange={setHide} />
+          <Switch id="cheat-self" checked={hide} onCheckedChange={setHide} />
         </label>
         <Label htmlFor="cheat-self" className="min-w-0 text-label font-medium">
           {t('cheats.selfCheck')}
