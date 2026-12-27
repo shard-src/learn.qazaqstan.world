@@ -37,7 +37,9 @@ npm run preview  # посмотреть собранную версию
 
 ## Публикация на GitHub Pages
 
-В репозитории лежит `.github/workflows/pages.yml`: при каждом push в `main` он собирает проект и публикует `dist/`. Один раз включите публикацию: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+Сайт работает на своём домене: **https://learn.qazaqstan.world** (GitHub Pages).
+
+В репозитории лежит `.github/workflows/pages.yml`: при каждом push в `main` он собирает проект и публикует `dist/`. Один раз включите публикацию: **Settings → Pages → Build and deployment → Source: GitHub Actions**, а свой домен укажите в **Settings → Pages → Custom domain**.
 
 ## Данные
 
@@ -82,6 +84,8 @@ Kazakh language trainer as a single-page app: 2700 words with examples, sentence
 
 Run locally: `npm install`, `npm run dev`, `npm test`, `npm run build` (Node.js 20.19+ or 22.12+).
 
-Deployment: the included GitHub Actions workflow builds and publishes `dist/` on every push to `main`. Enable it once: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+The site is published at **https://learn.qazaqstan.world** (custom domain, GitHub Pages).
+
+Deployment: the included GitHub Actions workflow builds and publishes `dist/` on every push to `main`. Enable it once: **Settings → Pages → Build and deployment → Source: GitHub Actions**, and set the custom domain in **Settings → Pages → Custom domain**.
 
 Note: Kazakh texts and translations were prepared with AI and have not been verified by a native speaker. Mapping topics and grammar sections to levels is a methodological decision of the project, not an official КАЗТЕСТ classification; the 70 % pass mark is a trainer rule as well. Speech uses browser voices; a Kazakh voice (`kk-KZ`) is not available in every browser.

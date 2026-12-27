@@ -1,0 +1,15 @@
+{
+  "name": "Қазақ тілі — тренажёр казахского языка",
+  "short_name": "Қазақ тілі",
+  "description": "Интерактивный тренажёр казахского языка: 2700 слов с примерами, уроки, грамматика, тесты уровня и игры.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f7f9",
+  "theme_color": "#0e8fa8",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
