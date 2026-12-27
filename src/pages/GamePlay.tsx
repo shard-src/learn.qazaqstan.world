@@ -270,7 +270,10 @@ export function GamePlayPage() {
             <Button onClick={retry}>{t('common.retry')}</Button>
           </div>
         ) : loading ? (
-          <Skeleton className="h-72 w-full rounded-xl" />
+          <div role="status">
+            <span className="sr-only">{t('common.loading')}</span>
+            <Skeleton className="h-72 w-full rounded-xl" aria-hidden="true" />
+          </div>
         ) : result ? (
           <section className="clay clay-raised my-auto flex flex-col items-center gap-6 p-6 text-center sm:p-10">
             <div>
