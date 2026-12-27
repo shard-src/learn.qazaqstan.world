@@ -1,11 +1,15 @@
+import { Flame } from 'lucide-react'
 import { useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
+import { useStore } from '@/app/store'
 import { Markdown } from '@/components/Markdown'
+import { Ring } from '@/components/Ring'
 import { SpeakButton } from '@/components/SpeakButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { currentStreak, todayCount } from '@/lib/store'
 import { planOf, type Task } from '@/lib/tasks'
 import type { Category, Word } from '@/lib/types'
 
@@ -20,14 +24,23 @@ interface LessonIntroProps {
   words: readonly Word[]
   /** Задания урока: по ним строится план. */
   tasks: readonly Task[]
+  /** Сохранённый черновик этого урока: номер задания и всего заданий. */
+  draft?: { index: number; total: number } | null
+  /** Начать урок или начать заново без черновика. */
   onStart: () => void
+  /** Продолжить с сохранённого черновика. */
+  onResume?: () => void
   onExit: () => void
 }
 
 /** Вступление к уроку: план по этапам, слова с примерами и теория по теме. */
-export function LessonIntro({ category, number, words, tasks, onStart, onExit }: LessonIntroProps) {
+export function LessonIntro({ category, number, words, tasks, draft = null, onStart, onResume, onExit }: LessonIntroProps) {
   const { lang, t, plural } = useI18n()
   const course = useCourse()
+  const { state } = useStore()
+  const today = todayCount(state)
+  const goal = state.goal
+  const streak = currentStreak(state)
   const [all, setAll] = useState(false)
   const [theory, setTheory] = useState(false)
   const { data, loading, error } = useAsync(() => dataClient.grammar(category.grammar, lang), [category.grammar, lang])
@@ -44,6 +57,29 @@ export function LessonIntro({ category, number, words, tasks, onStart, onExit }:
         </div>
         <h1 className="text-title">{t('lesson.intro.title', { n: number, topic: category.name[lang] })}</h1>
         <p className="max-w-[70ch] text-muted-foreground">{t('lesson.intro.lead')}</p>
+        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+          <span
+            className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1"
+            title={t('lesson.daily.goal', { today, goal })}
+          >
+            <Ring
+              value={Math.min(today, goal)}
+              max={goal}
+              size={20}
+              stroke={4}
+              label={t('lesson.daily.goalLabel')}
+              showValue={false}
+            />
+            <span className="num">{t('lesson.daily.progress', { today, goal })}</span>
+          </span>
+          <span
+            className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1"
+            title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+          >
+            <Flame className="size-4 text-gold" aria-hidden="true" />
+            <span className="num">{t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}</span>
+          </span>
+        </div>
       </header>
 
       <div>
@@ -128,14 +164,37 @@ export function LessonIntro({ category, number, words, tasks, onStart, onExit }:
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" onClick={onStart}>
-          {t('lesson.intro.start')}
-        </Button>
-        <Button variant="ghost" onClick={onExit}>
-          {t('lesson.summary.toCourse')}
-        </Button>
-      </div>
+      {draft && onResume ? (
+        <div className="flex flex-col gap-3 rounded-md border bg-card p-4">
+          <div>
+            <p className="font-medium">{t('lesson.draft.title')}</p>
+            <p className="text-caption text-muted-foreground">
+              {t('lesson.draft.text')} ·{' '}
+              {t('lesson.draft.progress', { i: Math.min(draft.total, draft.index + 1), n: draft.total })}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button size="lg" onClick={onResume}>
+              {t('lesson.draft.continue')}
+            </Button>
+            <Button variant="outline" size="lg" onClick={onStart}>
+              {t('lesson.draft.restart')}
+            </Button>
+            <Button variant="ghost" onClick={onExit}>
+              {t('lesson.summary.toCourse')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="lg" onClick={onStart}>
+            {t('lesson.intro.start')}
+          </Button>
+          <Button variant="ghost" onClick={onExit}>
+            {t('lesson.summary.toCourse')}
+          </Button>
+        </div>
+      )}
     </section>
   )
 }
