@@ -2,6 +2,7 @@ import { Clock, Flame } from 'lucide-react'
 import { useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
+import { navigate } from '@/app/router'
 import { useStore } from '@/app/store'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { Markdown } from '@/components/Markdown'
@@ -161,7 +162,14 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
         {sections.length > 0 ? (
           sections.map((section) => <LessonTheory key={section.id} section={section} />)
         ) : (
-          <h2 className="text-heading">{t('lesson.intro.theory')}</h2>
+          <div>
+            <h2 className="text-heading">{t('lesson.intro.theory')}</h2>
+            {/* Пустое состояние теории: объясняем причину и даём действие — открыть грамматику. */}
+            <p className="mt-2 text-muted-foreground">{t('lesson.intro.theoryEmpty')}</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => navigate('/grammar')}>
+              {t('lesson.grammar')}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -247,7 +255,10 @@ function LessonTheory({ section }: { section: GrammarRef }) {
         </div>
       ) : open ? (
         busy || data === null ? (
-          <Skeleton className="mt-3 h-24 w-full" />
+          <div role="status" className="mt-3">
+            <span className="sr-only">{t('common.loading')}</span>
+            <Skeleton className="h-24 w-full" aria-hidden="true" />
+          </div>
         ) : (
           <div className="mt-3 rounded-md border bg-card p-4">
             <Markdown text={data} />

@@ -96,7 +96,10 @@ describe('занятие: возврат к черновику сразу с з�
   it('start читает черновик своего занятия до сборки заданий', () => {
     expect(start).toContain('const draftSpec = toDraftSpec(spec)')
     expect(start).toContain('const saved = readDraftFor(draftSpec)')
-    expect(src.indexOf('readDraftFor(')).toBeLessThan(src.indexOf('lessonTasks('))
+    // черновик проверяется раньше, чем пул собирает новые задания
+    expect(start.indexOf('readDraftFor(draftSpec)')).toBeLessThan(start.indexOf('buildPoolTasks(Math.random)'))
+    expect(flatSrc).toContain('? lessonTasks(course, content as CategoryData, spec.lessonIndex, rng, { listen })')
+    expect(flatSrc).toContain('practiceTasks(spec.mode as PracticeMode, pool, now, rng, { listen, nextLessonWords })')
   })
 
   it('незавершённое занятие восстанавливается сразу на задании, а явный ?intro=1 открывает вступление', () => {
@@ -174,7 +177,8 @@ describe('занятие: загрузка данных и язык казахс
     expect(flatSrc).toContain("className={cn('min-w-0 break-words text-title', promptKk && 'kk')} lang={promptKk ? 'kk' : undefined}")
     expect(flatSrc).toContain("className={cn('option', optionKk && 'kk')}")
     expect(flatSrc).toContain("lang={optionKk ? 'kk' : undefined}")
-    expect(flatSrc).toContain("<p className=\"break-words text-title\" lang={sentence ? 'kk' : undefined}>{prompt}</p>")
+    expect(flatSrc).toContain('<p className="break-words text-title">{prompt}</p>')
+    expect(flatSrc).not.toContain("lang={sentence ? 'kk' : undefined}")
     expect(flatSrc).toContain('<span className="kk" lang="kk">{line.kk}</span> — {line.text}')
     expect(flatSrc).not.toContain('<span className="kk">')
   })
@@ -185,7 +189,7 @@ describe('занятие: объявление панели объяснений
   const check = between(
     flatSrc,
     'const check = () => {',
-    "<p className=\"break-words text-title\" lang={sentence ? 'kk' : undefined}>{prompt}</p>",
+    '<p className="break-words text-title">{prompt}</p>',
   )
 
   it('сборка блоков передаёт сводку панели только при ошибке', () => {
@@ -209,14 +213,79 @@ describe('занятие: объявление панели объяснений
   })
 })
 
-describe('занятие: шапка при двузначном счётчике', () => {
-  it('заголовок шапки не сжимается уже 8rem, поэтому плашки переносятся на следующую строку', () => {
+describe('занятие: компактная шапка', () => {
+  it('шапка в одну строку высотой 56 px плюс полоса хода — не выше 64 px', () => {
+    expect(flatSrc).toMatch(/<div className="relative mx-auto flex h-14 max-w-3xl items-center gap-1\.5 px-4 sm:gap-3 sm:px-6">/)
+    const row = flatSrc.match(/<div className="relative mx-auto flex h-14[^"]*">/)?.[0] ?? ''
+    expect(row).not.toContain('flex-wrap')
+    expect(flatSrc).toContain('<SessionBar value={done} max={total} />')
+  })
+
+  it('заголовок в одну строку с обрезкой многоточием', () => {
     for (const name of ['h1', 'span']) {
       const m = flatSrc.match(new RegExp('<' + name + '\\b[^>]*>\\{title\\}</' + name + '>'))
       expect(m, 'заголовок ' + name).not.toBeNull()
       const cls = (((m as RegExpMatchArray)[0].match(/className="([^"]*)"/) ?? ['', ''])[1] || '').split(/\s+/)
-      expect(cls, 'заголовок ' + name).toEqual(expect.arrayContaining(['min-w-[8rem]', 'flex-1']))
+      expect(cls, 'заголовок ' + name).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']))
     }
+    expect(flatSrc).not.toContain('min-w-[8rem]')
+  })
+
+  it('кнопка выхода и грамматика — иконочные с aria-label, цель и серия на месте', () => {
+    expect(flatSrc).toContain("aria-label={t('lesson.exit')}")
+    expect(flatSrc).toContain("aria-label={t('lesson.grammar')}")
+    expect(flatSrc).toContain('title={goalTitle}')
+    expect(flatSrc).toContain("t('lesson.daily.streak'")
+  })
+
+  it('меню грамматики размечено как menu: aria-haspopup, role=menu и пункты меню', () => {
+    expect(flatSrc).toContain('aria-haspopup="menu"')
+    expect(flatSrc).toContain('role="menu"')
+    expect(flatSrc).toContain('role="menuitem"')
+    expect(flatSrc).toContain('aria-expanded={menu}')
+    expect(flatSrc).toContain('menuButtonRef.current?.focus()')
+  })
+
+  it('«Пройти ещё раз» собирает новые задания и показывает сообщение, если новых нет', () => {
+    expect(flatSrc).toContain("import { REPEAT_ATTEMPTS, freshTasks, orderByStages, taskSignature } from './session/repeat'")
+    expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)')
+    expect(flatSrc).toContain("t('lesson.summary.noNewTasks')")
+    expect(flatSrc).toContain('noNewTasks={repeatEmpty}')
+  })
+})
+
+describe('занятие: лимит повтора — длина полного занятия, а не текущей сессии', () => {
+  const again = between(flatSrc, 'const again = useCallback(() => {', 'if (!spec) {')
+  const retry = between(flatSrc, 'const retryMistakes = () => {', 'const again = useCallback')
+  const start = between(flatSrc, 'const start = useCallback(() => {', 'useEffect(() => { start() }, [start])')
+  const restore = between(flatSrc, 'const restore = useCallback(', 'const start = useCallback(() => {')
+
+  it('«Пройти ещё раз» не берёт лимит из длины текущей сессии: после «Работы над ошибками» там только ошибки', () => {
+    expect(again).not.toContain('session.tasks.length')
+    expect(flatSrc).not.toContain('REPEAT_ATTEMPTS, session.tasks.length)')
+    expect(again).toContain('const limit = fullSizeRef.current > 0 ? fullSizeRef.current : buildPoolTasks(Math.random).length')
+    expect(again).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)')
+    expect(again).toContain('fullSizeRef.current = tasks.length')
+  })
+
+  it('длина полного занятия запоминается при старте и при повторе, но не при «Работе над ошибками»', () => {
+    expect(start).toContain('fullSizeRef.current = tasks.length')
+    expect(retry).not.toContain('fullSizeRef')
+    // Повтор ошибок пересобирает session.tasks из одних ошибок — длину полного занятия не трогает.
+    expect(retry).toContain('tasks: session.mistakes')
+  })
+
+  it('черновик повтора ошибок не подменяет длину полного занятия', () => {
+    expect(restore).toContain('if (!saved.retry) fullSizeRef.current = saved.tasks.length')
+  })
+})
+
+describe('занятие: «Микс» берёт морфемы и вопросы по уровню', () => {
+  const build = between(flatSrc, 'const buildPoolTasks = useCallback(', 'const start = useCallback(() => {')
+
+  it('сборка пула отдаёт морфемы и вопросы через отбор по уровню выбранного направления', () => {
+    expect(flatSrc).toContain("import { levelMixPool } from './session/level'")
+    expect(build).toContain('...levelMixPool(spec.mode, content, now.level),')
   })
 })
 

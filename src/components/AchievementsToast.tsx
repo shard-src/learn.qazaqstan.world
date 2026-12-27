@@ -1,30 +1,63 @@
-import { Trophy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Trophy, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { useStore } from '@/app/store'
+import { Button } from '@/components/ui/button'
 import { ACHIEVEMENTS, collectNewAchievements, type AchievementId } from '@/lib/achievements'
 
 /** Сколько миллисекунд держится плашка нового достижения. */
 const TOAST_MS = 5000
-/** Зазор между шапкой и плашкой. */
-const GAP = 16
+/** Отступ плашки от нижнего края экрана. */
+const EDGE = 16
+/** На десктопе плашка живёт в широком правом поле, не задевая колонку содержимого. */
+const DESKTOP_EDGE = 24
 
-/** Высота видимой шапки страницы: у занятия она выше из-за переноса строк. */
-function headerHeight(): number {
-  const header = document.querySelector('header')
-  return header ? header.getBoundingClientRect().height : 0
+/**
+ * Нижний отступ плашки: на мобильном она поднимается над нижней панелью вкладок,
+ * чтобы не перекрывать навигацию; без панели (занятие, тест) стоит у нижнего края.
+ */
+function bottomOffset(outer?: HTMLElement | null): number {
+  if (window.matchMedia('(min-width: 640px)').matches) return DESKTOP_EDGE
+  let base = EDGE
+  const nav = document.querySelector<HTMLElement>('nav.fixed.bottom-0')
+  if (nav) {
+    const rect = nav.getBoundingClientRect()
+    if (rect.height > 0 && rect.bottom >= window.innerHeight - 2) base = Math.round(rect.height) + 12
+  }
+  // Основная кнопка экрана (например, итог занятия) не должна оказаться под плашкой:
+  // если плашка её задевает, поднимаем плашку над кнопкой, но не выше заголовка и шапки.
+  const cta = document.querySelector<HTMLElement>('main .clay-primary')
+  const card = outer?.firstElementChild instanceof HTMLElement ? outer.firstElementChild : null
+  if (cta && card) {
+    const ctaRect = cta.getBoundingClientRect()
+    const height = card.getBoundingClientRect().height
+    const top = window.innerHeight - base - height
+    const covered = top < ctaRect.bottom && window.innerHeight - base > ctaRect.top
+    if (ctaRect.height > 0 && height > 0 && covered) {
+      const lifted = Math.round(window.innerHeight - ctaRect.top + 12)
+      const liftedTop = window.innerHeight - lifted - height
+      const header = document.querySelector<HTMLElement>('header')
+      const headerBottom = header ? header.getBoundingClientRect().bottom : 0
+      const h1 = document.querySelector<HTMLElement>('main h1')
+      const h1Bottom = h1 ? h1.getBoundingClientRect().bottom : 0
+      if (liftedTop > Math.max(headerBottom, h1Bottom) + 8) return lifted
+    }
+  }
+  return base
 }
 
 /**
  * Ненавязчивая плашка о новых достижениях: role="status", автоскрытие через несколько
- * секунд, не перехватывает указатель и не забирает фокус — занятие не прерывается.
- * Объявленные id хранятся в отдельном ключе, старые достижения не показываются.
+ * секунд, не забирает фокус и закрывается кнопкой. Стоит внизу экрана — не перекрывает
+ * заголовок страницы, итог занятия и его основную кнопку. Объявленные id хранятся
+ * в отдельном ключе, старые достижения не показываются; на экране всегда одна плашка.
  */
 export function AchievementsToast() {
   const { state } = useStore()
   const { t } = useI18n()
   const [shown, setShown] = useState<AchievementId[]>([])
-  const [top, setTop] = useState(80)
+  const [bottom, setBottom] = useState(EDGE)
+  const outerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const fresh = collectNewAchievements(state)
@@ -37,18 +70,16 @@ export function AchievementsToast() {
     return () => window.clearTimeout(timer)
   }, [shown])
 
-  // Плашка всегда ниже шапки: её высота меняется от ширины экрана и переноса строк.
+  // Позиция зависит от высоты нижней панели вкладок, ширины экрана и основной кнопки экрана.
   useEffect(() => {
     if (shown.length === 0) return
-    const header = document.querySelector('header')
-    const sync = () => setTop(Math.round(headerHeight()) + GAP)
+    const sync = () => setBottom(bottomOffset(outerRef.current))
     sync()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync)
-    if (header) observer?.observe(header)
     window.addEventListener('resize', sync)
+    window.addEventListener('scroll', sync, { passive: true })
     return () => {
-      observer?.disconnect()
       window.removeEventListener('resize', sync)
+      window.removeEventListener('scroll', sync)
     }
   }, [shown])
 
@@ -60,25 +91,36 @@ export function AchievementsToast() {
     <div
       role="status"
       aria-live="polite"
-      style={{ top }}
-      className="pointer-events-none fixed right-4 left-4 z-40 flex justify-end motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2 sm:left-auto sm:max-w-xs print-hide"
+      ref={outerRef}
+      style={{ bottom }}
+      className="pointer-events-none fixed right-4 left-4 z-40 flex justify-end print-hide sm:left-auto sm:w-64"
     >
-      <div className="clay flex w-full items-start gap-3 rounded-xl p-3 shadow-md">
+      <div className="clay pointer-events-auto flex w-full items-start gap-3 rounded-xl p-3 shadow-md">
         <span
           className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
           aria-hidden="true"
         >
           <Trophy className="size-4" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-caption font-medium text-muted-foreground">{t('achievements.toast.title')}</p>
-          <p className="text-sm font-semibold">{t(first.titleKey)}</p>
+          <p className="text-label font-semibold">{t(first.titleKey)}</p>
           {items.length > 1 ? (
             <p className="text-caption text-muted-foreground">
               {t('achievements.toast.more', { n: items.length - 1 })}
             </p>
           ) : null}
         </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-my-1 -mr-1 shrink-0"
+          aria-label={t('common.close')}
+          title={t('common.close')}
+          onClick={() => setShown([])}
+        >
+          <X className="size-4" aria-hidden="true" />
+        </Button>
       </div>
     </div>
   )
