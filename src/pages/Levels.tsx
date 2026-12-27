@@ -36,7 +36,10 @@ export function LevelsPage() {
       </header>
 
       {loading ? (
-        <Skeleton className="h-96 w-full rounded-xl" />
+        <div role="status">
+          <span className="sr-only">{t('common.loading')}</span>
+          <Skeleton className="h-96 w-full rounded-xl" aria-hidden="true" />
+        </div>
       ) : error || !data || !active ? (
         <div className="clay flex flex-col items-start gap-4 p-6">
           <h2 className="text-title">{t('common.error')}</h2>
