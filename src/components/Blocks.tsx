@@ -184,7 +184,7 @@ export function Blocks({ bank, answer, onChange, checked, marks, hidePunct, labe
                 }
               }}
             >
-              <span>{item.text}</span>
+              <span lang="kk">{item.text}</span>
               {item.punct ? (
                 <span className={punctClass} aria-hidden={hidePunct && !checked ? true : undefined}>
                   {item.punct}
@@ -213,7 +213,7 @@ export function Blocks({ bank, answer, onChange, checked, marks, hidePunct, labe
               disabled={used || checked}
               onClick={() => add(id)}
             >
-              <span>{item.text}</span>
+              <span lang="kk">{item.text}</span>
               {item.punct && !hidePunct ? <span>{item.punct}</span> : null}
             </button>
           )

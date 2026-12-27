@@ -149,7 +149,7 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
                       : 'bg-card hover:bg-accent/60',
                 )}
               >
-                {letter}
+                <span lang="kk">{letter}</span>
               </button>
             )
           })}
@@ -162,7 +162,7 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
               const hit = found.has(w.kk.toUpperCase())
               return (
                 <li key={w.id} className={cn('flex items-center gap-2 text-sm', hit && 'text-muted-foreground line-through')}>
-                  <span className="kk">{w.kk}</span>
+                  <span className="kk" lang="kk">{w.kk}</span>
                   <span className="text-muted-foreground">— {w[lang].w}</span>
                   {hit ? <Check className="size-4 text-success" aria-hidden="true" /> : null}
                 </li>

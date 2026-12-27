@@ -95,7 +95,7 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
       </div>
 
       <div>
-        <p className="kk text-display">
+        <p className="kk text-display" lang="kk">
           {item.stem}
           <span className="text-primary">___</span>
         </p>
@@ -110,6 +110,7 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
               key={option}
               type="button"
               className="option kk justify-center"
+              lang="kk"
               data-option={i + 1}
               data-state={state}
               disabled={picked !== null}
@@ -126,9 +127,9 @@ export function EndingsGame({ rounds, onFinish, onScore }: GameProps) {
         <>
           <FeedbackPanel tone={good ? 'ok' : 'bad'} title={good ? t('lesson.correct') : t('lesson.wrong')}>
             <p className="mt-1">
-              <span className="kk">{item.word}</span> — {item[lang]}
+              <span className="kk" lang="kk">{item.word}</span> — {item[lang]}
             </p>
-            <p className="kk mt-1">
+            <p className="kk mt-1" lang="kk">
               {item.stem} + {item.ending} → {item.word}
             </p>
             {shift ? (

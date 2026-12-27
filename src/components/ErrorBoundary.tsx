@@ -37,6 +37,7 @@ function ErrorFallback() {
       <div className="flex max-w-md flex-col items-center gap-4 text-center" role="alert">
         <span
           className="grid size-12 place-items-center rounded-xl bg-primary text-2xl font-semibold text-primary-foreground"
+          lang="kk"
           aria-hidden="true"
         >
           Қ

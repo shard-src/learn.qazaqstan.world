@@ -464,6 +464,7 @@ function Question({
               key={i}
               type="button"
               className={cn('option', kk && 'kk')}
+              lang={kk ? 'kk' : undefined}
               data-option={i + 1}
               data-state={state}
               disabled={answered}

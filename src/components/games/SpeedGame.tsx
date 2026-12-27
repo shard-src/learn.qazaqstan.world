@@ -105,7 +105,7 @@ export function SpeedGame({ words, lang, rounds, onFinish, onScore }: GameProps)
         />
       </div>
 
-      <p className={cn('text-display', !question.toKk && 'kk')}>
+      <p className={cn('text-display', !question.toKk && 'kk')} lang={question.toKk ? undefined : 'kk'}>
         {question.toKk ? question.word[lang].w : question.word.kk}
       </p>
 
@@ -115,6 +115,7 @@ export function SpeedGame({ words, lang, rounds, onFinish, onScore }: GameProps)
             key={option.id}
             type="button"
             className={cn('option', question.toKk && 'kk')}
+            lang={question.toKk ? 'kk' : undefined}
             data-option={i + 1}
             onClick={() => answer(i)}
           >

@@ -117,6 +117,7 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
                   'kk grid size-10 place-items-center rounded-md border text-lg',
                   shown ? 'border-primary bg-accent' : 'border-dashed bg-sunken/60',
                 )}
+                lang="kk"
               >
                 {shown ? letter : ''}
               </span>
@@ -134,6 +135,7 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
               key={letter}
               type="button"
               className="word-block kk min-h-11 justify-center px-0"
+              lang="kk"
               data-state={used ? (hit ? 'right' : 'wrong') : undefined}
               disabled={used || state !== 'play'}
               aria-label={letter}
@@ -151,10 +153,10 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
           title={state === 'won' ? t('games.reveal.won') : state === 'gaveUp' ? t('games.reveal.gaveUp') : t('games.reveal.lost')}
         >
           <p className="mt-1">
-            <span className="kk">{word.kk}</span> — {word[lang].w}
+            <span className="kk" lang="kk">{word.kk}</span> — {word[lang].w}
           </p>
           <p className="text-muted-foreground">
-            <span className="kk">{word.ex}</span> — {word[lang].ex}
+            <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
           </p>
         </FeedbackPanel>
       ) : null}

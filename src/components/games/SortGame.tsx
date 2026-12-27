@@ -105,7 +105,7 @@ export function SortGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
       </div>
 
       <div>
-        <p className="kk text-display">{item.word.kk}</p>
+        <p className="kk text-display" lang="kk">{item.word.kk}</p>
         <p className="mt-1 text-muted-foreground">{item.word[lang].w}</p>
       </div>
 
@@ -136,7 +136,7 @@ export function SortGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
         <>
           <FeedbackPanel tone={good ? 'ok' : 'bad'} title={good ? t('lesson.correct') : t('lesson.wrong')}>
             <p className="mt-1">
-              <span className="kk">{item.word.kk}</span> — {answerLabel}
+              <span className="kk" lang="kk">{item.word.kk}</span> — {answerLabel}
             </p>
           </FeedbackPanel>
           <div>

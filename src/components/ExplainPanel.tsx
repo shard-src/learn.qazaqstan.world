@@ -49,7 +49,7 @@ export function ExplainPanel({
               {t('lesson.correct')}{' '}
               <span className="num text-caption font-medium text-muted-foreground">{t('lesson.xp', { n: 10 })}</span>
             </h3>
-            <p className="kk mt-1 text-lg">{result.solution}</p>
+            <p className="kk mt-1 text-lg" lang="kk">{result.solution}</p>
             {result.prompt ? <p className="text-muted-foreground">{result.prompt}</p> : null}
           </div>
         </div>
@@ -77,7 +77,7 @@ export function ExplainPanel({
                 {issue.wrong ? (
                   <span className="inline-flex items-center gap-1 rounded-sm border border-destructive/50 bg-danger-soft px-2 py-0.5">
                     <X className="size-3.5 text-destructive" aria-hidden="true" />
-                    <span className="kk line-through">{issue.wrong}</span>
+                    <span className="kk line-through" lang="kk">{issue.wrong}</span>
                   </span>
                 ) : null}
                 {issue.wrong && issue.right ? (
@@ -86,7 +86,7 @@ export function ExplainPanel({
                 {issue.right ? (
                   <span className="inline-flex items-center gap-1 rounded-sm border border-success/50 bg-success-soft px-2 py-0.5">
                     <Check className="size-3.5 text-success" aria-hidden="true" />
-                    <span className="kk">{issue.right}</span>
+                    <span className="kk" lang="kk">{issue.right}</span>
                   </span>
                 ) : null}
               </div>
@@ -121,8 +121,8 @@ export function ExplainPanel({
           {t('lesson.showSolution')}
         </Button>
         {showSolution ? (
-          <p className="kk mt-2 text-lg">
-            <span className="sr-only">{t('lesson.solution')}: </span>
+          <p className="kk mt-2 text-lg" lang="kk">
+            <span className="sr-only" lang={lang}>{t('lesson.solution')}: </span>
             {result.solution}
           </p>
         ) : null}
@@ -177,14 +177,20 @@ export function AnswerHint({
         <p className="flex flex-wrap items-center gap-2 text-caption">
           <span className="inline-flex items-center gap-1 rounded-sm border border-destructive/50 bg-danger-soft px-2 py-0.5">
             <span className="text-muted-foreground">{t('lesson.issue.endingYours')}:</span>
-            <span className={cn('kk', ending.wrong ? 'line-through' : 'italic text-muted-foreground')}>
+            <span
+              className={cn('kk', ending.wrong ? 'line-through' : 'italic text-muted-foreground')}
+              lang={ending.wrong ? 'kk' : undefined}
+            >
               {ending.wrong || t('lesson.issue.noEnding')}
             </span>
           </span>
           <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
           <span className="inline-flex items-center gap-1 rounded-sm border border-success/50 bg-success-soft px-2 py-0.5">
             <span className="text-muted-foreground">{t('lesson.issue.endingRight')}:</span>
-            <span className={cn('kk', !ending.right && 'italic text-muted-foreground')}>
+            <span
+              className={cn('kk', !ending.right && 'italic text-muted-foreground')}
+              lang={ending.right ? 'kk' : undefined}
+            >
               {ending.right || t('lesson.issue.noEnding')}
             </span>
           </span>

@@ -27,7 +27,7 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
       <SheetContent side="right" closeLabel={t('common.close')} className="w-full sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>{section ? section.title[lang] : t('lesson.grammarTitle')}</SheetTitle>
-          {section ? <SheetDescription className="kk">{section.kk}</SheetDescription> : null}
+          {section ? <SheetDescription className="kk" lang="kk">{section.kk}</SheetDescription> : null}
         </SheetHeader>
         <ScrollArea className="min-h-0 flex-1 px-4 pb-6">
           {loading ? (

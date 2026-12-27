@@ -121,10 +121,10 @@ export function AssembleGame({ words, lang, rounds, onFinish, onScore }: GamePro
       {checked !== null ? (
         <FeedbackPanel tone={checked ? 'ok' : 'bad'} title={checked ? t('lesson.correct') : t('lesson.wrong')}>
           <p className="mt-1">
-            <span className="kk">{word.kk}</span> — {word[lang].w}
+            <span className="kk" lang="kk">{word.kk}</span> — {word[lang].w}
           </p>
           <p className="text-muted-foreground">
-            <span className="kk">{word.ex}</span> — {word[lang].ex}
+            <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
           </p>
         </FeedbackPanel>
       ) : null}
