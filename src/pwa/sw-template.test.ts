@@ -7,6 +7,8 @@ import {
   AUDIO_CACHE,
   AUDIO_CACHE_LIMIT,
   AUDIO_TIMEOUT_MS,
+  OFFLINE_STUB_EN,
+  OFFLINE_STUB_RU,
   PAGES_CACHE,
   buildServiceWorkerScript,
   shellCacheName,
@@ -41,6 +43,7 @@ interface FakeResponseInit {
   type?: string
   contentType?: string
   location?: string
+  headers?: Record<string, string>
 }
 
 class FakeHeaders {
@@ -65,9 +68,14 @@ class FakeResponse {
     this.status = status
     this.ok = status >= 200 && status < 300
     this.type = init.type ?? 'basic'
-    this.headers = new FakeHeaders(init.contentType ? { 'content-type': init.contentType } : {})
+    const headers: Record<string, string> = { ...(init.headers ?? {}) }
+    if (init.contentType) headers['content-type'] = init.contentType
+    this.headers = new FakeHeaders(headers)
     this.body = body
     this.location = init.location ?? null
+  }
+  text(): Promise<string> {
+    return Promise.resolve(this.body)
   }
   clone(): FakeResponse {
     return new FakeResponse(this.body, {
@@ -127,8 +135,17 @@ function createSw(options: SwHarnessOptions = {}) {
   const precache = options.precache ?? ['index.html']
   const warm = options.warm ?? []
   const failOn = new Set(options.failOn ?? [])
+  const stubHtml = (url: string) =>
+    url.endsWith('/' + OFFLINE_STUB_EN)
+      ? '<!doctype html><html lang="en"><head><title>stub-en</title></head><body><main><h1>Offline</h1><a href="./">Open the trainer</a></main></body></html>'
+      : '<!doctype html><html lang="ru"><head><title>stub-ru</title></head><body><main><h1>Нет сети</h1><a href="./">Открыть тренажёр</a></main></body></html>'
   let fetchHandler: FetchHandler =
-    options.fetch ?? ((url) => new FakeResponse('ok', { status: 200, contentType: contentTypeFor(url) }))
+    options.fetch ??
+    ((url) =>
+      new FakeResponse(url.endsWith('/offline.html') ? stubHtml(url) : 'ok', {
+        status: 200,
+        contentType: contentTypeFor(url),
+      }))
   const cacheMap = new Map<string, Map<string, FakeResponse>>()
   const fetchUrl = async (url: string): Promise<FakeResponse> => fetchHandler(url)
   const openCache = (name: string): Map<string, FakeResponse> => {
@@ -317,25 +334,27 @@ describe('шаблон service worker: установка, навигация и
     expect(sw.skipped()).toBe(false)
   })
 
-  it('404 HTML не попадает в кэш страниц: офлайн-повтор не показывает закэшированную 404', async () => {
-    const sw = createSw({ precache: ['index.html'] })
+  it('404 HTML не попадает в кэш страниц: офлайн-повтор показывает заглушку, а не закэшированную 404', async () => {
+    const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
     await sw.install()
     const pageUrl = SCOPE + 'grammar/dative/'
     sw.setFetch(() => new FakeResponse('<html>404</html>', { status: 404, contentType: 'text/html' }))
     const online = await sw.navigate(pageUrl)
     expect(online.status).toBe(404)
     expect(sw.cacheMap.get(PAGES_CACHE)?.has(pageUrl) ?? false).toBe(false)
-    // офлайн: вложенный адрес получает редирект на корень области, а не закэшированную 404
+    // офлайн: непосещённая статическая страница получает заглушку, а не закэшированную 404
     sw.setFetch(() => {
       throw new TypeError('offline')
     })
     const offline = await sw.navigate(pageUrl)
-    expect(offline.status).toBe(302)
-    expect(offline.location).toBe(SCOPE)
+    expect(offline.status).toBe(200)
+    expect(offline.body).toContain('lang="ru"')
+    expect(offline.body).not.toContain('404')
+    expect(sw.cacheMap.get(PAGES_CACHE)?.has(pageUrl) ?? false).toBe(false)
   })
 
-  it('успешная 200-страница кэшируется и офлайн открывается из кэша', async () => {
-    const sw = createSw({ precache: ['index.html'] })
+  it('успешная 200-страница кэшируется и офлайн открывается из кэша, а не заглушкой', async () => {
+    const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
     await sw.install()
     const pageUrl = SCOPE + 'grammar/dative/'
     sw.setFetch(() => new FakeResponse('<html>dative</html>', { status: 200, contentType: 'text/html' }))
@@ -350,13 +369,14 @@ describe('шаблон service worker: установка, навигация и
     expect(offline.body).toBe('<html>dative</html>')
   })
 
-  it('5xx не кэшируется, офлайн отдаёт фолбэк и index.html для оболочки', async () => {
-    const sw = createSw({ precache: ['index.html'] })
+  it('5xx не кэшируется, офлайн отдаёт заглушку для SEO-страницы и index.html для оболочки', async () => {
+    const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
     await sw.install()
     sw.setFetch(() => new FakeResponse('<html>502</html>', { status: 502, contentType: 'text/html' }))
     const failed = await sw.navigate(SCOPE + 'unknown/page/')
-    expect(failed.status).toBe(302)
-    expect(failed.location).toBe(SCOPE)
+    expect(failed.status).toBe(200)
+    expect(failed.body).toContain('lang="ru"')
+    expect(sw.cacheMap.get(PAGES_CACHE)?.has(SCOPE + 'unknown/page/') ?? false).toBe(false)
     sw.setFetch(() => {
       throw new TypeError('offline')
     })
@@ -409,6 +429,83 @@ describe('шаблон service worker: установка, навигация и
     expect(current?.get(SCOPE + 'index.html')?.body).toBe('<html>old</html>')
     expect(current?.get(SCOPE + 'assets/app.js')?.body).toBe('app')
     expect(sw.cacheMap.has(shellCacheName('old'))).toBe(false)
+  })
+})
+
+describe('шаблон service worker: офлайн-заглушка для непосещённой статической страницы', () => {
+  const offline = () => {
+    throw new TypeError('offline')
+  }
+
+  it('непосещённая статическая страница офлайн → русская заглушка с <base> корня области действия', async () => {
+    const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
+    await sw.install()
+    sw.setFetch(offline)
+    const response = await sw.navigate(SCOPE + 'grammar/harmony/')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/html')
+    expect(response.body).toContain('lang="ru"')
+    expect(response.body).toContain('<base href="' + SCOPE + '" />')
+    expect(response.body).toContain('href="./"')
+    expect(sw.cacheMap.get(PAGES_CACHE)?.has(SCOPE + 'grammar/harmony/') ?? false).toBe(false)
+  })
+
+  it('/en/… офлайн → английская заглушка', async () => {
+    const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
+    await sw.install()
+    sw.setFetch(offline)
+    const response = await sw.navigate(SCOPE + 'en/grammar/harmony/')
+    expect(response.status).toBe(200)
+    expect(response.body).toContain('lang="en"')
+    expect(response.body).toContain('Open the trainer')
+    expect(response.body).toContain('<base href="' + SCOPE + '" />')
+  })
+
+  it('маршруты приложения (корень и index.html) офлайн получают оболочку, а не заглушку', async () => {
+    const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
+    await sw.install()
+    sw.setFetch(offline)
+    const root = await sw.navigate(SCOPE)
+    expect(root.status).toBe(200)
+    expect(root.body).toBe('ok')
+    const index = await sw.navigate(SCOPE + 'index.html')
+    expect(index.status).toBe(200)
+    expect(index.body).toBe('ok')
+  })
+
+  it('онлайн-переход на файл заглушки не кэмит его как посещённую страницу', async () => {
+    const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
+    await sw.install()
+    sw.setFetch((url) => new FakeResponse('<html>network ' + url + '</html>', { status: 200, contentType: 'text/html' }))
+    const ru = await sw.navigate(SCOPE + OFFLINE_STUB_RU)
+    expect(ru.body).toContain('network ' + SCOPE + OFFLINE_STUB_RU)
+    const en = await sw.navigate(SCOPE + OFFLINE_STUB_EN)
+    expect(en.body).toContain('network ' + SCOPE + OFFLINE_STUB_EN)
+    const pages = sw.cacheMap.get(PAGES_CACHE)
+    expect(pages?.has(SCOPE + OFFLINE_STUB_RU) ?? false).toBe(false)
+    expect(pages?.has(SCOPE + OFFLINE_STUB_EN) ?? false).toBe(false)
+  })
+
+  it('если установка не докачала заглушку, офлайн отдаётся index.html приложения', async () => {
+    const sw = createSw({
+      precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN],
+      failOn: [SCOPE + OFFLINE_STUB_RU, SCOPE + OFFLINE_STUB_EN],
+    })
+    await sw.install()
+    sw.setFetch(offline)
+    const response = await sw.navigate(SCOPE + 'grammar/harmony/')
+    expect(response.status).toBe(200)
+    expect(response.body).toBe('ok')
+  })
+
+  it('прямой офлайн-переход на файл заглушки отдаёт её же с <base> области действия', async () => {
+    const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
+    await sw.install()
+    sw.setFetch(offline)
+    const response = await sw.navigate(SCOPE + OFFLINE_STUB_EN)
+    expect(response.status).toBe(200)
+    expect(response.body).toContain('lang="en"')
+    expect(response.body).toContain('<base href="' + SCOPE + '" />')
   })
 })
 

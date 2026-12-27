@@ -74,6 +74,18 @@ export function startPwa(): void {
   registerServiceWorker()
 }
 
+/** Один вызов update(): ошибки (сеть, запрет) не всплывают наружу, синхронный бросок даёт null. */
+function requestUpdate(reg: Pick<ServiceWorkerRegistration, 'update'>): Promise<void> | null {
+  try {
+    return Promise.resolve(reg.update()).then(
+      () => undefined,
+      () => undefined,
+    )
+  } catch {
+    return null
+  }
+}
+
 /**
  * Проверка обновления service worker при возврате на вкладку: только когда вкладка
  * стала видимой и регистрация уже есть. Возвращает промис update() или null, если
@@ -84,14 +96,19 @@ export function checkUpdateOnVisible(
   reg: Pick<ServiceWorkerRegistration, 'update'> | null,
 ): Promise<void> | null {
   if (visibilityState !== 'visible' || !reg) return null
-  try {
-    return Promise.resolve(reg.update()).then(
-      () => undefined,
-      () => undefined,
-    )
-  } catch {
-    return null
-  }
+  return requestUpdate(reg)
+}
+
+/**
+ * Проверка обновления service worker при возврате сети (событие online): один вызов
+ * update(), только когда регистрация уже есть. Возвращает промис update() или null,
+ * если проверять нечего; ошибки update() (сеть, запрет) не всплывают наружу.
+ */
+export function checkUpdateOnOnline(
+  reg: Pick<ServiceWorkerRegistration, 'update'> | null,
+): Promise<void> | null {
+  if (!reg) return null
+  return requestUpdate(reg)
 }
 
 function registerServiceWorker(): void {
@@ -103,6 +120,11 @@ function registerServiceWorker(): void {
   // проверяем новую версию один раз (без таймеров и агрессивного опроса).
   document.addEventListener('visibilitychange', () => {
     checkUpdateOnVisible(document.visibilityState, registration)
+  })
+
+  // Вернулась сеть — один раз проверяем новую версию, не дожидаясь возврата на вкладку.
+  window.addEventListener('online', () => {
+    checkUpdateOnOnline(registration)
   })
 
   // Страница не перезагружается сама: только один раз по controllerchange после «Обновить».

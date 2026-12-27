@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkUpdateOnVisible, isIosSafari, isStandaloneApp } from './controller'
+import { checkUpdateOnOnline, checkUpdateOnVisible, isIosSafari, isStandaloneApp } from './controller'
 import { PWA_STORAGE_KEY } from './prefs'
 
 describe('checkUpdateOnVisible: проверка обновления service worker при возврате на вкладку', () => {
@@ -30,6 +30,37 @@ describe('checkUpdateOnVisible: проверка обновления service wo
       },
     }
     expect(checkUpdateOnVisible('visible', throwing)).toBeNull()
+  })
+})
+
+describe('checkUpdateOnOnline: проверка обновления service worker при возврате сети', () => {
+  it('вызывает registration.update() один раз, если регистрация уже есть', async () => {
+    const update: Pick<ServiceWorkerRegistration, 'update'>['update'] = vi.fn(
+      async () => ({}) as ServiceWorkerRegistration,
+    )
+    const pending = checkUpdateOnOnline({ update })
+    expect(pending).toBeInstanceOf(Promise)
+    await pending
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('без регистрации ничего не делает', () => {
+    expect(checkUpdateOnOnline(null)).toBeNull()
+  })
+
+  it('ошибка update() не всплывает наружу', async () => {
+    const rejecting: Pick<ServiceWorkerRegistration, 'update'> = {
+      update: async () => {
+        throw new Error('offline')
+      },
+    }
+    await expect(checkUpdateOnOnline(rejecting)).resolves.toBeUndefined()
+    const throwing: Pick<ServiceWorkerRegistration, 'update'> = {
+      update: () => {
+        throw new Error('denied')
+      },
+    }
+    expect(checkUpdateOnOnline(throwing)).toBeNull()
   })
 })
 
@@ -66,6 +97,53 @@ async function loadController(initial: Record<string, string> = {}) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+describe('startPwa: событие online проверяет обновление service worker', () => {
+  it('после регистрации событие online один раз вызывает update()', async () => {
+    vi.resetModules()
+    vi.stubEnv('PROD', true)
+    const update = vi.fn(async () => ({}) as ServiceWorkerRegistration)
+    const windowListeners: Record<string, () => void> = {}
+    const register = vi.fn(async () => ({
+      update,
+      waiting: null,
+      installing: null,
+      addEventListener: vi.fn(),
+    }))
+    vi.stubGlobal('window', {
+      localStorage: memoryStorage(),
+      addEventListener: vi.fn((type: string, fn: () => void) => {
+        windowListeners[type] = fn
+      }),
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+      location: { reload: vi.fn() },
+    })
+    vi.stubGlobal('document', {
+      readyState: 'complete',
+      baseURI: 'https://learn.example/',
+      visibilityState: 'visible',
+      addEventListener: vi.fn(),
+    })
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        register,
+        addEventListener: vi.fn(),
+        controller: {},
+      },
+    })
+    const controller = await import('./controller')
+    controller.startPwa()
+    expect(register).toHaveBeenCalledTimes(1)
+    // registration присваивается в .then() после register() — даём микрозадачам выполниться.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(windowListeners.online).toBeTypeOf('function')
+    windowListeners.online()
+    expect(update).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
+  })
 })
 
 describe('установка приложения: отложенное предложение и доступность из настроек', () => {

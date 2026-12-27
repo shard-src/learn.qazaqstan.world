@@ -191,10 +191,51 @@ function fetchWithTimeout(request, timeoutMs) {
   })
 }
 
+/** Экранирует значение атрибута HTML: scope с «&» или кавычками не должен ломать разметку. */
+function escapeAttribute(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+// Заглушка отдаётся на адрес вложенной страницы (например, /grammar/harmony/): без <base>
+// относительная ссылка «Открыть тренажёр» вела бы на этот же адрес SEO-страницы. Ставим
+// корень области действия service worker — он же корень приложения (в том числе в подпапке,
+// base: './'), поэтому ссылка из заглушки всегда открывает тренажёр.
+async function withScopeBase(stub, scope) {
+  try {
+    const html = await stub.text()
+    if (typeof html !== 'string' || !html) return stub
+    const base = '<base href="' + escapeAttribute(scope) + '" />'
+    const body = html.includes('<base href="/" />')
+      ? html.replace('<base href="/" />', base)
+      : html.includes('</head>')
+        ? html.replace('</head>', base + '</head>')
+        : base + html
+    const contentType = stub.headers.get('content-type') || 'text/html; charset=utf-8'
+    return new Response(body, { status: 200, headers: { 'content-type': contentType } })
+  } catch {
+    return stub
+  }
+}
+
+// Офлайн-заглушка для непосещённой статической страницы: файл из precache оболочки
+// (offline.html или en/offline.html). Если установка его не докачала, отдаём кэшированный
+// index.html приложения, а без него — ошибку.
+async function offlineStubResponse(path, index) {
+  const shell = await caches.open(SHELL_CACHE)
+  const stub = await shell.match(scopedUrl(path))
+  if (stub) return withScopeBase(stub, self.registration.scope)
+  if (index) return index
+  return Response.error()
+}
+
 // Навигация: сеть с таймаутом (коротким, если есть копия в кэше), затем кэш страницы, затем
-// index.html для оболочки или редирект на корень для вложенного адреса (иначе относительные
-// assets/ не найдутся). Непосещённый адрес ждёт сеть дольше, чтобы медленный, но живой сервер
-// успел ответить; офлайн (мгновенный отказ) сразу уходит в фолбэк.
+// index.html для оболочки или офлайн-заглушка для непосещённой статической страницы.
+// Непосещённый адрес ждёт сеть дольше, чтобы медленный, но живой сервер успел ответить;
+// офлайн (мгновенный отказ) сразу уходит в фолбэк.
 async function handleNavigation(request) {
   const scope = self.registration.scope
   const appShell = isAppShellUrl(request.url, scope)
@@ -213,16 +254,20 @@ async function handleNavigation(request) {
   if (response && response.status < 500) {
     // Статические SEO-страницы запоминаем для офлайна только при успешном ответе:
     // 404 и другой не-2xx в кэш не попадают (иначе офлайн-повтор показал бы закэшированную 404).
-    // Оболочку обновляет только установка новой версии.
-    if (shouldCacheNavigation(response, appShell)) await cacheResponse(PAGES_CACHE, request.url, response, 'page')
+    // Оболочку обновляет только установка новой версии, а саму офлайн-заглушку в кэш
+    // страниц не кладём: она всегда лежит в SHELL_CACHE как файл precache.
+    if (!isOfflineStubUrl(request.url, scope) && shouldCacheNavigation(response, appShell)) {
+      await cacheResponse(PAGES_CACHE, request.url, response, 'page')
+    }
     return response
   }
   // Офлайн, таймаут или 5xx сервера — отвечаем из кэша.
   if (page) return page
-  if (direct) return direct
+  if (direct) return isOfflineStubUrl(request.url, scope) ? withScopeBase(direct, scope) : direct
   const action = offlineNavigationAction(request.url, scope, Boolean(index))
   if (action === 'index') return index
-  if (action === 'redirect') return Response.redirect(scope, 302)
+  if (action === 'stub-ru') return offlineStubResponse(OFFLINE_STUB_RU, index)
+  if (action === 'stub-en') return offlineStubResponse(OFFLINE_STUB_EN, index)
   return Response.error()
 }
 

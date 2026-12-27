@@ -7,6 +7,8 @@ import {
   DATA_TIMEOUT_MS,
   NAV_TIMEOUT_MS,
   NAV_TIMEOUT_UNVISITED_MS,
+  OFFLINE_STUB_EN,
+  OFFLINE_STUB_RU,
   PAGES_CACHE,
   SEO_CSS_FILE,
   audioResponseKind,
@@ -15,10 +17,12 @@ import {
   dataFetchTimeout,
   dataResponseKind,
   isAppShellUrl,
+  isOfflineStubUrl,
   isSkipWaitingMessage,
   manifestFetchTimeout,
   navigationFetchTimeout,
   offlineNavigationAction,
+  offlineStubLang,
   pickNotificationClient,
   planCacheLists,
   selectAudioKeysToEvict,
@@ -35,6 +39,8 @@ describe('planCacheLists: списки precache и фоновой догрузк
   const files = [
     'index.html',
     '404.html',
+    'offline.html',
+    'en/offline.html',
     'manifest.webmanifest',
     'favicon.svg',
     'icon-192.png',
@@ -59,20 +65,32 @@ describe('planCacheLists: списки precache и фоновой догрузк
     'data/leveltest/a1.json',
   ]
 
-  it('в precache попадают только оболочка и data/course.json', () => {
+  it('в precache попадают только оболочка, офлайн-заглушка и data/course.json', () => {
+    expect(OFFLINE_STUB_RU).toBe('offline.html')
+    expect(OFFLINE_STUB_EN).toBe('en/offline.html')
     expect(planCacheLists(files).precache).toEqual([
       'apple-touch-icon.png',
       'assets/index-abc123.css',
       'assets/index-abc123.js',
       'assets/onest-latin.woff2',
       'data/course.json',
+      'en/offline.html',
       'favicon.svg',
       'icon-192.png',
       'icon-512.png',
       'icon-maskable-512.png',
       'index.html',
       'manifest.webmanifest',
+      'offline.html',
     ])
+  })
+
+  it('офлайн-заглушка обоих языков лежит в precache, а не в warm', () => {
+    const { precache, warm } = planCacheLists(files)
+    for (const stub of [OFFLINE_STUB_RU, OFFLINE_STUB_EN]) {
+      expect(precache).toContain(stub)
+      expect(warm).not.toContain(stub)
+    }
   })
 
   it('SEO-страницы, seo.css, 404.html, og-image и сам sw.js не кэшируются при установке', () => {
@@ -419,12 +437,58 @@ describe('offlineNavigationAction: фолбэк навигации без сет
     expect(offlineNavigationAction('https://learn.example/sub/index.html', scope, false)).toBe('error')
   })
 
-  it('вложенные адреса (SEO-страницы, неизвестные пути) получают редирект на корень', () => {
-    expect(offlineNavigationAction('https://learn.example/sub/grammar/ablative/', scope, true)).toBe('redirect')
-    expect(offlineNavigationAction('https://learn.example/sub/grammar/ablative/', scope, false)).toBe('redirect')
-    expect(offlineNavigationAction('https://learn.example/sub/unknown/deep/path/', scope, true)).toBe('redirect')
-    expect(offlineNavigationAction('https://learn.example/sub/en/grammar/intro/', scope, true)).toBe('redirect')
-    expect(offlineNavigationAction('https://learn.example/sub/dative.html', scope, true)).toBe('redirect')
+  it('непосещённая статическая страница получает офлайн-заглушку на языке адреса, а не редирект', () => {
+    expect(offlineNavigationAction('https://learn.example/sub/grammar/ablative/', scope, true)).toBe('stub-ru')
+    expect(offlineNavigationAction('https://learn.example/sub/grammar/ablative/', scope, false)).toBe('stub-ru')
+    expect(offlineNavigationAction('https://learn.example/sub/topics/greetings/', scope, true)).toBe('stub-ru')
+    expect(offlineNavigationAction('https://learn.example/sub/unknown/deep/path/', scope, true)).toBe('stub-ru')
+    expect(offlineNavigationAction('https://learn.example/sub/dative.html', scope, true)).toBe('stub-ru')
+    expect(offlineNavigationAction('https://learn.example/sub/en/grammar/intro/', scope, true)).toBe('stub-en')
+    expect(offlineNavigationAction('https://learn.example/sub/en/grammar/intro/', scope, false)).toBe('stub-en')
+    expect(offlineNavigationAction('https://learn.example/sub/en/words/greetings/salem/', scope, true)).toBe('stub-en')
+    expect(offlineNavigationAction('https://learn.example/sub/en/', scope, true)).toBe('stub-en')
+  })
+})
+
+describe('offlineStubLang: язык заглушки по адресу', () => {
+  const scope = 'https://learn.example/sub/'
+  const rootScope = 'https://learn.example/'
+
+  it('/en/… внутри области действия — английский', () => {
+    expect(offlineStubLang('https://learn.example/sub/en/grammar/intro/', scope)).toBe('en')
+    expect(offlineStubLang('https://learn.example/sub/en/', scope)).toBe('en')
+    expect(offlineStubLang('https://learn.example/sub/en', scope)).toBe('en')
+    expect(offlineStubLang('https://learn.example/en/grammar/intro/', rootScope)).toBe('en')
+  })
+
+  it('остальные адреса — русский, включая похожие на /en/ префиксы', () => {
+    expect(offlineStubLang('https://learn.example/sub/grammar/ablative/', scope)).toBe('ru')
+    expect(offlineStubLang('https://learn.example/sub/topics/greetings/', scope)).toBe('ru')
+    expect(offlineStubLang('https://learn.example/sub/enigma/', scope)).toBe('ru')
+    expect(offlineStubLang('https://learn.example/sub/english/words/', scope)).toBe('ru')
+    expect(offlineStubLang('https://learn.example/sub/', scope)).toBe('ru')
+    expect(offlineStubLang('https://other.example/sub/en/grammar/intro/', scope)).toBe('ru')
+    expect(offlineStubLang('не адрес', scope)).toBe('ru')
+  })
+})
+
+describe('isOfflineStubUrl: адрес самого файла заглушки', () => {
+  const scope = 'https://learn.example/sub/'
+
+  it('узнаёт offline.html и en/offline.html в области действия', () => {
+    expect(isOfflineStubUrl('https://learn.example/sub/offline.html', scope)).toBe(true)
+    expect(isOfflineStubUrl('https://learn.example/sub/en/offline.html', scope)).toBe(true)
+    expect(isOfflineStubUrl('https://learn.example/sub/offline.html?v=1', scope)).toBe(true)
+  })
+
+  it('не путает с SEO-страницами, 404.html и чужими адресами', () => {
+    expect(isOfflineStubUrl('https://learn.example/sub/grammar/offline.html', scope)).toBe(false)
+    expect(isOfflineStubUrl('https://learn.example/sub/en/', scope)).toBe(false)
+    expect(isOfflineStubUrl('https://learn.example/sub/404.html', scope)).toBe(false)
+    expect(isOfflineStubUrl('https://learn.example/sub/', scope)).toBe(false)
+    expect(isOfflineStubUrl('https://other.example/sub/offline.html', scope)).toBe(false)
+    expect(isOfflineStubUrl('https://learn.example/offline.html', scope)).toBe(false)
+    expect(isOfflineStubUrl('не адрес', scope)).toBe(false)
   })
 })
 
