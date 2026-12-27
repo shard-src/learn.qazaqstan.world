@@ -51,7 +51,7 @@ export function CoursePage() {
   const draftValid =
     draft !== null &&
     (draft.spec.kind === 'lesson'
-      ? draftCat !== undefined && draft.spec.lessonIndex >= 0
+      ? draftCat !== undefined && draft.spec.lessonIndex >= 0 && draft.spec.lessonIndex < course.lessonsPerCategory
       : draft.spec.catId === 'all' || draftCat !== undefined)
   let continueTo: string | null = null
   let continueLabel = ''

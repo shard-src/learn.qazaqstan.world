@@ -281,6 +281,8 @@ export function GamePlayPage() {
             <span
               className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
               title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+              role="img"
+              aria-label={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
             >
               <Flame className="size-4 text-gold" aria-hidden="true" />
               <span className="num font-medium">{streak}</span>

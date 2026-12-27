@@ -25,7 +25,17 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DRAFT_VERSION, clearDraft, readDraft, sameSpec, saveDraft, type DraftSpec, type SessionDraft } from '@/lib/draft'
+import {
+  DRAFT_VERSION,
+  clearDraft,
+  draftAfterAnswer,
+  mayReplaceDraft,
+  readDraft,
+  sameSpec,
+  saveDraft,
+  type DraftSpec,
+  type SessionDraft,
+} from '@/lib/draft'
 import { follow, useLoop } from '@/lib/living-ui'
 import { completeLesson, currentStreak, gradeNoWord, gradeWord, todayCount } from '@/lib/store'
 import {
@@ -207,10 +217,16 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     const now = Date.now()
     // Время закрытой вкладки в длительность занятия не входит.
     const elapsed = Math.max(0, saved.savedAt - saved.startedAt)
+    // Последнее задание уже отвечено до перезагрузки: показываем итог, не открывая его заново.
+    const finished = saved.index >= saved.tasks.length
+    const pct = finished ? Math.round((saved.ok / saved.tasks.length) * 100) : 0
+    if (finished && spec.kind === 'lesson' && !saved.retry) {
+      update((s) => completeLesson(s, spec.catId, spec.lessonIndex, pct))
+    }
     setSession({
       title: latest.current.title,
       tasks: saved.tasks,
-      index: saved.index,
+      index: finished ? saved.tasks.length - 1 : saved.index,
       ok: saved.ok,
       bad: saved.bad,
       mistakes,
@@ -220,27 +236,33 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       xp0: saved.xp0,
       retry: saved.retry,
       intro: false,
-      finished: false,
-      pct: 0,
+      finished,
+      pct,
     })
     setDraft(null)
-  }, [data, spec])
+  }, [data, spec, update])
 
-  // Начать заново: старый черновик удаляется, занятие идёт с первого задания.
+  // Начать заново: черновик этого занятия удаляется, занятие идёт с первого задания.
+  // Чужой черновик не трогаем: он сохранится до первого ответа в новом занятии.
   const restart = useCallback(() => {
-    clearDraft()
+    if (!spec) return
+    const saved = readDraft()
+    if (!saved || sameSpec(saved.spec, toDraftSpec(spec))) clearDraft()
     setDraft(null)
     setSession((s) => (s ? { ...s, intro: false } : s))
-  }, [])
+  }, [spec])
 
   // Черновик пишется между заданиями: пока текущее задание отвечено, не перезаписываем его.
   useEffect(() => {
     if (!spec || !session) return
     if (session.finished) {
-      clearDraft()
+      const stored = readDraft()
+      if (!stored || sameSpec(stored.spec, toDraftSpec(spec))) clearDraft()
       return
     }
     if (session.intro || session.answered || draft || session.tasks.length === 0) return
+    const currentSpec = toDraftSpec(spec)
+    if (!mayReplaceDraft(readDraft(), currentSpec, session.ok + session.bad)) return
     const keys = new Set(session.tasks.map((task) => task.key))
     const results: Record<string, boolean> = {}
     for (const [key, value] of Object.entries(session.results)) {
@@ -248,7 +270,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     }
     saveDraft({
       v: DRAFT_VERSION,
-      spec: toDraftSpec(spec),
+      spec: currentSpec,
       savedAt: Date.now(),
       tasks: session.tasks,
       index: session.index,
@@ -263,7 +285,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   }, [spec, session, draft])
 
   const exit = useCallback(() => navigate(kind === 'lesson' ? '/' : '/practice'), [kind])
-  const needsExitConfirm = !!session && !session.finished
+  const needsExitConfirm = !!session && !session.finished && !session.intro
   const requestExit = useCallback(() => {
     if (needsExitConfirm) {
       const active = document.activeElement
@@ -275,16 +297,38 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   }, [needsExitConfirm, exit])
 
   const record = (ok: boolean) => {
-    if (!session) return
+    if (!session || !spec) return
     const task = session.tasks[session.index]
+    const nextMistakes = ok || !task ? session.mistakes : [...session.mistakes, task]
+    const nextResults = task ? { ...session.results, [task.key]: ok } : session.results
     setSession({
       ...session,
       ok: session.ok + (ok ? 1 : 0),
       bad: session.bad + (ok ? 0 : 1),
-      mistakes: ok || !task ? session.mistakes : [...session.mistakes, task],
-      results: task ? { ...session.results, [task.key]: ok } : session.results,
+      mistakes: nextMistakes,
+      results: nextResults,
       answered: true,
     })
+    if (!task) return
+    // Сразу сохраняем черновик уже со следующим заданием: перезагрузка до «Дальше»
+    // не должна открыть оплаченное задание заново и начислить XP и статистику ещё раз.
+    saveDraft(
+      draftAfterAnswer({
+        spec: toDraftSpec(spec),
+        tasks: session.tasks,
+        index: session.index,
+        ok: session.ok,
+        bad: session.bad,
+        mistakes: session.mistakes.map((item) => item.key),
+        results: session.results,
+        taskKey: task.key,
+        good: ok,
+        startedAt: session.startedAt,
+        xp0: session.xp0,
+        retry: session.retry,
+        savedAt: Date.now(),
+      }),
+    )
   }
 
   const next = () => {
@@ -507,6 +551,8 @@ function SessionHeader({
         <span
           className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
           title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
+          role="img"
+          aria-label={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
         >
           <Flame className="size-4 text-gold" aria-hidden="true" />
           <span className="num font-medium">{streak}</span>
@@ -1504,7 +1550,7 @@ function Summary({
   const { state } = useStore()
   const [now] = useState(() => Date.now())
   const total = session.tasks.length
-  const xp = state.xp - session.xp0
+  const xp = Math.max(0, state.xp - session.xp0)
   const today = todayCount(state)
   const goal = state.goal
   const streak = currentStreak(state)

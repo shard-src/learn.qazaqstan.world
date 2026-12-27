@@ -4,6 +4,8 @@ import {
   DRAFT_TTL,
   DRAFT_VERSION,
   clearDraft,
+  draftAfterAnswer,
+  mayReplaceDraft,
   normalizeDraft,
   readDraft,
   sameSpec,
@@ -180,6 +182,102 @@ describe('чтение и запись', () => {
   })
 })
 
+describe('черновик после ответа и чужое занятие', () => {
+  it('после ответа сдвигает позицию на следующее задание и сохраняет счётчики', () => {
+    const base = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true } })
+    const after = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 2,
+      ok: 2,
+      bad: 0,
+      mistakes: [],
+      results: base.results,
+      taskKey: 'type-3',
+      good: true,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: false,
+      savedAt: T0 + 1000,
+    })
+    expect(after.index).toBe(3)
+    expect(after.ok).toBe(3)
+    expect(after.bad).toBe(0)
+    expect(after.results['type-3']).toBe(true)
+    expect(after.mistakes).toEqual([])
+
+    const storage = memoryStorage()
+    saveDraft(after, storage)
+    const loaded = readDraft(T0 + 2000, storage)
+    // Перезагрузка до «Дальше» открывает уже следующее задание, а не оплаченное заново.
+    expect(loaded?.index).toBe(3)
+    expect(loaded?.ok).toBe(3)
+    expect(loaded?.results['type-3']).toBe(true)
+  })
+
+  it('неверный ответ учитывает ошибку и ключ задания для повтора', () => {
+    const base = makeDraft({ index: 2, ok: 2, bad: 0, results: { 'card-1': true, 'choice-2': true } })
+    const after = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 2,
+      ok: 2,
+      bad: 0,
+      mistakes: [],
+      results: base.results,
+      taskKey: 'type-3',
+      good: false,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: false,
+      savedAt: T0 + 1000,
+    })
+    expect(after.index).toBe(3)
+    expect(after.ok).toBe(2)
+    expect(after.bad).toBe(1)
+    expect(after.results['type-3']).toBe(false)
+    expect(after.mistakes).toEqual(['type-3'])
+    expect(normalizeDraft(after, T0 + 2000)).toEqual(after)
+  })
+
+  it('после последнего ответа индекс равен числу заданий и такой черновик читается', () => {
+    const base = makeDraft({ index: 9, ok: 8, bad: 1, mistakes: ['card-1'], results: { 'card-1': false } })
+    const after = draftAfterAnswer({
+      spec: SPEC,
+      tasks: base.tasks,
+      index: 9,
+      ok: 8,
+      bad: 1,
+      mistakes: ['card-1'],
+      results: base.results,
+      taskKey: 'match-10',
+      good: true,
+      startedAt: base.startedAt,
+      xp0: base.xp0,
+      retry: false,
+      savedAt: T0 + 1000,
+    })
+    expect(after.index).toBe(base.tasks.length)
+    expect(after.ok).toBe(9)
+    expect(normalizeDraft(after, T0 + 2000)).toEqual(after)
+    // Неполные счётчики при index = tasks.length — повреждённый черновик.
+    expect(normalizeDraft({ ...after, ok: 5, bad: 0 }, T0 + 2000)).toBeNull()
+  })
+
+  it('чужой черновик не затирается до первого ответа', () => {
+    const storage = memoryStorage()
+    const lessonDraft = makeDraft({ index: 1, ok: 1, bad: 0, results: { 'card-1': true } })
+    saveDraft(lessonDraft, storage)
+    const practice: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'mix' }
+    const stored = readDraft(T0 + 1000, storage)
+    expect(mayReplaceDraft(stored, practice, 0)).toBe(false)
+    expect(readDraft(T0 + 1000, storage)).toEqual(lessonDraft)
+    expect(mayReplaceDraft(stored, practice, 1)).toBe(true)
+    expect(mayReplaceDraft(stored, SPEC, 0)).toBe(true)
+    expect(mayReplaceDraft(null, practice, 0)).toBe(true)
+  })
+})
+
 describe('срок жизни', () => {
   it('черновик помоложе 7 дней читается', () => {
     const storage = memoryStorage({ [DRAFT_KEY]: JSON.stringify(makeDraft()) })
@@ -236,6 +334,7 @@ describe('битые данные', () => {
       { ...base, spec: { kind: 'lesson', catId: 'greetings', lessonIndex: -1, mode: null } },
       { ...base, spec: { kind: 'practice', catId: 'all', lessonIndex: 0, mode: 'mix' } },
       { ...base, spec: { kind: 'practice', catId: 'all', lessonIndex: -1, mode: '' } },
+      { ...base, spec: { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'unknown' } },
       { ...base, spec: { kind: 'practice', catId: 'all', lessonIndex: -1, mode: null } },
       { ...base, savedAt: 'вчера' },
       { ...base, savedAt: 0 },
@@ -270,6 +369,10 @@ describe('битые данные', () => {
       withTask(4, { bank: [] }),
       withTask(4, { item: { blocks: [] } }),
       withTask(5, { item: { options: { kk: ['а'] }, correct: 1, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { kk: 'а' }, correct: 0, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { kk: 'а', ru: ['а'], en: ['a'] }, correct: 0, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { ru: ['а', 'б'], en: ['a'] }, correct: 1, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
+      withTask(5, { item: { options: { ru: ['а', 'б'], en: ['a'] }, correct: 0, ru: { q: 'q', why: 'w' }, en: { q: 'q', why: 'w' } } }),
       withTask(5, { item: { options: { ru: ['а'], en: ['a'] }, correct: 0, ru: { q: 'q' }, en: { q: 'q', why: 'w' } } }),
       withTask(6, { form: null }),
       withTask(7, { options: [{ ...word(), en: { w: 'x' } }] }),
@@ -283,6 +386,24 @@ describe('битые данные', () => {
   it('валидный черновик нормализуется с сохранёнными полями', () => {
     const draft = makeDraft({ mistakes: ['choice-2'], results: { 'card-1': true, 'choice-2': false } })
     expect(normalizeDraft(JSON.parse(JSON.stringify(draft)), T0 + 10)).toEqual(draft)
+  })
+
+  it('принимает quiz с вариантами ru и en одинаковой длины', () => {
+    const draft = makeDraft()
+    const tasks = draft.tasks.map((task, i) =>
+      i === 5
+        ? {
+            ...task,
+            item: {
+              options: { ru: ['а', 'б'], en: ['a', 'b'] },
+              correct: 1,
+              ru: { q: 'q', why: 'w' },
+              en: { q: 'q', why: 'w' },
+            },
+          }
+        : task,
+    )
+    expect(normalizeDraft({ ...draft, tasks }, T0 + 1000)).not.toBeNull()
   })
 
   it('ошибки хранилища не роняют приложение', () => {

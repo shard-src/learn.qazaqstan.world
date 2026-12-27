@@ -1,7 +1,7 @@
 // Черновик текущего занятия: отдельный ключ хранилища, версия схемы и срок жизни.
 // Чистые функции без DOM: хранилище и текущее время передаются параметрами.
 
-import { STAGES, type Task } from './tasks'
+import { STAGES, type PracticeMode, type Task } from './tasks'
 import type { MorphItem, QuizItem, Word } from './types'
 
 /** Отдельный ключ: сохранение прогресса kazakh-trainer-v1 не затрагивается. */
@@ -12,6 +12,8 @@ export const DRAFT_VERSION = 1
 export const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000
 /** Разумный предел числа заданий в черновике. */
 const MAX_TASKS = 300
+/** Режимы тренировки: те же значения, что PracticeMode в tasks.ts. */
+const PRACTICE_MODES: readonly PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix']
 
 export type DraftKind = 'lesson' | 'practice'
 
@@ -30,7 +32,7 @@ export interface SessionDraft {
   spec: DraftSpec
   savedAt: number
   tasks: Task[]
-  /** Номер текущего задания: черновик пишется только на неотвеченном задании. */
+  /** Номер следующего неотвеченного задания; tasks.length — все задания уже отвечены. */
   index: number
   ok: number
   bad: number
@@ -69,6 +71,14 @@ function integer(value: unknown, min = 0): number | null {
 /** Одно и то же ли это занятие. */
 export function sameSpec(a: DraftSpec, b: DraftSpec): boolean {
   return a.kind === b.kind && a.catId === b.catId && a.lessonIndex === b.lessonIndex && a.mode === b.mode
+}
+
+/**
+ * Можно ли заменить сохранённый черновик.
+ * Черновик другого занятия не затираем, пока в новом занятии не дан первый ответ.
+ */
+export function mayReplaceDraft(stored: SessionDraft | null, spec: DraftSpec, answered: number): boolean {
+  return stored === null || sameSpec(stored.spec, spec) || answered > 0
 }
 
 function isLangText(value: unknown): boolean {
@@ -116,17 +126,18 @@ function isQuizItem(value: unknown): value is QuizItem {
   if (!isDict(value)) return false
   if (!isDict(value.options)) return false
   const options = value.options
-  let maxLen: number
-  if (Array.isArray(options.kk)) {
-    if (!isStringList(options.kk, 1)) return false
-    maxLen = options.kk.length
+  let optionCount: number
+  if ('kk' in options) {
+    if (!Array.isArray(options.kk) || !isStringList(options.kk, 1)) return false
+    optionCount = options.kk.length
   } else if (isStringList(options.ru, 1) && isStringList(options.en, 1)) {
-    maxLen = Math.max(options.ru.length, options.en.length)
+    if (options.ru.length !== options.en.length) return false
+    optionCount = options.ru.length
   } else {
     return false
   }
   const correct = integer(value.correct, 0)
-  if (correct === null || correct >= maxLen) return false
+  if (correct === null || correct >= optionCount) return false
   const langOk = (v: unknown): boolean => isDict(v) && isStr(v.q) && isStr(v.why)
   return langOk(value.ru) && langOk(value.en)
 }
@@ -192,7 +203,7 @@ function readSpec(value: unknown): DraftSpec | null {
     return { kind: 'lesson', catId: value.catId, lessonIndex, mode: null }
   }
   if (value.kind === 'practice') {
-    if (lessonIndex !== -1 || !isStr(value.mode) || value.mode === '') return null
+    if (lessonIndex !== -1 || !isStr(value.mode) || !(PRACTICE_MODES as readonly string[]).includes(value.mode)) return null
     return { kind: 'practice', catId: value.catId, lessonIndex: -1, mode: value.mode }
   }
   return null
@@ -227,10 +238,12 @@ export function normalizeDraft(raw: unknown, now: number = Date.now()): SessionD
   const index = integer(raw.index, 0)
   const ok = integer(raw.ok, 0)
   const bad = integer(raw.bad, 0)
-  if (index === null || index >= tasks.length) return null
+  if (index === null || index > tasks.length) return null
   if (ok === null || bad === null) return null
-  // Черновик пишется на неотвеченном задании: отвечено ровно столько, сколько пройдено.
+  // index — номер следующего неотвеченного задания: отвечено не больше, чем пройдено.
   if (ok + bad > index) return null
+  // index === tasks.length значит, что отвечены все задания: счётчики должны совпасть.
+  if (index === tasks.length && ok + bad !== tasks.length) return null
 
   if (!Array.isArray(raw.mistakes) || !raw.mistakes.every((key) => isStr(key) && keys.has(key))) return null
   if (!isDict(raw.results)) return null
@@ -256,6 +269,47 @@ export function normalizeDraft(raw: unknown, now: number = Date.now()): SessionD
     startedAt,
     xp0,
     retry: raw.retry,
+  }
+}
+
+export interface AnsweredDraftInput {
+  spec: DraftSpec
+  tasks: Task[]
+  /** Номер задания, на которое дан ответ. */
+  index: number
+  ok: number
+  bad: number
+  /** Ключи уже ошибочных заданий. */
+  mistakes: string[]
+  results: Record<string, boolean>
+  taskKey: string
+  good: boolean
+  startedAt: number
+  xp0: number
+  retry: boolean
+  savedAt: number
+}
+
+/**
+ * Черновик после ответа: позиция сразу сдвигается на следующее задание
+ * (или на tasks.length после последнего), чтобы перезагрузка до «Дальше»
+ * не открыла уже оплаченное задание заново.
+ */
+export function draftAfterAnswer(input: AnsweredDraftInput): SessionDraft {
+  const hasMistake = input.mistakes.includes(input.taskKey)
+  return {
+    v: DRAFT_VERSION,
+    spec: input.spec,
+    savedAt: input.savedAt,
+    tasks: input.tasks,
+    index: input.index + 1,
+    ok: input.ok + (input.good ? 1 : 0),
+    bad: input.bad + (input.good ? 0 : 1),
+    mistakes: input.good || hasMistake ? input.mistakes : [...input.mistakes, input.taskKey],
+    results: { ...input.results, [input.taskKey]: input.good },
+    startedAt: input.startedAt,
+    xp0: input.xp0,
+    retry: input.retry,
   }
 }
 

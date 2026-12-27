@@ -1,5 +1,5 @@
 import { ArrowRight, Gauge } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate } from '@/app/router'
@@ -49,6 +49,7 @@ export function Onboarding() {
   const { state, update } = useStore()
   const { t, plural } = useI18n()
   const [visible, setVisible] = useState(() => !hasSeen() && !hasProgress(state))
+  const groupRef = useRef<HTMLDivElement>(null)
 
   if (!visible) return null
 
@@ -61,6 +62,22 @@ export function Onboarding() {
     const goal = Math.min(GOAL_MAX, Math.max(GOAL_MIN, Math.round(n)))
     if (goal === state.goal) return
     update((s) => ({ ...s, goal }))
+  }
+
+  const selectedIndex = GOAL_OPTIONS.findIndex((n) => n === state.goal)
+  const tabStop = selectedIndex >= 0 ? selectedIndex : 0
+
+  const onGoalKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const from = selectedIndex >= 0 ? selectedIndex : 0
+    let to = -1
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = (from + 1) % GOAL_OPTIONS.length
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = (from - 1 + GOAL_OPTIONS.length) % GOAL_OPTIONS.length
+    else if (e.key === 'Home') to = 0
+    else if (e.key === 'End') to = GOAL_OPTIONS.length - 1
+    if (to < 0) return
+    e.preventDefault()
+    chooseGoal(GOAL_OPTIONS[to])
+    groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to]?.focus()
   }
 
   const startA1 = () => {
@@ -79,19 +96,25 @@ export function Onboarding() {
   return (
     <section className="clay clay-raised flex flex-col gap-5 p-5 sm:p-8" aria-labelledby="onboarding-title">
       <div className="flex flex-col gap-2">
-        <h1 id="onboarding-title" className="text-title">
+        <h2 id="onboarding-title" className="text-title">
           {t('onboarding.title')}
-        </h1>
+        </h2>
         <p className="max-w-[70ch] text-muted-foreground">{t('onboarding.lead')}</p>
       </div>
 
       <div>
-        <h2 id="onboarding-goal" className="text-heading">
+        <h3 id="onboarding-goal" className="text-heading">
           {t('onboarding.goalTitle')}
-        </h2>
+        </h3>
         <p className="mt-1 text-caption text-muted-foreground">{t('onboarding.goalHint')}</p>
-        <div role="radiogroup" aria-labelledby="onboarding-goal" className="mt-3 flex flex-wrap gap-2">
-          {GOAL_OPTIONS.map((n) => {
+        <div
+          ref={groupRef}
+          role="radiogroup"
+          aria-labelledby="onboarding-goal"
+          className="mt-3 flex flex-wrap gap-2"
+          onKeyDown={onGoalKeyDown}
+        >
+          {GOAL_OPTIONS.map((n, i) => {
             const active = state.goal === n
             return (
               <button
@@ -99,6 +122,7 @@ export function Onboarding() {
                 type="button"
                 role="radio"
                 aria-checked={active}
+                tabIndex={i === tabStop ? 0 : -1}
                 onClick={() => chooseGoal(n)}
                 className={cn(
                   'flex min-h-11 items-center justify-center rounded-md border px-4 text-sm font-medium',
