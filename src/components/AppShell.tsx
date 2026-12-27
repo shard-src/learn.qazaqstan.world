@@ -67,8 +67,9 @@ function LangSwitch() {
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
           className={cn(
-            // Зона нажатия не меньше 44×44 px: переключатель языка стоит у края шапки.
-            'grid min-h-11 min-w-11 place-items-center rounded-sm px-1 text-caption font-medium uppercase',
+            // Высота зоны нажатия — 44 px, а ширина компактнее: «ru»/«en» умещаются в 32 px,
+            // иначе правый кластер шапки не помещается на 360 px.
+            'grid min-h-11 min-w-8 place-items-center rounded-sm px-1 text-caption font-medium uppercase',
             lang === code ? 'bg-secondary text-secondary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -103,9 +104,11 @@ function Stats() {
           {today}/{state.goal}
         </span>
       </Link>
+      {/* Плашка серии показывается с 640 px: на 360 px вместе с зонами нажатия 44 px
+          она переполняла шапку и обрезала кнопку темы. */}
       <Link
         to="/progress"
-        className="hidden h-8 items-center gap-1 rounded-full border bg-card px-1.5 text-caption min-[360px]:flex sm:gap-1.5 sm:px-2 xl:gap-1 xl:px-1.5"
+        className="hidden h-8 items-center gap-1 rounded-full border bg-card px-1.5 text-caption sm:flex sm:gap-1.5 sm:px-2 xl:gap-1 xl:px-1.5"
         title={`${streakText} · ${freezeText}`}
         aria-label={`${streakText} · ${freezeText}`}
       >

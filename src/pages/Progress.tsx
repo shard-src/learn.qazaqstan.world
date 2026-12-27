@@ -7,7 +7,7 @@ import {
   Snowflake,
   type LucideIcon,
 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
@@ -42,7 +42,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { GAMES, gameRecord } from '@/lib/games'
 import { LEVEL_IDS } from '@/lib/levels'
-import { TEST_PASS, accuracy, currentStreak, freezeDaysLeft, nextLesson, todayCount } from '@/lib/store'
+import { TEST_PASS, accuracy, currentStreak, freezeDaysLeft, nextLesson, todayCount, todayKey } from '@/lib/store'
 import type { Course, Lang } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -101,7 +101,26 @@ export function ProgressPage() {
 
   // Время пересчёта фиксируем на момент изменения прогресса или языка: аналитика
   // не пересчитывается на каждый рендер, а обновляется вместе с данными.
-  const now = useMemo(() => Date.now(), [state, lang])
+  // dayKey обновляется в полночь и по возвращении на вкладку: иначе открытая всю ночь
+  // страница держала бы «сегодня», серию и календарь на вчерашней дате.
+  const [dayKey, setDayKey] = useState(() => todayKey())
+  const now = useMemo(() => Date.now(), [state, lang, dayKey])
+
+  useEffect(() => {
+    const refresh = () => setDayKey(todayKey())
+    const d = new Date()
+    // Таймер — на секунду позже полуночи, чтобы дата уже сменилась.
+    const nextMidnight = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 1).getTime()
+    const timer = window.setTimeout(refresh, Math.max(1000, nextMidnight - Date.now()))
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [dayKey])
 
   // Тяжёлые расчёты по прогрессу: пересчитываются только при смене состояния, курса или языка.
   const summary = useMemo(() => {

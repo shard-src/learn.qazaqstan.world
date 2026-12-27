@@ -1,6 +1,8 @@
 // Напоминания о занятиях: настройки в отдельном ключе localStorage и чистый расчёт
 // ближайшего срабатывания. Без DOM: уведомления и таймеры живут в оболочке приложения.
 
+import { todayKey } from './store'
+
 /** Ключ настроек напоминаний в localStorage: отдельно от прогресса (kazakh-trainer-v1). */
 export const REMINDERS_KEY = 'kazakh-trainer-reminders-v1'
 
@@ -55,17 +57,35 @@ export function isReminderTime(value: unknown): value is string {
   return parseReminderTime(value) !== null
 }
 
-/** Тихие часы (22:00–08:00): в это время напоминание не показываем. */
+/** Час местного времени попадает в тихое окно 22:00–08:00. */
+function isQuietHour(hours: number): boolean {
+  return hours >= QUIET_FROM_HOUR || hours < QUIET_TO_HOUR
+}
+
+/** Тихие часы (22:00–08:00): время напоминания ЧЧ:ММ в этом окне не назначаем. */
 export function isQuietTime(time: string): boolean {
   const parsed = parseReminderTime(time)
   if (!parsed) return false
-  return parsed.hours >= QUIET_FROM_HOUR || parsed.hours < QUIET_TO_HOUR
+  return isQuietHour(parsed.hours)
 }
 
-/** Локальная дата в виде YYYY-MM-DD: напоминания живут по часам пользователя, не по UTC. */
-export function localDayKey(ms: number): string {
-  const d = new Date(ms)
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+/**
+ * Тихие часы (22:00–08:00) в момент времени ms по местным часам. Нужны не только при
+ * назначении, но и в момент срабатывания: таймер мог «проснуться» позже (сон ноутбука,
+ * троттлинг фоновой вкладки) — тогда уведомление показывать нельзя.
+ */
+export function quietAt(ms: number): boolean {
+  return isQuietHour(new Date(ms).getHours())
+}
+
+/**
+ * Можно ли показать уведомление в момент firedAt, если оно было назначено на plannedAt:
+ * не в тихие часы и не в другие местные сутки. Таймер, сработавший на следующий день
+ * (утром после пробуждения), не показывает «вчерашнее» напоминание, а переназначается.
+ */
+export function canNotifyAt(plannedAt: number, firedAt: number): boolean {
+  if (quietAt(firedAt)) return false
+  return todayKey(firedAt) === todayKey(plannedAt)
 }
 
 /**
@@ -189,7 +209,7 @@ export function nextReminderAt(
     const at = day.getTime()
     if (at <= now) continue
     if (!dayAllowed(days, day.getDay())) continue
-    const key = localDayKey(at)
+    const key = todayKey(at)
     if (last === key) continue
     if (opts.goalMet?.(key)) continue
     return at

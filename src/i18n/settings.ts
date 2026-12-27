@@ -88,6 +88,10 @@ export const settings = {
     en: 'Your current progress will be replaced with the backup data — download it as a file first if you still need it. The restore cannot be undone.',
   },
   'settings.backup.savedAt': { ru: 'Копия от {date}', en: 'Backup from {date}' },
+  'settings.backup.note': {
+    ru: 'Перед восстановлением текущий прогресс сохраняется запасной копией, но хранится только состояние перед последним восстановлением. Если текущий прогресс может понадобиться, скачайте его файлом.',
+    en: 'Before restoring, the current progress is saved as a spare copy, but only the state before the latest restore is kept. If you may need the current progress, download it as a file.',
+  },
   'settings.backup.downloadCurrent': { ru: 'Скачать текущий прогресс', en: 'Download current progress' },
   'settings.backup.cancel': { ru: 'Отмена', en: 'Cancel' },
   'settings.backup.confirm': { ru: 'Восстановить', en: 'Restore' },

@@ -2,18 +2,20 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_REMINDERS,
   REMINDERS_KEY,
+  canNotifyAt,
   dayAllowed,
   isQuietTime,
-  localDayKey,
   markNotified,
   nextReminderAt,
   normalizeReminders,
   parseReminderTime,
+  quietAt,
   readLastNotified,
   readReminders,
   writeReminders,
   type ReminderSettings,
 } from './reminders'
+import { todayKey } from './store'
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const map = new Map(Object.entries(initial))
@@ -166,22 +168,54 @@ describe('следующее срабатывание напоминания', (
   })
 
   it('не больше одного уведомления в день: показанный сегодня день пропускаем', () => {
-    expect(nextReminderAt(settings(), at(3, 2, 10), { lastNotified: localDayKey(at(3, 2, 10)) })).toBe(at(3, 3, 19))
+    expect(nextReminderAt(settings(), at(3, 2, 10), { lastNotified: todayKey(at(3, 2, 10)) })).toBe(at(3, 3, 19))
     // вчерашняя отметка не мешает сегодняшнему
-    expect(nextReminderAt(settings(), at(3, 2, 10), { lastNotified: localDayKey(at(3, 1, 10)) })).toBe(at(3, 2, 19))
+    expect(nextReminderAt(settings(), at(3, 2, 10), { lastNotified: todayKey(at(3, 1, 10)) })).toBe(at(3, 2, 19))
     // будни: отметка в пятницу переносит на понедельник
     expect(nextReminderAt(settings({ days: 'weekdays' }), at(3, 6, 10), { lastNotified: '2026-03-06' })).toBe(at(3, 9, 19))
   })
 
   it('выполненная дневная цель пропускает сегодняшнее напоминание', () => {
     const now = at(3, 2, 10)
-    const today = localDayKey(now)
+    const today = todayKey(now)
     expect(nextReminderAt(settings(), now, { goalMet: (key) => key === today })).toBe(at(3, 3, 19))
     expect(nextReminderAt(settings(), now, { goalMet: () => false })).toBe(at(3, 2, 19))
     // цель выполнена на все дни — напоминаний нет
     expect(nextReminderAt(settings(), now, { goalMet: () => true })).toBeNull()
     // будни и цель выполнена в понедельник — перенос на вторник
     expect(nextReminderAt(settings({ days: 'weekdays' }), now, { goalMet: (key) => key === today })).toBe(at(3, 3, 19))
+  })
+
+  it('тихие часы при срабатывании: quietAt — с 22:00 до 08:00', () => {
+    expect(quietAt(at(3, 2, 22, 0))).toBe(true)
+    expect(quietAt(at(3, 2, 23, 59))).toBe(true)
+    expect(quietAt(at(3, 2, 0, 0))).toBe(true)
+    expect(quietAt(at(3, 2, 7, 59))).toBe(true)
+    expect(quietAt(at(3, 2, 8, 0))).toBe(false)
+    expect(quietAt(at(3, 2, 19, 0))).toBe(false)
+    expect(quietAt(at(3, 2, 21, 59))).toBe(false)
+  })
+
+  it('плановое 19:00, фактическое 02:30 следующего дня → не показываем, напоминание переносится на 19:00 этих суток', () => {
+    const planned = at(3, 2, 19)
+    const fired = at(3, 3, 2, 30)
+    expect(quietAt(fired)).toBe(true)
+    expect(canNotifyAt(planned, fired)).toBe(false)
+    // день не «съеден»: отметки нет, вечернее напоминание этих суток остаётся
+    expect(nextReminderAt(settings(), fired, { lastNotified: null })).toBe(at(3, 3, 19))
+  })
+
+  it('таймер, сработавший в те же местные сутки (в том числе с опозданием), показывается', () => {
+    expect(canNotifyAt(at(3, 2, 19), at(3, 2, 19))).toBe(true)
+    expect(canNotifyAt(at(3, 2, 19), at(3, 2, 19, 5))).toBe(true)
+    expect(canNotifyAt(at(3, 2, 19), at(3, 2, 21, 59))).toBe(true)
+  })
+
+  it('таймер, «проснувшийся» на следующий день днём, вчерашнее напоминание не показывает', () => {
+    expect(canNotifyAt(at(3, 2, 19), at(3, 3, 9))).toBe(false)
+    expect(canNotifyAt(at(3, 2, 19), at(3, 3, 19))).toBe(false)
+    // следующее напоминание — вечером после пробуждения, а не сразу
+    expect(nextReminderAt(settings(), at(3, 3, 9), { lastNotified: null })).toBe(at(3, 3, 19))
   })
 
   it('день недели разрешается по режиму', () => {

@@ -141,6 +141,21 @@ export function SettingsPage() {
     }
   }, [supported])
 
+  // Строка «Следующее напоминание» считается при рендере, поэтому перерисовываем страницу,
+  // когда оболочка показала уведомление (событие) или вкладка вернулась на экран.
+  const [, bumpHints] = useState(0)
+  useEffect(() => {
+    const refresh = () => bumpHints((n) => n + 1)
+    window.addEventListener(REMINDERS_CHANGED_EVENT, refresh)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener(REMINDERS_CHANGED_EVENT, refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+
   function refreshBackup() {
     setBackup(readBackupInfo())
   }
@@ -616,6 +631,7 @@ export function SettingsPage() {
               <p className="text-caption text-muted-foreground">{t('settings.backup.none')}</p>
             ) : null}
           </div>
+          <p className="text-caption text-muted-foreground">{t('settings.backup.note')}</p>
           <div aria-live="polite" role="status">
             <NoticeLine notice={backupNotice} />
           </div>
