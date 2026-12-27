@@ -94,7 +94,7 @@ export function Donut({ slices, centerValue, centerLabel, className }: DonutProp
         {slices.map((slice) => (
           <li key={slice.key} className="flex items-center gap-2.5 text-caption">
             <span className={cn('size-2.5 shrink-0 rounded-sm', slice.tone)} aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">{slice.label}</span>
+            <span className="min-w-0 flex-1 break-words text-muted-foreground">{slice.label}</span>
             <span className="num shrink-0 font-medium">{slice.value}</span>
             <span className="num w-11 shrink-0 text-right text-muted-foreground">{share(slice.value, total)}</span>
           </li>
@@ -169,7 +169,7 @@ export function Columns({ items, label, className }: ColumnsProps) {
           <li key={it.key}>{it.title}</li>
         ))}
       </ul>
-      <div className="flex h-40 items-end gap-1.5 border-b sm:gap-2" aria-hidden="true">
+      <div className="flex h-40 items-end gap-1 border-b sm:gap-2" aria-hidden="true">
         {items.map((it, i) => (
           <div key={it.key} className="relative h-full min-w-0 flex-1" title={it.title}>
             <i
@@ -190,7 +190,7 @@ export function Columns({ items, label, className }: ColumnsProps) {
           </div>
         ))}
       </div>
-      <div className="mt-1.5 flex gap-1.5 sm:gap-2" aria-hidden="true">
+      <div className="mt-1.5 flex gap-1 sm:gap-2" aria-hidden="true">
         {items.map((it) => (
           <span key={it.key} className="min-w-0 flex-1 text-center leading-tight">
             <span className="num block text-caption font-medium">{it.n}</span>
@@ -227,7 +227,7 @@ export function AccuracyList({ items, label, className }: AccuracyListProps) {
       {items.map((item) => (
         <li key={item.key} title={item.title}>
           <div className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate text-caption">{item.label}</span>
+            <span className="min-w-0 break-words text-caption">{item.label}</span>
             <span className="num shrink-0 text-caption">
               <span className="font-medium">{item.value}%</span>
               <span className="text-muted-foreground"> · {item.hint}</span>

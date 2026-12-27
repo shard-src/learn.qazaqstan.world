@@ -40,6 +40,7 @@ import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { GAMES, gameRecord } from '@/lib/games'
 import { LEVEL_IDS } from '@/lib/levels'
 import { TEST_PASS, accuracy, currentStreak, freezeDaysLeft, nextLesson, todayCount, todayKey } from '@/lib/store'
@@ -59,6 +60,17 @@ function dateFromKey(key: string): Date {
   const [year, month, day] = key.split('-').map(Number)
   return new Date(year, month - 1, day, 12)
 }
+
+/** Секции страницы для навигации в первом экране: id заголовка и ключ подписи. */
+const SECTION_LINKS: readonly { id: string; labelKey: string }[] = [
+  { id: 'progress-summary-title', labelKey: 'progress.summary.title' },
+  { id: 'progress-next-title', labelKey: 'progress.next.title' },
+  { id: 'progress-activity-title', labelKey: 'progress.activity.title' },
+  { id: 'progress-words-title', labelKey: 'progress.words.title' },
+  { id: 'progress-lessons-title', labelKey: 'progress.sections.lessons' },
+  { id: 'progress-results-title', labelKey: 'progress.results.title' },
+  { id: 'progress-settings-title', labelKey: 'progress.settings.title' },
+]
 
 interface NextStepProps {
   icon: LucideIcon
@@ -280,7 +292,12 @@ export function ProgressPage() {
   // Переводы слов с ошибками: подгружаем только темы, в которых такие слова есть.
   const weakCats = useMemo(() => Array.from(new Set(weakBase.map((item) => item.catId))).sort(), [weakBase])
   const weakKey = weakCats.join(',')
-  const { data: weakData } = useAsync((signal) => dataClient.words(weakCats, signal), [weakKey])
+  const {
+    data: weakData,
+    loading: weakLoading,
+    error: weakError,
+    retry: weakRetry,
+  } = useAsync((signal) => dataClient.words(weakCats, signal), [weakKey])
   const weakById = useMemo(() => new Map((weakData ?? []).map((item) => [item.id, item])), [weakData])
   // Слабые слова с исходным написанием kk: отдаём weakWords те же категории курса,
   // но со словарём уже загруженных тем. Пока словарь не пришёл, категории без слов — фолбэк по id.
@@ -293,6 +310,15 @@ export function ProgressPage() {
     return { ...course, categories }
   }, [course, weakData])
   const weak = useMemo(() => weakWords(state, weakCourse), [state, weakCourse])
+  const weakHasItems = weakBase.length > 0
+
+  const jumpToSection = (id: string) => {
+    const heading = document.getElementById(id)
+    const target = heading?.closest('section') ?? heading
+    if (!target) return
+    const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+  }
 
   const reviewText =
     words.due > 0
@@ -311,21 +337,39 @@ export function ProgressPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-title">{t('nav.progress')}</h1>
-          <p className="mt-1 text-muted-foreground">{t('progress.lead')}</p>
-        </div>
-        <Button asChild variant="outline">
-          <Link to="/settings">
-            <Settings className="size-4" aria-hidden="true" />
-            {t('progress.settings.open')}
-          </Link>
-        </Button>
-      </header>
+      <div className="flex flex-col gap-3">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-title">{t('nav.progress')}</h1>
+            <p className="mt-1 text-muted-foreground">{t('progress.lead')}</p>
+          </div>
+          <Button asChild variant="outline" className="border-input">
+            <Link to="/settings">
+              <Settings className="size-4" aria-hidden="true" />
+              {t('progress.settings.open')}
+            </Link>
+          </Button>
+        </header>
+        {/* Навигация по разделам длинной страницы: якоря-кнопки без смены маршрута. */}
+        <nav aria-label={t('progress.sections.label')} className="flex flex-wrap gap-2">
+          {SECTION_LINKS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => jumpToSection(item.id)}
+              className="min-h-touch shrink-0 rounded-full border border-input bg-card px-3 text-label text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            >
+              {t(item.labelKey)}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {/* 1. Сводка: кольцо изученных слов и плитки. */}
-      <section aria-labelledby="progress-summary-title" className="clay clay-raised grid gap-6 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8">
+      <section
+        aria-labelledby="progress-summary-title"
+        className="clay clay-raised grid scroll-mt-20 gap-6 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8"
+      >
         <h2 id="progress-summary-title" className="sr-only">
           {t('progress.summary.title')}
         </h2>
@@ -343,8 +387,8 @@ export function ProgressPage() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatTile value={`${accuracy(state)}%`} label={t('progress.accuracy')} />
           {/* Плитка серии: рядом статус заморозки (доступна или когда снова будет). */}
-          <div className="clay flex flex-col gap-1 px-2.5 py-3 sm:px-4">
-            <span className="num flex items-center gap-2 whitespace-nowrap text-lg sm:text-title">{streak}</span>
+          <div className="clay flex h-full min-w-0 flex-col gap-1 px-2.5 py-3 sm:px-4">
+            <span className="num flex min-w-0 items-center gap-2 whitespace-nowrap text-heading sm:text-title">{streak}</span>
             <span className="text-caption text-muted-foreground">{t('stats.streak')}</span>
             <span
               className={cn('flex items-start gap-1.5 text-caption', freezeOk ? 'text-foreground' : 'text-muted-foreground')}
@@ -363,7 +407,7 @@ export function ProgressPage() {
       </section>
 
       {/* 2. Следующий шаг: повторение слов, следующий урок и уровень. */}
-      <section aria-labelledby="progress-next-title">
+      <section aria-labelledby="progress-next-title" className="scroll-mt-20">
         <h2 id="progress-next-title" className="text-title">
           {t('progress.next.title')}
         </h2>
@@ -400,7 +444,7 @@ export function ProgressPage() {
       </section>
 
       {/* 3. Активность: календарь за 12 недель и подробные столбцы за последние 14 дней. */}
-      <section aria-labelledby="progress-activity-title">
+      <section aria-labelledby="progress-activity-title" className="scroll-mt-20">
         <h2 id="progress-activity-title" className="text-title">
           {t('progress.activity.title')}
         </h2>
@@ -445,7 +489,7 @@ export function ProgressPage() {
       </section>
 
       {/* 4. Слова: статусы, прочность памяти, прогноз повторений, точность, темы и слова с ошибками. */}
-      <section aria-labelledby="progress-words-title">
+      <section aria-labelledby="progress-words-title" className="scroll-mt-20">
         <h2 id="progress-words-title" className="text-title">
           {t('progress.words.title')}
         </h2>
@@ -510,12 +554,13 @@ export function ProgressPage() {
             aria-label={t('progress.words.byLevelLabel')}
           >
             {levels.map((item) => (
-              <li key={item.level} className="flex flex-col items-center gap-1">
+              <li key={item.level} className="flex min-w-0 flex-col items-center gap-1">
                 <Ring
                   value={item.known}
                   max={item.total}
                   size={56}
                   stroke={6}
+                  fit
                   label={t('progress.words.tileTitle', {
                     cat: `${item.level.toUpperCase()} · ${t('level.name.' + item.level)}`,
                     known: item.known,
@@ -536,8 +581,40 @@ export function ProgressPage() {
         <div className="clay mt-4 p-4 sm:p-6">
           <h3 className="text-heading">{t('progress.words.weak')}</h3>
           <p className="mt-1 max-w-prose text-caption text-muted-foreground">{t('progress.words.weakLead')}</p>
-          {weak.length === 0 ? (
-            <p className="mt-4 text-caption text-muted-foreground">{t('progress.words.weakEmpty')}</p>
+          {!weakHasItems ? (
+            <div className="mt-4 flex flex-col items-start gap-3">
+              <p className="text-caption text-muted-foreground">{t('progress.words.weakEmpty')}</p>
+              <Button asChild size="sm" className="self-start">
+                <Link to="/practice">
+                  {t('progress.words.weakGo')}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
+          ) : weakLoading ? (
+            <div role="status" className="mt-4 flex flex-col gap-2">
+              <span className="sr-only">{t('common.loading')}</span>
+              <Skeleton className="h-12 w-full" aria-hidden="true" />
+              <Skeleton className="h-12 w-full" aria-hidden="true" />
+              <Skeleton className="h-12 w-full" aria-hidden="true" />
+            </div>
+          ) : weakError ? (
+            <div role="alert" className="mt-4 flex flex-col items-start gap-3">
+              <p className="text-caption text-muted-foreground">{t('progress.words.weakError')}</p>
+              <Button type="button" variant="outline" size="sm" className="border-input" onClick={weakRetry}>
+                {t('progress.words.weakRetry')}
+              </Button>
+            </div>
+          ) : weak.length === 0 ? (
+            <div className="mt-4 flex flex-col items-start gap-3">
+              <p className="text-caption text-muted-foreground">{t('progress.words.weakEmpty')}</p>
+              <Button asChild size="sm" className="self-start">
+                <Link to="/practice">
+                  {t('progress.words.weakGo')}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
           ) : (
             <>
               <Button asChild size="sm" className="mt-4 self-start">
@@ -547,40 +624,40 @@ export function ProgressPage() {
                 </Link>
               </Button>
               <ul className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
-              {weak.map((item) => {
-                const entry = weakById.get(item.id)
-                const cat = course.categories.find((c) => c.id === item.catId)
-                return (
-                  <li key={item.id}>
-                    <Link
-                      to={buildDictPath({ level: 'all', catId: item.catId, status: 'all', query: item.kk })}
-                      className="flex items-center gap-3 rounded-md border px-3 py-2.5 hover:bg-accent/60"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="kk block truncate">{item.kk}</span>
-                        <span className="block truncate text-caption text-muted-foreground">
-                          {entry ? entry[lang].w : ''}
-                          {cat ? ` · ${cat.name[lang]}` : ''}
+                {weak.map((item) => {
+                  const entry = weakById.get(item.id)
+                  const cat = course.categories.find((c) => c.id === item.catId)
+                  return (
+                    <li key={item.id}>
+                      <Link
+                        to={buildDictPath({ level: 'all', catId: item.catId, status: 'all', query: item.kk })}
+                        className="flex items-center gap-3 rounded-md border border-input px-3 py-2.5 hover:bg-accent/60"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="kk block break-words">{item.kk}</span>
+                          <span className="block break-words text-caption text-muted-foreground">
+                            {entry ? entry[lang].w : ''}
+                            {cat ? ` · ${cat.name[lang]}` : ''}
+                          </span>
                         </span>
-                      </span>
-                      <span className="num shrink-0 text-right text-caption">
-                        <span className="block font-medium text-foreground">{item.pct}%</span>
-                        <span className="block text-muted-foreground">
-                          {t('progress.words.weakWrong', { n: item.wrong })}
+                        <span className="num shrink-0 text-right text-caption">
+                          <span className="block font-medium text-foreground">{item.pct}%</span>
+                          <span className="block text-muted-foreground">
+                            {t('progress.words.weakWrong', { n: item.wrong })}
+                          </span>
                         </span>
-                      </span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
             </>
           )}
         </div>
       </section>
 
       {/* 5. Уроки: общий счётчик и карта результатов по темам. */}
-      <section aria-labelledby="progress-lessons-title">
+      <section aria-labelledby="progress-lessons-title" className="scroll-mt-20">
         <h2 id="progress-lessons-title" className="text-title">
           {t('progress.lessons.title')}
         </h2>
@@ -606,7 +683,7 @@ export function ProgressPage() {
       </section>
 
       {/* 6. Результаты: тесты уровня и рекорды игр. */}
-      <section aria-labelledby="progress-results-title">
+      <section aria-labelledby="progress-results-title" className="scroll-mt-20">
         <h2 id="progress-results-title" className="text-title">
           {t('progress.results.title')}
         </h2>
@@ -636,7 +713,7 @@ export function ProgressPage() {
                 className="clay grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
               >
                 <span
-                  className="num grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-sm font-semibold text-accent-foreground"
+                  className="num grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-label font-semibold text-accent-foreground"
                   aria-hidden="true"
                 >
                   {id.toUpperCase()}
@@ -669,7 +746,7 @@ export function ProgressPage() {
                   asChild
                   variant="outline"
                   size="sm"
-                  className="col-start-2 justify-self-start sm:col-start-3 sm:row-span-2 sm:justify-self-end"
+                  className="col-start-2 justify-self-start border-input sm:col-start-3 sm:row-span-2 sm:justify-self-end"
                 >
                   <Link to={`/test/${id}`}>{test ? t('progress.results.retake') : t('levels.startTest')}</Link>
                 </Button>
@@ -715,7 +792,7 @@ export function ProgressPage() {
                 ) : (
                   <span className="text-caption text-muted-foreground">{t('progress.results.gameNone')}</span>
                 )}
-                <Button asChild variant="outline" size="sm" className="sm:ml-auto">
+                <Button asChild variant="outline" size="sm" className="border-input sm:ml-auto">
                   <Link to={`/games/${game.id}`}>{t('games.play')}</Link>
                 </Button>
               </li>
@@ -725,7 +802,7 @@ export function ProgressPage() {
       </section>
 
       {/* 7. Настройки и сохранение прогресса переехали в отдельный раздел: короткая карточка со ссылкой. */}
-      <section aria-labelledby="progress-settings-title">
+      <section aria-labelledby="progress-settings-title" className="scroll-mt-20">
         <h2 id="progress-settings-title" className="text-title">
           {t('progress.settings.title')}
         </h2>

@@ -48,17 +48,24 @@ export function LevelsPage() {
         </div>
       ) : (
         <>
-          <section className="clay flex flex-wrap items-center gap-x-3 gap-y-1 p-4">
-            <span className="text-caption text-muted-foreground">{t('levels.current')}</span>
-            {current ? (
-              <>
-                <Badge>{current.id.toUpperCase()}</Badge>
-                <span className="font-medium">{current.name[lang]}</span>
-                <span className="kk text-muted-foreground" lang="kk">{current.kk}</span>
-              </>
-            ) : (
-              <span className="text-muted-foreground">{t('levels.currentNone')}</span>
-            )}
+          <section className="clay flex flex-col gap-3 p-4 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-caption text-muted-foreground">{t('levels.current')}</span>
+              {current ? (
+                <>
+                  <Badge>{current.id.toUpperCase()}</Badge>
+                  <span className="font-medium">{current.name[lang]}</span>
+                  <span className="kk text-muted-foreground" lang="kk">{current.kk}</span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">{t('levels.currentNone')}</span>
+              )}
+            </div>
+            {!current ? (
+              <Button asChild variant="outline" size="sm" className="self-start border-input sm:ml-auto">
+                <Link to={'/test/' + (isLevelId(active.id) ? active.id : 'a1')}>{t('levels.startTest')}</Link>
+              </Button>
+            ) : null}
           </section>
 
           <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
@@ -96,7 +103,7 @@ export function LevelsPage() {
                       href={source.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm text-primary underline underline-offset-4"
+                      className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-label text-primary underline underline-offset-4"
                     >
                       {source.title[lang]}
                       <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -119,18 +126,18 @@ function LevelTab({ level, active, onSelect }: { level: LevelInfo; active: boole
       type="button"
       aria-current={active ? 'true' : undefined}
       onClick={onSelect}
-      className={cn('clay flex shrink-0 items-center gap-3 px-3 py-2.5 text-left', active && 'border-primary ring-2 ring-ring/30')}
+      className={cn('clay flex shrink-0 items-center gap-3 border-input px-3 py-2.5 text-left', active && 'border-primary ring-2 ring-ring/30')}
     >
       <span
         className={cn(
-          'num grid size-9 shrink-0 place-items-center rounded-lg text-sm font-semibold',
+          'num grid size-9 shrink-0 place-items-center rounded-lg text-label font-semibold',
           active ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground',
         )}
       >
         {level.id.toUpperCase()}
       </span>
       <span className="min-w-0">
-        <span className="block text-sm font-medium">{level.name[lang]}</span>
+        <span className="block text-label font-medium">{level.name[lang]}</span>
         <span className="kk block text-caption text-muted-foreground" lang="kk">{level.kk}</span>
       </span>
     </button>
@@ -181,7 +188,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
       <section className="clay clay-raised flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-start gap-4">
           <span
-            className="num grid size-14 shrink-0 place-items-center rounded-xl bg-primary text-xl font-semibold text-primary-foreground"
+            className="num grid size-14 shrink-0 place-items-center rounded-xl bg-primary text-title font-semibold text-primary-foreground"
             aria-hidden="true"
           >
             {level.id.toUpperCase()}
@@ -198,11 +205,15 @@ function LevelDetail({ level }: { level: LevelInfo }) {
               </Button>
             ) : null}
             {isCurrent ? (
-              <Button variant="outline" onClick={() => update((s) => setLevel(s, null))}>
+              <Button variant="outline" className="border-input" onClick={() => update((s) => setLevel(s, null))}>
                 {t('levels.unset')}
               </Button>
             ) : testable ? (
-              <Button variant="outline" onClick={() => update((s) => setLevel(s, level.id as typeof state.level))}>
+              <Button
+                variant="outline"
+                className="border-input"
+                onClick={() => update((s) => setLevel(s, level.id as typeof state.level))}
+              >
                 {t('levels.set')}
               </Button>
             ) : null}
@@ -269,13 +280,21 @@ function LevelDetail({ level }: { level: LevelInfo }) {
         <section className="clay flex min-w-0 flex-col gap-3 p-5">
           <h3 className="text-heading">{t('levels.content')}</h3>
           <p className="text-muted-foreground">{t('levels.none')}</p>
+          <Button asChild variant="outline" size="sm" className="self-start border-input">
+            <Link to="/">{t('levels.goCourse')}</Link>
+          </Button>
         </section>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           <section className="clay flex min-w-0 flex-col gap-3 p-5">
             <h3 className="text-heading">{t('levels.topics')}</h3>
             {topics.length === 0 ? (
-              <p className="text-muted-foreground">{t('levels.none')}</p>
+              <div className="flex flex-col items-start gap-3">
+                <p className="text-muted-foreground">{t('levels.none')}</p>
+                <Button asChild variant="outline" size="sm" className="border-input">
+                  <Link to="/">{t('levels.goCourse')}</Link>
+                </Button>
+              </div>
             ) : (
               <ul className="flex flex-col gap-1">
                 {topics.map((cat) => (
@@ -296,7 +315,12 @@ function LevelDetail({ level }: { level: LevelInfo }) {
           <section className="clay flex min-w-0 flex-col gap-3 p-5">
             <h3 className="text-heading">{t('levels.grammar')}</h3>
             {rules.length === 0 ? (
-              <p className="text-muted-foreground">{t('levels.none')}</p>
+              <div className="flex flex-col items-start gap-3">
+                <p className="text-muted-foreground">{t('levels.none')}</p>
+                <Button asChild variant="outline" size="sm" className="border-input">
+                  <Link to="/">{t('levels.goCourse')}</Link>
+                </Button>
+              </div>
             ) : (
               <ul className="flex flex-col gap-1">
                 {rules.map((rule) => (

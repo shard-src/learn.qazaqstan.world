@@ -14,6 +14,8 @@ interface RingProps {
   valueClassName?: string
   /** Показывать число в центре. */
   showValue?: boolean
+  /** Сжиматься по ширине родителя (для узких сеток), сохраняя пропорции. */
+  fit?: boolean
 }
 
 /**
@@ -29,6 +31,7 @@ export function Ring({
   className,
   valueClassName,
   showValue = true,
+  fit = false,
 }: RingProps) {
   const arcRef = useRef<SVGCircleElement>(null)
   const numRef = useRef<HTMLSpanElement>(null)
@@ -67,7 +70,7 @@ export function Ring({
       aria-valuenow={clamped}
       aria-label={label}
       className={cn('relative grid shrink-0 place-items-center', className)}
-      style={{ width: size, height: size }}
+      style={fit ? { width: `min(100%, ${size}px)`, aspectRatio: '1 / 1' } : { width: size, height: size }}
     >
       <svg viewBox={`0 0 ${size} ${size}`} className="absolute inset-0 -rotate-90" aria-hidden="true">
         <circle

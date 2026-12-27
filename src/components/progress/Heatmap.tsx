@@ -40,12 +40,23 @@ export function Heatmap({ weeks, label, className }: HeatmapProps) {
         style={{ gridTemplateColumns: `auto repeat(${weeks.length}, minmax(0, 1fr))` }}
         aria-hidden="true"
       >
-        <span />
-        {weeks.map((week) => (
-          <span key={week.key} className="whitespace-nowrap text-micro text-muted-foreground">
-            {week.month}
-          </span>
-        ))}
+        <span style={{ gridColumn: 1, gridRow: 1 }} />
+        {weeks.map((week, wi) => {
+          if (!week.month) return null
+          // Подпись месяца занимает свою неделю и пустые колонки до следующей подписи,
+          // чтобы на 360 px слово не вылезало за узкую колонку одной недели.
+          let span = 1
+          while (wi + span < weeks.length && !weeks[wi + span].month) span += 1
+          return (
+            <span
+              key={week.key}
+              className="whitespace-nowrap text-micro text-muted-foreground"
+              style={{ gridColumn: `${wi + 2} / span ${span}`, gridRow: 1 }}
+            >
+              {week.month}
+            </span>
+          )
+        })}
         {ROWS.map((row) => (
           <Fragment key={row}>
             <span className="flex items-center pr-1 text-micro text-muted-foreground">

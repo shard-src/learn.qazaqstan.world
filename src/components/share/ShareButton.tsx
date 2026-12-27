@@ -110,7 +110,7 @@ export function ShareButton({ share, className }: { share: ShareText; className?
       <Button
         type="button"
         variant="outline"
-        className="min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
+        className="min-w-11 border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
         onClick={onClick}
       >
         {copied ? (
@@ -133,7 +133,7 @@ export function ShareButton({ share, className }: { share: ShareText; className?
             id={inputId}
             readOnly
             value={share.fullText}
-            className="min-h-11 text-sm"
+            className="min-h-11 text-body"
             onFocus={(e) => e.currentTarget.select()}
           />
           {failed ? <p className="text-caption text-muted-foreground">{t('share.copyFailed')}</p> : null}

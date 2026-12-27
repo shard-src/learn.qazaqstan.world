@@ -6,6 +6,8 @@ export const progress = {
     ru: 'Статистика, следующий шаг и слабые места в одном месте.',
     en: 'Statistics, next step and weak spots in one place.',
   },
+  'progress.sections.label': { ru: 'Разделы страницы', en: 'Page sections' },
+  'progress.sections.lessons': { ru: 'Уроки', en: 'Lessons' },
 
   'progress.summary.title': { ru: 'Сводка', en: 'Summary' },
   'progress.summary.learned': { ru: 'Изучено слов', en: 'Words learned' },
@@ -139,6 +141,12 @@ export const progress = {
     en: 'The words you got wrong most often. Open a word in the dictionary to see its translation and examples.',
   },
   'progress.words.weakEmpty': { ru: 'Ошибок пока нет.', en: 'No mistakes yet.' },
+  'progress.words.weakGo': { ru: 'Перейти в тренажёр', en: 'Go to practice' },
+  'progress.words.weakError': {
+    ru: 'Не удалось загрузить переводы слабых слов.',
+    en: 'Could not load translations of the weak words.',
+  },
+  'progress.words.weakRetry': { ru: 'Повторить', en: 'Retry' },
   'progress.words.weakWrong': { ru: 'ошибок: {n}', en: 'mistakes: {n}' },
 
   'progress.lessons.title': { ru: 'Уроки по темам', en: 'Lessons by topic' },
@@ -315,6 +323,7 @@ export const progress = {
     ru: 'Пока ни одного. Начните с первого урока — первое достижение рядом.',
     en: 'None yet. Start with your first lesson — the first achievement is close.',
   },
+  'achievements.empty.course': { ru: 'Перейти к курсу', en: 'Go to course' },
   'achievements.locked.title': { ru: 'Ещё закрыты', en: 'Still locked' },
   'achievements.locked.lead': {
     ru: 'Прогресс считается по текущему сохранению.',

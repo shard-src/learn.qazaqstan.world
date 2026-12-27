@@ -19,6 +19,7 @@ import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import {
   ACHIEVEMENTS,
@@ -194,7 +195,12 @@ export function AchievementsPage() {
             ))}
           </ul>
         ) : (
-          <p className="clay p-4 text-caption text-muted-foreground">{t('achievements.unlocked.empty')}</p>
+          <div className="clay flex flex-col items-start gap-3 p-4 sm:p-6">
+            <p className="text-caption text-muted-foreground">{t('achievements.unlocked.empty')}</p>
+            <Button asChild size="sm" className="self-start">
+              <Link to="/">{t('achievements.empty.course')}</Link>
+            </Button>
+          </div>
         )}
       </section>
 
@@ -212,14 +218,19 @@ export function AchievementsPage() {
             ))}
           </ul>
         ) : (
-          <p className="clay p-4 text-caption text-muted-foreground">{t('achievements.locked.empty')}</p>
+          <div className="clay flex flex-col items-start gap-3 p-4 sm:p-6">
+            <p className="text-caption text-muted-foreground">{t('achievements.locked.empty')}</p>
+            <Button asChild variant="outline" size="sm" className="self-start border-input">
+              <Link to="/progress">{t('achievements.toProgress')}</Link>
+            </Button>
+          </div>
         )}
       </section>
 
       <p>
         <Link
           to="/progress"
-          className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-sm text-primary underline underline-offset-4"
+          className="inline-flex min-h-6 items-center gap-1.5 py-0.5 text-label text-primary underline underline-offset-4"
         >
           {t('achievements.toProgress')}
         </Link>

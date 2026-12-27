@@ -48,7 +48,7 @@ export function TopicTiles({
             <Link
               to={item.to}
               title={item.title}
-              className="relative flex h-full min-h-16 flex-col gap-1 overflow-hidden rounded-lg border bg-card p-2.5 transition-colors hover:border-primary/60"
+              className="relative flex h-full min-h-16 flex-col gap-1 overflow-hidden rounded-lg border border-input bg-card p-2.5 transition-colors hover:border-primary"
             >
               <span
                 aria-hidden="true"
@@ -64,7 +64,7 @@ export function TopicTiles({
                   <span className="num ml-auto text-micro uppercase">{item.level}</span>
                 )}
               </span>
-              <span className="relative line-clamp-2 text-caption font-medium leading-snug">
+              <span className="relative min-w-0 break-words text-caption font-medium leading-snug">
                 {item.name}
               </span>
               <span className="relative mt-auto flex items-baseline gap-1 text-caption">
