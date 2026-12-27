@@ -1,5 +1,5 @@
 import { AlarmClock, ArrowRight, Check, Flame, Snowflake } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
@@ -13,9 +13,48 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { draftPosition, readDraft } from '@/lib/draft'
 import { LEVEL_IDS } from '@/lib/levels'
-import { accuracy, currentStreak, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount } from '@/lib/store'
+import { accuracy, currentStreak, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount, todayKey } from '@/lib/store'
 import type { Category } from '@/lib/types'
 import { cn } from '@/lib/utils'
+
+/** Ключ sessionStorage: день, в который сообщение о заморозке уже объявили. */
+const FREEZE_ANNOUNCED_KEY = 'kazakh-trainer-freeze-announced'
+/** Запасной след в памяти, если sessionStorage недоступен: живёт до перезагрузки вкладки. */
+let freezeAnnouncedDay = ''
+
+/** Объявляли ли уже сообщение о заморозке в этот день (в этой вкладке). */
+function freezeAnnouncedBefore(day: string): boolean {
+  if (freezeAnnouncedDay === day) return true
+  try {
+    return sessionStorage.getItem(FREEZE_ANNOUNCED_KEY) === day
+  } catch {
+    return false
+  }
+}
+
+function markFreezeAnnounced(day: string): void {
+  freezeAnnouncedDay = day
+  try {
+    sessionStorage.setItem(FREEZE_ANNOUNCED_KEY, day)
+  } catch {
+    // Хранилище недоступно (приватный режим, запрет): достаточно следа в памяти.
+  }
+}
+
+/**
+ * Текст для sr-only live-области: сообщение о сработавшей заморозке объявляется один раз
+ * в день срабатывания. Видимая строка остаётся на месте, а при возврате на главную
+ * в тот же день live-область остаётся пустой и ничего не объявляет повторно.
+ */
+function useFreezeAnnouncement(fired: boolean, day: string, text: string): string {
+  const [announcement, setAnnouncement] = useState('')
+  useEffect(() => {
+    if (!fired || freezeAnnouncedBefore(day)) return
+    markFreezeAnnounced(day)
+    setAnnouncement(text)
+  }, [fired, day, text])
+  return announcement
+}
 
 /** Страница «Курс»: общий прогресс, следующий урок, темы с уроками. */
 export function CoursePage() {
@@ -51,6 +90,7 @@ export function CoursePage() {
   const threat = today === 0 && streak > 0
   // Заморозка сработала сегодня: вчерашний пропуск закрыт ею, серия сохранена.
   const freezeFired = freezeFiredToday(state, now)
+  const freezeAnnouncement = useFreezeAnnouncement(freezeFired, todayKey(now), t('course.today.freezeFired'))
   const goal = state.goal
   const met = today >= goal
   const left = Math.max(0, goal - today)
@@ -202,14 +242,15 @@ export function CoursePage() {
           )}
         </div>
         {freezeFired ? (
-          <p
-            role="status"
-            className="flex items-start gap-2 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-caption"
-          >
+          <p className="flex items-start gap-2 rounded-md border border-success/40 bg-success-soft px-3 py-2 text-caption">
             <Snowflake className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
             <span>{t('course.today.freezeFired')}</span>
           </p>
         ) : null}
+        {/* Строка выше видна весь день; live-область получает её текст один раз в день. */}
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {freezeAnnouncement}
+        </div>
         {threat ? (
           <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-caption">
             <AlarmClock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />

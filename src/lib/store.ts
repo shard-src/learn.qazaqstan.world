@@ -708,10 +708,24 @@ export function resetStoredProgress(storage?: BackupStorage): boolean {
   return saved
 }
 
+function formatDay(d: Date): string {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+}
+
 /** Локальная дата в виде YYYY-MM-DD. */
 function dayKey(ms: number): string {
+  return formatDay(new Date(ms))
+}
+
+/**
+ * Ключ дня со сдвигом по локальному календарю: `days` = -1 — вчера, -2 — позавчера.
+ * Считаем через дату, а не вычитанием миллисекунд: в сутки перевода часов 23 или 25 часов,
+ * и «now минус сутки» может дать сегодняшнюю или позавчерашнюю дату вместо вчерашней.
+ * Полдень выбран, чтобы не попасть в перевод часов, который в некоторых зонах идёт в полночь.
+ */
+function dayKeyShift(ms: number, days: number): string {
   const d = new Date(ms)
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+  return formatDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 12))
 }
 
 export function todayKey(now: number = Date.now()): string {
@@ -729,6 +743,9 @@ export function todayCount(state: AppState, now: number = Date.now()): number {
 export function freezeDaysLeft(state: AppState, now: number = Date.now()): number {
   const freeze = state.freeze
   if (!freeze) return 0
+  // Заморозка с моментом в будущем (битое сохранение, сбитые часы) ещё не сработала:
+  // не блокируем серию на весь срок, считаем её неиспользованной.
+  if (freeze.at > now) return 0
   const left = freeze.at + FREEZE_PERIOD - now
   return left > 0 ? Math.min(7, Math.ceil(left / DAY)) : 0
 }
@@ -743,16 +760,17 @@ export function freezeAvailable(state: AppState, now: number = Date.now()): bool
  * Строка показывается в день возвращения после пропуска и дальше не повторяется.
  */
 export function freezeFiredToday(state: AppState, now: number = Date.now()): boolean {
-  return state.freeze !== null && state.freeze.day === dayKey(now - DAY)
+  // Момент в будущем — заморозка ещё не срабатывала, объявлять нечего.
+  return state.freeze !== null && state.freeze.at <= now && state.freeze.day === dayKeyShift(now, -1)
 }
 
 /** Серия жива: последний ответ сегодня, вчера или позавчера при доступной заморозке. */
 export function currentStreak(state: AppState, now: number = Date.now()): number {
   if (!state.lastDay) return 0
   if (state.lastDay === dayKey(now)) return state.streak
-  if (state.lastDay === dayKey(now - DAY)) return state.streak
+  if (state.lastDay === dayKeyShift(now, -1)) return state.streak
   // Один пропущенный день закрывает доступная заморозка: серия не сгорает до первого ответа.
-  if (state.streak > 0 && state.lastDay === dayKey(now - 2 * DAY) && freezeAvailable(state, now)) return state.streak
+  if (state.streak > 0 && state.lastDay === dayKeyShift(now, -2) && freezeAvailable(state, now)) return state.streak
   return 0
 }
 
@@ -764,19 +782,20 @@ export function accuracy(state: AppState): number {
 /** Учитывает ответ за сегодня и обновляет серию дней; возвращает новое состояние. */
 function stamped(state: AppState, now: number): AppState {
   const today = dayKey(now)
+  const yesterday = dayKeyShift(now, -1)
   const days = { ...state.days, [today]: (state.days[today] ?? 0) + 1 }
   if (state.lastDay === today) return { ...state, days }
-  if (state.lastDay === dayKey(now - DAY)) {
+  if (state.lastDay === yesterday) {
     return { ...state, days, streak: state.streak + 1, lastDay: today }
   }
   // Один пропущенный день закрывает доступная заморозка: серия растёт на 1, заморозка тратится.
-  if (state.streak > 0 && state.lastDay === dayKey(now - 2 * DAY) && freezeAvailable(state, now)) {
+  if (state.streak > 0 && state.lastDay === dayKeyShift(now, -2) && freezeAvailable(state, now)) {
     return {
       ...state,
       days,
       streak: state.streak + 1,
       lastDay: today,
-      freeze: { day: dayKey(now - DAY), at: now },
+      freeze: { day: yesterday, at: now },
     }
   }
   return { ...state, days, streak: 1, lastDay: today }
