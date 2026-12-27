@@ -1,6 +1,6 @@
 import '@fontsource-variable/onest'
 import './index.css'
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { DataProvider } from './app/data'
@@ -10,11 +10,22 @@ import { StoreProvider, useStore } from './app/store'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { SaveStatusBanner } from './components/SaveStatusBanner'
 import { Button } from './components/ui/button'
+import { removeBootSplash } from './lib/boot-splash'
+import { preloadDraftModules } from './lib/draft-loader'
 import { PwaBanner } from './pwa/PwaBanner'
 import { startPwa } from './pwa/controller'
 
+// Бандл загрузился и исполняется: 12-секундный таймер заставки в index.html больше не должен
+// показывать ошибку «приложение не загрузилось» (например, при медленных данных) — за это
+// отвечает BootScreen. Метку читает инлайн-скрипт таймера в index.html.
+document.documentElement.dataset.appBoot = '1'
+
 function BootScreen({ status, onRetry }: { status: 'loading' | 'ready' | 'error'; onRetry: () => void }) {
   const { t } = useI18n()
+  // Данные не загрузились: показываем экран ошибки приложения, а не заставку до 12-секундного таймаута.
+  useEffect(() => {
+    if (status === 'error') removeBootSplash()
+  }, [status])
   return (
     <div className="grid min-h-dvh place-items-center px-4">
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">
@@ -52,6 +63,10 @@ function Boot({ children }: { children: React.ReactNode }) {
     </I18nProvider>
   )
 }
+
+// Главной нужны черновики урока и «Тренировки дня»: грузим их параллельно с данными курса,
+// чтобы герой сразу показал «Продолжить» без смены макета после загрузки чанка.
+if (/^#?\/?$/.test(window.location.hash)) void preloadDraftModules().catch(() => null)
 
 // Только продакшен-сборка: в dev service worker не регистрируется и плашка не появляется.
 startPwa()

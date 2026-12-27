@@ -13,8 +13,8 @@ import { LevelSwitch, defaultLevelTab, type LevelTab } from '@/components/home/L
 import { topicLabel, topicName } from '@/components/home/topic'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { draftPosition, readDraft } from '@/lib/draft'
-import { readQuickDraft } from '@/lib/draft-routing'
+import { Skeleton } from '@/components/ui/skeleton'
+import { preloadDraftModules, readCourseDrafts, type CourseDrafts } from '@/lib/draft-loader'
 import { LEVEL_IDS } from '@/lib/levels'
 import { estimateMinutes, QUICK_MAX_TASKS } from '@/lib/tasks'
 import { accuracy, currentStreak, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount, todayKey } from '@/lib/store'
@@ -106,16 +106,38 @@ export function CoursePage() {
   const goal = state.goal
   const met = today >= goal
   const left = Math.max(0, goal - today)
-  // Черновик читаем один раз при открытии главной: он важнее следующего урока для «Продолжить».
-  const [draft] = useState(() => readDraft())
+  // Черновики читаем один раз при открытии главной: они важнее следующего урока для «Продолжить».
+  // Модули черновиков грузятся отдельным чанком; если предзагрузка (main.tsx) уже успела,
+  // значения читаются синхронно в первом же рендере, иначе обновляются, когда чанк готов.
+  const [draftsState, setDraftsState] = useState<{ drafts: CourseDrafts | null; ready: boolean }>(() => {
+    const initial = readCourseDrafts()
+    return { drafts: initial, ready: initial !== null }
+  })
+  const drafts = draftsState.drafts
+  const draftsReady = draftsState.ready
+  useEffect(() => {
+    if (draftsReady) return
+    let alive = true
+    void preloadDraftModules()
+      .catch(() => null)
+      .then(() => {
+        // Сбой чанка preloadDraftModules гасит сам: черновиков нет — кнопка остаётся в стабильном состоянии.
+        if (alive) setDraftsState({ drafts: readCourseDrafts(), ready: true })
+      })
+    return () => {
+      alive = false
+    }
+  }, [draftsReady])
+  const draft = drafts?.draft ?? null
   // Черновик «Тренировки дня» лежит в своём ключе: тренировка не вытесняет черновик урока,
   // а кнопка «Тренировка дня» показывает, на каком задании она продолжится.
-  const [quickDraft] = useState(() => readQuickDraft())
+  const quickDraft = drafts?.quickDraft ?? null
+  const draftPosition = drafts?.position
   const quickMinutes = estimateMinutes(QUICK_MAX_TASKS)
   const quickDraftValid =
     quickDraft !== null && (quickDraft.spec.catId === 'all' || course.categories.some((c) => c.id === quickDraft.spec.catId))
   const quickMeta =
-    quickDraftValid && quickDraft
+    quickDraftValid && quickDraft && draftPosition
       ? t('course.today.draftProgress', { i: draftPosition(quickDraft.index, quickDraft.tasks.length), n: quickDraft.tasks.length })
       : ''
   const draftCat = draft ? course.categories.find((c) => c.id === draft.spec.catId) : undefined
@@ -131,11 +153,11 @@ export function CoursePage() {
     if (draft.spec.kind === 'lesson' && draftCat) {
       continueTo = '/lesson/' + draftCat.id + '/' + (draft.spec.lessonIndex + 1)
       continueLabel = t('course.today.continueLesson', { n: draft.spec.lessonIndex + 1, cat: topicName(draftCat.name[lang]) })
-      continueMeta = t('course.today.draftProgress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length })
+      continueMeta = draftPosition ? t('course.today.draftProgress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length }) : ''
     } else if (draft.spec.kind === 'practice' && draft.spec.mode) {
       continueTo = '/practice/' + draft.spec.mode + '/' + draft.spec.catId
       continueLabel = t('course.today.continuePractice')
-      continueMeta = t('course.today.draftProgress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length })
+      continueMeta = draftPosition ? t('course.today.draftProgress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length }) : ''
     }
   } else if (next && nextCat) {
     continueTo = '/lesson/' + next.catId + '/' + (next.lessonIndex + 1)
@@ -186,7 +208,17 @@ export function CoursePage() {
               <StatTile value={`${today} / ${goal}`} label={t('course.goal')} />
             </div>
 
-            {continueTo ? (
+            {!draftsReady ? (
+              // Пока черновики не загружены, не показываем ложное «Продолжить: урок N»:
+              // нейтральный скелетон кнопки фиксированного размера, чтобы текст не «прыгал».
+              <div className="flex flex-col items-start gap-1">
+                <Skeleton className="h-11 w-60 max-w-full" aria-hidden="true" />
+                <Skeleton className="h-4 w-24" aria-hidden="true" />
+                <span className="sr-only" role="status">
+                  {t('common.loading')}
+                </span>
+              </div>
+            ) : continueTo ? (
               <div className="flex flex-col items-start gap-1">
                 <Button
                   size="lg"
@@ -275,7 +307,11 @@ export function CoursePage() {
                 <Zap className="size-4 text-gold" aria-hidden="true" />
                 {t('course.today.quick', { n: quickMinutes })}
               </Button>
-              {quickMeta ? <span className="num text-caption text-muted-foreground">{quickMeta}</span> : null}
+              {!draftsReady ? (
+                <Skeleton className="h-4 w-20" aria-hidden="true" />
+              ) : quickMeta ? (
+                <span className="num text-caption text-muted-foreground">{quickMeta}</span>
+              ) : null}
             </div>
           </div>
         </div>

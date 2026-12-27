@@ -9,8 +9,36 @@ import {
 import { createDataClient, type DataClient } from '@/lib/data'
 import type { Course } from '@/lib/types'
 
-/** Один клиент данных на приложение: запросы кэшируются в нём. */
-export const dataClient: DataClient = createDataClient()
+declare global {
+  interface Window {
+    /**
+     * Ранний fetch data/course.json из index.html: стартует ещё до загрузки JS-бандла.
+     * При сбое (ещё до подписки приложения) отдаёт null, чтобы не было unhandled rejection.
+     */
+    __coursePrefetch?: Promise<Response | null>
+  }
+}
+
+/**
+ * Один клиент данных на приложение: запросы кэшируются в нём.
+ * course.json берётся из ранней загрузки index.html (если она есть и удалась):
+ * это убирает лишний RTT до появления первого экрана. Ответ одноразовый — после
+ * использования ссылка очищается, чтобы повторный запрос (retry) шёл заново.
+ */
+export const dataClient: DataClient = createDataClient({
+  fetch: (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    const preloaded = typeof window !== 'undefined' ? window.__coursePrefetch : undefined
+    if (preloaded && url.endsWith('data/course.json')) {
+      window.__coursePrefetch = undefined
+      return preloaded.then(
+        (res) => (res && res.ok && !res.bodyUsed ? res : globalThis.fetch(input, init)),
+        () => globalThis.fetch(input, init),
+      )
+    }
+    return globalThis.fetch(input, init)
+  },
+})
 
 interface DataValue {
   course: Course

@@ -109,7 +109,7 @@ describe('i18n: все ключи, используемые в изменённ�
         const raw = messages[key][lang]
         expect(raw, key + '.' + lang + ' без {n}').toContain('{n}')
         const text = raw.replace('{n}', String(quickMinutes))
-        expect(text, key + '.' + lang).toMatch(lang === 'ru' ? /≈ 3 мин/ : /≈ 3 min/)
+        expect(text, key + '.' + lang).toMatch(lang === 'ru' ? /~ 3 мин/ : /~ 3 min/)
         expect(text, key + '.' + lang + ': устаревшее «5 минут»').not.toMatch(lang === 'ru' ? /5 мин/ : /5 min/)
       }
     }
@@ -204,13 +204,28 @@ describe('главная: тренировка дня и время урока',
   })
 
   it('оценка времени видна до старта урока: у кнопки и в подсказках уроков', () => {
+    // «≈» есть только в math-подмножестве Onest: в интерфейсе используем «~» из базового
+    // латинского подмножества, поэтому строки i18n сразу хранят «~» (лишний шрифт не грузится).
+    for (const [key, val] of Object.entries(messages)) {
+      for (const lang of ['ru', 'en'] as const) {
+        expect(val[lang], key + '.' + lang + ': «≈» вне базового шрифта').not.toContain('≈')
+      }
+    }
     expect(course).toContain("{t('course.lessonTime')}")
+    expect(course).not.toContain('approx(')
     expect(course).toContain(
       "aria-label={`${t('course.lessonAria', { n: li + 1, cat: cat.name[lang] })}${status}, ${t('course.lessonTime')}`}",
     )
     expect(course).toContain(
       "title={`${t('course.lesson', { n: li + 1 })} · ${t('course.lessonWords', { n: course.lessonSize })} · ${t('course.lessonTime')}${status}`}",
     )
+  })
+
+  it('до готовности черновиков кнопка героя не показывает ложный номер урока', () => {
+    expect(course).toContain('{!draftsReady ? (')
+    expect(course).toContain('void preloadDraftModules()')
+    expect(course).toContain('.catch(() => null)')
+    expect(course).toContain("t('common.loading')")
   })
 })
 

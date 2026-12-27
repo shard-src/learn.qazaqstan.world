@@ -47,6 +47,8 @@
               ? 'ru'
               : 'en';
         var root = document.documentElement;
+        // Класс js включает заставку (и её таймер): без JS виден текст noscript, а не заставка.
+        root.classList.add('js');
         root.classList.toggle('dark', theme === 'dark');
         root.setAttribute('data-theme', theme);
         root.setAttribute('lang', lang);
@@ -101,10 +103,398 @@
         "logo": "https://learn.qazaqstan.world/icon-512.png"
       }
     </script>
+    <style>
+      /* Заставка первого экрана до загрузки JS.
+         Значения --bs-* — копия токенов src/index.css, раздел «2. Семантика» (светлая тема :root и .dark):
+         --n-25, --n-250, --a-650, --a-50, --n-100, --n-650, --n-900, --n-950, --n-400, --a-400, --a-900,
+         --n-800, --n-750, --highlight (0.7 / 0.06), --shade, --shadow-color. Источник истины — src/index.css:
+         при изменении токенов обновите и эти --bs-* (CSS-бандл заставке ещё недоступен).
+         Инлайн намеренно: стили не ждут CSS-бандла, а тема уже стоит на <html> до первой отрисовки.
+         Заставка показывается только при включённом JS (класс js на <html>): без JS виден текст noscript. */
+      html {
+        background: oklch(0.975 0.004 240);
+      }
+      html.dark {
+        background: oklch(0.17 0.016 245);
+      }
+      #boot-splash {
+        display: none;
+        --bs-card: oklch(0.995 0.002 240);
+        --bs-border: oklch(0.855 0.011 240);
+        --bs-primary: oklch(0.495 0.08 205);
+        --bs-primary-fg: oklch(0.995 0.002 240);
+        --bs-muted: oklch(0.95 0.006 240);
+        --bs-muted-fg: oklch(0.45 0.02 240);
+        --bs-accent: oklch(0.97 0.02 205);
+        --bs-highlight: oklch(1 0 0 / 0.7);
+        --bs-shade: oklch(0.5 0.02 240 / 0.05);
+        --bs-shadow: oklch(0.25 0.03 245 / 0.1);
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        flex-direction: column;
+        overflow: hidden;
+        background: oklch(0.975 0.004 240);
+        color: oklch(0.225 0.02 245);
+        /* Без Onest: иначе текст заставки запускает загрузку шрифтов и отнимает канал у главного JS.
+           Заставка живёт до первой отрисовки приложения; системный стек визуально близок к Onest. */
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      html.dark #boot-splash,
+      html[data-theme='dark'] #boot-splash {
+        --bs-card: oklch(0.225 0.02 245);
+        --bs-border: oklch(0.345 0.022 245);
+        --bs-primary: oklch(0.7 0.11 205);
+        --bs-primary-fg: oklch(0.17 0.016 245);
+        --bs-muted: oklch(0.3 0.022 245);
+        --bs-muted-fg: oklch(0.69 0.016 240);
+        --bs-accent: oklch(0.28 0.045 205);
+        --bs-highlight: oklch(1 0 0 / 0.06);
+        --bs-shade: oklch(0 0 0 / 0.25);
+        --bs-shadow: oklch(0 0 0 / 0.4);
+        background: oklch(0.17 0.016 245);
+        color: oklch(0.95 0.006 240);
+      }
+      /* Заставка видна только при включённом JS (класс js ставит скрипт темы до отрисовки). */
+      html.js #boot-splash {
+        display: flex;
+      }
+      #boot-splash *,
+      #boot-splash *::before,
+      #boot-splash *::after {
+        box-sizing: border-box;
+      }
+      .bs-shell {
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
+      }
+      .bs-header {
+        border-bottom: 1px solid var(--bs-border);
+      }
+      .bs-header-in {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        height: 4rem;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 0 1rem;
+      }
+      .bs-logo {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 1rem;
+        background: var(--bs-primary);
+        color: var(--bs-primary-fg);
+        font-size: 1.125rem;
+        font-weight: 600;
+        line-height: 1;
+      }
+      .bs-name {
+        display: none;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .bs-right {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        margin-left: auto;
+      }
+      .bs-pill {
+        width: 4.5rem;
+        height: 2rem;
+        border: 1px solid var(--bs-border);
+        border-radius: 9999px;
+        background: var(--bs-card);
+      }
+      .bs-switch {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        height: 2.75rem;
+        padding: 0.25rem;
+        border: 1px solid var(--bs-border);
+        border-radius: 0.75rem;
+        background: var(--bs-card);
+      }
+      .bs-switch i {
+        display: block;
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 0.5rem;
+        background: var(--bs-muted);
+      }
+      .bs-circle {
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 0.75rem;
+        background: var(--bs-muted);
+      }
+      .bs-main {
+        width: 100%;
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 1.5rem 1rem 0;
+      }
+      .bs-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1.5rem;
+        padding: 1.5rem;
+        border: 1px solid var(--bs-border);
+        border-radius: 1rem;
+        background: var(--bs-card);
+        box-shadow:
+          0 8px 18px -6px var(--bs-shadow),
+          0 3px 6px -3px var(--bs-shadow),
+          inset 0 1px 0 var(--bs-highlight),
+          inset 0 -2px 0 var(--bs-shade);
+      }
+      .bs-ring {
+        flex: none;
+        width: 9.25rem;
+        height: 9.25rem;
+        border: 0.875rem solid var(--bs-muted);
+        border-top-color: var(--bs-primary);
+        border-right-color: var(--bs-primary);
+        border-radius: 9999px;
+      }
+      .bs-body {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        width: 100%;
+        min-width: 0;
+      }
+      .bs-title {
+        font-size: 2.25rem;
+        font-weight: 600;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+      }
+      .bs-line {
+        height: 1rem;
+        border-radius: 9999px;
+        background: var(--bs-muted);
+      }
+      .bs-tiles {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+      .bs-tile {
+        height: 4.25rem;
+        border: 1px solid var(--bs-border);
+        border-radius: 1rem;
+        background: var(--bs-card);
+        box-shadow:
+          0 2px 6px -2px var(--bs-shadow),
+          inset 0 1px 0 var(--bs-highlight),
+          inset 0 -1px 0 var(--bs-shade);
+      }
+      .bs-btn {
+        width: 100%;
+        max-width: 16rem;
+        height: 2.75rem;
+        border-radius: 0.75rem;
+        background: var(--bs-primary);
+      }
+      @keyframes bs-pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.55;
+        }
+      }
+      .bs-pulse {
+        animation: bs-pulse 1.6s cubic-bezier(0.2, 0, 0, 1) infinite;
+      }
+      @media (min-width: 40rem) {
+        .bs-header-in {
+          gap: 0.75rem;
+          padding: 0 1.5rem;
+        }
+        .bs-right {
+          gap: 0.5rem;
+        }
+        .bs-main {
+          padding: 1.5rem 1.5rem 0;
+        }
+      }
+      @media (min-width: 48rem) {
+        .bs-card {
+          flex-direction: row;
+          align-items: center;
+          gap: 1.5rem;
+          padding: 2rem;
+        }
+      }
+      @media (min-width: 64rem) {
+        .bs-name {
+          display: inline;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bs-pulse {
+          animation: none;
+        }
+      }
+      .bs-error {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        max-width: 24rem;
+        margin: auto;
+        padding: 1.5rem;
+        text-align: center;
+      }
+      #boot-splash[data-state='error'] .bs-shell {
+        display: none;
+      }
+      #boot-splash[data-state='error'] .bs-error {
+        display: flex;
+      }
+      .bs-error h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+      }
+      .bs-error p {
+        margin: 0;
+        color: var(--bs-muted-fg);
+        line-height: 1.5;
+      }
+      .bs-error-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2.75rem;
+        padding: 0 1.5rem;
+        border-radius: 0.75rem;
+        background: var(--bs-primary);
+        color: var(--bs-primary-fg);
+        font-weight: 500;
+        text-decoration: none;
+      }
+      /* Текст для браузера без JS: заставка скрыта (нет класса js), показываем сообщение. */
+      .bs-noscript {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        text-align: center;
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
+        font-size: 1rem;
+        line-height: 1.5;
+        background: oklch(0.975 0.004 240);
+        color: oklch(0.225 0.02 245);
+      }
+    </style>
+    <script>
+      // Данные курса нужны приложению сразу: начинаем их загрузку, не дожидаясь JS-бандла.
+      // app/data.tsx забирает этот ответ вместо повторного запроса (одноразово).
+      // .catch(() => null): отказ до подписки приложения не должен давать unhandled rejection —
+      // null для data.tsx означает «предзагрузки нет», и запрос повторяется обычным fetch.
+      (function () {
+        try {
+          window.__coursePrefetch = fetch('./data/course.json').catch(function () {
+            return null;
+          });
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
+    <!-- Заставка первого экрана: видна сразу после получения HTML, до загрузки и выполнения JS.
+         Декоративная часть скрыта от скринридеров; снимает заставку React в том же кадре, где отрисовал приложение. -->
+    <div id="boot-splash" data-state="loading">
+      <div class="bs-shell" aria-hidden="true">
+        <header class="bs-header">
+          <div class="bs-header-in">
+            <span class="bs-logo">Қ</span>
+            <span class="bs-name">Қазақ тілі</span>
+            <span class="bs-right">
+              <span class="bs-pill bs-pulse"></span>
+              <span class="bs-switch bs-pulse"><i></i><i></i></span>
+              <span class="bs-circle bs-pulse"></span>
+            </span>
+          </div>
+        </header>
+        <div class="bs-main">
+          <div class="bs-card">
+            <span class="bs-ring bs-pulse"></span>
+            <div class="bs-body">
+              <div class="bs-title" lang="kk">Қазақ тілі</div>
+              <div class="bs-line bs-pulse" style="width: 92%"></div>
+              <div class="bs-line bs-pulse" style="width: 64%"></div>
+              <div class="bs-tiles">
+                <span class="bs-tile bs-pulse"></span>
+                <span class="bs-tile bs-pulse"></span>
+                <span class="bs-tile bs-pulse"></span>
+              </div>
+              <span class="bs-btn bs-pulse"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="bs-error" role="alert">
+        <span class="bs-logo" aria-hidden="true">Қ</span>
+        <h1 class="bs-error-title">Не удалось загрузить приложение</h1>
+        <p class="bs-error-text">Проверьте подключение к интернету и попробуйте ещё раз.</p>
+        <a class="bs-error-link" href="./" onclick="location.reload(); return false;">Обновить страницу</a>
+      </div>
+    </div>
+    <script>
+      // Показывает на заставке экран ошибки с перезагрузкой (ru/en), если её ещё не сняли.
+      function bootSplashError() {
+        var splash = document.getElementById('boot-splash');
+        if (!splash || splash.getAttribute('data-state') === 'error') return;
+        var en = (document.documentElement.getAttribute('lang') || 'ru') === 'en';
+        var title = splash.querySelector('.bs-error-title');
+        var text = splash.querySelector('.bs-error-text');
+        var link = splash.querySelector('.bs-error-link');
+        if (title) title.textContent = en ? "The app couldn't load" : 'Не удалось загрузить приложение';
+        if (text) text.textContent = en
+          ? 'Check your internet connection and try again.'
+          : 'Проверьте подключение к интернету и попробуйте ещё раз.';
+        if (link) link.textContent = en ? 'Reload page' : 'Обновить страницу';
+        splash.setAttribute('data-state', 'error');
+      }
+      // Если JS-бандл не загрузился или упал, через 12 секунд показываем понятное сообщение (ru/en).
+      setTimeout(function () {
+        var splash = document.getElementById('boot-splash');
+        if (!splash || splash.getAttribute('data-state') === 'error') return;
+        var root = document.getElementById('root');
+        // Бандл уже исполнился (метка data-app-boot из main.tsx) и React что-то отрисовал,
+        // а заставка всё ещё висит: это может быть зависший запрос данных (BootScreen под
+        // заставкой) — не ошибка на 12 с. Проверяем ещё раз через 18 с (итого 30 с).
+        if (document.documentElement.hasAttribute('data-app-boot') && root && root.childElementCount > 0) {
+          setTimeout(bootSplashError, 18000);
+          return;
+        }
+        bootSplashError();
+      }, 12000);
+    </script>
     <div id="root"></div>
-    <noscript>Для работы тренажёра нужен JavaScript. / This trainer needs JavaScript.</noscript>
+    <noscript>
+      <div class="bs-noscript">Для работы тренажёра нужен JavaScript. / This trainer needs JavaScript.</div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

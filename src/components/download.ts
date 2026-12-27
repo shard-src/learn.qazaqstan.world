@@ -1,4 +1,4 @@
-import { exportFileName } from '@/components/progress/model'
+import { exportFileName } from '@/lib/export-name'
 import { todayKey } from '@/lib/store'
 
 /** Имя файла резервной копии с локальной датой. */

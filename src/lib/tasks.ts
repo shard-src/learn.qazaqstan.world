@@ -3,7 +3,7 @@
 import type { AppState, CategoryData, Course, Lang, LevelId, MorphItem, Pool, QuizItem, Word, WordEntry } from './types'
 import { levelIndex } from './levels'
 import { dueIds } from './store'
-import { splitSentence } from './explain.js'
+import { splitSentence } from './split-sentence.js'
 
 /** Этапы занятия: от знакомства со словами до проверки. */
 export type StageId = 'words' | 'context' | 'sentences' | 'morph' | 'grammar' | 'check'
@@ -119,7 +119,7 @@ const WEAK_MAX_TASKS = 18
 /** Сколько слабых слов повторяем карточкой перед заданиями. */
 const WEAK_CARDS = 2
 
-/** Тренировка дня: короткое занятие, 12–15 заданий (≈ 3 минуты по 12 с на задание). */
+/** Тренировка дня: короткое занятие, 12–15 заданий (~ 3 минуты по 12 с на задание). */
 export const QUICK_MIN_TASKS = 12
 export const QUICK_MAX_TASKS = 15
 /** Сколько слов каждого вида берём в тренировку дня: к повторению, слабых и новых из урока. */

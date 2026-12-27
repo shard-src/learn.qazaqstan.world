@@ -139,7 +139,7 @@ export const lesson = {
   },
   'lesson.intro.start': { ru: 'Начать урок', en: 'Start the lesson' },
   'lesson.intro.open': { ru: 'Вступление', en: 'Overview' },
-  'lesson.intro.time': { ru: '≈ {n} мин', en: '≈ {n} min' },
+  'lesson.intro.time': { ru: '~ {n} мин', en: '~ {n} min' },
   'lesson.intro.skip': {
     ru: 'Не показывать вступление перед уроками',
     en: "Don't show the overview before lessons",

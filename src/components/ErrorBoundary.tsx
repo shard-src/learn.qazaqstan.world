@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { removeBootSplash } from '@/lib/boot-splash'
 import { exportState, loadState, readRawState, resetStoredProgress } from '@/lib/store'
 import type { Lang } from '@/lib/types'
 
@@ -95,6 +96,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
+    // Ошибка рендера могла случиться до layout-эффекта App: без этого статичная заставка
+    // (z-index: 100) навсегда перекрыла бы ErrorFallback, а 12-секундный таймер после старта
+    // бандла молчит — пользователь не увидел бы кнопки восстановления.
+    removeBootSplash()
     console.error('Ошибка рендера приложения:', error, info)
   }
 
