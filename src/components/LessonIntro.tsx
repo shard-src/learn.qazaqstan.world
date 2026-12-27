@@ -3,15 +3,17 @@ import { useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { useStore } from '@/app/store'
+import { grammarRefsOf } from '@/components/grammar/list'
 import { Markdown } from '@/components/Markdown'
 import { Ring } from '@/components/Ring'
 import { SpeakButton } from '@/components/SpeakButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { draftPosition } from '@/lib/draft'
 import { currentStreak, todayCount } from '@/lib/store'
 import { planOf, type Task } from '@/lib/tasks'
-import type { Category, Word } from '@/lib/types'
+import type { Category, GrammarRef, Word } from '@/lib/types'
 
 /** Сколько слов показываем до раскрытия полного списка. */
 const PREVIEW = 6
@@ -42,9 +44,7 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
   const goal = state.goal
   const streak = currentStreak(state)
   const [all, setAll] = useState(false)
-  const [theory, setTheory] = useState(false)
-  const { data, loading, error } = useAsync(() => dataClient.grammar(category.grammar, lang), [category.grammar, lang])
-  const section = course.grammar.find((g) => g.id === category.grammar)
+  const sections = grammarRefsOf(course.grammar, category)
   const plan = planOf(tasks)
   const shown = all ? words : words.slice(0, PREVIEW)
 
@@ -136,31 +136,11 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
         ) : null}
       </div>
 
-      <div>
-        <h2 className="text-heading">
-          {t('lesson.intro.theory')}
-          {section ? <span className="text-caption font-normal text-muted-foreground"> · {section.title[lang]}</span> : null}
-        </h2>
-        {error ? (
-          <p className="mt-2 text-caption text-muted-foreground">{t('lesson.intro.theoryError')}</p>
-        ) : loading ? (
-          <Skeleton className="mt-3 h-24 w-full" />
-        ) : theory ? (
-          <div className="mt-3 rounded-md border bg-card p-4">
-            <Markdown text={data ?? ''} />
-          </div>
-        ) : null}
-        {error ? null : (
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-3"
-            aria-expanded={theory}
-            disabled={loading}
-            onClick={() => setTheory((v) => !v)}
-          >
-            {theory ? t('lesson.intro.theoryHide') : t('lesson.intro.theoryShow')}
-          </Button>
+      <div className="flex flex-col gap-5">
+        {sections.length > 0 ? (
+          sections.map((section) => <LessonTheory key={section.id} section={section} />)
+        ) : (
+          <h2 className="text-heading">{t('lesson.intro.theory')}</h2>
         )}
       </div>
 
@@ -170,7 +150,7 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
             <p className="font-medium">{t('lesson.draft.title')}</p>
             <p className="text-caption text-muted-foreground">
               {t('lesson.draft.text')} ·{' '}
-              {t('lesson.draft.progress', { i: Math.min(draft.total, draft.index + 1), n: draft.total })}
+              {t('lesson.draft.progress', { i: draftPosition(draft.index, draft.total), n: draft.total })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -196,5 +176,45 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
         </div>
       )}
     </section>
+  )
+}
+
+/** Теория одного раздела грамматики темы: заголовок и текст по кнопке. */
+function LessonTheory({ section }: { section: GrammarRef }) {
+  const { lang, t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const { data, loading, error } = useAsync(() => dataClient.grammar(section.id, lang), [section.id, lang])
+  const label = section.title[lang]
+  const toggle = open ? t('lesson.intro.theoryHide') : t('lesson.intro.theoryShow')
+
+  return (
+    <div>
+      <h2 className="text-heading">
+        {t('lesson.intro.theory')}{' '}
+        <span className="text-caption font-normal text-muted-foreground">· {label}</span>
+      </h2>
+      {error ? (
+        <p className="mt-2 text-caption text-muted-foreground">{t('lesson.intro.theoryError')}</p>
+      ) : loading ? (
+        <Skeleton className="mt-3 h-24 w-full" />
+      ) : open ? (
+        <div className="mt-3 rounded-md border bg-card p-4">
+          <Markdown text={data ?? ''} />
+        </div>
+      ) : null}
+      {error ? null : (
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          aria-expanded={open}
+          aria-label={`${toggle} · ${label}`}
+          disabled={loading}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {toggle}
+        </Button>
+      )}
+    </div>
   )
 }

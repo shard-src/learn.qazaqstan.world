@@ -8,9 +8,10 @@ import { NamedIcon } from '@/components/Icon'
 import { Onboarding } from '@/components/Onboarding'
 import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
+import { grammarRefsOf } from '@/components/grammar/list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { readDraft } from '@/lib/draft'
+import { draftPosition, readDraft } from '@/lib/draft'
 import { LEVEL_IDS } from '@/lib/levels'
 import { accuracy, currentStreak, isLearned, lessonId, nextLesson, todayCount } from '@/lib/store'
 import type { Category } from '@/lib/types'
@@ -60,11 +61,11 @@ export function CoursePage() {
     if (draft.spec.kind === 'lesson' && draftCat) {
       continueTo = '/lesson/' + draftCat.id + '/' + (draft.spec.lessonIndex + 1)
       continueLabel = t('course.today.continueLesson', { n: draft.spec.lessonIndex + 1, cat: draftCat.name[lang] })
-      continueMeta = t('course.today.draftProgress', { i: draft.index + 1, n: draft.tasks.length })
+      continueMeta = t('course.today.draftProgress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length })
     } else if (draft.spec.kind === 'practice' && draft.spec.mode) {
       continueTo = '/practice/' + draft.spec.mode + '/' + draft.spec.catId
       continueLabel = t('course.today.continuePractice')
-      continueMeta = t('course.today.draftProgress', { i: draft.index + 1, n: draft.tasks.length })
+      continueMeta = t('course.today.draftProgress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length })
     }
   } else if (next && nextCat) {
     continueTo = '/lesson/' + next.catId + '/' + (next.lessonIndex + 1)
@@ -149,14 +150,16 @@ export function CoursePage() {
               max={goal}
               size={56}
               stroke={7}
-              label={t('course.today.goalAria', { today, goal })}
+              label={today > goal ? t('course.today.goalAriaOver', { today }) : t('course.today.goalAria', { today, goal })}
               valueClassName="num text-sm"
             />
             <div>
               <p className="text-sm font-medium">
                 {met ? t('course.today.met') : t('course.today.left', { answers: plural(left, 'common.answers') })}
               </p>
-              <p className="num text-caption text-muted-foreground">{t('course.today.progress', { today, goal })}</p>
+              <p className="num text-caption text-muted-foreground">
+                {today > goal ? t('course.today.progressOver', { today }) : t('course.today.progress', { today, goal })}
+              </p>
             </div>
           </div>
           {continueTo ? (
@@ -224,6 +227,7 @@ function TopicCard({
   const course = useCourse()
   const { state } = useStore()
   const { lang, t } = useI18n()
+  const grammar = grammarRefsOf(course.grammar, cat)
 
   return (
     <article className="clay flex flex-col gap-4 p-4">
@@ -238,6 +242,20 @@ function TopicCard({
           <p className="kk text-caption text-muted-foreground">{cat.kk}</p>
         </div>
       </div>
+
+      {grammar.length > 0 ? (
+        <p className="text-caption text-muted-foreground">
+          {t('nav.grammar')}:{' '}
+          {grammar.map((section, i) => (
+            <span key={section.id}>
+              {i > 0 ? ' · ' : null}
+              <Link to={'/grammar/' + section.id} className="text-primary underline underline-offset-4">
+                {section.title[lang]}
+              </Link>
+            </span>
+          ))}
+        </p>
+      ) : null}
 
       <div className="mt-auto flex flex-col gap-2">
         <span className="text-caption text-muted-foreground">{t('course.learnedCount', { n: learned, total })}</span>

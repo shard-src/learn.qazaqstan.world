@@ -117,6 +117,7 @@
       "id": "city",
       "icon": "bus",
       "grammar": "ablative",
+      "grammarExtra": ["postposition"],
       "kk": "Қала және көлік",
       "name": {
         "ru": "Город и транспорт",
@@ -161,6 +162,7 @@
       "id": "shopping",
       "icon": "shopping-cart",
       "grammar": "genitive",
+      "grammarExtra": ["degree"],
       "kk": "Сауда және ақша",
       "name": {
         "ru": "Покупки и деньги",
