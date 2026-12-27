@@ -19,6 +19,8 @@ export const course = {
   'course.allDone': { ru: 'Все уроки пройдены — тренироваться', en: 'All lessons complete — practise' },
   'course.levelMore': { ru: 'Что входит в уровень', en: 'What the level includes' },
   'course.pickLevel': { ru: 'Выбрать уровень или пройти тест', en: 'Pick a level or take a test' },
+  'course.levels.title': { ru: 'Уровни', en: 'Levels' },
+  'course.levels.all': { ru: 'Все уровни', en: 'All levels' },
   'course.lesson': { ru: 'Урок {n}', en: 'Lesson {n}' },
   'course.lessonAria': { ru: 'Урок {n}, {cat}', en: 'Lesson {n}, {cat}' },
   'course.lessonWords': { ru: 'слов: {n}', en: '{n} words' },
@@ -33,8 +35,8 @@ export const course = {
   // Онбординг первого запуска на главной.
   'onboarding.title': { ru: 'Добро пожаловать в тренажёр казахского языка', en: 'Welcome to the Kazakh trainer' },
   'onboarding.lead': {
-    ru: 'Здесь слова с примерами и озвучкой, сборка предложений, грамматика, тесты уровня и игры. Один урок занимает 10–15 минут.',
-    en: 'Words with examples and audio, sentence building, grammar, level tests and games. One lesson takes 10–15 minutes.',
+    ru: 'Слова, грамматика, тесты и игры. Один урок — 10–15 минут.',
+    en: 'Words, grammar, tests and games. One lesson takes 10–15 minutes.',
   },
   'onboarding.goalTitle': { ru: 'Выберите цель дня', en: 'Choose a daily goal' },
   'onboarding.goalHint': {

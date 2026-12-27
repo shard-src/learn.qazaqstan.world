@@ -42,12 +42,17 @@ export function hasProgress(state: AppState): boolean {
   )
 }
 
+/** Онбординг нужен на первом запуске: его ещё не показывали и прогресса нет. */
+export function needsOnboarding(state: AppState): boolean {
+  return !hasSeen() && !hasProgress(state)
+}
+
 /** Первый запуск: короткое объяснение, цель дня и выбор пути. Показывается один раз. */
-export function Onboarding() {
+export function Onboarding({ onDone }: { onDone?: () => void } = {}) {
   const course = useCourse()
   const { state, update } = useStore()
   const { t, plural } = useI18n()
-  const [visible, setVisible] = useState(() => !hasSeen() && !hasProgress(state))
+  const [visible, setVisible] = useState(() => needsOnboarding(state))
   // «Не показывать вступление» — выбор по умолчанию, запоминается между визитами.
   const [skipIntro, setSkipIntro] = useState(() => readSkipIntro())
   const [testOpen, setTestOpen] = useState(false)
@@ -60,6 +65,7 @@ export function Onboarding() {
   const close = () => {
     markSeen()
     setVisible(false)
+    onDone?.()
   }
 
   const chooseGoal = (n: number) => {
@@ -94,6 +100,7 @@ export function Onboarding() {
   const startA1 = () => {
     markSeen()
     setVisible(false)
+    onDone?.()
     saveSkipIntro(skipIntro)
     // «Начать с A1» — первый шаг курса: уровень A1 выставляем, только если он ещё не выбран.
     update((s) => (s.level ? s : setLevel(s, 'a1')))
@@ -105,6 +112,7 @@ export function Onboarding() {
   const openIntro = () => {
     markSeen()
     setVisible(false)
+    onDone?.()
     const to = firstLessonPath()
     if (to) navigate(to + '?intro=1')
   }
@@ -112,28 +120,29 @@ export function Onboarding() {
   const startTest = (level: string) => {
     markSeen()
     setVisible(false)
+    onDone?.()
     navigate('/test/' + level)
   }
 
   return (
-    <section className="clay clay-raised flex flex-col gap-5 p-5 sm:p-8" aria-labelledby="onboarding-title">
+    <section className="clay clay-raised flex flex-col gap-4 p-4 sm:gap-5 sm:p-8" aria-labelledby="onboarding-title">
       <div className="flex flex-col gap-2">
-        <h2 id="onboarding-title" className="text-title">
+        <h1 id="onboarding-title" className="text-title">
           {t('onboarding.title')}
-        </h2>
+        </h1>
         <p className="max-w-[70ch] text-muted-foreground">{t('onboarding.lead')}</p>
       </div>
 
       <div>
-        <h3 id="onboarding-goal" className="text-heading">
+        <h2 id="onboarding-goal" className="text-heading">
           {t('onboarding.goalTitle')}
-        </h3>
-        <p className="mt-1 text-caption text-muted-foreground">{t('onboarding.goalHint')}</p>
+        </h2>
+        <p className="mt-1 hidden text-caption text-muted-foreground sm:block">{t('onboarding.goalHint')}</p>
         <div
           ref={groupRef}
           role="radiogroup"
           aria-labelledby="onboarding-goal"
-          className="mt-3 flex flex-wrap gap-2"
+          className="mt-2 flex flex-wrap gap-2"
           onKeyDown={onGoalKeyDown}
         >
           {choices.map((n, i) => {
@@ -147,7 +156,7 @@ export function Onboarding() {
                 tabIndex={i === tabStop ? 0 : -1}
                 onClick={() => chooseGoal(n)}
                 className={cn(
-                  'flex min-h-11 items-center justify-center rounded-md border px-4 text-sm font-medium',
+                  'flex min-h-11 min-w-11 items-center justify-center rounded-md border px-2.5 text-caption font-medium',
                   active ? 'border-primary bg-accent text-accent-foreground' : 'hover:bg-accent/60',
                 )}
               >
@@ -171,22 +180,25 @@ export function Onboarding() {
         <span>{t('lesson.intro.skip')}</span>
       </label>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" onClick={startA1}>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        {/* Один главный CTA на экран онбординга: остальные действия — вторичные. */}
+        <Button size="lg" className="w-full sm:w-auto" onClick={startA1}>
           {t('onboarding.startA1')}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
-        <Button variant="outline" size="lg" onClick={openIntro}>
-          <BookOpen className="size-4" aria-hidden="true" />
-          {t('onboarding.intro')}
-        </Button>
-        <Button variant="outline" size="lg" aria-expanded={testOpen} onClick={() => setTestOpen((v) => !v)}>
-          <Gauge className="size-4" aria-hidden="true" />
-          {t('onboarding.takeTest')}
-        </Button>
-        <Button variant="ghost" onClick={close}>
-          {t('onboarding.skip')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <Button variant="outline" size="lg" onClick={openIntro}>
+            <BookOpen className="size-4" aria-hidden="true" />
+            {t('onboarding.intro')}
+          </Button>
+          <Button variant="outline" size="lg" aria-expanded={testOpen} onClick={() => setTestOpen((v) => !v)}>
+            <Gauge className="size-4" aria-hidden="true" />
+            {t('onboarding.takeTest')}
+          </Button>
+          <Button variant="ghost" onClick={close}>
+            {t('onboarding.skip')}
+          </Button>
+        </div>
       </div>
 
       {/* Тест уровня открывается сразу с выбора уровня, без захода на страницу «Уровни». */}

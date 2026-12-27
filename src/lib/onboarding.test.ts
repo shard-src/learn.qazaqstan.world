@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { messages } from '../i18n'
+import { topicLabel, topicName } from '../components/home/topic'
 import { estimateMinutes, QUICK_MAX_TASKS } from './tasks'
 
 function read(rel: string): string {
@@ -36,6 +37,7 @@ const onboarding = flat(read('../components/Onboarding.tsx'))
 const intro = flat(read('../components/LessonIntro.tsx'))
 const course = flat(read('../pages/Course.tsx'))
 const practice = flat(read('../pages/Practice.tsx'))
+const levelSwitch = flat(read('../components/home/LevelSwitch.tsx'))
 const session = read('../pages/Session.tsx')
 
 /**
@@ -249,3 +251,92 @@ describe('занятие: кнопка «Вступление» — тач-це�
     }
   })
 })
+describe('онбординг: заголовок h1 → h2 и один главный CTA', () => {
+  it('заголовок онбординга — h1, цель дня — h2', () => {
+    const h1 = onboarding.indexOf('<h1 id="onboarding-title"')
+    const h2 = onboarding.indexOf('<h2 id="onboarding-goal"')
+    expect(h1).toBeGreaterThanOrEqual(0)
+    expect(h2).toBeGreaterThan(h1)
+    expect(onboarding).not.toContain('<h2 id="onboarding-title"')
+    expect(onboarding).not.toContain('<h3 id="onboarding-goal"')
+  })
+
+  it('на экране онбординга ровно одна главная кнопка', () => {
+    const primary = tagsOf(onboarding, 'Button').filter((tag) => !tag.includes('variant='))
+    expect(primary).toHaveLength(1)
+    expect(primary[0]).toContain('onClick={startA1}')
+  })
+
+  it('пока онбординг открыт, hero с главной кнопкой не показывается', () => {
+    expect(course).toContain('needsOnboarding(state)')
+    expect(course).toContain('{onboardingOpen ? (')
+    expect(course).toContain('<Onboarding onDone={() => setOnboardingOpen(false)} />')
+  })
+})
+
+describe('главная: один главный CTA, переключатель уровней и названия тем', () => {
+  it('дубль кнопки «Начать/Продолжить» убран из «Сегодня»: кнопка остаётся только в hero', () => {
+    expect(course.match(/\{continueLabel\}/g) ?? []).toHaveLength(1)
+    const todayStart = course.indexOf('aria-labelledby="course-today-title"')
+    const todayEnd = course.indexOf('<section', todayStart + 20)
+    expect(course.slice(todayStart, todayEnd)).not.toContain('{continueLabel}')
+  })
+
+  it('переключатель уровней на главной: радиогруппа, выбранный уровень профиля или A1', () => {
+    expect(course).toContain('<LevelSwitch value={levelTab} onChange={setLevelTab} />')
+    expect(course).toContain('defaultLevelTab(state.level)')
+    expect(course).toContain("levelTab === 'all' ? LEVEL_IDS : [levelTab]")
+    expect(levelSwitch).toContain('role="radiogroup"')
+    expect(levelSwitch).toContain('role="radio"')
+    expect(levelSwitch).toContain('aria-checked={active}')
+    expect(levelSwitch).toContain('min-h-11')
+    expect(levelSwitch).toContain('min-w-11')
+    expect(levelSwitch).toContain("...LEVEL_IDS, 'all'")
+    expect(levelSwitch).toContain('return level ?? DEFAULT_LEVEL')
+    for (const key of ["'ArrowRight'", "'ArrowLeft'", "'ArrowUp'", "'ArrowDown'", "'Home'", "'End'"]) {
+      expect(levelSwitch).toContain(key)
+    }
+    expect(levelSwitch).toContain('e.preventDefault()')
+    expect(levelSwitch).toContain("t('course.levels.title')")
+    expect(levelSwitch).toContain("t('course.levels.all')")
+    expect(messages['course.levels.title']).toBeDefined()
+    expect(messages['course.levels.all']).toBeDefined()
+  })
+
+  it('названия тем показываются с заглавной буквы по единому правилу', () => {
+    expect(topicName('  знакомство и общение')).toBe('Знакомство и общение')
+    expect(topicName('Знакомство')).toBe('Знакомство')
+    expect(topicLabel(0, 'знакомство и общение')).toBe('1. Знакомство и общение')
+    expect(course).toContain('topicLabel(index, cat.name[lang])')
+    expect(course).not.toContain('{index + 1}. {cat.name[lang]}')
+    expect(practice).toContain('topicLabel(i, cat.name[lang])')
+    expect(practice).not.toContain('{i + 1}. {cat.name[lang]}')
+    expect(practice).toContain('topicLabel(catIndex, course.categories[catIndex].name[lang])')
+  })
+})
+
+describe('тренажёр: старт в первом экране и пустые «Слабые слова»', () => {
+  it('панель запуска закреплена внизу на узких экранах', () => {
+    expect(practice).toContain('sticky bottom-[calc(3.5rem_+_env(safe-area-inset-bottom))]')
+    expect(practice).toContain('md:static')
+  })
+
+  it('пустые «Слабые слова»: старт скрыт, вместо него — заголовок, подсказка и главная кнопка', () => {
+    expect(practice).toContain("const weakEmpty = mode === 'weak' && noMistakes")
+    expect(practice).toContain('{!weakEmpty ? (')
+    expect(practice).toContain("t('practice.weak.empty')")
+    expect(practice).toContain("t('practice.weak.emptyHint', { n: quickMinutes })")
+    const tags = tagsOf(practice, 'Button').filter((tag) => tag.includes("navigate('/practice/quick/all')"))
+    expect(tags).toHaveLength(1)
+    expect(tags[0]).not.toContain('variant=')
+    expect(tags[0]).toContain('size="lg"')
+  })
+
+  it('при «Все темы» подсказка показывает уровень и ведёт к выбору уровня', () => {
+    expect(messages['practice.levelNote']).toBeDefined()
+    expect(practice).toContain("t('practice.levelNote', { level })")
+    expect(practice).toContain('const level = (state.level ?? DEFAULT_LEVEL).toUpperCase()')
+    expect(practice).toContain('<Link to="/levels"')
+  })
+})
+
