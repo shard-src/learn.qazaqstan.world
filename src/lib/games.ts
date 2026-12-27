@@ -92,12 +92,25 @@ export function harmonyOf(word: string): Harmony | null {
 
 const WORD_RE = /^[А-Яа-яӘәҒғҚқҢңӨөҰұҮүҺһІі]+$/
 
-/** Подходит ли слово для сборки из букв: одно слово из 3–9 букв. */
-export function isAssemblable(word: string): boolean {
-  return WORD_RE.test(word) && word.length >= 3 && word.length <= 9
+/** Можно ли перемешать буквы слова так, чтобы порядок изменился: в слове хотя бы две разные буквы. */
+export function canScramble(word: string): boolean {
+  return new Set(Array.from(word.toLowerCase())).size > 1
 }
 
-/** Буквы слова в случайном порядке, отличном от исходного. */
+/**
+ * Подходит ли слово для сборки из букв: одно слово из 3–9 букв, которое можно перемешать.
+ * Слово из одинаковых букв («ааа») в игре неразрешимо, поэтому в пул не попадает.
+ */
+export function isAssemblable(word: string): boolean {
+  return WORD_RE.test(word) && word.length >= 3 && word.length <= 9 && canScramble(word)
+}
+
+/**
+ * Буквы слова в случайном порядке, отличном от исходного, если это возможно.
+ * Палиндром («аба») тоже перемешивается: после случайных попыток первая пара разных букв
+ * меняется местами детерминированно («баа»). Слово из одинаковых букв перемешать нельзя —
+ * возвращаются его буквы как есть; такие слова отсеивает isAssemblable.
+ */
 export function scramble(word: string, rng: () => number = Math.random): string[] {
   const letters = Array.from(word)
   if (letters.length < 2) return letters
@@ -105,7 +118,15 @@ export function scramble(word: string, rng: () => number = Math.random): string[
     const next = shuffle(letters, rng)
     if (next.join('') !== word) return next
   }
-  return letters.slice().reverse()
+  const j = letters.findIndex((ch) => ch !== letters[0])
+  if (j > 0) {
+    const next = letters.slice()
+    const first = next[0] as string
+    next[0] = next[j] as string
+    next[j] = first
+    return next
+  }
+  return letters
 }
 
 export interface Cell {

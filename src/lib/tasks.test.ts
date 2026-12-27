@@ -119,8 +119,8 @@ function poolOf(words: Word[]): Pool {
 
 function expectChoiceValid(task: ChoiceTask): void {
   expect(task.kind).toBe('choice')
-  // Вариантов может быть меньше четырёх, если подходящих слов не хватает.
-  expect(task.options.length).toBeGreaterThanOrEqual(2)
+  // Вариантов минимум три; четыре — когда в пуле хватает подходящих слов.
+  expect(task.options.length).toBeGreaterThanOrEqual(3)
   expect(task.options.length).toBeLessThanOrEqual(4)
   expect(task.correct).toBeGreaterThanOrEqual(0)
   expect(task.correct).toBeLessThan(task.options.length)
@@ -188,7 +188,7 @@ function expectContextValid(tasks: readonly Task[], pool: readonly Word[]): void
       expect(used.has(t.word.id)).toBe(false)
       used.add(t.word.id)
       expect(t.options[t.correct].id).toBe(t.word.id)
-      expect(t.options.length).toBeGreaterThanOrEqual(2)
+      expect(t.options.length).toBeGreaterThanOrEqual(3)
       expect(t.options.length).toBeLessThanOrEqual(4)
     }
     if (t.kind === 'cloze') {
@@ -220,14 +220,25 @@ describe('shuffle и normalizeAnswer', () => {
     expect(shuffle(src, () => 0.999)).toEqual(src)
   })
 
-  it('normalizeAnswer повторяет norm() старого тренажёра', () => {
-    expect(normalizeAnswer('  Сәлем, Әлем!  ')).toBe('сәлемәлем')
-    expect(normalizeAnswer('Сә-лем')).toBe('сәлем')
+  it('normalizeAnswer: регистр, ё → е, только казахские буквы; дефис и тире → пробел, пробелы значимы', () => {
+    expect(normalizeAnswer('  Сәлем, Әлем!  ')).toBe('сәлем әлем')
+    expect(normalizeAnswer('  Сәлем   әлем  ')).toBe('сәлем әлем')
+    expect(normalizeAnswer('Сәлем\tәлем\n')).toBe('сәлем әлем')
+    expect(normalizeAnswer('Сә-лем')).toBe('сә лем')
+    expect(normalizeAnswer('аты-жөні')).toBe('аты жөні')
+    expect(normalizeAnswer('аты жөні')).toBe('аты жөні')
+    expect(normalizeAnswer('Сәлем — Әлем')).toBe('сәлем әлем')
     expect(normalizeAnswer('ёлка')).toBe('елка')
     expect(normalizeAnswer('ҚАЗАҚ')).toBe('қазақ')
     expect(normalizeAnswer('Әғқңөұүһі')).toBe('әғқңөұүһі')
     expect(normalizeAnswer('Hello 123')).toBe('')
     expect(normalizeAnswer('')).toBe('')
+  })
+
+  it('normalizeAnswer: «сәлем әлем» и «сәлемәлем» — разные ответы; дефис и пробел равноправны', () => {
+    expect(normalizeAnswer('сәлем әлем')).not.toBe(normalizeAnswer('сәлемәлем'))
+    expect(normalizeAnswer('сәлемәлем')).toBe('сәлемәлем')
+    expect(normalizeAnswer('аты-жөні')).toBe(normalizeAnswer('аты жөні'))
   })
 })
 
@@ -321,6 +332,27 @@ describe('clozeGap', () => {
   it('возвращает null, если слова нет в примере', () => {
     expect(clozeGap(entry('кітап', 'Мен дәптер оқыдым.'))).toBeNull()
     expect(clozeGap(entry('а', 'а'))).toBeNull()
+  })
+
+  it('не принимает другое слово, даже если оно начинается с основы', () => {
+    // қақпа → қақпашы и жаттықтыру → жаттықтырушы — другие слова (суффикс -шы), а не формы.
+    expect(clozeGap(entry('қақпа', 'Қақпашы есікті ашты.'))).toBeNull()
+    expect(clozeGap(entry('жаттықтыру', 'Жаттықтырушы балаларды жаттықтырады.'))).toBeNull()
+    expect(clozeGap(entry('қақпа', 'Қақпа ашық.'))).toEqual({ before: '', form: 'Қақпа', after: 'ашық.' })
+  })
+
+  it('принимает формы того же слова: падежи, притяжание, множественное число, озвончение', () => {
+    expect(clozeGap(entry('кітап', 'Мен кітапты оқыдым.'))?.form).toBe('кітапты')
+    expect(clozeGap(entry('кітап', 'Бұл менің кітабым.'))?.form).toBe('кітабым.')
+    expect(clozeGap(entry('мектеп', 'Мектебі үлкен.'))?.form).toBe('Мектебі')
+    expect(clozeGap(entry('бала', 'Балаларға кітап бердім.'))?.form).toBe('Балаларға')
+    expect(clozeGap(entry('көлеңке', 'Көлеңкесінде суық.'))?.form).toBe('Көлеңкесінде')
+    expect(clozeGap(entry('үйірме', 'Үйірмесіне жазылдым.'))?.form).toBe('Үйірмесіне')
+    expect(clozeGap(entry('бөлім', 'Бөлімінде қате бар.'))?.form).toBe('Бөлімінде')
+    expect(clozeGap(entry('факультет', 'Факультетінде оқимын.'))?.form).toBe('Факультетінде')
+    expect(clozeGap(entry('жазу', 'Жазуында қате бар.'))?.form).toBe('Жазуында')
+    expect(clozeGap(entry('Аты-жөні', 'Аты-жөніңізді айтып беріңіз.'))?.form).toBe('Аты-жөніңізді')
+    expect(clozeGap(entry('аты-жөні', 'Аты-жөнімді жазып беріңіз.'))?.form).toBe('Аты-жөнімді')
   })
 })
 
@@ -524,7 +556,7 @@ describe('practiceTasks', () => {
     }
   })
 
-  it('choice: вариантов меньше четырёх, если подходящих слов не хватает', () => {
+  it('choice: если на три варианта слов не хватает, задание не создаётся', () => {
     const target = wordsA[1]
     const twinRu = wordsA[2] // тот же ru-перевод
     const twinEn: Word = {
@@ -537,18 +569,35 @@ describe('practiceTasks', () => {
     }
     const tiny = poolOf([target, twinRu, twinEn, wordsA[8]])
     const tasks = practiceTasks('choice', tiny, blankState(), mulberry32(3))
-    expect(tasks).toHaveLength(4)
     for (const t of tasks) {
       expect(t.kind).toBe('choice')
-      if (t.kind === 'choice') expectChoiceValid(t)
+      if (t.kind === 'choice') {
+        expectChoiceValid(t)
+        expect(t.options.length).toBeGreaterThanOrEqual(3)
+      }
     }
-    const task = tasks.find((t) => t.kind === 'choice' && t.word.id === target.id)
-    expect(task).toBeDefined()
-    if (task && task.kind === 'choice') {
-      // Близнецы по переводу в варианты не попадают: остаётся только один отвлекающий.
-      expect(task.options.map((o) => o.id).sort()).toEqual([target.id, wordsA[8].id].sort())
-      expect(task.options[task.correct].id).toBe(target.id)
+    // У target и wordsA[8] остаётся только один отвлекающий — такие задания пропускаются.
+    const ids = tasks.map((t) => (t.kind === 'choice' ? t.word.id : ''))
+    expect(ids).not.toContain(target.id)
+    expect(ids).not.toContain(wordsA[8].id)
+    expect(tasks.length).toBeGreaterThan(0)
+    expect(tasks.length).toBeLessThan(4)
+  })
+
+  it('choice: ровно 3 варианта, когда в пуле только три различимых слова', () => {
+    const three = [wordsA[0], wordsA[3], wordsA[4]]
+    const tasks = practiceTasks('choice', poolOf(three), blankState(), mulberry32(12))
+    expect(tasks).toHaveLength(3)
+    for (const t of tasks) {
+      expect(t.kind).toBe('choice')
+      if (t.kind !== 'choice') continue
+      expectChoiceValid(t)
+      expect(t.options).toHaveLength(3)
     }
+  })
+
+  it('choice: из двух слов задание с выбором не создаётся', () => {
+    expect(practiceTasks('choice', poolOf([wordsA[0], wordsA[3]]), blankState(), mulberry32(13))).toEqual([])
   })
 
   it('choice: не берёт в отвлекающие омоним с тем же казахским словом', () => {

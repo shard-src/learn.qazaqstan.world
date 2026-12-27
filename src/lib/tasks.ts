@@ -129,9 +129,21 @@ export function shuffle<T>(items: readonly T[], rng: () => number = Math.random)
   return out
 }
 
-/** Нормализация ответа для сравнения: нижний регистр, ё → е, только казахские буквы. */
+/**
+ * Нормализация ответа для сравнения: нижний регистр, ё → е, только казахские буквы и разделители.
+ * Пробел и дефис (тире) взаимозаменяемы и приводятся к одному разделителю — пробелу: «аты-жөні»
+ * и «аты жөні» совпадают. Краевые разделители убираются, повторные схлопываются до одного, но
+ * разделитель между частями значим: «сәлем әлем» и «сәлемәлем» — разные ответы. Остальные знаки
+ * препинания отбрасываются.
+ */
 export function normalizeAnswer(s: string): string {
-  return s.toLowerCase().replace(/ё/g, 'е').replace(/[^а-яәғқңөұүһі]/g, '')
+  return s
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[-‐‑‒–—−]/g, ' ')
+    .replace(/[^а-яәғқңөұүһі\s]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /**
@@ -274,9 +286,78 @@ function bare(token: string): string {
   return token.replace(EDGE, '')
 }
 
+// Окончания, которые образуют форму того же слова: множественное число, притяжание, падежи,
+// личные окончания, время, отрицание, деепричастие и причастие. Словообразовательные суффиксы
+// (профессия -шы/-ші, -лық, -хана и другие) сюда не входят: «қақпашы» — другое слово, а не форма «қақпа».
+const FORM_ENDINGS: readonly string[] = Array.from(
+  new Set([
+    'лар', 'лер', 'дар', 'дер', 'тар', 'тер',
+    'ым', 'ім', 'м', 'ам', 'ем', 'ың', 'ің', 'ң', 'ыңыз', 'іңіз', 'ңыз', 'ңіз', 'ы', 'і', 'сы', 'сі',
+    'ымыз', 'іміз', 'мыз', 'міз',
+    'да', 'де', 'та', 'те', 'ға', 'ге', 'қа', 'ке', 'дан', 'ден', 'тан', 'тен', 'нан',
+    // местный и дательный падеж после притяжательного окончания: көлеңкесінде, үйірмесіне
+    'нда', 'нде', 'на', 'не',
+    'ны', 'ні', 'ды', 'ді', 'ты', 'ті', 'ның', 'нің', 'дың', 'дің', 'тың', 'тің',
+    'мен', 'бен', 'пен',
+    'мын', 'мін', 'пын', 'пін', 'бын', 'бін', 'амын', 'емін', 'ймын', 'ймін',
+    'сың', 'сің', 'асың', 'есің', 'йсың', 'йсің', 'ады', 'еді', 'йды', 'йді', 'седі',
+    'пыз', 'піз', 'быз', 'біз', 'амыз', 'еміз', 'ймыз', 'йміз',
+    'дым', 'дім', 'тым', 'тім', 'дыңыз', 'діңіз', 'дық', 'дік', 'тық', 'тік',
+    'ма', 'ме', 'майды', 'мейді', 'мадым', 'медім', 'мадың', 'медің', 'мады', 'меді',
+    'ып', 'іп', 'п', 'ған', 'ген', 'қан', 'кен', 'ар', 'ер', 'р', 'мақ', 'мек',
+  ]),
+)
+
+const POSSESSIVE_ENDING = /^(?:ы|і|сы|сі|ым|ім|м|ам|ем|ың|ің|ң|ыңыз|іңіз|ңыз|ңіз|ымыз|іміз|мыз|міз)$/
+const STEM_VOICING: Record<string, string> = { п: 'б', к: 'г', қ: 'ғ' }
+const VOWEL_START = /^[аәеёиоөұүыіэюя]/
+
 /**
- * Где в примере стоит само слово: точное совпадение или форма, начинающаяся с основы
- * (кітап → кітапты). Возвращает части предложения до и после пропуска или null.
+ * Делится ли хвост после основы на окончания формы. Показатель винительного «н» после
+ * притяжательного окончания (анасы → анасын) допускается только в конце и только после притяжания.
+ */
+function isFormSuffix(rest: string): boolean {
+  const memo = new Map<string, boolean>()
+  const walk = (pos: number, lastPossessive: boolean): boolean => {
+    if (pos === rest.length) return true
+    const key = pos + (lastPossessive ? '+' : '-')
+    const cached = memo.get(key)
+    if (cached !== undefined) return cached
+    let ok = false
+    if (rest[pos] === 'н' && pos + 1 === rest.length && lastPossessive) ok = true
+    if (!ok) {
+      for (const end of FORM_ENDINGS) {
+        if (rest.startsWith(end, pos) && walk(pos + end.length, POSSESSIVE_ENDING.test(end))) {
+          ok = true
+          break
+        }
+      }
+    }
+    memo.set(key, ok)
+    return ok
+  }
+  return rest.length > 0 && walk(0, false)
+}
+
+/** Форма того же слова: основа плюс окончание (с учётом озвончения п, к, қ перед гласной). */
+function isInflectedForm(kk: string, token: string): boolean {
+  if (!token.startsWith(kk)) {
+    const last = kk[kk.length - 1] ?? ''
+    const voiced = STEM_VOICING[last]
+    if (!voiced) return false
+    const stem = kk.slice(0, -1) + voiced
+    if (!token.startsWith(stem) || token.length <= stem.length) return false
+    const rest = token.slice(stem.length)
+    return VOWEL_START.test(rest) && isFormSuffix(rest)
+  }
+  const rest = token.slice(kk.length)
+  return rest.length > 0 && isFormSuffix(rest)
+}
+
+/**
+ * Где в примере стоит само слово: точное совпадение или корректная форма этого слова
+ * (кітап → кітапты, кітабым). Похожие, но другие слова (қақпа → қақпашы, жаттықтыру →
+ * жаттықтырушы) не принимаются. Возвращает части предложения до и после пропуска или null.
  * form — слово в том виде, в каком оно стоит в предложении, вместе со знаками препинания.
  */
 export function clozeGap(word: WordEntry): { before: string; form: string; after: string } | null {
@@ -285,7 +366,7 @@ export function clozeGap(word: WordEntry): { before: string; form: string; after
   const parts = word.ex.trim().split(/\s+/).filter(Boolean)
   const forms = parts.map((part) => bare(part).toLowerCase())
   let at = forms.indexOf(kk)
-  if (at < 0 && kk.length >= 4) at = forms.findIndex((form) => form.startsWith(kk))
+  if (at < 0 && kk.length >= 4) at = forms.findIndex((form) => form !== kk && isInflectedForm(kk, form))
   if (at < 0) return null
   return { before: parts.slice(0, at).join(' '), form: parts[at], after: parts.slice(at + 1).join(' ') }
 }
@@ -294,8 +375,14 @@ function taskCard(word: Word): CardTask {
   return { key: nextKey('card'), kind: 'card', stage: 'words', word }
 }
 
-function taskChoice(word: Word, dir: 'toKk' | 'fromKk', topic: readonly Word[], all: readonly Word[], rng: () => number): ChoiceTask {
+/**
+ * Варианты задания с выбором: верный и до трёх отвлекающих. pickBy берёт слова из темы,
+ * а если их не хватает — из остального пула, поэтому вариантов всегда не меньше трёх.
+ * Если подходящих слов не хватает и трёх вариантов не набирается, задание не создаётся (null).
+ */
+function taskChoice(word: Word, dir: 'toKk' | 'fromKk', topic: readonly Word[], all: readonly Word[], rng: () => number): ChoiceTask | null {
   const options = shuffle([word, ...pickDistractors(word, topic, all, rng)], rng)
+  if (options.length < 3) return null
   return { key: nextKey('choice'), kind: 'choice', stage: 'check', word, dir, options, correct: options.indexOf(word) }
 }
 
@@ -323,16 +410,19 @@ function taskCloze(word: Word, topic: readonly Word[], all: readonly Word[], rng
   const gap = clozeGap(word)
   if (!gap) return null
   const options = shuffle([word, ...pickDistractors(word, topic, all, rng)], rng)
+  if (options.length < 3) return null
   return { key: nextKey('cloze'), kind: 'cloze', stage: 'context', word, ...gap, options, correct: options.indexOf(word) }
 }
 
-function taskTranslate(word: Word, all: readonly Word[], rng: () => number): TranslateTask {
+function taskTranslate(word: Word, all: readonly Word[], rng: () => number): TranslateTask | null {
   const options = shuffle([word, ...pickBy(word, all, all, sentenceKeys, rng)], rng)
+  if (options.length < 3) return null
   return { key: nextKey('translate'), kind: 'translate', stage: 'context', word, options, correct: options.indexOf(word) }
 }
 
-function taskListen(word: Word, topic: readonly Word[], all: readonly Word[], rng: () => number): ListenTask {
+function taskListen(word: Word, topic: readonly Word[], all: readonly Word[], rng: () => number): ListenTask | null {
   const options = shuffle([word, ...pickDistractors(word, topic, all, rng)], rng)
+  if (options.length < 3) return null
   return { key: nextKey('listen'), kind: 'listen', stage: 'context', word, options, correct: options.indexOf(word) }
 }
 
@@ -355,12 +445,16 @@ function contextTasks(picked: readonly Word[], all: readonly Word[], rng: () => 
     used.add(w.id)
   }
   for (const w of take(picked.filter(isSentenceOk), 4)) {
-    tasks.push(taskTranslate(w, all, rng))
+    const task = taskTranslate(w, all, rng)
+    if (!task) continue
+    tasks.push(task)
     used.add(w.id)
   }
   if (opts.listen) {
     for (const w of take(picked, 3)) {
-      tasks.push(taskListen(w, picked, all, rng))
+      const task = taskListen(w, picked, all, rng)
+      if (!task) continue
+      tasks.push(task)
       used.add(w.id)
     }
   }
@@ -397,10 +491,16 @@ export function lessonTasks(
     .forEach((it) => tasks.push(taskQuiz(it)))
   shuffle(lessonWords, rng)
     .slice(0, 6)
-    .forEach((w) => tasks.push(taskChoice(w, 'toKk', data.words, data.words, rng)))
+    .forEach((w) => {
+      const task = taskChoice(w, 'toKk', data.words, data.words, rng)
+      if (task) tasks.push(task)
+    })
   shuffle(lessonWords, rng)
     .slice(0, 2)
-    .forEach((w) => tasks.push(taskChoice(w, 'fromKk', data.words, data.words, rng)))
+    .forEach((w) => {
+      const task = taskChoice(w, 'fromKk', data.words, data.words, rng)
+      if (task) tasks.push(task)
+    })
   shuffle(lessonWords.filter((w) => typable.has(w.id)), rng)
     .slice(0, 2)
     .forEach((w) => tasks.push(taskType(w)))
@@ -424,7 +524,7 @@ export function practiceTasks(
   const pick = (n: number, filter?: (w: Word) => boolean): Word[] =>
     shuffle(filter ? words.filter(filter) : words, rng).slice(0, n)
   const sameTopic = (w: Word): Word[] => words.filter((x) => x.catId === w.catId)
-  const makeChoice = (w: Word, dir: 'toKk' | 'fromKk'): ChoiceTask => taskChoice(w, dir, sameTopic(w), words, rng)
+  const makeChoice = (w: Word, dir: 'toKk' | 'fromKk'): ChoiceTask | null => taskChoice(w, dir, sameTopic(w), words, rng)
 
   if (mode === 'cards') {
     const byId = new Map(words.map((w) => [w.id, w] as const))
@@ -434,7 +534,12 @@ export function practiceTasks(
       return w ? [taskCard(w)] : []
     })
   }
-  if (mode === 'choice') return pick(15).map((w) => makeChoice(w, rng() < 0.5 ? 'toKk' : 'fromKk'))
+  if (mode === 'choice') {
+    return pick(15).flatMap((w) => {
+      const task = makeChoice(w, rng() < 0.5 ? 'toKk' : 'fromKk')
+      return task ? [task] : []
+    })
+  }
   if (mode === 'type') return pick(10, (w) => typable.has(w.id)).map((w) => taskType(w))
   if (mode === 'sentence') return pick(10, isSentenceOk).map((w) => taskSentence(w, rng))
   if (mode === 'morph') return shuffle(pool.morph, rng).slice(0, 10).map((it) => taskMorph(it, rng))
@@ -445,7 +550,10 @@ export function practiceTasks(
   const picked = pick(12)
   const tasks: Task[] = []
   picked.slice(0, 4).forEach((w) => tasks.push(taskCard(w)))
-  picked.slice(4, 7).forEach((w) => tasks.push(makeChoice(w, 'toKk')))
+  picked.slice(4, 7).forEach((w) => {
+    const task = makeChoice(w, 'toKk')
+    if (task) tasks.push(task)
+  })
   picked.slice(7, 9).filter((w) => typable.has(w.id)).forEach((w) => tasks.push(taskType(w)))
   picked.slice(9, 12).filter(isSentenceOk).forEach((w) => tasks.push(taskSentence(w, rng)))
   shuffle(pool.morph, rng)

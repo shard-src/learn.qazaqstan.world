@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   GAMES,
   buildGrid,
+  canScramble,
   categoryIds,
   gameMeta,
   gameRecord,
@@ -140,15 +141,26 @@ describe('гармония и сборка слова', () => {
     expect(harmonyOf('кхм')).toBeNull()
   })
 
-  it('isAssemblable: одно казахское слово из 3–9 букв', () => {
+  it('isAssemblable: одно казахское слово из 3–9 букв, которое можно перемешать', () => {
     expect(isAssemblable('сөз')).toBe(true)
     expect(isAssemblable('мектеп')).toBe(true)
+    expect(isAssemblable('аба')).toBe(true)
+    expect(isAssemblable('нан')).toBe(true)
     expect(isAssemblable('а')).toBe(false)
     expect(isAssemblable('аб')).toBe(false)
+    expect(isAssemblable('ааа')).toBe(false)
     expect(isAssemblable('бағдарлама')).toBe(false)
     expect(isAssemblable('екі сөз')).toBe(false)
     expect(isAssemblable('сөз-')).toBe(false)
     expect(isAssemblable('word')).toBe(false)
+  })
+
+  it('canScramble: нужно хотя бы две разные буквы', () => {
+    expect(canScramble('аба')).toBe(true)
+    expect(canScramble('қазақ')).toBe(true)
+    expect(canScramble('ааа')).toBe(false)
+    expect(canScramble('Аа')).toBe(false)
+    expect(canScramble('')).toBe(false)
   })
 
   it('scramble: те же буквы в другом порядке', () => {
@@ -161,6 +173,23 @@ describe('гармония и сборка слова', () => {
     // слово из одинаковых букв переставить нельзя
     expect(scramble('ааа', mulberry32(1)).join('')).toBe('ааа')
     expect(scramble('а')).toEqual(['а'])
+  })
+
+  it('scramble: палиндромы всегда перемешиваются, при любом зерне', () => {
+    const palindromes = ['аба', 'қазақ', 'нан', 'көк', 'қырық', 'ауа', 'ара', 'шаш']
+    const constant: () => number = () => 0.999
+    for (const word of palindromes) {
+      expect(canScramble(word)).toBe(true)
+      const expected = [...word].sort()
+      for (const rng of [constant, mulberry32(1), mulberry32(7), mulberry32(42)]) {
+        const next = scramble(word, rng)
+        expect(next.join('')).not.toBe(word)
+        expect([...next].sort()).toEqual(expected)
+      }
+      // детерминированный запасной вариант: первая пара разных букв меняется местами
+      const fallback = scramble(word, constant)
+      expect(fallback.join('')).not.toBe(word)
+    }
   })
 })
 
