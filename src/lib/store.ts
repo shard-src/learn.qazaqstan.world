@@ -573,8 +573,9 @@ export function applyChange(input: ChangeInput): ChangeOutcome {
   }
   const from = fresh.state
 
-  // S2: без резервной копии деструктивное действие не выполняем.
-  const needBackup = kind !== 'startOver' || !workUnrecognized
+  // S2: бэкап нужен только вне режима нераспознанного сохранения. Там текущее состояние
+  // в памяти — заглушка, а сырьё уже лежит в UNRECOGNIZED_KEY; бэкап лишь затёр бы прошлую копию.
+  const needBackup = !input.unrecognized
   if (needBackup && !backupState(from, storage)) {
     return { ...base, unrecognized: workUnrecognized, raw: workRaw, rawSaved: workRawSaved, backupFailed: true }
   }

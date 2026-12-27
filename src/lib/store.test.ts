@@ -1199,10 +1199,11 @@ describe('applyChange: запись, запрет записи при unrecogniz
     expect(loadState(mem)).toMatchObject({ xp: 999, goal: 40, lang: 'ru', theme: 'light' })
   })
 
-  it('reset при нераспознанном сохранении сохраняет сырьё, бэкапит память и перезаписывает STORE_KEY', () => {
+  it('reset при нераспознанном сохранении не трогает BACKUP_KEY, сохраняет сырьё и перезаписывает STORE_KEY', () => {
     const broken = '{битый'
+    const goodBackup = JSON.stringify(blankState({ xp: 777 }))
     const s = blankState({ xp: 30, lang: 'en' })
-    const mem = memoryStorage({ [STORE_KEY]: broken, [UNRECOGNIZED_KEY]: broken })
+    const mem = memoryStorage({ [STORE_KEY]: broken, [UNRECOGNIZED_KEY]: broken, [BACKUP_KEY]: goodBackup })
     const res = applyChange({
       kind: 'reset',
       current: s,
@@ -1214,10 +1215,81 @@ describe('applyChange: запись, запрет записи при unrecogniz
     })
     expect(res.saved).toBe(true)
     expect(res.unrecognized).toBe(false)
-    expect(res.backupFailed).toBe(false)
+    expect(res.backupFailed).toBeNull()
+    // прежняя хорошая копия не затёрта пустым состоянием-заглушкой
+    expect(mem.data.get(BACKUP_KEY)).toBe(goodBackup)
     expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(broken)
-    expect(mem.data.get(BACKUP_KEY)).toBe(exportState(s))
     expect(loadState(mem)).toMatchObject({ xp: 0, lang: 'en' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
+  })
+
+  it('import при нераспознанном сохранении не трогает BACKUP_KEY, сохраняет сырьё и применяет файл', () => {
+    const broken = '{битый'
+    const goodBackup = JSON.stringify(blankState({ xp: 555 }))
+    const imported = blankState({ xp: 120, goal: 40, lang: 'en', theme: 'dark' })
+    const mem = memoryStorage({ [STORE_KEY]: broken, [UNRECOGNIZED_KEY]: broken, [BACKUP_KEY]: goodBackup })
+    const res = applyChange({
+      kind: 'import',
+      current: blankState({ xp: 5, lang: 'en', theme: 'dark' }),
+      lastRaw: broken,
+      unrecognized: true,
+      raw: broken,
+      rawSaved: true,
+      imported,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.unrecognized).toBe(false)
+    expect(res.backupFailed).toBeNull()
+    expect(mem.data.get(BACKUP_KEY)).toBe(goodBackup)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(broken)
+    // язык и тема — с устройства, прогресс — из файла
+    expect(loadState(mem)).toMatchObject({ xp: 120, goal: 40, lang: 'en', theme: 'dark' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
+  })
+
+  it('reset при чужой битой записи (unrecognized: false) бэкапит состояние в памяти и сохраняет мусор в UNRECOGNIZED_KEY', () => {
+    const corrupted = '{мусор от другой вкладки'
+    const s = blankState({ xp: 50, lang: 'en' })
+    const mem = memoryStorage({ [STORE_KEY]: corrupted })
+    const res = applyChange({
+      kind: 'reset',
+      current: s,
+      lastRaw: exportState(s),
+      unrecognized: false,
+      raw: null,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.unrecognized).toBe(false)
+    expect(res.backupFailed).toBe(false)
+    expect(mem.data.get(BACKUP_KEY)).toBe(exportState(s))
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(corrupted)
+    expect(loadState(mem)).toMatchObject({ xp: 0, lang: 'en' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
+  })
+
+  it('import при чужой битой записи (unrecognized: false) бэкапит состояние в памяти и сохраняет мусор в UNRECOGNIZED_KEY', () => {
+    const corrupted = '{мусор от другой вкладки'
+    const s = blankState({ xp: 50, lang: 'ru', theme: 'light' })
+    const imported = blankState({ xp: 300, goal: 40 })
+    const mem = memoryStorage({ [STORE_KEY]: corrupted })
+    const res = applyChange({
+      kind: 'import',
+      current: s,
+      lastRaw: exportState(s),
+      unrecognized: false,
+      raw: null,
+      imported,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.unrecognized).toBe(false)
+    expect(res.backupFailed).toBe(false)
+    expect(mem.data.get(BACKUP_KEY)).toBe(exportState(s))
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(corrupted)
+    expect(loadState(mem)).toMatchObject({ xp: 300, goal: 40, lang: 'ru', theme: 'light' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
   })
 
   it('S3: гонка двух вкладок — перед записью берётся свежая ревизия, обе правки сохраняются', () => {
