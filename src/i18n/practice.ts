@@ -47,6 +47,11 @@ export const practice = {
     ru: 'Все типы заданий понемногу.',
     en: 'A little of every task type.',
   },
+  'practice.mode.weak': { ru: 'Слабые слова', en: 'Weak words' },
+  'practice.mode.weak.desc': {
+    ru: 'Короткая тренировка по словам, в которых вы ошибались.',
+    en: 'A short workout on the words you got wrong.',
+  },
   'practice.topic': { ru: 'Тема', en: 'Topic' },
   'practice.allTopics': { ru: 'Все темы', en: 'All topics' },
   'practice.filter': { ru: 'Фильтр по теме', en: 'Topic filter' },
@@ -59,5 +64,10 @@ export const practice = {
   },
   'practice.loading': { ru: 'Готовим задания…', en: 'Preparing tasks…' },
   'practice.empty': { ru: 'Для выбранной темы нет заданий', en: 'No tasks for this topic' },
+  'practice.weak.empty': {
+    ru: 'Слов с ошибками пока нет — сначала пройдите урок или тренировку.',
+    en: 'No words with mistakes yet — complete a lesson or practice first.',
+  },
+  'practice.weak.start': { ru: 'Тренировать слабые слова', en: 'Practise weak words' },
   'practice.loadError': { ru: 'Не удалось загрузить тему', en: 'Could not load the topic' },
 } satisfies Record<string, Record<Lang, string>>

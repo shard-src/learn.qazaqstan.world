@@ -99,7 +99,7 @@ export type Task =
   | ListenTask
   | MatchTask
 
-export type PracticeMode = 'cards' | 'choice' | 'type' | 'sentence' | 'morph' | 'quiz' | 'context' | 'mix'
+export type PracticeMode = 'cards' | 'choice' | 'type' | 'sentence' | 'morph' | 'quiz' | 'context' | 'mix' | 'weak'
 
 /** Что известно о среде, когда собирается занятие. */
 export interface TaskOptions {
@@ -108,6 +108,11 @@ export interface TaskOptions {
 }
 
 const CHOICE_SIZE = 4
+/** Слабые слова: сколько слов берём и сколько заданий делаем — тренировка короткая. */
+const WEAK_LIMIT = 12
+const WEAK_MAX_TASKS = 18
+/** Сколько слабых слов повторяем карточкой перед заданиями. */
+const WEAK_CARDS = 2
 
 /** Сквозной счётчик: key уникален для каждого созданного задания. */
 let keySequence = 0
@@ -434,12 +439,19 @@ function taskMatch(words: readonly Word[]): MatchTask {
  * Задания «слова в контексте»: пропуски в предложениях, переводы предложений, аудирование и пары.
  * Каждое слово из выборки попадает только в одно задание.
  */
-function contextTasks(picked: readonly Word[], all: readonly Word[], rng: () => number, opts: TaskOptions): Task[] {
+function contextTasks(
+  picked: readonly Word[],
+  all: readonly Word[],
+  rng: () => number,
+  opts: TaskOptions,
+  // Откуда брать дистракторы для слова: по умолчанию сама выборка, как в остальных режимах.
+  topicOf: (w: Word) => readonly Word[] = () => picked,
+): Task[] {
   const tasks: Task[] = []
   const used = new Set<string>()
   const take = (pool: readonly Word[], limit: number): Word[] => pool.filter((w) => !used.has(w.id)).slice(0, limit)
   for (const w of take(picked.filter((w) => clozeGap(w)), 6)) {
-    const task = taskCloze(w, picked, all, rng)
+    const task = taskCloze(w, topicOf(w), all, rng)
     if (!task) continue
     tasks.push(task)
     used.add(w.id)
@@ -452,7 +464,7 @@ function contextTasks(picked: readonly Word[], all: readonly Word[], rng: () => 
   }
   if (opts.listen) {
     for (const w of take(picked, 3)) {
-      const task = taskListen(w, picked, all, rng)
+      const task = taskListen(w, topicOf(w), all, rng)
       if (!task) continue
       tasks.push(task)
       used.add(w.id)
@@ -512,6 +524,54 @@ export function planOf(tasks: readonly Task[]): { stage: StageId; count: number 
   return STAGES.map((stage) => ({ stage, count: tasks.filter((t) => t.stage === stage).length })).filter((s) => s.count > 0)
 }
 
+/**
+ * Слабые слова пула: были ошибки и есть ответы. Порядок как в weakWords на «Прогрессе»:
+ * больше ошибок → хуже точность → больше ответов → id; слов не больше WEAK_LIMIT.
+ * Слова вне пула и без ошибок не попадают.
+ */
+function weakPoolWords(words: readonly Word[], state: AppState): Word[] {
+  const weak: { word: Word; wrong: number; pct: number; answers: number }[] = []
+  for (const w of words) {
+    const stat = state.words[w.id]
+    if (!stat || stat.w <= 0 || stat.n <= 0) continue
+    const pct = Math.min(100, Math.max(0, Math.round((stat.c / stat.n) * 100)))
+    weak.push({ word: w, wrong: stat.w, pct, answers: stat.n })
+  }
+  weak.sort(
+    (a, b) =>
+      b.wrong - a.wrong ||
+      a.pct - b.pct ||
+      b.answers - a.answers ||
+      (a.word.id < b.word.id ? -1 : a.word.id > b.word.id ? 1 : 0),
+  )
+  return weak.slice(0, WEAK_LIMIT).map((item) => item.word)
+}
+
+/**
+ * Второе задание по слабому слову, отличное от выбора ответа: ввод (если перевод уникален),
+ * сборка предложения (если пример подходит) или задание в контексте. Тип выбирается случайно
+ * из подходящих, чтобы тренировка не была однообразной.
+ */
+function weakExtra(
+  word: Word,
+  all: readonly Word[],
+  typable: ReadonlySet<string>,
+  topicOf: (w: Word) => readonly Word[],
+  rng: () => number,
+  opts: TaskOptions,
+): Task | null {
+  const kinds = shuffle(['type', 'sentence', 'context'] as const, rng)
+  for (const kind of kinds) {
+    if (kind === 'type' && typable.has(word.id)) return taskType(word)
+    if (kind === 'sentence' && isSentenceOk(word)) return taskSentence(word, rng)
+    if (kind === 'context') {
+      const [task] = contextTasks([word], all, rng, opts, topicOf)
+      if (task) return task
+    }
+  }
+  return null
+}
+
 export function practiceTasks(
   mode: PracticeMode,
   pool: Pool,
@@ -545,6 +605,32 @@ export function practiceTasks(
   if (mode === 'morph') return shuffle(pool.morph, rng).slice(0, 10).map((it) => taskMorph(it, rng))
   if (mode === 'quiz') return shuffle(pool.quiz, rng).slice(0, 10).map((it) => taskQuiz(it))
   if (mode === 'context') return contextTasks(pick(14), words, rng, opts)
+  if (mode === 'weak') {
+    // Тренировка по слабым словам: короткий набор, по 1–2 задания разного типа на слово.
+    const weak = weakPoolWords(words, state)
+    if (weak.length === 0) return []
+    const topicOf = (w: Word): Word[] => words.filter((x) => x.catId === w.catId)
+    const tasks: Task[] = []
+    // Карточки — только для первых слабых слов, не больше WEAK_CARDS.
+    const carded = new Set(weak.slice(0, WEAK_CARDS).map((w) => w.id))
+    weak.slice(0, WEAK_CARDS).forEach((w) => tasks.push(taskCard(w)))
+    // Выбор ответа: по одному заданию на каждое слабое слово.
+    for (const w of weak) {
+      const dir = rng() < 0.5 ? 'toKk' : 'fromKk'
+      const task =
+        taskChoice(w, dir, topicOf(w), words, rng) ??
+        taskChoice(w, dir === 'toKk' ? 'fromKk' : 'toKk', topicOf(w), words, rng)
+      if (task) tasks.push(task)
+    }
+    // Второе задание по слову; слова с карточкой уже имеют два задания и в добор не попадают.
+    for (const w of shuffle(weak, rng)) {
+      if (tasks.length >= WEAK_MAX_TASKS) break
+      if (carded.has(w.id)) continue
+      const extra = weakExtra(w, words, typable, topicOf, rng, opts)
+      if (extra) tasks.push(extra)
+    }
+    return shuffle(tasks, rng)
+  }
 
   // Микс: 4 карточки, 3 выбора, до 2 ввода, до 3 предложений, 3 морфемы, 2 вопроса, до 2 заданий в контексте.
   const picked = pick(12)
