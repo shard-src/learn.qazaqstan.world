@@ -120,6 +120,29 @@ self.addEventListener('message', (event) => {
   if (isSkipWaitingMessage(event.data)) self.skipWaiting()
 })
 
+// Клик по уведомлению напоминания (показано через registration.showNotification):
+// закрываем уведомление и фокусируем уже открытое окно приложения, а если его нет —
+// открываем приложение в корне области действия (self.registration.scope), а не в '/':
+// сайт может стоять в подпапке (base: './').
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const client = pickNotificationClient(windows, self.registration.scope)
+      if (client) {
+        try {
+          return await client.focus()
+        } catch {
+          // окно не удалось сфокусировать — открываем новое
+        }
+      }
+      if (typeof self.clients.openWindow === 'function') return self.clients.openWindow(self.registration.scope)
+      return undefined
+    })(),
+  )
+})
+
 /** Фоновая догрузка data/**: по два файла, только при сети и без экономии трафика; ошибки молча пропускаются. */
 async function warmData() {
   if (!shouldWarmData(self.navigator)) return

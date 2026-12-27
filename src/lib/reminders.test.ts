@@ -211,6 +211,18 @@ describe('следующее срабатывание напоминания', (
     expect(canNotifyAt(at(3, 2, 19), at(3, 2, 21, 59))).toBe(true)
   })
 
+  it('плановое 21:59, фактическое 22:30 тех же суток → не показываем (отсекают только тихие часы)', () => {
+    const planned = at(3, 2, 21, 59)
+    const fired = at(3, 2, 22, 30)
+    // те же местные сутки: проверка даты не сработала бы, решение принимает quietAt
+    expect(todayKey(planned)).toBe(todayKey(fired))
+    expect(quietAt(planned)).toBe(false)
+    expect(quietAt(fired)).toBe(true)
+    expect(canNotifyAt(planned, fired)).toBe(false)
+    // день не «съеден»: следующее напоминание — завтра в 19:00
+    expect(nextReminderAt(settings(), fired, { lastNotified: null })).toBe(at(3, 3, 19))
+  })
+
   it('таймер, «проснувшийся» на следующий день днём, вчерашнее напоминание не показывает', () => {
     expect(canNotifyAt(at(3, 2, 19), at(3, 3, 9))).toBe(false)
     expect(canNotifyAt(at(3, 2, 19), at(3, 3, 19))).toBe(false)
