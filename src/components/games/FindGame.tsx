@@ -137,7 +137,6 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
                 data-cell={i}
                 tabIndex={focus === i ? 0 : -1}
                 onFocus={() => setFocus(i)}
-                aria-label={t('games.find.cell', { r: r + 1, c: c + 1, letter })}
                 aria-pressed={isStart}
                 onClick={() => pick({ r, c })}
                 className={cn(
@@ -149,6 +148,7 @@ export function FindGame({ words, lang, rounds, onFinish, onScore }: GameProps) 
                       : 'bg-card hover:bg-accent/60',
                 )}
               >
+                <span className="sr-only">{t('games.find.cell', { r: r + 1, c: c + 1 })}{' '}</span>
                 <span lang="kk">{letter}</span>
               </button>
             )

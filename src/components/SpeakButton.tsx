@@ -47,13 +47,15 @@ export function SpeakButton({ text, className }: { text: string; className?: str
         className,
       )}
       title={t('common.speak')}
-      aria-label={`${t('common.speak')}: ${text}`}
       onClick={(e) => {
         e.stopPropagation()
         speak(text, voice)
       }}
     >
       <Volume2 className="size-4" aria-hidden="true" />
+      <span className="sr-only">
+        {t('common.speak')}: <span lang="kk">{text}</span>
+      </span>
     </button>
   )
 }
