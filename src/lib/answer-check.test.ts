@@ -1,0 +1,341 @@
+import { describe, expect, it } from 'vitest'
+import { checkAnswer, explainAnswer, levenshtein } from './answer-check'
+import type { ClozeTask, ListenTask, TranslateTask, TypeTask } from './tasks'
+import type { Word } from './types'
+
+function word(kk: string, ru: string = kk, en: string = kk, exRu: string = 'Пример ' + kk + '.', exEn: string = 'Example ' + kk + '.'): Word {
+  return { id: 'a:' + kk, catId: 'a', kk, ex: 'Бұл ' + kk + '.', ru: { w: ru, ex: exRu }, en: { w: en, ex: exEn } }
+}
+
+function typeTask(kk: string): TypeTask {
+  return { key: 'type-1', kind: 'type', stage: 'check', word: word(kk) }
+}
+
+function clozeTask(options: Word[], correct: number): ClozeTask {
+  return { key: 'cloze-1', kind: 'cloze', stage: 'context', word: options[correct], before: 'Мен', form: options[correct].kk, after: 'оқыдым.', options, correct }
+}
+
+function translateTask(options: Word[], correct: number): TranslateTask {
+  return { key: 'translate-1', kind: 'translate', stage: 'context', word: options[correct], options, correct }
+}
+
+function listenTask(options: Word[], correct: number): ListenTask {
+  return { key: 'listen-1', kind: 'listen', stage: 'context', word: options[correct], options, correct }
+}
+
+describe('levenshtein', () => {
+  it('считает вставки, удаления и замены', () => {
+    expect(levenshtein('кітап', 'кітап')).toBe(0)
+    expect(levenshtein('кітап', 'кітаб')).toBe(1)
+    expect(levenshtein('кітап', 'кіт')).toBe(2)
+    expect(levenshtein('кітап', '')).toBe(5)
+    expect(levenshtein('', '')).toBe(0)
+    expect(levenshtein('сәлем әлем', 'сәлемәлем')).toBe(1)
+  })
+})
+
+describe('checkAnswer', () => {
+  it('верный ответ после normalizeAnswer: регистр и пунктуация не важны', () => {
+    expect(checkAnswer('Кітап', 'кітап')).toEqual({ ok: true, expected: 'кітап', actual: 'кітап', layout: false, close: false, distance: 0 })
+    expect(checkAnswer('кітап', ' Кітап! ').ok).toBe(true)
+    // пустой ожидаемый ответ верным не считается
+    expect(checkAnswer('', '').ok).toBe(false)
+  })
+
+  it('пробелы значимы: «сәлем әлем» и «сәлемәлем» — разные ответы', () => {
+    const res = checkAnswer('сәлем әлем', 'сәлемәлем')
+    expect(res.ok).toBe(false)
+    expect(res.expected).toBe('сәлем әлем')
+    expect(res.actual).toBe('сәлемәлем')
+    expect(res.distance).toBe(1)
+  })
+
+  it('layout: латиница QWERTY в русской раскладке', () => {
+    const res = checkAnswer('мектеп', 'vtrntg')
+    expect(res.ok).toBe(false)
+    expect(res.layout).toBe(true)
+    expect(res.close).toBe(false)
+    expect(res.actual).toBe('')
+  })
+
+  it('layout: латиница в казахской раскладке Windows, включая цифровой ряд', () => {
+    const res = checkAnswer('кітап', 'r3nfg')
+    expect(res.ok).toBe(false)
+    expect(res.layout).toBe(true)
+    expect(res.close).toBe(false)
+    expect(checkAnswer('сәлем', 'c2ktv').layout).toBe(true)
+  })
+
+  it('close: опечатка в одну букву', () => {
+    const res = checkAnswer('кітап', 'кітаб')
+    expect(res.ok).toBe(false)
+    expect(res.layout).toBe(false)
+    expect(res.close).toBe(true)
+    expect(res.distance).toBe(1)
+    // расстояние 2 — уже не опечатка
+    const far = checkAnswer('кітап', 'кіт')
+    expect(far.close).toBe(false)
+    expect(far.distance).toBe(2)
+  })
+
+  it('layout и close взаимоисключающие и не срабатывают на верном ответе', () => {
+    const ok = checkAnswer('кітап', 'кітап')
+    expect(ok.layout).toBe(false)
+    expect(ok.close).toBe(false)
+    const wrong = checkAnswer('кітап', 'дәптер')
+    expect(wrong.layout).toBe(false)
+    expect(wrong.close).toBe(false)
+  })
+})
+
+describe('explainAnswer: задания на ввод (type)', () => {
+  it('верный ответ', () => {
+    const res = explainAnswer(typeTask('кітап'), 'Кітап!')
+    expect(res).toMatchObject({
+      ok: true,
+      kind: null,
+      expected: 'кітап',
+      actual: 'кітап',
+      right: 'кітап',
+      given: 'Кітап!',
+      layout: false,
+      close: false,
+      distance: 0,
+    })
+  })
+
+  it('пустой ответ', () => {
+    const res = explainAnswer(typeTask('кітап'), '   ')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('empty')
+    expect(res.expected).toBe('кітап')
+    expect(res.actual).toBe('')
+    expect(res.distance).toBe(5)
+  })
+
+  it('неверная раскладка', () => {
+    const res = explainAnswer(typeTask('кітап'), 'r3nfg')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('layout')
+    expect(res.layout).toBe(true)
+    expect(res.close).toBe(false)
+  })
+
+  it('пробел: пропущен, лишний или стоит не там', () => {
+    const missing = explainAnswer(typeTask('сәлем әлем'), 'сәлемәлем')
+    expect(missing.kind).toBe('space')
+    expect(missing.space).toBe('missing')
+    const extra = explainAnswer(typeTask('сәлем'), 'сә лем')
+    expect(extra.kind).toBe('space')
+    expect(extra.space).toBe('extra')
+    const misplaced = explainAnswer(typeTask('сәлем әлем'), 'сәл ем әлем')
+    expect(misplaced.kind).toBe('space')
+    expect(misplaced.space).toBe('misplaced')
+  })
+
+  it('неверное окончание с разделом грамматики (дательный падеж)', () => {
+    const res = explainAnswer(typeTask('мектепке'), 'мектеп')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('ending')
+    expect(res.ending).toEqual({ right: 'ке', wrong: '' })
+    expect(res.grammar).toBe('dative')
+    expect(res.expected).toBe('мектепке')
+    expect(res.given).toBe('мектеп')
+  })
+
+  it('неверное окончание с разделом грамматики (местный падеж)', () => {
+    const res = explainAnswer(typeTask('мектепте'), 'мектепке')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('ending')
+    expect(res.ending).toEqual({ right: 'те', wrong: 'ке' })
+    expect(res.grammar).toBe('locative')
+    expect(res.close).toBe(false)
+  })
+
+  it('опечатка в одну букву', () => {
+    const res = explainAnswer(typeTask('мектеп'), 'нектеп')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('typo')
+    expect(res.close).toBe(true)
+    expect(res.distance).toBe(1)
+    expect(res.layout).toBe(false)
+  })
+
+  it('другая форма того же слова', () => {
+    const res = explainAnswer(typeTask('дәрігер'), 'дәріхана')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('form')
+    expect(res.close).toBe(false)
+    expect(res.distance).toBeGreaterThan(1)
+  })
+
+  it('другое слово', () => {
+    const res = explainAnswer(typeTask('кітап'), 'дәптер')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('word')
+    expect(res.expected).toBe('кітап')
+    expect(res.actual).toBe('дәптер')
+  })
+
+  it('небуквенный ввод после нормализации — «не то слово», а не «пусто»', () => {
+    const res = explainAnswer(typeTask('кітап'), '!!!')
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('word')
+    expect(res.actual).toBe('')
+  })
+
+  it('пользовательский словарь окончаний задаёт грамматику', () => {
+    const endings = { groups: [{ id: 'custom', grammar: 'style', ru: 'особый случай', en: 'special case', forms: ['-қа'] }] }
+    const res = explainAnswer(typeTask('балақа'), 'балаға', { endings })
+    expect(res.kind).toBe('ending')
+    expect(res.ending).toEqual({ right: 'қа', wrong: 'ға' })
+    expect(res.grammar).toBe('style')
+  })
+})
+
+describe('explainAnswer: cloze', () => {
+  const options = [word('кітап', 'книга', 'book'), word('дәптер', 'тетрадь', 'notebook'), word('қалам', 'ручка', 'pen')]
+
+  it('верный вариант', () => {
+    const res = explainAnswer(clozeTask(options, 0), 0)
+    expect(res).toMatchObject({
+      ok: true,
+      kind: null,
+      expected: 'кітап',
+      actual: 'кітап',
+      right: 'кітап',
+      given: 'кітап',
+      correct: 0,
+      picked: 0,
+      layout: false,
+      close: false,
+      distance: 0,
+    })
+  })
+
+  it('неверный вариант: другое слово', () => {
+    const res = explainAnswer(clozeTask(options, 0), 1)
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('word')
+    expect(res.right).toBe('кітап')
+    expect(res.given).toBe('дәптер')
+    expect(res.correct).toBe(0)
+    expect(res.picked).toBe(1)
+    expect(res.distance).toBeGreaterThan(1)
+  })
+
+  it('неверный вариант: форма того же слова с известным окончанием', () => {
+    const forms = [word('кітап'), word('кітапты'), word('дәптер')]
+    const res = explainAnswer(clozeTask(forms, 0), 1)
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('ending')
+    expect(res.ending).toEqual({ right: '', wrong: 'ты' })
+    expect(res.grammar).toBe('accusative')
+    expect(res.picked).toBe(1)
+    expect(res.correct).toBe(0)
+  })
+
+  it('неверный вариант: перестановка букв классифицируется как форма', () => {
+    const forms = [word('кітап'), word('кітпа'), word('дәптер')]
+    const res = explainAnswer(clozeTask(forms, 0), 1)
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('form')
+    expect(res.close).toBe(false)
+  })
+
+  it('строковый ответ сравнивается с текстом варианта', () => {
+    const res = explainAnswer(clozeTask(options, 0), 'Кітап')
+    expect(res.ok).toBe(true)
+    expect(res.picked).toBe(0)
+  })
+
+  it('несуществующий индекс или текст — выбор не распознан', () => {
+    for (const answer of [-1, 99, 1.5, 'нет такого']) {
+      const res = explainAnswer(clozeTask(options, 0), answer)
+      expect(res.ok).toBe(false)
+      expect(res.kind).toBe('choice')
+      expect(res.correct).toBe(0)
+      expect(res.picked).toBeUndefined()
+    }
+  })
+})
+
+describe('explainAnswer: translate', () => {
+  const options = [
+    word('кітап', 'книга', 'book', 'Я читаю книгу.', 'I am reading a book.'),
+    word('дәптер', 'тетрадь', 'notebook', 'Я читаю тетрадь.', 'I am reading a notebook.'),
+    word('хат', 'письмо', 'letter', 'Я читаю письмо.', 'I am reading a letter.'),
+  ]
+
+  it('верный перевод на русском и английском', () => {
+    const ru = explainAnswer(translateTask(options, 0), 0)
+    expect(ru.ok).toBe(true)
+    expect(ru.kind).toBeNull()
+    expect(ru.right).toBe('Я читаю книгу.')
+    expect(ru.given).toBe('Я читаю книгу.')
+    expect(ru.correct).toBe(0)
+    expect(ru.picked).toBe(0)
+    const en = explainAnswer(translateTask(options, 0), 0, { lang: 'en' })
+    expect(en.ok).toBe(true)
+    expect(en.right).toBe('I am reading a book.')
+  })
+
+  it('неверный вариант: причина «не тот перевод»', () => {
+    const res = explainAnswer(translateTask(options, 0), 2)
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('translation')
+    expect(res.right).toBe('Я читаю книгу.')
+    expect(res.given).toBe('Я читаю письмо.')
+    expect(res.expected).toBe('я читаю книгу.')
+    expect(res.actual).toBe('я читаю письмо.')
+    expect(res.layout).toBe(false)
+    expect(res.close).toBe(false)
+    expect(res.distance).toBeGreaterThan(1)
+    expect(res.correct).toBe(0)
+    expect(res.picked).toBe(2)
+  })
+
+  it('язык интерфейса влияет на варианты и ответ', () => {
+    const res = explainAnswer(translateTask(options, 0), 1, { lang: 'en' })
+    expect(res.kind).toBe('translation')
+    expect(res.right).toBe('I am reading a book.')
+    expect(res.given).toBe('I am reading a notebook.')
+  })
+})
+
+describe('explainAnswer: listen', () => {
+  const options = [
+    word('кітап', 'книга', 'book'),
+    word('дәптер', 'тетрадь', 'notebook'),
+    word('хат', 'письмо', 'letter'),
+  ]
+
+  it('верный вариант', () => {
+    const res = explainAnswer(listenTask(options, 0), 0)
+    expect(res.ok).toBe(true)
+    expect(res.kind).toBeNull()
+    expect(res.right).toBe('книга')
+    expect(res.given).toBe('книга')
+    expect(res.correct).toBe(0)
+    expect(res.picked).toBe(0)
+  })
+
+  it('неверный вариант: другое слово', () => {
+    const res = explainAnswer(listenTask(options, 0), 1)
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('word')
+    expect(res.right).toBe('книга')
+    expect(res.given).toBe('тетрадь')
+    expect(res.expected).toBe('книга')
+    expect(res.actual).toBe('тетрадь')
+    expect(res.correct).toBe(0)
+    expect(res.picked).toBe(1)
+  })
+
+  it('английский интерфейс показывает английские переводы', () => {
+    const res = explainAnswer(listenTask(options, 0), 2, { lang: 'en' })
+    expect(res.ok).toBe(false)
+    expect(res.right).toBe('book')
+    expect(res.given).toBe('letter')
+  })
+})

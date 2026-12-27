@@ -37,9 +37,51 @@ export function shuffleOptions<T extends TestQuestion>(q: T, rng: () => number =
   return { ...q, options, correct: order.indexOf(q.correct) } as T
 }
 
+/**
+ * Нормализация текста варианта для дедупликации: регистр, ё → е, краевые и повторные пробелы.
+ * Знаки препинания и дефис значимы: «:», «,», «—» и «үлкен-кіші» — разные варианты.
+ */
+export function normalizeOption(text: string): string {
+  return text.trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ')
+}
+
+/**
+ * Убирает варианты, повторяющие друг друга после normalizeOption, и пересчитывает correct.
+ * Верный вариант не удаляется: если он дублировал более ранний, убирается ранний дубль.
+ * Параллельные ru/en-варианты удаляются одним индексом, поэтому переводы остаются согласованы.
+ */
+export function dedupeOptions<T extends TestQuestion>(q: T): T {
+  const isKk = 'kk' in q.options
+  const kkList: readonly string[] = 'kk' in q.options ? q.options.kk : []
+  const ruList: readonly string[] = 'kk' in q.options ? [] : (q.options as Record<Lang, string[]>).ru
+  const enList: readonly string[] = 'kk' in q.options ? [] : (q.options as Record<Lang, string[]>).en
+  const length = (isKk ? kkList : ruList).length
+  const same = (i: number, j: number): boolean => {
+    if (isKk) return normalizeOption(kkList[i] ?? '') === normalizeOption(kkList[j] ?? '')
+    return (
+      normalizeOption(ruList[i] ?? '') === normalizeOption(ruList[j] ?? '') ||
+      normalizeOption(enList[i] ?? '') === normalizeOption(enList[j] ?? '')
+    )
+  }
+  const kept: number[] = []
+  for (let i = 0; i < length; i++) {
+    const dup = kept.findIndex((j) => same(i, j))
+    if (dup < 0) {
+      kept.push(i)
+    } else if (i === q.correct) {
+      kept[dup] = i
+    }
+  }
+  if (kept.length === length || kept.length < 2) return q
+  const correct = kept.indexOf(q.correct)
+  const pick = (list: readonly string[]): string[] => kept.map((i) => list[i] ?? '')
+  const options = isKk ? { kk: pick(kkList) } : { ru: pick(ruList), en: pick(enList) }
+  return { ...q, options, correct: correct >= 0 ? correct : q.correct } as T
+}
+
 function fromBank(item: LevelTestItem, key: string): TestQuestion {
   const options = 'kk' in item.options ? { kk: item.options.kk.slice() } : { ru: item.options.ru.slice(), en: item.options.en.slice() }
-  return { key, kind: item.kind, topic: item.topic, q: item.q, options, correct: item.correct, why: item.why }
+  return dedupeOptions({ key, kind: item.kind, topic: item.topic, q: item.q, options, correct: item.correct, why: item.why })
 }
 
 /** Словарный вопрос: слово и три отвлекающих слова той же темы. */
@@ -135,7 +177,7 @@ export function buildLevelTest(bank: LevelTest, words: readonly Word[], seen: re
 
   // key вопроса — его id в банке или id слова: по ним следующая попытка узнаёт показанные вопросы.
   const questions = shuffle([...picked.map((it) => fromBank(it, it.id)), ...vocab], rng)
-  return questions.map((q) => shuffleOptions(q, rng))
+  return questions.map((q) => dedupeOptions(shuffleOptions(q, rng)))
 }
 
 /** Процент верных ответов. */

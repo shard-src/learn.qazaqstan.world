@@ -1,8 +1,13 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { VOCAB_SHARE, buildLevelTest, questionOptions, scoreByTopic, shuffleOptions, testPercent } from './leveltest'
+import { VOCAB_SHARE, buildLevelTest, dedupeOptions, normalizeOption, questionOptions, scoreByTopic, shuffleOptions, testPercent } from './leveltest'
 import { wordKeys } from './tasks'
 import type { TestQuestion } from './leveltest'
 import type { Lang, LevelTest, LevelTestItem, Word } from './types'
+
+const DATA_ROOT = fileURLToPath(new URL('../../data/', import.meta.url))
 
 /** Детерминированный генератор случайных чисел для тестов. */
 function mulberry32(seed: number): () => number {
@@ -244,6 +249,107 @@ describe('questionOptions', () => {
     // возвращается копия, а не исходный массив
     questionOptions(tr, 'ru').push('В')
     expect(trOptions.ru).toEqual(['А', 'Б'])
+  })
+})
+
+describe('normalizeOption и dedupeOptions', () => {
+  it('normalizeOption: регистр, ё → е, пробелы; пунктуация и дефис значимы', () => {
+    expect(normalizeOption('  Қала  ')).toBe('қала')
+    expect(normalizeOption('үлкен   кіші')).toBe('үлкен кіші')
+    expect(normalizeOption('Ёлка')).toBe('елка')
+    expect(normalizeOption('үлкен-кіші')).not.toBe(normalizeOption('үлкен кіші'))
+    expect(normalizeOption('БҰҰ.')).not.toBe(normalizeOption('БҰҰ'))
+  })
+
+  it('dedupeOptions: убирает дубли kk и пересчитывает correct', () => {
+    const q: TestQuestion = { ...base, options: { kk: ['бір', 'Бір ', 'екі', 'үш'] }, correct: 2 }
+    const next = dedupeOptions(q)
+    expect(questionOptions(next, 'ru')).toEqual(['бір', 'екі', 'үш'])
+    expect(next.correct).toBe(1)
+    expect(questionOptions(next, 'ru')[next.correct]).toBe('екі')
+    // исходный вопрос не изменён
+    expect(q.options).toEqual({ kk: ['бір', 'Бір ', 'екі', 'үш'] })
+  })
+
+  it('dedupeOptions: верный вариант не удаляется', () => {
+    const q: TestQuestion = { ...base, options: { kk: ['бір', 'Бір', 'екі', 'үш'] }, correct: 1 }
+    const next = dedupeOptions(q)
+    expect(questionOptions(next, 'ru')).toEqual(['Бір', 'екі', 'үш'])
+    expect(next.correct).toBe(0)
+    expect(questionOptions(next, 'ru')[next.correct]).toBe('Бір')
+  })
+
+  it('dedupeOptions: ru и en чистятся одним индексом', () => {
+    const q: TestQuestion = { ...base, options: { ru: ['А', 'а', 'Б', 'В'], en: ['A', 'a', 'B', 'C'] }, correct: 2 }
+    const next = dedupeOptions(q)
+    expect(questionOptions(next, 'ru')).toEqual(['А', 'Б', 'В'])
+    expect(questionOptions(next, 'en')).toEqual(['A', 'B', 'C'])
+    expect(next.correct).toBe(1)
+    // дубль только в en тоже удаляется вместе с парным ru-вариантом, переводы остаются согласованы
+    const enDup: TestQuestion = { ...base, options: { ru: ['А', 'Б', 'В', 'Г'], en: ['A', 'a', 'B', 'C'] }, correct: 2 }
+    const fixed = dedupeOptions(enDup)
+    expect(questionOptions(fixed, 'ru')).toEqual(['А', 'В', 'Г'])
+    expect(questionOptions(fixed, 'en')).toEqual(['A', 'B', 'C'])
+    expect(fixed.correct).toBe(1)
+    expect(questionOptions(fixed, 'ru')[fixed.correct]).toBe('В')
+    expect(questionOptions(fixed, 'en')[fixed.correct]).toBe('B')
+  })
+
+  it('dedupeOptions: без дублей возвращает тот же вопрос', () => {
+    const q: TestQuestion = { ...base, options: { kk: ['бір', 'екі', 'үш', 'төрт'] } }
+    expect(dedupeOptions(q)).toBe(q)
+  })
+
+  it('buildLevelTest: вопрос банка с дублями приходит без повторов, верный текст сохранён', () => {
+    const dupEarly: LevelTestItem = {
+      ...bankItem(1, 'grammar'),
+      options: { kk: ['верно', 'Верно ', 'ложно', 'иначе'] },
+      correct: 0,
+    }
+    const first = buildLevelTest({ id: 'a1', size: 1, pass: 70, items: [dupEarly] }, [], [], mulberry32(1))
+    expect(first).toHaveLength(1)
+    const opts = questionOptions(first[0], 'ru')
+    expect(opts).toHaveLength(3)
+    expect(new Set(opts.map(normalizeOption)).size).toBe(3)
+    expect(opts[first[0].correct]).toBe('верно')
+
+    const dupCorrect: LevelTestItem = {
+      ...bankItem(2, 'grammar'),
+      options: { kk: ['верно', 'Верно', 'ложно', 'иначе'] },
+      correct: 1,
+    }
+    const second = buildLevelTest({ id: 'a1', size: 1, pass: 70, items: [dupCorrect] }, [], [], mulberry32(2))
+    expect(second).toHaveLength(1)
+    const opts2 = questionOptions(second[0], 'ru')
+    expect(opts2).toHaveLength(3)
+    expect(opts2[second[0].correct]).toBe('Верно')
+  })
+
+  it('реальный банк: 224 вопроса, варианты без дублей, минимум 3, верный индекс указывает на верный текст', async () => {
+    const ids = ['a1', 'a2', 'b1', 'b2', 'c1']
+    let total = 0
+    for (const id of ids) {
+      const test = JSON.parse(await readFile(path.join(DATA_ROOT, 'leveltest', id + '.json'), 'utf8')) as LevelTest
+      const qs = buildLevelTest({ ...test, size: test.items.length }, [], [], mulberry32(1))
+      expect(qs).toHaveLength(test.items.length)
+      for (const q of qs) {
+        total += 1
+        const item = test.items.find((it) => it.id === q.key)
+        expect(item).toBeDefined()
+        if (!item) continue
+        const langs: Lang[] = 'kk' in item.options ? ['ru'] : ['ru', 'en']
+        for (const lang of langs) {
+          const options = questionOptions(q, lang)
+          expect(options.length).toBeGreaterThanOrEqual(3)
+          expect(new Set(options.map(normalizeOption)).size).toBe(options.length)
+          const original = 'kk' in item.options ? item.options.kk : item.options[lang]
+          expect(options[q.correct]).toBe(original[item.correct])
+        }
+        expect(q.correct).toBeGreaterThanOrEqual(0)
+        expect(q.correct).toBeLessThan(questionOptions(q, 'ru').length)
+      }
+    }
+    expect(total).toBe(224)
   })
 })
 

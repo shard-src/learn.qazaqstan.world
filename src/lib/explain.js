@@ -31,6 +31,15 @@ const VOICELESS = 'пфкқсштхцчщ';
 const VOICING = ['дт', 'ғқ', 'бп', 'зс', 'жш', 'гк'];
 const SOFT_TO_HARD = { г: 'ғ', к: 'қ', х: 'һ' };
 
+/** Ключ блока-формы без хвостовой пунктуации: «-ды.» → «-ды», «-ыңдар!» → «-ыңдар». */
+const formKey = (b) => {
+  if (typeof b !== 'string') return '';
+  if (b.startsWith('-')) return '-' + b.slice(1).replace(/[^\p{L}]+$/u, '');
+  return b.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+};
+/** Слово без пунктуации по краям: «Балалар,» → «Балалар», ««Абай» → «Абай». */
+const bareWord = (b) => (typeof b === 'string' ? b.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') : '');
+
 /** @param {string} ch */
 const isVowel = (ch) => VOWELS.includes(ch);
 /** @param {string} ch */
@@ -46,7 +55,10 @@ const lastVowel = (s) => {
 };
 const lastChar = (s) => (s ? Array.from(s).pop() || '' : '');
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-const body = (b) => (b.startsWith('-') ? b.slice(1) : b);
+const body = (b) => {
+  const key = formKey(b);
+  return key.startsWith('-') ? key.slice(1) : key;
+};
 
 /** Озвончение конечных п, к, қ основы перед гласной: кітап + -ым → кітабым. */
 const STEM_VOICING = { п: 'б', к: 'г', қ: 'ғ' };
@@ -235,10 +247,50 @@ const T = {
 const TYPE_TITLE = { ending: 'typeEnding', particle: 'typeParticle', word: 'typeWord', mixed: 'typeMixed', order: 'typeOrder', missing: 'typeMissing', extra: 'typeExtra' };
 
 /**
+ * Дополнительные аффиксы, которых нет в data/endings.json, но которые встречаются в заданиях
+ * на морфемы. Формулировки взяты из грамматики курса (data/grammar/**) и словаря окончаний;
+ * совпадающие с endings.json формы дописываются в существующие группы, остальные становятся
+ * новыми группами. Формы, уже занятые другой группой (например, -да — местный падеж,
+ * -дық — прошедшее время), сюда не добавляются, чтобы не размывать подписи.
+ */
+const EXTRA_GROUPS = [
+  { id: 'pres2', grammar: 'tenses', ru: 'личное окончание 2-го лица настоящего времени («ты …»)', en: '2nd person present tense ending (“you …”)', forms: ['-есің'] },
+  { id: 'locpres1', grammar: 'locative', ru: 'местный падеж + личное окончание 1-го лица («нахожусь»)', en: 'locative + 1st person ending (“I am at …”)', forms: ['-дем'] },
+  { id: 'neg', grammar: 'negative', ru: 'отрицательный суффикс', en: 'negation suffix', forms: ['-ба', '-бе', '-па', '-пе'] },
+  { id: 'future', grammar: 'future', ru: 'суффикс будущего времени -мақ/-мек', en: 'future tense suffix -мақ/-мек', forms: ['-бақ', '-бек', '-пақ', '-пек'] },
+  { id: 'negpast3', grammar: 'negative', ru: 'отрицание + 3-е лицо прошедшего времени («он не …»)', en: 'negation + 3rd person past (“he/she didn’t …”)', forms: ['-мады', '-меді'] },
+  { id: 'negconverb', grammar: 'converb', ru: 'отрицательная форма деепричастия: «не …»', en: 'negative converb: “not having …”', forms: ['-май', '-мей', '-бай', '-бей', '-пай', '-пей'] },
+  { id: 'negfuture', grammar: 'participle', ru: 'отрицательная форма причастия будущего времени: «который не …»', en: 'negative future participle: “which will not …”', forms: ['-мас', '-мес', '-бас', '-бес', '-пас', '-пес'] },
+  { id: 'prespart', grammar: 'participle', ru: 'суффикс причастия -атын/-етін: «который …»', en: 'participle suffix -атын/-етін (“which …”)', forms: ['-атын', '-етін', '-йтын', '-йтін'] },
+  { id: 'reported', grammar: 'reported', ru: 'форма косвенной речи: причастие с притяжательным окончанием и винительным -н («что …»)', en: 'reported speech form: participle with a possessive ending and accusative -н (“that …”)', forms: ['-ғанын', '-генін', '-қанын', '-кенін', '-атынын', '-етінін', '-йтынын', '-йтінін', '-атынымды', '-етінімді', '-йтынымды', '-йтінімді', '-ғанымды', '-генімді', '-қанымды', '-кенімді', '-ғаныңды', '-геніңді', '-қаныңды', '-кеніңді'] },
+  { id: 'passive', grammar: 'style', ru: 'суффикс страдательного залога', en: 'passive voice suffix', forms: ['-ыл', '-іл'] },
+  { id: 'imperative3', grammar: 'style', ru: 'окончание повелительного наклонения 3-го лица: «пусть …»', en: '3rd person imperative ending (“let …”)', forms: ['-сын', '-сін'] },
+  { id: 'imperative2pl', grammar: 'intro', ru: 'окончание повелительного наклонения 2-го лица мн. ч.: «сделайте»', en: '2nd person plural imperative ending (“do …”)', forms: ['-ыңдар', '-іңдер', '-ңдар', '-ңдер'] },
+  { id: 'noun', grammar: 'wordformation', ru: 'суффикс отвлечённого понятия', en: 'abstract concept suffix', forms: ['-лық', '-лік'] },
+  { id: 'privative', grammar: 'wordformation', ru: 'суффикс отсутствия признака: «без …»', en: 'suffix meaning “without …”', forms: ['-сыз', '-сіз'] },
+  { id: 'premises', grammar: 'wordformation', ru: 'суффикс помещения', en: 'suffix of premises', forms: ['-хана'] },
+  { id: 'verbalizer', grammar: 'wordformation', ru: 'суффикс образования глагола от имени', en: 'suffix forming a verb from a noun', forms: ['-ла', '-ле', '-лан', '-лен'] },
+  { id: 'causative', grammar: 'wordformation', ru: 'суффикс со значением «понудить, заставить»', en: 'causative suffix (“to make someone do”)', forms: ['-ғыз', '-гіз', '-қыз', '-кіз'] },
+  { id: 'limiter', kind: 'particle', grammar: 'postposition', ru: 'ограничительная частица: «только»', en: 'limiting particle: “only”', forms: ['-қана', '-ғана'] },
+  { id: 'possacc', grammar: 'accusative', ru: 'притяжательное окончание 3-го лица с показателем винительного падежа -н', en: '3rd person possessive ending with the accusative marker -н', forms: ['-ын', '-ін'] },
+  { id: 'verbalnoun_poss', grammar: 'converb', ru: 'отглагольное существительное -у с притяжательным окончанием 3-го лица', en: 'verbal noun -у with 3rd person possessive ending', forms: ['-уы', '-уі'] },
+  { id: 'verbalnoun_dat', grammar: 'dative', ru: 'отглагольное существительное -у с окончанием дательного падежа: «чтобы …»', en: 'verbal noun -у with the dative ending (“in order to …”)', forms: ['-уге', '-уға'] },
+];
+
+/**
  * @param {{endings: Endings, stems?: Stems, grammar?: GrammarSection[]}} dicts
  */
 export function createExplainer({ endings, stems, grammar }) {
-  const groups = (endings && endings.groups) || [];
+  // Копируем группы, чтобы не менять переданный словарь, и дописываем аффиксы из EXTRA_GROUPS.
+  const groups = ((endings && endings.groups) || []).map((g) => ({ ...g, forms: (g.forms || []).slice() }));
+  for (const extra of EXTRA_GROUPS) {
+    const same = groups.find((g) => g.id === extra.id);
+    if (same) {
+      for (const f of extra.forms) if (!same.forms.includes(f)) same.forms.push(f);
+    } else {
+      groups.push({ ...extra, forms: extra.forms.slice() });
+    }
+  }
   const notes = (endings && endings.notes) || {};
   /** @type {Map<string, EndingGroup[]>} */
   const byForm = new Map();
@@ -246,23 +298,34 @@ export function createExplainer({ endings, stems, grammar }) {
   const after = new Map();
   for (const g of groups) {
     for (const f of g.forms || []) {
-      if (!byForm.has(f)) byForm.set(f, []);
-      byForm.get(f).push(g);
+      const key = formKey(f);
+      if (!key) continue;
+      if (!byForm.has(key)) byForm.set(key, []);
+      byForm.get(key).push(g);
     }
-    for (const [f, text] of Object.entries(g.after || {})) after.set(f, text);
+    for (const [f, text] of Object.entries(g.after || {})) after.set(formKey(f), text);
   }
-  const stemMap = new Map((((stems && stems.stems) || [])).map((s) => [s.kk, s]));
+  const stemList = (stems && stems.stems) || [];
+  const stemMap = new Map(stemList.map((s) => [s.kk, s]));
+  const stemLower = new Map(stemList.map((s) => [s.kk.toLowerCase(), s]));
 
-  const isForm = (b) => b.startsWith('-') || byForm.has(b);
-  const groupsOf = (b) => byForm.get(b) || [];
+  // Форма узнаётся и с хвостовой пунктуацией: «-ды.» → «-ды», «-ыңдар!» → «-ыңдар».
+  const isForm = (b) => typeof b === 'string' && (b.startsWith('-') || byForm.has(formKey(b)) || byForm.has(b));
+  const groupsOf = (b) => byForm.get(formKey(b)) || byForm.get(b) || [];
   const formLabel = (b, lang) => {
     const gs = groupsOf(b);
     if (!gs.length) return null;
     if (lang === 'en') return gs.map((g) => 'the ' + g.en).join(' or ');
     return gs.map((g) => g.ru).join(' или ');
   };
+  // Слово ищется с точным блоком, без краевой пунктуации и без учёта регистра: «Балалар,» → балалар.
   const wordLabel = (b, lang) => {
-    const s = stemMap.get(b);
+    const key = bareWord(b);
+    const s =
+      stemMap.get(b) ||
+      stemMap.get(key) ||
+      stemLower.get(String(b).toLowerCase()) ||
+      stemLower.get(key.toLowerCase());
     return (s && s[lang]) || null;
   };
   const label = (b, lang) => (isForm(b) ? formLabel(b, lang) : wordLabel(b, lang));
@@ -293,7 +356,7 @@ export function createExplainer({ endings, stems, grammar }) {
 
   /** Подпись блока для подсказок и экранных дикторов. */
   const describe = (b, lang) => ({
-    kind: b.startsWith('-') ? 'ending' : byForm.has(b) ? 'particle' : 'word',
+    kind: b.startsWith('-') ? 'ending' : byForm.has(formKey(b)) || byForm.has(b) ? 'particle' : 'word',
     label: label(b, lang === 'en' ? 'en' : 'ru'),
     grammar: grammarOf(b),
   });
@@ -311,8 +374,9 @@ export function createExplainer({ endings, stems, grammar }) {
     const vowelEnd = stem ? isVowel(end) : false;
     const base = { wrong, right, wrongLabel: wl, rightLabel: rl };
 
-    if (notes[wrong]) {
-      return { ...base, rule: t.ruleNote, reason: t.note(notes[wrong][lang], right, rl), grammar: grammarOf(right) };
+    const note = notes[wrong] || notes[formKey(wrong)];
+    if (note) {
+      return { ...base, rule: t.ruleNote, reason: t.note(note[lang], right, rl), grammar: grammarOf(right) };
     }
     if (gW.length && gR.length && !gW.some((g) => gR.includes(g))) {
       return { ...base, rule: t.ruleGroup, reason: t.group(wrong, wl, right, rl), grammar: grammarOf(right, wrong) };
@@ -343,8 +407,8 @@ export function createExplainer({ endings, stems, grammar }) {
     if (gNote) return { ...base, rule: t.ruleGroup, reason: t.groupNote(wl, right, rl, gNote), grammar: grammarOf(right) };
 
     if (vW !== vR || hsW.length !== hsR.length) {
-      const aR = after.get(right);
-      const aW = after.get(wrong);
+      const aR = after.get(formKey(right));
+      const aW = after.get(formKey(wrong));
       if (stem) {
         if (vowelEnd && rf.startsWith('й') && !wf.startsWith('й')) return { ...base, rule: t.ruleStemEnd, reason: t.consNeeded(stem, end, 'й', right, wrong), grammar: grammarOf(right) };
         if (vR > vW && !vowelEnd) return { ...base, rule: t.ruleStemEnd, reason: t.vowelNeeded(stem, end, right, wrong), grammar: grammarOf(right) };
@@ -379,8 +443,8 @@ export function createExplainer({ endings, stems, grammar }) {
       }
     }
 
-    const aR = after.get(right);
-    const aW = after.get(wrong);
+    const aR = after.get(formKey(right));
+    const aW = after.get(formKey(wrong));
     if (stem && aR && aW) return { ...base, rule: t.ruleStemEnd, reason: t.stemEndAfter(stem, end, right, aR[lang], wrong, aW[lang]), grammar: grammarOf(right) };
     if (aR && aW) return { ...base, rule: t.ruleStemEnd, reason: t.afterOnly(aR[lang], aW[lang], right, wrong), grammar: grammarOf(right) };
     if (stem) return { ...base, rule: t.ruleStemEnd, reason: t.stemEnd(stem, end, right, wrong), grammar: grammarOf(right) };
