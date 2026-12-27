@@ -36,4 +36,14 @@ export const dictionary = {
   'dict.seen.few': { ru: 'Встречалось {n} раза', en: 'Seen {n} times' },
   'dict.seen.many': { ru: 'Встречалось {n} раз', en: 'Seen {n} times' },
   'dict.reviewAt': { ru: 'Повтор: {when}', en: 'Review: {when}' },
+  'dict.export': { ru: 'Экспорт', en: 'Export' },
+  'dict.exportHint': {
+    ru: 'Скачать слова текущей выборки: таблицей для Excel или файлом для Anki. Файл собирается в браузере.',
+    en: 'Download the words from the current selection: as a spreadsheet for Excel or as a file for Anki. The file is built in the browser.',
+  },
+  'dict.exportCsv': { ru: 'Таблица (CSV)', en: 'Spreadsheet (CSV)' },
+  'dict.exportAnki': { ru: 'Anki (TSV)', en: 'Anki (TSV)' },
+  'dict.exportDone.one': { ru: 'Файл скачан: {n} слово', en: 'File downloaded: {n} word' },
+  'dict.exportDone.few': { ru: 'Файл скачан: {n} слова', en: 'File downloaded: {n} words' },
+  'dict.exportDone.many': { ru: 'Файл скачан: {n} слов', en: 'File downloaded: {n} words' },
 } satisfies Record<string, Record<Lang, string>>

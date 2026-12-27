@@ -1,10 +1,18 @@
-import { ChevronDown, RotateCcw, Search } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ChevronDown, FileDown, FileSpreadsheet, RotateCcw, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { WordItem } from '@/components/dict/WordItem'
+import {
+  autoMore,
+  canAutoLoad,
+  initialPager,
+  manualMore,
+  pagerFor,
+  shownCount,
+} from '@/components/dict/paging'
 import {
   buildDictPath,
   filterWords,
@@ -13,18 +21,20 @@ import {
   STATUS_FILTERS,
   type DictFilters,
 } from '@/components/dict/filter'
+import { downloadText } from '@/components/download'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { exportFileName, toAnkiTsv, toCsv, type ExportKind } from '@/lib/export'
 import { LEVEL_IDS } from '@/lib/levels'
-import { wordStatus } from '@/lib/store'
+import { todayKey, wordStatus } from '@/lib/store'
 
-/** Сколько слов показываем за раз: все 2700 слов рисовать сразу нельзя. */
-const PAGE = 60
+/** Запас до конца списка, после которого автоподгрузка добавляет следующую порцию. */
+const AUTO_ROOT_MARGIN = '600px 0px'
 
-/** Страница «Словарь»: поиск, фильтры по теме и статусу, порционная выдача слов. */
+/** Страница «Словарь»: поиск, фильтры по теме и статусу, порционная выдача и экспорт выборки. */
 export function DictionaryPage() {
   const course = useCourse()
   const { state } = useStore()
@@ -59,16 +69,42 @@ export function DictionaryPage() {
 
   // Счётчик показанных сбрасывается при смене фильтров без лишнего кадра.
   const filterKey = filters.level + '|' + filters.catId + '|' + filters.status + '|' + filters.query
-  const [pager, setPager] = useState({ key: filterKey, shown: PAGE })
-  const shownCount = pager.key === filterKey ? pager.shown : PAGE
+  const [pagerState, setPagerState] = useState(() => initialPager(filterKey))
+  const pager = pagerFor(pagerState, filterKey)
   const total = filtered.length
-  const shown = Math.min(total, shownCount)
+  const shown = shownCount(pager, total)
   const visible = filtered.slice(0, shown)
+  const canMore = canAutoLoad(pager, total)
+
+  // Сторож внизу списка: сам подгружает порцию с запасом 600 px, пока не достигнут потолок.
+  // Кнопка «Показать ещё» остаётся запасным путём и для клавиатуры.
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!canMore) return
+    const node = sentinelRef.current
+    if (!node || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        setPagerState((prev) => autoMore(pagerFor(prev, filterKey), total))
+      },
+      { rootMargin: AUTO_ROOT_MARGIN },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [filterKey, canMore, total, shown])
+
+  // После смены фильтра прежнее подтверждение экспорта уже не относится к выборке.
+  const [exportedCount, setExportedCount] = useState<number | null>(null)
+  useEffect(() => {
+    setExportedCount(null)
+  }, [filterKey])
 
   const totalWords = course.categories.length * course.lessonSize * course.lessonsPerCategory
   const hasActiveFilters =
     filters.level !== 'all' || filters.catId !== 'all' || filters.status !== 'all' || filters.query !== ''
   const topics = course.categories.filter((c) => filters.level === 'all' || c.level === filters.level)
+  const exportDisabled = loading || error || total === 0
 
   const apply = (patch: Partial<DictFilters>) => navigate(buildDictPath({ ...filters, ...patch }), true)
 
@@ -80,6 +116,18 @@ export function DictionaryPage() {
   const resetFilters = () => {
     setQueryInput('')
     navigate('/dict', true)
+  }
+
+  // Экспортируется вся выборка фильтра, а не только показанные карточки; всё собирается в браузере.
+  const handleExport = (kind: ExportKind) => {
+    if (total === 0) return
+    const topicsByName = new Map(course.categories.map((c) => [c.id, c.name[lang]] as const))
+    const meta = { levels, topics: topicsByName }
+    const content = kind === 'csv' ? toCsv(filtered, lang, meta) : toAnkiTsv(filtered, lang, meta)
+    const name = exportFileName(kind, filters, todayKey())
+    const mime = kind === 'csv' ? 'text/csv;charset=utf-8' : 'text/tab-separated-values;charset=utf-8'
+    downloadText(content, name, mime)
+    setExportedCount(filtered.length)
   }
 
   return (
@@ -180,6 +228,40 @@ export function DictionaryPage() {
         </div>
       </section>
 
+      <section aria-labelledby="dict-export-title" className="clay flex flex-col gap-3 p-4 sm:p-6">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 id="dict-export-title" className="text-heading">
+            {t('dict.export')}
+          </h2>
+          <p className="text-caption text-muted-foreground">{t('dict.exportHint')}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={exportDisabled}
+            onClick={() => handleExport('csv')}
+          >
+            <FileSpreadsheet className="size-4" aria-hidden="true" />
+            {t('dict.exportCsv')}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={exportDisabled}
+            onClick={() => handleExport('anki')}
+          >
+            <FileDown className="size-4" aria-hidden="true" />
+            {t('dict.exportAnki')}
+          </Button>
+        </div>
+        <p aria-live="polite" aria-atomic="true" className="min-h-4 text-caption text-muted-foreground">
+          {exportedCount !== null ? plural(exportedCount, 'dict.exportDone') : null}
+        </p>
+      </section>
+
       {loading ? (
         <div role="status" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <span className="sr-only">{t('common.loading')}</span>
@@ -218,12 +300,17 @@ export function DictionaryPage() {
             ))}
           </ul>
 
+          {/* Сторож автоподгрузки: пустой, не мешает вёрстке и не читается скринридером. */}
+          <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
+
           <div className="flex flex-wrap items-center gap-4">
-            <p className="num text-caption text-muted-foreground">{t('dict.shown', { shown, total })}</p>
+            <p aria-live="polite" aria-atomic="true" className="num text-caption text-muted-foreground">
+              {t('dict.shown', { shown, total })}
+            </p>
             {shown < total ? (
               <Button
                 variant="outline"
-                onClick={() => setPager({ key: filterKey, shown: shownCount + PAGE })}
+                onClick={() => setPagerState((prev) => manualMore(pagerFor(prev, filterKey), total))}
               >
                 {t('dict.more')}
                 <ChevronDown className="size-4" aria-hidden="true" />
