@@ -585,6 +585,7 @@
     text-align: left;
     vertical-align: top;
     border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
   }
 
   .prose th {
@@ -598,6 +599,12 @@
 
   .prose tbody tr:nth-child(even) td {
     background: var(--surface-sunken);
+  }
+}
+
+@media (max-width: 480px) {
+  .prose table {
+    font-size: 0.85rem;
   }
 }
 

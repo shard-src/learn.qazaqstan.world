@@ -1397,6 +1397,11 @@ describe('generateSite', () => {
     // На старых страницах грамматики блок «Темы курса» при печати по-прежнему скрыт.
     expect(css).toContain('.site-header, .site-footer, .breadcrumbs, .pager, .cta, .topics { display: none; }')
     expect(css).not.toMatch(/url\(\s*['"]?https?:/)
+    // Тач-цели CTA и ссылок подвала — не меньше 44 px, таблицы переносят длинные слова.
+    expect(css).toMatch(/\.button \{ display: inline-flex; align-items: center; min-height: 44px;/)
+    expect(css).toMatch(/\.footer-nav a \{[^}]*min-height: 44px;/)
+    expect(css).toMatch(/th, td \{[^}]*overflow-wrap: anywhere;/)
+    expect(css).toMatch(/table \{ font-size: \.85rem; \}/)
   })
 
   it('относительные ссылки на стили и иконки разрешаются в файлы сборки', () => {

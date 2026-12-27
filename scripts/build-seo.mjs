@@ -1971,13 +1971,13 @@ p { margin: 0 0 12px; }
 .prose strong { font-weight: 650; }
 .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; margin: 14px 0; border: 1px solid var(--border); border-radius: 10px; }
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
-th, td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+th, td { padding: 8px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 thead th { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:nth-child(even) { background: var(--bg); }
 code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-size: 0.92em; }
 .cta { margin: 20px 0 0; }
-.button { display: inline-block; padding: 9px 16px; border-radius: 10px; background: var(--primary); color: var(--primary-fg); text-decoration: none; font-weight: 600; }
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 9px 16px; border-radius: 10px; background: var(--primary); color: var(--primary-fg); text-decoration: none; font-weight: 600; }
 .button:hover { color: var(--primary-fg); filter: brightness(1.08); }
 .topics { margin-top: 22px; }
 .topics h2 { margin-top: 0; }
@@ -2010,6 +2010,7 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 .site-footer { border-top: 1px solid var(--border); padding: 18px 0 28px; color: var(--muted); font-size: 0.9rem; }
 .footer-note { margin: 0; }
 .footer-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
+.footer-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 4px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
 .button-secondary { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
 .button-secondary:hover { background: var(--accent); color: var(--primary); }
@@ -2035,6 +2036,7 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
   .cheat-list { grid-template-columns: 1fr; }
   .pager-link { flex-basis: 100%; }
   .pager-link.next { text-align: left; }
+  table { font-size: .85rem; }
 }
 @media print {
   body { background: #fff; color: #000; font-size: 11pt; }
