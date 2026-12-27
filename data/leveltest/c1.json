@@ -190,15 +190,15 @@
       "options": {
         "kk": [
           "БҰҰ",
-          "БҰҰ.",
+          "Б-Ұ-Ұ",
           "Б.Ұ.Ұ.",
           "Б Ұ Ұ"
         ]
       },
       "correct": 0,
       "why": {
-        "ru": "Буквенные сокращения пишутся заглавными буквами слитно, без точек: БҰҰ.",
-        "en": "Letter abbreviations are written in capitals as one word, without full stops: БҰҰ."
+        "ru": "Буквенные сокращения пишутся заглавными буквами слитно, без точек и дефисов: БҰҰ.",
+        "en": "Letter abbreviations are written in capitals as one word, without full stops or hyphens: БҰҰ."
       }
     },
     {
