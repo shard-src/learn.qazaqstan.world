@@ -13,7 +13,7 @@ export const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000
 /** Разумный предел числа заданий в черновике. */
 const MAX_TASKS = 300
 /** Режимы тренировки: те же значения, что PracticeMode в tasks.ts. */
-const PRACTICE_MODES: readonly PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix']
+const PRACTICE_MODES: readonly PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix', 'weak']
 
 export type DraftKind = 'lesson' | 'practice'
 

@@ -1,4 +1,4 @@
-import { ArrowRight, Blocks, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Blocks, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, Target, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -18,6 +18,7 @@ export const MODES: { id: PracticeMode; icon: LucideIcon }[] = [
   { id: 'quiz', icon: GraduationCap },
   { id: 'context', icon: Languages },
   { id: 'mix', icon: Shuffle },
+  { id: 'weak', icon: Target },
 ]
 
 /** Страница «Тренажёр»: тема, режим и запуск тренировки. */

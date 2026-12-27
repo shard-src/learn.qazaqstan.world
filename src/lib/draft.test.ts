@@ -192,6 +192,14 @@ describe('чтение и запись', () => {
     expect(readDraft(T0, storage)).toEqual(draft)
   })
 
+  it('черновик режима weak проходит normalizeDraft', () => {
+    const storage = memoryStorage()
+    const spec: DraftSpec = { kind: 'practice', catId: 'all', lessonIndex: -1, mode: 'weak' }
+    const draft = makeDraft({ spec })
+    expect(saveDraft(draft, storage)).toBe(true)
+    expect(readDraft(T0, storage)).toEqual(draft)
+  })
+
   it('clearDraft удаляет черновик и не падает без него', () => {
     const storage = memoryStorage()
     saveDraft(makeDraft(), storage)

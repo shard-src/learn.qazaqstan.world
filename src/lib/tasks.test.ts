@@ -780,6 +780,118 @@ describe('practiceTasks', () => {
   })
 })
 
+describe('practiceTasks: weak', () => {
+  /** Состояние с ошибочными словами: у каждого n ответов, c верных, w ошибок. */
+  function failedWords(entries: Array<[Word, number, number, number]>) {
+    const words: Record<string, { l: number; n: number; c: number; w: number; due: number; t: number }> = {}
+    for (const [word, n, c, w] of entries) words[word.id] = { l: 1, n, c, w, due: 0, t: 0 }
+    return blankState({ words })
+  }
+
+  const taskWordIds = (tasks: readonly Task[]): string[] =>
+    tasks.flatMap((t) => ('word' in t ? [t.word.id] : []))
+
+  it('без ошибок заданий нет: пустое состояние, только верные ответы, ошибки без ответов', () => {
+    expect(practiceTasks('weak', poolA, blankState(), mulberry32(1))).toEqual([])
+    const state = failedWords([
+      [wordsA[0], 3, 3, 0],
+      [wordsA[1], 0, 0, 2],
+    ])
+    expect(practiceTasks('weak', poolA, state, mulberry32(1))).toEqual([])
+  })
+
+  it('слабые слова выбираются по ошибкам: ошибки → точность → ответы → id, не больше 12', () => {
+    // 14 слов с ошибками; в лимит 12 проходят только лучшие по порядку weakWords.
+    const entries: Array<[Word, number, number, number]> = [
+      [wordsA[20], 10, 8, 2], // 2 ошибки при точности 80% — первое место
+      [wordsA[11], 5, 0, 1], // 1 ошибка, 0%, 5 ответов
+      [wordsA[10], 2, 0, 1], // 1 ошибка, 0%, 2 ответа
+    ]
+    for (let i = 0; i <= 9; i++) entries.push([wordsA[i], 2, 1, 1]) // 1 ошибка, 50%, 2 ответа
+    entries.push([wordsA[12], 5, 4, 1]) // 1 ошибка, 80% — хуже всех
+    const state = failedWords(entries)
+    const tasks = practiceTasks('weak', poolA, state, mulberry32(3))
+    const ids = new Set(taskWordIds(tasks))
+    // Больше ошибок важнее точности: слово с 2 ошибками и 80% впереди слов с 50%.
+    expect(ids.has(wordsA[20].id)).toBe(true)
+    // Хуже точность, затем больше ответов.
+    expect(ids.has(wordsA[11].id)).toBe(true)
+    expect(ids.has(wordsA[10].id)).toBe(true)
+    for (let i = 0; i <= 8; i++) expect(ids.has(wordsA[i].id)).toBe(true)
+    // Двенадцатое место: при равных ошибках и точности отсечено слово с большим id.
+    expect(ids.has(wordsA[9].id)).toBe(false)
+    // Худшая точность при одной ошибке — тоже вне лимита.
+    expect(ids.has(wordsA[12].id)).toBe(false)
+    expect(tasks.length).toBeLessThanOrEqual(18)
+  })
+
+  it('слово вне пула не попадает: чужая тема и неизвестный id игнорируются', () => {
+    const state = failedWords([
+      [wordsA[2], 3, 1, 2],
+      [wordsB[0], 5, 0, 5],
+    ])
+    state.words['zzz:нет-в-пуле'] = { l: 1, n: 4, c: 0, w: 4, due: 0, t: 0 }
+    const tasks = practiceTasks('weak', poolA, state, mulberry32(3))
+    expect(tasks.length).toBeGreaterThan(0)
+    expect(new Set(taskWordIds(tasks))).toEqual(new Set([wordsA[2].id]))
+    const other = practiceTasks('weak', poolA, failedWords([[wordsB[0], 5, 0, 5]]), mulberry32(3))
+    expect(other).toEqual([])
+  })
+
+  it('состав: 1–2 задания на слово, карточек не больше двух, типы заданий согласованы', () => {
+    const weak = [wordsA[0], wordsA[3], wordsA[4], wordsA[7], wordsA[14], wordsA[9]]
+    const state = failedWords(weak.map((w) => [w, 4, 1, 2] as [Word, number, number, number]))
+    const typable = uniquelyTranslated(wordsA)
+    const weakIds = weak.map((w) => w.id)
+    const allowed = ['card', 'choice', 'type', 'sentence', 'cloze', 'translate', 'listen', 'match']
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const tasks = practiceTasks('weak', poolA, state, mulberry32(seed))
+      expect(tasks.length).toBeGreaterThanOrEqual(weak.length)
+      expect(tasks.length).toBeLessThanOrEqual(18)
+      expect(new Set(tasks.map((t) => t.key)).size).toBe(tasks.length)
+      const perWord = new Map<string, number>()
+      let cards = 0
+      for (const t of tasks) {
+        expect(allowed).toContain(t.kind)
+        if (!('word' in t)) continue
+        expect(weakIds).toContain(t.word.id)
+        perWord.set(t.word.id, (perWord.get(t.word.id) ?? 0) + 1)
+        if (t.kind === 'card') cards += 1
+        if (t.kind === 'choice') expectChoiceValid(t)
+        if (t.kind === 'type') expect(typable.has(t.word.id)).toBe(true)
+        if (t.kind === 'sentence') expectSentenceValid(t)
+        if (t.kind === 'cloze' || t.kind === 'translate' || t.kind === 'listen') expectContextValid([t], wordsA)
+      }
+      expect(cards).toBeLessThanOrEqual(2)
+      for (const id of weakIds) {
+        expect(perWord.get(id) ?? 0).toBeGreaterThanOrEqual(1)
+        expect(perWord.get(id) ?? 0).toBeLessThanOrEqual(2)
+      }
+    }
+  })
+
+  it('детерминированность при фиксированном rng', () => {
+    const state = failedWords([
+      [wordsA[0], 4, 1, 2],
+      [wordsA[4], 3, 0, 2],
+      [wordsA[7], 2, 1, 1],
+      [wordsA[12], 2, 0, 1],
+    ])
+    const shape = (tasks: readonly Task[]) =>
+      tasks.map((t) => ({
+        kind: t.kind,
+        word: 'word' in t ? t.word.id : '',
+        options: 'options' in t ? t.options.map((o) => o.id) : [],
+        correct: 'correct' in t ? t.correct : -1,
+        dir: t.kind === 'choice' ? t.dir : '',
+      }))
+    const a = shape(practiceTasks('weak', poolAll, state, mulberry32(21)))
+    const b = shape(practiceTasks('weak', poolAll, state, mulberry32(21)))
+    expect(a.length).toBeGreaterThan(0)
+    expect(a).toEqual(b)
+  })
+})
+
 describe('проверка ответов', () => {
   it('checkSentence сравнивает последовательность текстов блоков', () => {
     const all = practiceTasks('sentence', poolA, blankState(), mulberry32(31)).filter(

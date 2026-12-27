@@ -22,7 +22,7 @@ import {
   type PracticeMode,
   type Task,
 } from './tasks'
-import type { CategoryData, Course, Endings, LevelTest, Pool, Stems, Word } from './types'
+import type { AppState, CategoryData, Course, Endings, LevelTest, Pool, Stems, Word } from './types'
 
 const DATA_ROOT = fileURLToPath(new URL('../../data/', import.meta.url))
 const TASKS_SRC = fileURLToPath(new URL('./tasks.ts', import.meta.url))
@@ -303,6 +303,38 @@ describe('smoke: реальные данные', () => {
     }
     console.log('SMOKE: всего заданий', total)
     expect(total).toBeGreaterThan(EXPECTED_TOTAL_TASKS_MIN)
+  })
+
+
+  it('режим weak на реальных данных: задания собраны из слов с ошибками разных тем', () => {
+    // Несколько слов с ошибками из разных тем; id в нижнем регистре, как в состоянии после PR #14.
+    const picks = [categories[0].words[0], categories[5].words[3], categories[12].words[7], categories[20].words[1]]
+    const stateWords: AppState['words'] = {}
+    picks.forEach((w, i) => {
+      stateWords[w.id] = { l: 1, n: 4, c: 1, w: 2 + i, due: 0, t: 0 }
+    })
+    const state = blankState({ words: stateWords })
+    const pool: Pool = { words, morph: categories.flatMap((c) => c.morph), quiz: categories.flatMap((c) => c.quiz) }
+    const ids = new Set(picks.map((w) => w.id))
+    for (const listen of [false, true]) {
+      const tasks = practiceTasks('weak', pool, state, mulberry32(7), { listen })
+      expect(tasks.length, 'weak: пустая тренировка').toBeGreaterThan(0)
+      expect(tasks.length).toBeLessThanOrEqual(18)
+      const keys = new Set(tasks.map((t) => t.key))
+      expect(keys.size, 'weak: ключи заданий не уникальны').toBe(tasks.length)
+      for (const task of tasks) {
+        validateTask(task)
+        if (!('word' in task)) continue
+        expect(ids.has(task.word.id), 'weak: слово не из слабых ' + task.word.id).toBe(true)
+        if (task.kind === 'choice' || task.kind === 'cloze' || task.kind === 'translate' || task.kind === 'listen') {
+          expect(task.options[task.correct].id, 'weak: correct не указывает на слово').toBe(task.word.id)
+        }
+      }
+      for (const id of ids) {
+        expect(tasks.some((t) => 'word' in t && t.word.id === id), 'weak: слово пропущено ' + id).toBe(true)
+      }
+    }
+    expect(practiceTasks('weak', pool, blankState(), mulberry32(7))).toEqual([])
   })
 
   it('окончания непустые и валидны; гласные в начале входят в VOWEL_START', () => {

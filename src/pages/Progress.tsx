@@ -521,7 +521,14 @@ export function ProgressPage() {
           {weak.length === 0 ? (
             <p className="mt-4 text-caption text-muted-foreground">{t('progress.words.weakEmpty')}</p>
           ) : (
-            <ul className="mt-4 grid gap-2 md:grid-cols-2">
+            <>
+              <Button asChild size="sm" className="mt-4 self-start">
+                <Link to="/practice/weak/all">
+                  {t('practice.weak.start')}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+              </Button>
+              <ul className="mt-4 grid gap-2 md:grid-cols-2">
               {weak.map((item) => {
                 const entry = weakById.get(item.id)
                 const cat = course.categories.find((c) => c.id === item.catId)
@@ -549,6 +556,7 @@ export function ProgressPage() {
                 )
               })}
             </ul>
+            </>
           )}
         </div>
       </section>
