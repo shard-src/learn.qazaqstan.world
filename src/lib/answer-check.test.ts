@@ -50,6 +50,16 @@ describe('checkAnswer', () => {
     expect(res.distance).toBe(1)
   })
 
+  it('дефис и пробел взаимозаменяемы; для дефисного эталона принимается и слитная форма', () => {
+    expect(checkAnswer('аты-жөні', 'аты жөні').ok).toBe(true)
+    expect(checkAnswer('аты-жөні', 'атыжөні').ok).toBe(true)
+    expect(checkAnswer('аты-жөні', 'аты-жөні').ok).toBe(true)
+    expect(checkAnswer('Ата-ана', 'ата ана').ok).toBe(true)
+    expect(checkAnswer('аты жөні', 'аты-жөні').ok).toBe(true)
+    expect(checkAnswer('аты-жөні', 'атыжөн').ok).toBe(false)
+    expect(checkAnswer('сәлем әлем', 'сәлемәлем').ok).toBe(false)
+  })
+
   it('layout: латиница QWERTY в русской раскладке', () => {
     const res = checkAnswer('мектеп', 'vtrntg')
     expect(res.ok).toBe(false)
@@ -76,6 +86,23 @@ describe('checkAnswer', () => {
     const far = checkAnswer('кітап', 'кіт')
     expect(far.close).toBe(false)
     expect(far.distance).toBe(2)
+  })
+
+  it('close: у коротких слов (2–3 буквы) разница в букву — уже другое слово', () => {
+    for (const [expected, answer] of [
+      ['ит', 'ет'],
+      ['аю', 'ақ'],
+      ['ем', 'ел'],
+      ['ми', 'Ши'],
+      ['ұлу', 'ұлб'],
+    ]) {
+      const res = checkAnswer(expected, answer)
+      expect(res.ok).toBe(false)
+      expect(res.close).toBe(false)
+    }
+    // 4 буквы — граница, здесь разница в букву ещё считается опечаткой
+    expect(checkAnswer('қозы', 'қозб').close).toBe(true)
+    expect(checkAnswer('тамыр', 'тамыз').close).toBe(true)
   })
 
   it('layout и close взаимоисключающие и не срабатывают на верном ответе', () => {
@@ -144,12 +171,39 @@ describe('explainAnswer: задания на ввод (type)', () => {
   })
 
   it('неверное окончание с разделом грамматики (местный падеж)', () => {
-    const res = explainAnswer(typeTask('мектепте'), 'мектепке')
+    const res = explainAnswer(typeTask('мектепте'), 'мектеп')
     expect(res.ok).toBe(false)
     expect(res.kind).toBe('ending')
-    expect(res.ending).toEqual({ right: 'те', wrong: 'ке' })
+    expect(res.ending).toEqual({ right: 'те', wrong: '' })
     expect(res.grammar).toBe('locative')
     expect(res.close).toBe(false)
+  })
+
+  it('замена последней буквы — опечатка, а не окончание', () => {
+    const cases: Array<[string, string]> = [
+      ['кітап', 'кітаб'],
+      ['мектеп', 'мектеб'],
+      ['дәрігер', 'дәрігел'],
+      ['қарға', 'Қарта'],
+      ['терек', 'Терең'],
+      ['сиыр', 'сиыб'],
+      ['қозы', 'қозб'],
+    ]
+    for (const [word, answer] of cases) {
+      const res = explainAnswer(typeTask(word), answer)
+      expect(res.ok).toBe(false)
+      expect(res.kind).toBe('typo')
+      expect(res.close).toBe(true)
+      expect(res.ending).toBeUndefined()
+      expect(res.grammar).toBeUndefined()
+      expect(res.distance).toBe(1)
+      expect(res.layout).toBe(false)
+    }
+    // 3 буквы — опечатка не выделяется, это просто другое слово
+    const short = explainAnswer(typeTask('ұлу'), 'ұлб')
+    expect(short.kind).toBe('word')
+    expect(short.close).toBe(false)
+    expect(short.ending).toBeUndefined()
   })
 
   it('опечатка в одну букву', () => {
@@ -161,12 +215,30 @@ describe('explainAnswer: задания на ввод (type)', () => {
     expect(res.layout).toBe(false)
   })
 
-  it('другая форма того же слова', () => {
-    const res = explainAnswer(typeTask('дәрігер'), 'дәріхана')
-    expect(res.ok).toBe(false)
-    expect(res.kind).toBe('form')
-    expect(res.close).toBe(false)
-    expect(res.distance).toBeGreaterThan(1)
+  it('разные слова — «не то слово», а не «другая форма»', () => {
+    for (const [word, answer] of [
+      ['қақпа', 'қақпашы'],
+      ['дәрігер', 'дәріхана'],
+      ['кітап', 'кітапхана'],
+    ]) {
+      const res = explainAnswer(typeTask(word), answer)
+      expect(res.ok).toBe(false)
+      expect(res.kind).toBe('word')
+      expect(res.ending).toBeUndefined()
+      expect(res.close).toBe(false)
+    }
+  })
+
+  it('известное окончание — «неверное окончание», словообразовательный суффикс — другое слово', () => {
+    const ending = explainAnswer(typeTask('мектепке'), 'мектептен')
+    expect(ending.ok).toBe(false)
+    expect(ending.kind).toBe('ending')
+    expect(ending.ending).toEqual({ right: 'ке', wrong: 'тен' })
+    expect(ending.grammar).toBe('dative')
+    expect(ending.close).toBe(false)
+    const derived = explainAnswer(typeTask('қақпа'), 'қақпашы')
+    expect(derived.kind).toBe('word')
+    expect(derived.ending).toBeUndefined()
   })
 
   it('другое слово', () => {
@@ -186,9 +258,9 @@ describe('explainAnswer: задания на ввод (type)', () => {
 
   it('пользовательский словарь окончаний задаёт грамматику', () => {
     const endings = { groups: [{ id: 'custom', grammar: 'style', ru: 'особый случай', en: 'special case', forms: ['-қа'] }] }
-    const res = explainAnswer(typeTask('балақа'), 'балаға', { endings })
+    const res = explainAnswer(typeTask('мектепқа'), 'мектептен', { endings })
     expect(res.kind).toBe('ending')
-    expect(res.ending).toEqual({ right: 'қа', wrong: 'ға' })
+    expect(res.ending).toEqual({ right: 'қа', wrong: 'тен' })
     expect(res.grammar).toBe('style')
   })
 })
@@ -235,12 +307,24 @@ describe('explainAnswer: cloze', () => {
     expect(res.correct).toBe(0)
   })
 
-  it('неверный вариант: перестановка букв классифицируется как форма', () => {
+  it('неверный вариант: перестановка букв на расстоянии 2 — другое слово', () => {
     const forms = [word('кітап'), word('кітпа'), word('дәптер')]
     const res = explainAnswer(clozeTask(forms, 0), 1)
     expect(res.ok).toBe(false)
-    expect(res.kind).toBe('form')
+    expect(res.kind).toBe('word')
+    expect(res.ending).toBeUndefined()
     expect(res.close).toBe(false)
+  })
+
+  it('неверный вариант: опечатка в одну букву сохраняет kind typo и close', () => {
+    const forms = [word('кітап'), word('кітаб'), word('дәптер')]
+    const res = explainAnswer(clozeTask(forms, 0), 1)
+    expect(res.ok).toBe(false)
+    expect(res.kind).toBe('typo')
+    expect(res.close).toBe(true)
+    expect(res.ending).toBeUndefined()
+    expect(res.distance).toBe(1)
+    expect(res.picked).toBe(1)
   })
 
   it('строковый ответ сравнивается с текстом варианта', () => {

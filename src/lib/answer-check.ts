@@ -58,20 +58,26 @@ export interface AnswerCheckResult {
   actual: string
   /** Ответ набран в неверной раскладке: после перевода из латиницы совпадает с ожидаемым. */
   layout: boolean
-  /** Опечатка в одну букву: неверный ответ с расстоянием Левенштейна ≤ 1 (без layout). */
+  /** Опечатка в одну букву: неверный ответ с расстоянием Левенштейна ≤ 1 (без layout), длина эталона ≥ 4. */
   close: boolean
   /** Расстояние Левенштейна между нормализованными строками. */
   distance: number
 }
 
 /**
- * Проверка введённого ответа. Контракт normalizeAnswer не меняется: равенство нормализованных
- * строк по-прежнему решает, верен ли ответ. Флаги layout и close — дополнительные сведения.
+ * Проверка введённого ответа. Равенство нормализованных строк по-прежнему решает, верен ли ответ;
+ * для эталона из одного дефисного слова («аты-жөні») принимается и слитная форма («атыжөні»).
+ * Флаги layout и close — дополнительные сведения: close только для эталона длины ≥ 4, потому что
+ * у коротких слов разница в одну букву — это уже другое слово («ит» ≠ «ет»).
  */
 export function checkAnswer(expected: string, answer: string): AnswerCheckResult {
   const exp = normalizeAnswer(expected)
   const act = normalizeAnswer(answer)
-  const ok = exp.length > 0 && exp === act
+  // Эталон — одно слово с дефисом без пробелов: дефис можно не ставить («атыжөні»), как раньше,
+  // когда normalizeAnswer отбрасывал дефис. Для обычных фраз разделитель обязателен.
+  const bareHyphen = /[-‐‑‒–—−]/.test(expected) && !/\s/.test(expected.trim())
+  const glued = (s: string): string => s.replace(/ /g, '')
+  const ok = exp.length > 0 && (exp === act || (bareHyphen && glued(exp) === glued(act)))
   const distance = levenshtein(exp, act)
   const layout =
     !ok &&
@@ -80,7 +86,7 @@ export function checkAnswer(expected: string, answer: string): AnswerCheckResult
       const mapped = normalizeAnswer(mapLayout(answer, map))
       return mapped.length > 0 && mapped === exp
     })
-  const close = !ok && !layout && distance <= 1
+  const close = !ok && !layout && distance <= 1 && exp.length >= 4
   return { ok, expected: exp, actual: act, layout, close, distance }
 }
 
@@ -203,10 +209,12 @@ function normalizeText(s: string): string {
 
 /**
  * Неверное окончание: общий префикс — основа, расходящиеся хвосты — окончания.
- * Окончанием считается только известная форма из словаря (или хвост из другой известной пары),
- * поэтому «қақпа → қақпашы» остаётся «не тем словом», а не «не тем окончанием».
+ * Окончанием считается только известная форма из словаря окончаний. При расстоянии 1
+ * односимвольный хвост — заменённая буква (опечатка), а не окончание: иначе «кітап → кітаб»
+ * превращалось бы в «-п». Словообразовательные суффиксы в таблицу не входят, поэтому
+ * «қақпа → қақпашы» и «дәрігер → дәріхана» — «не то слово», а не «не то окончание».
  */
-function splitEnding(expected: string, actual: string, known: (s: string) => boolean): EndingDiff | null {
+function splitEnding(expected: string, actual: string, known: (s: string) => boolean, distance: number): EndingDiff | null {
   let p = 0
   while (p < expected.length && p < actual.length && expected[p] === actual[p]) p++
   if (p < 2) return null
@@ -217,6 +225,8 @@ function splitEnding(expected: string, actual: string, known: (s: string) => boo
   // Удвоенная последняя буква (сәлем → сәлемм) — опечатка, а не притяжательное -м.
   if (!right && wrong.length === 1 && actual[actual.length - 2] === wrong) return null
   if (!wrong && right.length === 1 && expected[expected.length - 2] === right) return null
+  // При расстоянии 1 односимвольный хвост — заменённая буква, а не окончание.
+  if (distance <= 1 && (right.length === 1 || wrong.length === 1)) return null
   if (known(right) || known(wrong)) return { right, wrong }
   return null
 }
@@ -234,7 +244,11 @@ interface Cause {
   distance: number
 }
 
-/** Причина расхождения двух казахских строк: раскладка, пробел, окончание, опечатка, форма, слово. */
+/**
+ * Причина расхождения двух казахских строк: раскладка, пробел, опечатка (расстояние ≤ 1 у слова
+ * длины ≥ 4), окончание, форма (разница — известное окончание) или другое слово.
+ * Опечатка проверяется до splitEnding, чтобы замена последней буквы не уходила в окончание.
+ */
 function classify(expectedRaw: string, actualRaw: string, endingsMap: Map<string, string>): Cause {
   const chk = checkAnswer(expectedRaw, actualRaw)
   const base: Cause = {
@@ -261,15 +275,22 @@ function classify(expectedRaw: string, actualRaw: string, endingsMap: Map<string
           : 'misplaced'
     return { ...base, kind: 'space', space }
   }
-  const diff = splitEnding(chk.expected, chk.actual, (s) => endingsMap.has(s))
+  if (chk.close) return { ...base, kind: 'typo', close: true }
+  const diff = splitEnding(chk.expected, chk.actual, (s) => endingsMap.has(s), chk.distance)
   if (diff) {
     const grammar = grammarOfEnding(diff.right, endingsMap) ?? grammarOfEnding(diff.wrong, endingsMap)
     return { ...base, kind: 'ending', ending: diff, ...(grammar ? { grammar } : {}) }
   }
-  if (chk.close) return { ...base, kind: 'typo', close: true }
+  // «Другая форма» — только если расхождение после общей основы является известным окончанием
+  // (такие пары уже разобраны выше). Словообразовательные суффиксы и прочие слова — «не то слово».
   let p = 0
   while (p < chk.expected.length && p < chk.actual.length && chk.expected[p] === chk.actual[p]) p++
-  return { ...base, kind: p >= 3 ? 'form' : 'word' }
+  const right = chk.expected.slice(p)
+  const wrong = chk.actual.slice(p)
+  const isEnding = (s: string): boolean => s.length > 0 && s.length <= 6 && endingsMap.has(s)
+  const singleChar = chk.distance <= 1 && (right.length === 1 || wrong.length === 1)
+  const form = p >= 2 && !singleChar && (isEnding(right) || isEnding(wrong))
+  return { ...base, kind: form ? 'form' : 'word' }
 }
 
 function displayOf(task: ClozeTask | TranslateTask | ListenTask, word: ClozeTask['word'], lang: Lang): string {
@@ -376,17 +397,18 @@ export function explainAnswer(
     }
   }
 
-  // cloze и listen: варианты — слова. Сравниваем леммы, чтобы отличить окончание от другого слова.
+  // cloze и listen: варианты — слова. Сравниваем леммы, чтобы отличить окончание от другого слова;
+  // причина и флаг close сохраняются как есть, включая опечатку.
   const cause = classify(task.word.kk, chosen.kk, endingsMap)
   const result: AnswerExplanation = {
     ok: false,
-    kind: cause.kind === 'typo' ? 'form' : cause.kind,
+    kind: cause.kind,
     expected: normalizeText(correctText),
     actual: normalizeText(givenRaw),
     right,
     given: givenRaw,
-    layout: false,
-    close: false,
+    layout: cause.layout,
+    close: cause.close,
     distance: cause.distance,
     correct: task.correct,
     picked,

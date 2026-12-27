@@ -220,11 +220,14 @@ describe('shuffle и normalizeAnswer', () => {
     expect(shuffle(src, () => 0.999)).toEqual(src)
   })
 
-  it('normalizeAnswer: регистр, ё → е, только казахские буквы и значимые пробелы между словами', () => {
+  it('normalizeAnswer: регистр, ё → е, только казахские буквы; дефис и тире → пробел, пробелы значимы', () => {
     expect(normalizeAnswer('  Сәлем, Әлем!  ')).toBe('сәлем әлем')
     expect(normalizeAnswer('  Сәлем   әлем  ')).toBe('сәлем әлем')
     expect(normalizeAnswer('Сәлем\tәлем\n')).toBe('сәлем әлем')
-    expect(normalizeAnswer('Сә-лем')).toBe('сәлем')
+    expect(normalizeAnswer('Сә-лем')).toBe('сә лем')
+    expect(normalizeAnswer('аты-жөні')).toBe('аты жөні')
+    expect(normalizeAnswer('аты жөні')).toBe('аты жөні')
+    expect(normalizeAnswer('Сәлем — Әлем')).toBe('сәлем әлем')
     expect(normalizeAnswer('ёлка')).toBe('елка')
     expect(normalizeAnswer('ҚАЗАҚ')).toBe('қазақ')
     expect(normalizeAnswer('Әғқңөұүһі')).toBe('әғқңөұүһі')
@@ -232,9 +235,10 @@ describe('shuffle и normalizeAnswer', () => {
     expect(normalizeAnswer('')).toBe('')
   })
 
-  it('normalizeAnswer: «сәлем әлем» и «сәлемәлем» — разные ответы', () => {
+  it('normalizeAnswer: «сәлем әлем» и «сәлемәлем» — разные ответы; дефис и пробел равноправны', () => {
     expect(normalizeAnswer('сәлем әлем')).not.toBe(normalizeAnswer('сәлемәлем'))
     expect(normalizeAnswer('сәлемәлем')).toBe('сәлемәлем')
+    expect(normalizeAnswer('аты-жөні')).toBe(normalizeAnswer('аты жөні'))
   })
 })
 
@@ -347,6 +351,8 @@ describe('clozeGap', () => {
     expect(clozeGap(entry('бөлім', 'Бөлімінде қате бар.'))?.form).toBe('Бөлімінде')
     expect(clozeGap(entry('факультет', 'Факультетінде оқимын.'))?.form).toBe('Факультетінде')
     expect(clozeGap(entry('жазу', 'Жазуында қате бар.'))?.form).toBe('Жазуында')
+    expect(clozeGap(entry('Аты-жөні', 'Аты-жөніңізді айтып беріңіз.'))?.form).toBe('Аты-жөніңізді')
+    expect(clozeGap(entry('аты-жөні', 'Аты-жөнімді жазып беріңіз.'))?.form).toBe('Аты-жөнімді')
   })
 })
 

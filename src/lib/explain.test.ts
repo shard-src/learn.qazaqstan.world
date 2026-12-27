@@ -330,7 +330,7 @@ describe('покрытие объяснений на реальных данны
     expect(explainer.describe('«Абай', 'ru').label).toBe('Абай')
     expect(explainer.describe('Маған', 'ru').label).toBe('мне')
     expect(explainer.describe('айтты.', 'ru').label).toBe('сказал, рассказал')
-    expect(explainer.describe('суық,', 'ru').label).toBe('Холодный')
+    expect(explainer.describe('суық,', 'ru').label).toBe('холодный')
     const item = { blocks: ['Мен', 'кітап', 'оқимын'], ru: { prompt: 'Я читаю книгу.' }, en: { prompt: 'I read a book.' } }
     const res = explainer.explain(item, ['Мен', 'жол', 'оқимын'], 'ru')
     expect(res.ok).toBe(false)
