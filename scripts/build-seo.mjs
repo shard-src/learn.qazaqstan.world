@@ -405,6 +405,22 @@ const TEXT = {
     topicPrev: 'Предыдущая тема',
     topicNext: 'Следующая тема',
     pagerTopics: 'Соседние темы',
+    wordBadge: 'Слово',
+    wordTitle: (kk, tr) => `${kk} — ${tr}: перевод и пример | ${SITE_NAME}`,
+    wordDescription: (kk, tr, ex, exTr) => `${kk} — «${tr}». Пример: ${ex} — ${exTr}`,
+    wordInTopic: (name) => `Слово из темы „${name}“`,
+    wordTranslationsH2: 'Переводы',
+    wordLangRu: 'Русский',
+    wordLangEn: 'English',
+    wordExampleH2: 'Пример',
+    wordTopicH2: 'Тема и урок',
+    wordLevel: (level) => `Уровень ${level}`,
+    wordLessonInfo: (n, total) => `Урок ${n} из ${total}`,
+    wordDictCta: 'Открыть в словаре тренажёра',
+    wordTopicLink: (name) => `Все слова темы „${name}“`,
+    wordPrev: 'Предыдущее слово',
+    wordNext: 'Следующее слово',
+    pagerWords: 'Соседние слова',
     ogImageAlt: 'Қазақ тілі — тренажёр казахского языка: 2700 слов, уроки, грамматика, тесты, игры',
     locale: 'ru_RU',
     localeAlt: 'en_US',
@@ -584,6 +600,22 @@ const TEXT = {
     topicPrev: 'Previous topic',
     topicNext: 'Next topic',
     pagerTopics: 'Neighbouring topics',
+    wordBadge: 'Word',
+    wordTitle: (kk, tr) => `${kk} — ${tr}: English translation and example | ${SITE_NAME}`,
+    wordDescription: (kk, tr, ex, exTr) => `${kk} — “${tr}”. Example: ${ex} — ${exTr}`,
+    wordInTopic: (name) => `A word from the topic “${name}”`,
+    wordTranslationsH2: 'Translations',
+    wordLangRu: 'Russian',
+    wordLangEn: 'English',
+    wordExampleH2: 'Example',
+    wordTopicH2: 'Topic and lesson',
+    wordLevel: (level) => `Level ${level}`,
+    wordLessonInfo: (n, total) => `Lesson ${n} of ${total}`,
+    wordDictCta: 'Open in the trainer’s dictionary',
+    wordTopicLink: (name) => `All words of the topic “${name}”`,
+    wordPrev: 'Previous word',
+    wordNext: 'Next word',
+    pagerWords: 'Neighbouring words',
     ogImageAlt: 'Қазақ тілі — Kazakh language trainer: 2,700 words, lessons, grammar, tests and games',
     locale: 'en_US',
     localeAlt: 'ru_RU',
@@ -1219,12 +1251,38 @@ export function buildCheatListPage(data, lang) {
 
 // --- Лендинг, темы и слова ---
 
+const TRANSLITERATION = {
+  а: 'a', ә: 'a', б: 'b', в: 'v', г: 'g', ғ: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'i',
+  к: 'k', қ: 'q', л: 'l', м: 'm', н: 'n', ң: 'n', о: 'o', ө: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u',
+  ұ: 'u', ү: 'u', ф: 'f', х: 'h', һ: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'y', і: 'i', ь: '',
+  э: 'e', ю: 'yu', я: 'ya',
+}
+
+/** Стабильный ASCII-слаг казахского слова: «сәлеметсіз бе» → «salemetsiz-be». */
+export function wordSlug(kk) {
+  return String(kk)
+    .toLowerCase()
+    .split('')
+    .map((ch) => (Object.hasOwn(TRANSLITERATION, ch) ? TRANSLITERATION[ch] : /[a-z0-9]/.test(ch) ? ch : '-'))
+    .join('')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/** Слова темы с номером урока и стабильным слагом (повтор внутри темы получает суффикс -2, -3…). */
 export function buildWordEntries(words, lessonSize) {
-  return words.map((word, index) => ({
-    word,
-    index,
-    lesson: Math.floor(index / lessonSize) + 1,
-  }))
+  const used = new Map()
+  return words.map((word, index) => {
+    const base = wordSlug(word.kk) || 'word-' + (index + 1)
+    const seen = (used.get(base) ?? 0) + 1
+    used.set(base, seen)
+    return {
+      word,
+      index,
+      slug: seen === 1 ? base : base + '-' + seen,
+      lesson: Math.floor(index / lessonSize) + 1,
+    }
+  })
 }
 
 /** Разделы грамматики темы; неизвестный id — ошибка данных, а не пропущенная ссылка. */
@@ -1504,9 +1562,10 @@ export function buildTopicPage(data, category, lang) {
   const cheats = data.cheatIndex.filter((item) => item.level === category.level)
 
   const rowsHtml = entries
-    .map(({ word }) => {
+    .map(({ word, slug }) => {
       const tr = word[lang]
-      return `<tr><td><strong lang="kk">${escapeHtml(word.kk)}</strong></td><td>${escapeHtml(tr.w)}</td><td><span lang="kk">${escapeHtml(word.ex)}</span><span class="ex-tr">${escapeHtml(tr.ex)}</span></td></tr>`
+      const href = relativeUrl(urlPath, wordPath(lang, category.id, slug))
+      return `<tr><td><a href="${escapeHtml(href)}"><strong lang="kk">${escapeHtml(word.kk)}</strong></a></td><td>${escapeHtml(tr.w)}</td><td><span lang="kk">${escapeHtml(word.ex)}</span><span class="ex-tr">${escapeHtml(tr.ex)}</span></td></tr>`
     })
     .join('\n          ')
 
@@ -1566,6 +1625,7 @@ export function buildTopicPage(data, category, lang) {
           position: i + 1,
           name: entry.word.kk,
           description: entry.word[lang].w,
+          url: absoluteUrl(wordPath(lang, category.id, entry.slug)),
         })),
       },
     },
@@ -1632,6 +1692,121 @@ export function buildTopicPage(data, category, lang) {
   }
 }
 
+export function buildWordPage(data, category, entries, index, lang) {
+  const t = TEXT[lang]
+  const s = siteStats(data)
+  const entry = entries[index]
+  if (!entry) throw new Error(`build-seo: нет слова №${index + 1} в теме ${category.id}`)
+  const { word, slug, lesson } = entry
+  const tr = word[lang]
+  const urlPath = wordPath(lang, category.id, slug)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(wordPath('ru', category.id, slug), wordPath('en', category.id, slug))
+  const level = category.level.toUpperCase()
+  const title = t.wordTitle(word.kk, tr.w)
+  const description = truncateText(t.wordDescription(word.kk, tr.w, word.ex, tr.ex), 200)
+  const prefix = rootPrefix(urlPath)
+  const lessonHref = appHref(urlPath, '/lesson/' + category.id + '/' + lesson)
+  const dictHref = appHref(urlPath, '/dict/all/all/' + encodeURIComponent(word.kk))
+  const topicHref = relativeUrl(urlPath, topicPath(lang, category.id))
+
+  const wordLabel = (item) => `${item.word.kk} — ${item.word[lang].w}`
+  const prev = index > 0 ? entries[index - 1] : null
+  const next = index + 1 < entries.length ? entries[index + 1] : null
+  const pagerHtml = renderPager({
+    ariaLabel: t.pagerWords,
+    prev: prev
+      ? { href: relativeUrl(urlPath, wordPath(lang, category.id, prev.slug)), label: t.wordPrev, title: wordLabel(prev) }
+      : null,
+    next: next
+      ? { href: relativeUrl(urlPath, wordPath(lang, category.id, next.slug)), label: t.wordNext, title: wordLabel(next) }
+      : null,
+  })
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.topics, href: relativeUrl(urlPath, topicsListPath(lang)), path: topicsListPath(lang) },
+    { name: category.name[lang], href: topicHref, path: topicPath(lang, category.id) },
+    { name: word.kk, href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'DefinedTerm',
+      name: word.kk,
+      alternateName: tr.w,
+      description: `${tr.w}. ${word.ex} — ${tr.ex}`,
+      inLanguage: 'kk',
+      url: canonical,
+      isPartOf: {
+        '@type': 'DefinedTermSet',
+        name: category.name[lang],
+        url: absoluteUrl(topicPath(lang, category.id)),
+        inLanguage: lang,
+      },
+    },
+  ]
+
+  const main = `<article class="card">
+      <header class="page-head">
+        <p class="badges"><span class="badge badge-level">${escapeHtml(level)}</span><span class="badge">${escapeHtml(t.wordBadge)}</span></p>
+        <h1><span lang="kk">${escapeHtml(word.kk)}</span> — ${escapeHtml(tr.w)}</h1>
+        <p class="summary">${escapeHtml(t.wordInTopic(category.name[lang]))} · ${escapeHtml(t.wordLessonInfo(lesson, s.lessonsPerTopic))}</p>
+      </header>
+      <section class="section">
+        <h2>${escapeHtml(t.wordTranslationsH2)}</h2>
+        <ul class="cheat-list">
+          <li><span class="cell-kk">${escapeHtml(t.wordLangRu)}</span><span class="cell-tr" lang="ru">${escapeHtml(word.ru.w)}</span></li>
+          <li><span class="cell-kk">${escapeHtml(t.wordLangEn)}</span><span class="cell-tr" lang="en">${escapeHtml(word.en.w)}</span></li>
+        </ul>
+      </section>
+      <section class="section">
+        <h2>${escapeHtml(t.wordExampleH2)}</h2>
+        <p class="word-ex-kk" lang="kk">${escapeHtml(word.ex)}</p>
+        <p>${escapeHtml(tr.ex)}</p>
+      </section>
+      <section class="section">
+        <h2>${escapeHtml(t.wordTopicH2)}</h2>
+        <p class="list-links"><a href="${escapeHtml(topicHref)}">${escapeHtml(category.name[lang])}</a><span class="muted">${escapeHtml(t.wordLevel(level))} · ${escapeHtml(t.wordLessonInfo(lesson, s.lessonsPerTopic))}</span></p>
+        <p class="actions"><a class="button" href="${escapeHtml(lessonHref)}">${escapeHtml(t.topicOpenLesson(lesson))}</a><a class="button button-secondary" href="${escapeHtml(dictHref)}">${escapeHtml(t.wordDictCta)}</a></p>
+        <p class="list-links"><a href="${escapeHtml(topicHref)}">${escapeHtml(t.wordTopicLink(category.name[lang]))}</a><a href="${escapeHtml(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topicAllTopics)}</a><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a></p>
+      </section>
+    </article>
+    ${pagerHtml}`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: wordPath(otherLangOf(lang), category.id, slug),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'article',
+    crumbs,
+    jsonLd,
+    main,
+    navNew: true,
+  })
+
+  return {
+    kind: 'word',
+    lang,
+    id: category.id,
+    slug,
+    level: category.level,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
 // --- Sitemap и сборка ---
 
 /** Карта сайта: главная, 4 списка и 96 страниц разделов. lastmod не ставим: дата сборки — не дата изменения. */
@@ -1675,6 +1850,14 @@ export function buildSite({ dataDir }) {
   for (const lang of LANGS) pages.push(buildTopicsListPage(data, lang))
   for (const category of data.course.categories) {
     for (const lang of LANGS) pages.push(buildTopicPage(data, category, lang))
+  }
+  for (const category of data.course.categories) {
+    const entries = buildWordEntries(data.words[category.id], data.course.lessonSize)
+    for (const lang of LANGS) {
+      for (let index = 0; index < entries.length; index++) {
+        pages.push(buildWordPage(data, category, entries, index, lang))
+      }
+    }
   }
   const sitemap = renderSitemap(pages)
   return { pages, sitemap, data }
@@ -1825,6 +2008,9 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 .faq-item p { margin: 0; color: var(--muted); }
 .ex-tr { display: block; margin-top: 2px; color: var(--muted); font-size: 0.92em; }
 .word-table td:first-child { min-width: 90px; }
+.word-table td:first-child a { color: var(--fg); text-decoration: none; }
+.word-table td:first-child a:hover { text-decoration: underline; }
+.word-ex-kk { margin: 0 0 4px; font-size: 1.15rem; font-weight: 600; }
 .word-table td:nth-child(2) { min-width: 110px; }
 @media (max-width: 480px) {
   body { font-size: 16px; }

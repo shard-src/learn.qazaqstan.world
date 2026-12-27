@@ -13,6 +13,7 @@ import {
   OG_IMAGE,
   SITE_ORIGIN,
   buildSite,
+  buildWordEntries,
   coursePath,
   escapeHtml,
   escapeXml,
@@ -30,6 +31,8 @@ import {
   topicPath,
   topicsListPath,
   truncateText,
+  wordPath,
+  wordSlug,
 } from './build-seo.mjs'
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url))
@@ -64,7 +67,7 @@ const site = buildSite({ dataDir })
 const pagesByPath = new Map(site.pages.map((page) => [page.urlPath, page]))
 const pagePaths = new Set(site.pages.map((page) => page.urlPath))
 const OLD_KINDS = ['grammar-list', 'cheat-list', 'grammar', 'cheat']
-const ARTICLE_KINDS = ['grammar', 'cheat', 'topic']
+const ARTICLE_KINDS = ['grammar', 'cheat', 'topic', 'word']
 const oldPages = site.pages.filter((page) => OLD_KINDS.includes(page.kind))
 const newPages = site.pages.filter((page) => !OLD_KINDS.includes(page.kind))
 const pagesOfKind = (kind) => site.pages.filter((page) => page.kind === kind)
@@ -338,8 +341,8 @@ describe('данные', () => {
 })
 
 describe('страницы', () => {
-  it('собирает 158 страниц: 4 старых списка, 56 разделов, 40 шпаргалок, лендинг и 54 страницы тем', () => {
-    expect(site.pages.length).toBe(158)
+  it('собирает 5558 страниц: старые разделы, лендинг, 54 страницы тем и 5400 страниц слов', () => {
+    expect(site.pages.length).toBe(5558)
     expect(oldPages.length).toBe(100)
     expect(siteStats(site.data).levelsText).toBe('A1–C1')
     const counts = site.pages.reduce((acc, page) => {
@@ -354,9 +357,10 @@ describe('страницы', () => {
       course: 2,
       'topic-list': 2,
       topic: 54,
+      word: 5400,
     })
-    expect(new Set(site.pages.map((page) => page.filePath)).size).toBe(158)
-    expect(new Set(site.pages.map((page) => page.urlPath)).size).toBe(158)
+    expect(new Set(site.pages.map((page) => page.filePath)).size).toBe(5558)
+    expect(new Set(site.pages.map((page) => page.urlPath)).size).toBe(5558)
 
     for (const ref of course.grammar) {
       for (const lang of LANGS) {
@@ -965,6 +969,10 @@ describe('страницы тем /topics/<id>/', () => {
         for (const item of cheats) {
           expect(paths.has(prefix + '/cheats/' + item.id + '/'), 'нет шпаргалки ' + item.id + ' на ' + urlPath).toBe(true)
         }
+        // Ссылки из таблицы слов на страницы отдельных слов.
+        for (const entry of buildWordEntries(words, course.lessonSize)) {
+          expect(paths.has(wordPath(lang, category.id, entry.slug)), 'нет ссылки на слово ' + entry.slug + ' на ' + urlPath).toBe(true)
+        }
         expect(paths.has(topicsListPath(lang))).toBe(true)
         expect(paths.has(coursePath(lang))).toBe(true)
 
@@ -1009,12 +1017,136 @@ describe('страницы тем /topics/<id>/', () => {
         expect(collection.mainEntity['@type']).toBe('ItemList')
         expect(collection.mainEntity.numberOfItems).toBe(words.length)
         expect(collection.mainEntity.itemListElement.length).toBe(words.length)
+        const entries = buildWordEntries(words, course.lessonSize)
         collection.mainEntity.itemListElement.forEach((item, i) => {
           expect(item['@type']).toBe('ListItem')
           expect(item.position).toBe(i + 1)
           expect(item.name).toBe(words[i].kk)
           expect(item.description).toBe(words[i][lang].w)
+          expect(item.url).toBe(SITE_ORIGIN + wordPath(lang, category.id, entries[i].slug))
         })
+      }
+    }
+  })
+})
+
+describe('слаги и страницы слов /words/<тема>/<слаг>/', () => {
+  const sitemapLocs = new Set([...site.sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]))
+
+  it('слаг стабильный ASCII и уникален в теме; повтор получает суффикс, номер урока — из lessonSize', () => {
+    expect(wordSlug('сәлем')).toBe('salem')
+    expect(wordSlug('сәлеметсіз бе')).toBe('salemetsiz-be')
+    expect(wordSlug('қалың қалай')).toBe('qalyn-qalai')
+    expect(wordSlug('төрт')).toBe('tort')
+    const repeated = buildWordEntries([{ kk: 'сәлем' }, { kk: 'сәлем' }, { kk: 'сәлеметсіз бе' }], 25)
+    expect(repeated.map((entry) => entry.slug)).toEqual(['salem', 'salem-2', 'salemetsiz-be'])
+    const hundred = buildWordEntries(Array.from({ length: 100 }, () => ({ kk: 'су' })), 25)
+    expect(hundred.map((entry) => entry.lesson)).toEqual([
+      ...Array(25).fill(1),
+      ...Array(25).fill(2),
+      ...Array(25).fill(3),
+      ...Array(25).fill(4),
+    ])
+    for (const category of course.categories) {
+      const entries = buildWordEntries(wordsByTopic.get(category.id), course.lessonSize)
+      const slugs = entries.map((entry) => entry.slug)
+      expect(new Set(slugs).size, 'слаги темы ' + category.id).toBe(entries.length)
+      for (const slug of slugs) expect(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug), 'плохой слаг ' + slug).toBe(true)
+      expect(entries[0].lesson).toBe(1)
+      expect(entries.at(-1).lesson).toBe(course.lessonsPerCategory)
+    }
+  })
+
+  it('все 5400 страниц слов есть в модели, с уникальными адресами и в карте сайта', () => {
+    expect(pagesOfKind('word').length).toBe(totalWords * LANGS.length)
+    for (const category of course.categories) {
+      const entries = buildWordEntries(wordsByTopic.get(category.id), course.lessonSize)
+      for (const lang of LANGS) {
+        for (const entry of entries) {
+          const urlPath = wordPath(lang, category.id, entry.slug)
+          const page = pagesByPath.get(urlPath)
+          expect(page, 'нет ' + urlPath).toBeTruthy()
+          expect(page.kind).toBe('word')
+          expect(page.lang).toBe(lang)
+          expect(page.level).toBe(category.level)
+          expect(page.filePath).toBe(urlPath.slice(1) + 'index.html')
+          expect(page.canonical).toBe(SITE_ORIGIN + urlPath)
+          expect(sitemapLocs.has(page.canonical), 'нет в sitemap: ' + urlPath).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('страница слова: слово, переводы, пример, тема, уровень, ссылки в урок, тему и словарь, DefinedTerm', () => {
+    for (const category of course.categories) {
+      const entries = buildWordEntries(wordsByTopic.get(category.id), course.lessonSize)
+      for (const lang of LANGS) {
+        const other = lang === 'ru' ? 'en' : 'ru'
+        for (let index = 0; index < entries.length; index++) {
+          const entry = entries[index]
+          const { word } = entry
+          const tr = word[lang]
+          const urlPath = wordPath(lang, category.id, entry.slug)
+          const page = pagesByPath.get(urlPath)
+          expect(page, 'нет ' + urlPath).toBeTruthy()
+          const html = page.html
+
+          // Слово, переводы на оба языка, пример и его перевод, уровень.
+          expect(html).toContain('<h1><span lang="kk">' + escapeHtml(word.kk) + '</span> — ' + escapeHtml(tr.w) + '</h1>')
+          expect(html).toContain('<span class="cell-tr" lang="ru">' + escapeHtml(word.ru.w) + '</span>')
+          expect(html).toContain('<span class="cell-tr" lang="en">' + escapeHtml(word.en.w) + '</span>')
+          expect(html).toContain('<p class="word-ex-kk" lang="kk">' + escapeHtml(word.ex) + '</p>')
+          expect(html).toContain('<p>' + escapeHtml(tr.ex) + '</p>')
+          expect(html).toContain('>' + category.level.toUpperCase() + '<')
+          expect(html).toContain(escapeHtml(category.name[lang]))
+          expect(page.title).toContain(word.kk)
+          expect(page.title).toContain(tr.w)
+          expect(page.description).toContain(word.kk)
+          expect(page.description).toContain(tr.w)
+
+          // Ссылки: урок темы, словарь тренажёра, страница темы, список тем, лендинг, соседи, язык.
+          const resolved = extractAnchors(html).map((anchor) => resolveHref(urlPath, anchor.href))
+          const hashes = resolved.filter((url) => url.pathname === '/' && url.hash.startsWith('#/')).map((url) => url.hash)
+          expect(hashes, urlPath).toContain('#/lesson/' + category.id + '/' + entry.lesson)
+          expect(hashes, urlPath).toContain('#/dict/all/all/' + encodeURIComponent(word.kk))
+          const paths = new Set(resolved.map((url) => url.pathname))
+          expect(paths.has(topicPath(lang, category.id))).toBe(true)
+          expect(paths.has(topicsListPath(lang))).toBe(true)
+          expect(paths.has(coursePath(lang))).toBe(true)
+          if (index > 0) {
+            expect(resolveHref(urlPath, anchorByClass(html, 'prev')).pathname).toBe(wordPath(lang, category.id, entries[index - 1].slug))
+          } else {
+            expect(anchorByClass(html, 'prev')).toBeNull()
+          }
+          if (index + 1 < entries.length) {
+            expect(resolveHref(urlPath, anchorByClass(html, 'next')).pathname).toBe(wordPath(lang, category.id, entries[index + 1].slug))
+          } else {
+            expect(anchorByClass(html, 'next')).toBeNull()
+          }
+          const switchTag = new RegExp('<a href="([^"]*)" hreflang="' + other + '"').exec(html)
+          expect(switchTag, 'нет переключателя языка на ' + urlPath).toBeTruthy()
+          expect(resolveHref(urlPath, switchTag[1]).pathname).toBe(wordPath(other, category.id, entry.slug))
+
+          // JSON-LD: крошки до слова и DefinedTerm, входящий в набор слов темы.
+          const blocks = extractJsonLd(html)
+          expect(blocks.length, urlPath).toBe(2)
+          const breadcrumb = blocks.find((block) => block['@type'] === 'BreadcrumbList')
+          expect(breadcrumb.itemListElement.map((item) => item.item)).toEqual([
+            SITE_ORIGIN + '/',
+            SITE_ORIGIN + topicsListPath(lang),
+            SITE_ORIGIN + topicPath(lang, category.id),
+            page.canonical,
+          ])
+          const term = blocks.find((block) => block['@type'] === 'DefinedTerm')
+          expect(term.name).toBe(word.kk)
+          expect(term.alternateName).toBe(tr.w)
+          expect(term.inLanguage).toBe('kk')
+          expect(term.url).toBe(page.canonical)
+          expect(term.description).toContain(tr.w)
+          expect(term.description).toContain(tr.ex)
+          expect(term.isPartOf['@type']).toBe('DefinedTermSet')
+          expect(term.isPartOf.url).toBe(SITE_ORIGIN + topicPath(lang, category.id))
+        }
       }
     }
   })
@@ -1034,7 +1166,7 @@ describe('новые страницы: общие требования', () => {
   })
 
   it('с каждой новой страницы есть переход в тренажёр', () => {
-    expect(newPages.length).toBe(58)
+    expect(newPages.length).toBe(5458)
     for (const page of newPages) {
       const hashes = extractAnchors(page.html)
         .map((anchor) => resolveHref(page.urlPath, anchor.href))
@@ -1046,7 +1178,7 @@ describe('новые страницы: общие требования', () => {
 })
 
 describe('sitemap.xml', () => {
-  it('является валидным XML и содержит главную, старые страницы, лендинг и страницы тем', () => {
+  it('является валидным XML и содержит главную, старые страницы, лендинг, темы и слова', () => {
     expect(() => assertWellFormedXml(site.sitemap)).not.toThrow()
     expect(site.sitemap.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
     expect(site.sitemap).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
@@ -1054,8 +1186,10 @@ describe('sitemap.xml', () => {
 
     const urlBlocks = [...site.sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1])
     const locs = urlBlocks.map((block) => /<loc>([^<]+)<\/loc>/.exec(block)?.[1] ?? '')
-    expect(locs.length).toBe(159)
-    expect(new Set(locs).size).toBe(159)
+    expect(locs.length).toBe(5559)
+    expect(new Set(locs).size).toBe(5559)
+    expect(locs).toContain(SITE_ORIGIN + '/words/family/adam/')
+    expect(locs).toContain(SITE_ORIGIN + '/en/words/family/adam/')
     expect(locs).toContain(SITE_ORIGIN + '/course/')
     expect(locs).toContain(SITE_ORIGIN + '/en/course/')
     expect(locs).toContain(SITE_ORIGIN + '/topics/')
@@ -1077,8 +1211,9 @@ describe('sitemap.xml', () => {
     expect(site.sitemap).not.toContain('<lastmod')
 
     // Языковые варианты для каждой страницы.
+    const blocksByLoc = new Map(urlBlocks.map((block) => [/<loc>([^<]+)<\/loc>/.exec(block)?.[1] ?? '', block]))
     for (const page of site.pages) {
-      const block = urlBlocks.find((candidate) => candidate.includes('<loc>' + page.canonical + '</loc>'))
+      const block = blocksByLoc.get(page.canonical)
       expect(block, 'нет записи для ' + page.canonical).toBeTruthy()
       const alternates = [...block.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"\/>/g)].map(
         (match) => [match[1], match[2]],
@@ -1112,12 +1247,12 @@ describe('generateSite', () => {
     rmSync(outDir, { recursive: true, force: true })
   })
 
-  it('пишет 158 index.html, seo.css и sitemap.xml', () => {
+  it('пишет 5558 index.html, seo.css и sitemap.xml', () => {
     const files = walkFiles(outDir)
-    expect(files.filter((file) => file.endsWith('/index.html')).length).toBe(158)
+    expect(files.filter((file) => file.endsWith('/index.html')).length).toBe(5558)
     expect(files.sort()).toEqual(['seo.css', 'sitemap.xml', ...site.pages.map((page) => page.filePath)].sort())
-    expect(result.pages.length).toBe(158)
-    expect(result.files.length).toBe(160)
+    expect(result.pages.length).toBe(5558)
+    expect(result.files.length).toBe(5560)
   })
 
   it('каждая страница не больше 60 КБ', () => {
@@ -1159,6 +1294,6 @@ describe('generateSite', () => {
     const xml = readFileSync(path.join(outDir, 'sitemap.xml'), 'utf8')
     expect(xml).toBe(site.sitemap)
     expect(() => assertWellFormedXml(xml)).not.toThrow()
-    expect((xml.match(/<loc>/g) || []).length).toBe(159)
+    expect((xml.match(/<loc>/g) || []).length).toBe(5559)
   })
 })
