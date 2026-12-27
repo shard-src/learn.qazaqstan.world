@@ -26,6 +26,10 @@ export const COURSE_FILE = 'data/course.json'
 /** Общий CSS статических SEO-страниц (создаётся scripts/build-seo.mjs после vite build). */
 export const SEO_CSS_FILE = 'seo.css'
 
+/** Файлы офлайн-заглушки для непосещённых статических страниц (лежат в public/): ru и en. */
+export const OFFLINE_STUB_RU = 'offline.html'
+export const OFFLINE_STUB_EN = 'en/offline.html'
+
 /** Таймауты ожидания сети service worker (мс), когда в кэше уже есть копия. */
 export const NAV_TIMEOUT_MS = 2000
 export const DATA_TIMEOUT_MS = 3000
@@ -58,11 +62,12 @@ export const PRECACHE_ROOT_FILES = [
  */
 export function planCacheLists(files) {
   const roots = new Set(PRECACHE_ROOT_FILES)
+  const stubs = new Set([OFFLINE_STUB_RU, OFFLINE_STUB_EN])
   const precache = new Set()
   const warm = new Set()
   for (const raw of files) {
     const file = raw.replace(/\\/g, '/').replace(/^\.?\/+/, '')
-    if (roots.has(file) || file === COURSE_FILE) {
+    if (roots.has(file) || stubs.has(file) || file === COURSE_FILE) {
       precache.add(file)
     } else if (file.startsWith('assets/')) {
       if (!file.endsWith('.map')) precache.add(file)
@@ -254,20 +259,62 @@ export function isAppShellUrl(url, scope) {
 }
 
 /**
+ * Язык офлайн-заглушки по адресу: путь внутри области действия начинается с «en/»
+ * (или равен «en») — английский, остальное — русский.
+ * @param {string} url
+ * @param {string} scope
+ * @returns {'ru' | 'en'}
+ */
+export function offlineStubLang(url, scope) {
+  try {
+    const target = new URL(url)
+    const scopeUrl = new URL(scope)
+    if (target.origin !== scopeUrl.origin) return 'ru'
+    const scopePath = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : scopeUrl.pathname + '/'
+    if (!target.pathname.startsWith(scopePath)) return 'ru'
+    const relative = target.pathname.slice(scopePath.length)
+    return relative === 'en' || relative.startsWith('en/') ? 'en' : 'ru'
+  } catch {
+    return 'ru'
+  }
+}
+
+/**
+ * Адрес самого файла офлайн-заглушки (offline.html или en/offline.html) в области действия:
+ * такие переходы не запоминаются в PAGES_CACHE как «посещённая страница».
+ * @param {string} url
+ * @param {string} scope
+ * @returns {boolean}
+ */
+export function isOfflineStubUrl(url, scope) {
+  try {
+    const target = new URL(url)
+    const scopeUrl = new URL(scope)
+    if (target.origin !== scopeUrl.origin) return false
+    const scopePath = scopeUrl.pathname.endsWith('/') ? scopeUrl.pathname : scopeUrl.pathname + '/'
+    if (!target.pathname.startsWith(scopePath)) return false
+    const relative = target.pathname.slice(scopePath.length)
+    return relative === OFFLINE_STUB_RU || relative === OFFLINE_STUB_EN
+  } catch {
+    return false
+  }
+}
+
+/**
  * Что отдать при навигации, когда сеть не ответила (или 5xx) и точного совпадения
  * в кэшах нет:
  * 'index' — кэшированный index.html для оболочки (корень или index.html);
- * 'redirect' — редирект на корень области для вложенного адреса: при base: './'
- * относительные assets/ от вложенного пути не найдутся и приложение открылось бы пустым;
+ * 'stub-ru' / 'stub-en' — самодостаточная офлайн-заглушка для непосещённой статической
+ * страницы (язык по адресу: /en/… → английский, остальное → русский);
  * 'error' — index.html в кэше оболочки отсутствует.
  * @param {string} url
  * @param {string} scope
  * @param {boolean} indexCached
- * @returns {'index' | 'redirect' | 'error'}
+ * @returns {'index' | 'stub-ru' | 'stub-en' | 'error'}
  */
 export function offlineNavigationAction(url, scope, indexCached) {
   if (isAppShellUrl(url, scope)) return indexCached ? 'index' : 'error'
-  return 'redirect'
+  return offlineStubLang(url, scope) === 'en' ? 'stub-en' : 'stub-ru'
 }
 
 /**
@@ -295,7 +342,7 @@ export function manifestFetchTimeout(hasCache) {
 /**
  * Таймаут онлайн-навигации: точная копия в кэшах (оболочка или посещённая страница) есть —
  * 2 с, и при таймауте отдаётся копия; копии нет (непосещённая SEO-страница) — 8 с, чтобы
- * медленный, но живой сервер успел ответить до редиректа на корень области. Мгновенный
+ * медленный, но живой сервер успел ответить до офлайн-заглушки. Мгновенный
  * отказ сети (офлайн) по-прежнему сразу уходит в фолбэк.
  * @param {boolean} hasCache
  * @returns {number}

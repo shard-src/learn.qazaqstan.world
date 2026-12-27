@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <base href="/" />
+    <title>Page unavailable offline — Қазақ тілі</title>
+    <style>
+      /* Self-contained offline stub: inline styles, no JavaScript or external requests.
+         Role values come from DESIGN.md / src/index.css (light and dark themes). */
+      :root {
+        color-scheme: light dark;
+        --background: oklch(0.975 0.004 240);
+        --foreground: oklch(0.225 0.02 245);
+        --card: oklch(0.995 0.002 240);
+        --muted-foreground: oklch(0.45 0.02 240);
+        --border: oklch(0.855 0.011 240);
+        --primary: oklch(0.495 0.08 205);
+        --primary-foreground: oklch(0.995 0.002 240);
+        --primary-top: oklch(0.54 0.088 205);
+        --primary-deep: oklch(0.36 0.058 205);
+        --primary-highlight: oklch(1 0 0 / 0.28);
+        --ring: oklch(0.495 0.08 205);
+        --highlight: oklch(1 0 0 / 0.7);
+        --shade: oklch(0.5 0.02 240 / 0.05);
+        --shadow-color: oklch(0.25 0.03 245 / 0.1);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: oklch(0.17 0.016 245);
+          --foreground: oklch(0.95 0.006 240);
+          --card: oklch(0.225 0.02 245);
+          --muted-foreground: oklch(0.69 0.016 240);
+          --border: oklch(0.345 0.022 245);
+          --primary: oklch(0.7 0.11 205);
+          --primary-foreground: oklch(0.17 0.016 245);
+          --primary-top: oklch(0.78 0.095 205);
+          --primary-deep: oklch(0.45 0.072 205);
+          --primary-highlight: oklch(1 0 0 / 0.22);
+          --ring: oklch(0.7 0.11 205);
+          --highlight: oklch(1 0 0 / 0.06);
+          --shade: oklch(0 0 0 / 0.25);
+          --shadow-color: oklch(0 0 0 / 0.4);
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 1rem;
+        background: var(--background);
+        color: var(--foreground);
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+        font-size: 1rem;
+        line-height: 1.5;
+      }
+
+      /* .clay card: surface, soft shadow and inner highlight/shade. */
+      .card {
+        width: 100%;
+        max-width: 28rem;
+        padding: 1.5rem;
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        background: var(--card);
+        box-shadow:
+          0 2px 6px -2px var(--shadow-color),
+          0 1px 2px -1px var(--shadow-color),
+          inset 0 1px 0 var(--highlight),
+          inset 0 -1px 0 var(--shade);
+        text-align: center;
+      }
+
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+        line-height: 1.2;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+      }
+
+      p {
+        margin: 0 0 1.5rem;
+        color: var(--muted-foreground);
+        text-wrap: pretty;
+      }
+
+      /* .clay-primary main action: raised button, tap target at least 44 px. */
+      .open {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-height: 2.75rem;
+        padding: 0.5rem 1.5rem;
+        border-radius: 0.75rem;
+        background: linear-gradient(180deg, var(--primary-top) 0%, var(--primary) 100%);
+        color: var(--primary-foreground);
+        font-size: 1rem;
+        font-weight: 500;
+        line-height: 1.4;
+        text-decoration: none;
+        box-shadow:
+          inset 0 1px 0 var(--primary-highlight),
+          0 2px 0 var(--primary-deep),
+          0 2px 6px -2px var(--shadow-color);
+        transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .open:hover {
+        transform: translateY(-1px);
+      }
+
+      .open:active {
+        transform: translateY(1px);
+      }
+
+      .open:focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+
+      @media (min-width: 40rem) {
+        .card {
+          padding: 2rem;
+        }
+
+        .open {
+          width: auto;
+          min-width: 14rem;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .open {
+          transition: none;
+        }
+
+        .open:hover,
+        .open:active {
+          transform: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>This page is unavailable offline</h1>
+      <p>This page hasn't been opened on this device yet, so it's unavailable without a connection. Lessons, the dictionary and pages you've already visited work offline.</p>
+      <a class="open" href="./">Open the trainer</a>
+    </main>
+  </body>
+</html>
