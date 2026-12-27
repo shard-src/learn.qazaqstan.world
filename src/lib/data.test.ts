@@ -88,7 +88,7 @@ describe('createDataClient', () => {
     expect(calls).not.toContain(BASE + 'quiz/greetings.json')
 
     // слова получили переводы и примеры обоих языков
-    const hello = greetings?.words.find((w) => w.kk === 'Сәлем')
+    const hello = greetings?.words.find((w) => w.kk === 'сәлем')
     expect(hello).toBeDefined()
     expect(hello?.ru.w).toBe('Привет')
     expect(hello?.en.w).toBe('hi')
