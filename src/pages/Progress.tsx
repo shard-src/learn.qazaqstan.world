@@ -25,6 +25,7 @@ import {
   lessonMatrix,
   lessonsTotal,
   memoryLevels,
+  progressSections,
   reviewForecast,
   summarizeActivity,
   summarizeCalendar,
@@ -34,6 +35,7 @@ import {
   weakWords,
   weakestTopics,
   wordsByLevel,
+  type ProgressSections,
 } from '@/components/progress/model'
 import { TopicTiles, type TopicTile } from '@/components/progress/TopicTiles'
 import { Ring } from '@/components/Ring'
@@ -61,15 +63,18 @@ function dateFromKey(key: string): Date {
   return new Date(year, month - 1, day, 12)
 }
 
-/** Секции страницы для навигации в первом экране: id заголовка и ключ подписи. */
-const SECTION_LINKS: readonly { id: string; labelKey: string }[] = [
+/** Разделы «Прогресса», которые показываются только при наличии данных. */
+type DataSection = keyof ProgressSections
+
+/** Секции страницы для навигации в первом экране: id заголовка, ключ подписи и раздел с данными. */
+const SECTION_LINKS: readonly { id: string; labelKey: string; section?: DataSection }[] = [
   { id: 'progress-summary-title', labelKey: 'progress.summary.title' },
   { id: 'progress-next-title', labelKey: 'progress.next.title' },
-  { id: 'progress-activity-title', labelKey: 'progress.activity.title' },
-  { id: 'progress-words-title', labelKey: 'progress.words.title' },
-  { id: 'progress-lessons-title', labelKey: 'progress.sections.lessons' },
-  { id: 'progress-results-title', labelKey: 'progress.results.title' },
-  { id: 'progress-settings-title', labelKey: 'progress.settings.title' },
+  { id: 'progress-activity-title', labelKey: 'progress.activity.title', section: 'activity' },
+  { id: 'progress-words-title', labelKey: 'progress.words.title', section: 'words' },
+  { id: 'progress-lessons-title', labelKey: 'progress.sections.lessons', section: 'lessons' },
+  { id: 'progress-results-title', labelKey: 'progress.results.title', section: 'results' },
+  { id: 'progress-storage-title', labelKey: 'progress.data.section' },
 ]
 
 interface NextStepProps {
@@ -165,6 +170,12 @@ export function ProgressPage() {
       weakBase: weakWords(state, course),
     }
   }, [state, course, lang, now, t, plural])
+
+  // Разделы с данными: пустые скрыты, частично заполненный раздел показывается целиком.
+  const sections = useMemo(() => progressSections(state, course), [state, course])
+  const hasAnyData = sections.activity || sections.words || sections.lessons || sections.results
+  // Оглавление перечисляет только видимые разделы.
+  const sectionLinks = SECTION_LINKS.filter((item) => !item.section || sections[item.section])
 
   const {
     words,
@@ -354,7 +365,7 @@ export function ProgressPage() {
         </header>
         {/* Навигация по разделам длинной страницы: якоря-кнопки без смены маршрута. */}
         <nav aria-label={t('progress.sections.label')} className="flex flex-wrap gap-2">
-          {SECTION_LINKS.map((item) => (
+          {sectionLinks.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -451,7 +462,20 @@ export function ProgressPage() {
         </div>
       </section>
 
-      {/* 3. Активность: календарь за 12 недель и подробные столбцы за последние 14 дней. */}
+      {/* Новый пользователь: одна короткая карточка вместо десяти экранов пустых разделов. */}
+      {hasAnyData ? null : (
+        <section aria-labelledby="progress-empty-title">
+          <div className="clay p-4 sm:p-6">
+            <h2 id="progress-empty-title" className="text-heading">
+              {t('progress.empty.title')}
+            </h2>
+            <p className="mt-1 max-w-prose text-caption text-muted-foreground">{t('progress.empty.text')}</p>
+          </div>
+        </section>
+      )}
+
+      {/* 3. Активность: календарь за 12 недель и подробные столбцы за последние 14 дней. Показывается при ответах по дням. */}
+      {sections.activity ? (
       <section aria-labelledby="progress-activity-title" className="scroll-mt-20">
         <h2 id="progress-activity-title" className="text-title">
           {t('progress.activity.title')}
@@ -495,8 +519,10 @@ export function ProgressPage() {
           </div>
         </div>
       </section>
+      ) : null}
 
-      {/* 4. Слова: статусы, прочность памяти, прогноз повторений, точность, темы и слова с ошибками. */}
+      {/* 4. Слова: статусы, прочность памяти, прогноз повторений, точность, темы и слова с ошибками. Показывается при словах с ответами. */}
+      {sections.words ? (
       <section aria-labelledby="progress-words-title" className="scroll-mt-20">
         <h2 id="progress-words-title" className="text-title">
           {t('progress.words.title')}
@@ -663,8 +689,10 @@ export function ProgressPage() {
           )}
         </div>
       </section>
+      ) : null}
 
-      {/* 5. Уроки: общий счётчик и карта результатов по темам. */}
+      {/* 5. Уроки: общий счётчик и карта результатов по темам. Показывается при начатых уроках. */}
+      {sections.lessons ? (
       <section aria-labelledby="progress-lessons-title" className="scroll-mt-20">
         <h2 id="progress-lessons-title" className="text-title">
           {t('progress.lessons.title')}
@@ -689,8 +717,10 @@ export function ProgressPage() {
           <LessonMatrix rows={lessonRows} label={t('progress.lessons.matrixLabel')} className="mt-4" />
         </div>
       </section>
+      ) : null}
 
-      {/* 6. Результаты: тесты уровня и рекорды игр. */}
+      {/* 6. Результаты: тесты уровня и рекорды игр. Показывается при результате теста или сыгранной партии. */}
+      {sections.results ? (
       <section aria-labelledby="progress-results-title" className="scroll-mt-20">
         <h2 id="progress-results-title" className="text-title">
           {t('progress.results.title')}
@@ -808,20 +838,21 @@ export function ProgressPage() {
           })}
         </ul>
       </section>
+      ) : null}
 
-      {/* 7. Настройки и сохранение прогресса переехали в отдельный раздел: короткая карточка со ссылкой. */}
-      <section aria-labelledby="progress-settings-title" className="scroll-mt-20">
-        <h2 id="progress-settings-title" className="text-title">
-          {t('progress.settings.title')}
+      {/* 7. Данные: где хранится прогресс и как сделать резервную копию. Настройки — по кнопке в шапке. */}
+      <section aria-labelledby="progress-storage-title" className="scroll-mt-20">
+        <h2 id="progress-storage-title" className="text-title">
+          {t('progress.data.section')}
         </h2>
         <div className="clay mt-4 flex flex-wrap items-center gap-4 p-4 sm:p-6">
           <p className="min-w-0 flex-1 basis-56 text-caption text-muted-foreground">
-            {t('progress.settings.cardLead')}
+            {t('progress.data.cardLead')}
           </p>
           <Button asChild className="w-full sm:w-auto">
             <Link to="/settings">
               <Settings className="size-4" aria-hidden="true" />
-              {t('progress.settings.open')}
+              {t('progress.data.open')}
             </Link>
           </Button>
         </div>
