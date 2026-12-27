@@ -58,6 +58,7 @@ import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from
 import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
 import { REPEAT_ATTEMPTS, freshTasks, orderByStages, taskSignature } from './session/repeat'
+import { levelMixPool } from './session/level'
 
 type Explainer = ReturnType<typeof createExplainer>
 type EndingsDict = Pick<Endings, 'groups'>
@@ -251,8 +252,9 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       const pool: Pool = Array.isArray(content)
         ? {
             words: content.flatMap((c) => c.words),
-            morph: content.flatMap((c) => c.morph),
-            quiz: content.flatMap((c) => c.quiz),
+            // «Микс» по всем темам: морфемы и вопросы только из тем не выше выбранного уровня,
+            // как слова в practiceTasks; в остальных режимах пул не меняется.
+            ...levelMixPool(spec.mode, content, now.level),
           }
         : { words: content.words, morph: content.morph, quiz: content.quiz }
       // «Тренировка дня» добирает новые слова из ближайшего урока, если он есть среди загруженных тем.
@@ -1574,7 +1576,7 @@ function BlocksView({
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="break-words text-title" lang={sentence ? 'kk' : undefined}>{prompt}</p>
+      <p className="break-words text-title">{prompt}</p>
 
       <Blocks
         bank={bank}

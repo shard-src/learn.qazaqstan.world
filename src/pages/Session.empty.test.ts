@@ -177,7 +177,8 @@ describe('занятие: загрузка данных и язык казахс
     expect(flatSrc).toContain("className={cn('min-w-0 break-words text-title', promptKk && 'kk')} lang={promptKk ? 'kk' : undefined}")
     expect(flatSrc).toContain("className={cn('option', optionKk && 'kk')}")
     expect(flatSrc).toContain("lang={optionKk ? 'kk' : undefined}")
-    expect(flatSrc).toContain("<p className=\"break-words text-title\" lang={sentence ? 'kk' : undefined}>{prompt}</p>")
+    expect(flatSrc).toContain('<p className="break-words text-title">{prompt}</p>')
+    expect(flatSrc).not.toContain("lang={sentence ? 'kk' : undefined}")
     expect(flatSrc).toContain('<span className="kk" lang="kk">{line.kk}</span> — {line.text}')
     expect(flatSrc).not.toContain('<span className="kk">')
   })
@@ -188,7 +189,7 @@ describe('занятие: объявление панели объяснений
   const check = between(
     flatSrc,
     'const check = () => {',
-    "<p className=\"break-words text-title\" lang={sentence ? 'kk' : undefined}>{prompt}</p>",
+    '<p className="break-words text-title">{prompt}</p>',
   )
 
   it('сборка блоков передаёт сводку панели только при ошибке', () => {
@@ -276,6 +277,15 @@ describe('занятие: лимит повтора — длина полног�
 
   it('черновик повтора ошибок не подменяет длину полного занятия', () => {
     expect(restore).toContain('if (!saved.retry) fullSizeRef.current = saved.tasks.length')
+  })
+})
+
+describe('занятие: «Микс» берёт морфемы и вопросы по уровню', () => {
+  const build = between(flatSrc, 'const buildPoolTasks = useCallback(', 'const start = useCallback(() => {')
+
+  it('сборка пула отдаёт морфемы и вопросы через отбор по уровню выбранного направления', () => {
+    expect(flatSrc).toContain("import { levelMixPool } from './session/level'")
+    expect(build).toContain('...levelMixPool(spec.mode, content, now.level),')
   })
 })
 
