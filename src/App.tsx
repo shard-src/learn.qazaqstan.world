@@ -1,10 +1,20 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { useI18n } from '@/app/i18n'
-import { useRoute } from '@/app/router'
+import { navigate, useRoute } from '@/app/router'
+import { useStore } from '@/app/store'
 import { AchievementsToast } from '@/components/AchievementsToast'
 import { AppShell } from '@/components/AppShell'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isGameId } from '@/lib/games'
+import {
+  REMINDERS_CHANGED_EVENT,
+  REMINDERS_KEY,
+  markNotified,
+  nextReminderAt,
+  readLastNotified,
+  readReminders,
+} from '@/lib/reminders'
+import { todayCount, todayKey } from '@/lib/store'
 import { CoursePage } from '@/pages/Course'
 
 // Главная остаётся в основном чанке, остальные страницы грузятся по требованию.
@@ -19,6 +29,7 @@ const CheatsheetPage = lazy(() => import('@/pages/Cheatsheets').then((m) => ({ d
 const DictionaryPage = lazy(() => import('@/pages/Dictionary').then((m) => ({ default: m.DictionaryPage })))
 const GrammarPage = lazy(() => import('@/pages/Grammar').then((m) => ({ default: m.GrammarPage })))
 const ProgressPage = lazy(() => import('@/pages/Progress').then((m) => ({ default: m.ProgressPage })))
+const SettingsPage = lazy(() => import('@/pages/Settings').then((m) => ({ default: m.SettingsPage })))
 const AchievementsPage = lazy(() => import('@/pages/Achievements').then((m) => ({ default: m.AchievementsPage })))
 const NotFoundPage = lazy(() => import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage })))
 
@@ -42,6 +53,111 @@ function PageSkeleton({ focused = false }: { focused?: boolean }) {
   )
 }
 
+/** Наибольшая задержка setTimeout, которую браузеры принимают без переполнения (~24,8 суток). */
+const MAX_TIMEOUT = 2_147_483_647
+
+/** localStorage может бросать в приватном режиме — напоминания тогда просто не работают. */
+function remindersStorage(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Напоминание, пока приложение открыто: таймер на ближайшее разрешённое время.
+ * Не больше одного уведомления в день, не показывается при выполненной цели дня и ночью
+ * (22:00–08:00). Таймер перезапускается при возвращении на вкладку, смене настроек
+ * и после закрытия уведомления. Без разрешения браузера ничего не показывает.
+ */
+function ReminderWatcher() {
+  const { state } = useStore()
+  const { lang, t } = useI18n()
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const langRef = useRef(lang)
+  langRef.current = lang
+  const tRef = useRef(t)
+  tRef.current = t
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return
+    let timer: number | undefined
+    let stopped = false
+
+    const schedule = () => {
+      window.clearTimeout(timer)
+      if (stopped) return
+      const store = remindersStorage()
+      const settings = readReminders(store)
+      if (!settings.enabled || Notification.permission !== 'granted') return
+      const now = Date.now()
+      const today = todayKey(now)
+      const current = stateRef.current
+      const at = nextReminderAt(settings, now, {
+        lastNotified: readLastNotified(store),
+        goalMet: (key) => key === today && todayCount(current, now) >= current.goal,
+      })
+      if (at === null) return
+      timer = window.setTimeout(() => {
+        if (stopped) return
+        const fresh = readReminders(remindersStorage())
+        const firedAt = Date.now()
+        const day = todayKey(firedAt)
+        const latest = stateRef.current
+        // Перепроверяем перед показом: пользователь мог выключить напоминание,
+        // выполнить цель дня или уже получить уведомление сегодня.
+        if (
+          !fresh.enabled ||
+          Notification.permission !== 'granted' ||
+          readLastNotified(remindersStorage()) === day ||
+          todayCount(latest, firedAt) >= latest.goal
+        ) {
+          schedule()
+          return
+        }
+        try {
+          const notification = new Notification(tRef.current('settings.reminders.notification.title'), {
+            body: tRef.current('settings.reminders.notification.body'),
+            tag: 'kazakh-trainer-reminder',
+            lang: langRef.current,
+          })
+          notification.onclose = () => schedule()
+          notification.onclick = () => {
+            window.focus()
+            notification.close()
+          }
+          markNotified(remindersStorage(), day)
+        } catch {
+          // Браузер не дал показать уведомление — просто ждём следующего разрешённого дня.
+        }
+        schedule()
+      }, Math.min(Math.max(0, at - Date.now()), MAX_TIMEOUT))
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') schedule()
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === REMINDERS_KEY) schedule()
+    }
+    schedule()
+    window.addEventListener(REMINDERS_CHANGED_EVENT, schedule)
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+      window.removeEventListener(REMINDERS_CHANGED_EVENT, schedule)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [state, lang, t])
+
+  return null
+}
+
 export default function App() {
   const route = useRoute()
   const { t } = useI18n()
@@ -49,6 +165,15 @@ export default function App() {
   const session = first === 'lesson' || (first === 'practice' && route.segments.length >= 3)
   // Тест и игра занимают весь экран: шапка с навигацией не нужна.
   const focused = first === 'test' || (first === 'games' && route.segments.length >= 2)
+  // Старые якоря и адреса блока настроек и сохранения на странице «Прогресс» ведут в отдельный раздел:
+  // #progress-settings-title, #progress-data-title, #/progress#progress-data-title, #/progress/settings, #/progress/data.
+  const legacySettings =
+    (first !== undefined &&
+      (first.startsWith('progress-settings') ||
+        first.startsWith('progress-data') ||
+        (first === 'progress' && (route.segments[1] === 'settings' || route.segments[1] === 'data')))) ||
+    route.path.includes('#progress-settings') ||
+    route.path.includes('#progress-data')
 
   let title: string
   let page: React.ReactNode
@@ -81,6 +206,9 @@ export default function App() {
   } else if (first === 'grammar') {
     title = t('nav.grammar')
     page = <GrammarPage />
+  } else if (first === 'settings' || legacySettings) {
+    title = t('nav.settings')
+    page = <SettingsPage />
   } else if (first === 'progress') {
     title = t('nav.progress')
     page = <ProgressPage />
@@ -100,6 +228,10 @@ export default function App() {
   }, [title, t])
 
   useEffect(() => {
+    if (legacySettings) navigate('/settings', true)
+  }, [legacySettings])
+
+  useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [route.path])
 
@@ -107,6 +239,7 @@ export default function App() {
   return (
     <>
       {session || focused ? content : <AppShell>{content}</AppShell>}
+      <ReminderWatcher />
       <AchievementsToast />
     </>
   )

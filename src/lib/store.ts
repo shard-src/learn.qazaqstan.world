@@ -19,6 +19,10 @@ import type {
 export const STORE_KEY = 'kazakh-trainer-v1'
 /** Резервная копия: прогресс перед импортом и сбросом. */
 export const BACKUP_KEY = 'kazakh-trainer-v1-backup'
+/** Когда сделана резервная копия (мс эпохи); у старых копий ключа нет. */
+export const BACKUP_AT_KEY = 'kazakh-trainer-v1-backup-at'
+/** Прогресс, который был заменён восстановлением из резервной копии. */
+export const PRE_RESTORE_KEY = 'kazakh-trainer-v1-before-restore'
 /** Сырая строка нераспознанного сохранения: отдельный ключ, бэкап его не затирает. */
 export const UNRECOGNIZED_KEY = 'kazakh-trainer-v1-unrecognized'
 /** Объявленные достижения: очищаются при сбросе, импорте и «начать заново». */
@@ -394,6 +398,49 @@ export function readBackup(storage?: ReadStorage): string | null {
   }
 }
 
+export interface BackupInfo {
+  /** Резервная копия есть в хранилище. */
+  exists: boolean
+  /** Когда сделана копия (мс эпохи); null — дату определить не удалось. */
+  at: number | null
+}
+
+/**
+ * Дата резервной копии: сохранённая метка времени, а для старых копий без метки —
+ * последняя активность из самой копии (ответ по слову, тест уровня, заморозка).
+ */
+export function backupCreatedAt(raw: string, savedAt?: string | null): number | null {
+  const mark = savedAt === null || savedAt === undefined || savedAt === '' ? NaN : Number(savedAt)
+  if (Number.isFinite(mark) && mark > 0 && mark <= MAX_TIME) return mark
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw) as unknown
+  } catch {
+    return null
+  }
+  const state = normalizeState(parsed)
+  if (!state) return null
+  let latest = 0
+  for (const word of Object.values(state.words)) if (word.t > latest) latest = word.t
+  for (const test of Object.values(state.tests)) if (test.at > latest) latest = test.at
+  if (state.freeze && state.freeze.at > latest) latest = state.freeze.at
+  return latest > 0 ? latest : null
+}
+
+/** Сведения о резервной копии для интерфейса восстановления. */
+export function readBackupInfo(storage?: ReadStorage): BackupInfo {
+  const raw = readBackup(storage)
+  if (raw === null || raw === '') return { exists: false, at: null }
+  const store = storage ?? defaultStorage()
+  let savedAt: string | null = null
+  try {
+    savedAt = store ? store.getItem(BACKUP_AT_KEY) : null
+  } catch {
+    savedAt = null
+  }
+  return { exists: true, at: backupCreatedAt(raw, savedAt) }
+}
+
 /** Сырая строка нераспознанного сохранения из отдельного ключа или null. */
 export function readUnrecognized(storage?: ReadStorage): string | null {
   const store = storage ?? defaultStorage()
@@ -440,15 +487,21 @@ export function ensureUnrecognized(raw: string, storage?: BackupStorage): boolea
 }
 
 /** Кладёт текущее состояние в резервный ключ перед импортом или сбросом. */
-export function backupState(state: AppState, storage?: WriteStorage): boolean {
+export function backupState(state: AppState, storage?: WriteStorage, now: number = Date.now()): boolean {
   const store = storage ?? defaultStorage()
   if (!store) return false
   try {
     store.setItem(BACKUP_KEY, exportState(state))
-    return true
   } catch {
     return false
   }
+  // Метка времени необязательна: без неё дата копии будет выведена из её содержимого.
+  try {
+    store.setItem(BACKUP_AT_KEY, String(now))
+  } catch {
+    // хранилище не приняло метку — копия всё равно на месте
+  }
+  return true
 }
 
 /**
@@ -492,16 +545,21 @@ export function hasSavedState(storage?: ReadStorage): boolean {
   }
 }
 
-/** Пишет сырую строку в STORE_KEY; ошибку хранилища не бросает. */
-function writeRaw(raw: string, storage?: WriteStorage): boolean {
+/** Пишет сырую строку в произвольный ключ; ошибку хранилища не бросает. */
+function writeKey(key: string, raw: string, storage?: WriteStorage): boolean {
   const store = storage ?? defaultStorage()
   if (!store) return false
   try {
-    store.setItem(STORE_KEY, raw)
+    store.setItem(key, raw)
     return true
   } catch {
     return false
   }
+}
+
+/** Пишет сырую строку в STORE_KEY; ошибку хранилища не бросает. */
+function writeRaw(raw: string, storage?: WriteStorage): boolean {
+  return writeKey(STORE_KEY, raw, storage)
 }
 
 /** Сохраняет состояние; true — запись удалась. Ошибку хранилища не бросает. */
@@ -798,10 +856,11 @@ export interface RestoreResult {
 /**
  * Восстанавливает прогресс из резервной копии (BACKUP_KEY), созданной перед импортом
  * или сбросом. Резервная копия не удаляется — восстановление можно повторить.
- * Текущее нераспознанное сохранение перед перезаписью копируется в UNRECOGNIZED_KEY;
- * если копию сохранить не удалось, восстановление отменяется ('backup-failed').
- * При ошибке записи STORE_KEY не тронут ('save-failed'), объявленные достижения тоже
- * не трогаются: они очищаются только вместе с успешной заменой прогресса.
+ * Текущее нераспознанное сохранение перед перезаписью копируется в UNRECOGNIZED_KEY,
+ * а распознанный текущий прогресс — в PRE_RESTORE_KEY: восстановление не теряет его
+ * безвозвратно. Если сохранить текущее состояние не удалось, восстановление отменяется
+ * ('backup-failed'). При ошибке записи STORE_KEY не тронут ('save-failed'), объявленные
+ * достижения тоже не трогаются: они очищаются только вместе с успешной заменой прогресса.
  * Битый или чужой формат — 'invalid'.
  */
 export function restoreBackup(storage?: BackupStorage): RestoreResult {
@@ -823,6 +882,10 @@ export function restoreBackup(storage?: BackupStorage): RestoreResult {
   const snapshot = loadSnapshot(store)
   if (snapshot.status === 'unrecognized' && snapshot.raw !== null) {
     if (!ensureUnrecognized(snapshot.raw, store)) return { status: 'backup-failed', state: null }
+  }
+  // Текущий распознанный прогресс не теряем: перед перезаписью сохраняем его в отдельный ключ.
+  if (snapshot.status === 'ok' && snapshot.raw !== null) {
+    if (!writeKey(PRE_RESTORE_KEY, snapshot.raw, store)) return { status: 'backup-failed', state: null }
   }
   if (!writeRaw(exportState(restored), store)) return { status: 'save-failed', state: restored }
   // Достижения очищаем только после успешной записи: при save-failed прогресс старый.

@@ -3,8 +3,8 @@ import type { Lang } from '@/lib/types'
 /** Страница «Прогресс»: сводка, активность, слова, уроки, настройки и сохранение. */
 export const progress = {
   'progress.lead': {
-    ru: 'Статистика, настройки и сохранение прогресса в одном месте.',
-    en: 'Statistics, settings and progress backup in one place.',
+    ru: 'Статистика, следующий шаг и слабые места в одном месте.',
+    en: 'Statistics, next step and weak spots in one place.',
   },
 
   'progress.summary.title': { ru: 'Сводка', en: 'Summary' },
@@ -185,6 +185,11 @@ export const progress = {
   'progress.results.bestMark': { ru: 'лучший результат', en: 'best result' },
 
   'progress.settings.title': { ru: 'Настройки', en: 'Settings' },
+  'progress.settings.cardLead': {
+    ru: 'Тема оформления, язык, цель дня, пунктуация, напоминания и резервная копия прогресса переехали в отдельный раздел.',
+    en: 'Appearance, language, daily goal, punctuation, reminders and progress backup now live in their own section.',
+  },
+  'progress.settings.open': { ru: 'Настройки', en: 'Settings' },
   'progress.settings.theme': { ru: 'Тема оформления', en: 'Appearance' },
   'progress.settings.goal': { ru: 'Цель дня', en: 'Daily goal' },
   'progress.settings.goalHint': {
