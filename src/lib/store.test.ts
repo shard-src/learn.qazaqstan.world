@@ -426,6 +426,47 @@ describe('заморозка серии', () => {
     expect(freezeDaysLeft(s, T0 + 8 * DAY)).toBe(0)
   })
 
+  it('заморозка с моментом в будущем не блокирует серию: daysLeft = 0, заморозка доступна', () => {
+    // Битое сохранение или сбитые часы: freeze.at позже текущего момента.
+    for (const at of [T0 + 1, T0 + 10 * DAY]) {
+      const s = blankState({ streak: 5, lastDay: D(-2), freeze: { day: D(-1), at }, days: {} })
+      expect(freezeDaysLeft(s, T0), String(at)).toBe(0)
+      expect(freezeAvailable(s, T0), String(at)).toBe(true)
+      // Серия жива: пропуск снова закрывается заморозкой, как и при неистёкшей заморозке.
+      expect(currentStreak(s, T0), String(at)).toBe(5)
+      // Заморозка «из будущего» ещё не срабатывала — строку о ней не объявляем.
+      expect(freezeFiredToday(s, T0), String(at)).toBe(false)
+      const next = gradeNoWord(s, true, T0)
+      expect(next.streak, String(at)).toBe(6)
+      expect(next.lastDay, String(at)).toBe(D(0))
+      expect(next.freeze, String(at)).toEqual({ day: D(-1), at: T0 })
+    }
+  })
+
+  it('граница at === now: заморозка только что сработала, дальше как раньше', () => {
+    const s = blankState({ streak: 5, lastDay: D(-2), freeze: { day: D(-1), at: T0 }, days: {} })
+    expect(freezeDaysLeft(s, T0)).toBe(7)
+    expect(freezeAvailable(s, T0)).toBe(false)
+    expect(freezeFiredToday(s, T0)).toBe(true)
+    expect(currentStreak(s, T0)).toBe(0)
+    // На миллисекунду позже at уже в прошлом: окно в 7 суток идёт как раньше.
+    expect(freezeDaysLeft(s, T0 + 1)).toBe(7)
+    expect(freezeAvailable(s, T0 + 1)).toBe(false)
+    expect(freezeFiredToday(s, T0 + 1)).toBe(true)
+    expect(freezeDaysLeft(s, T0 + 7 * DAY - 1)).toBe(1)
+    expect(freezeDaysLeft(s, T0 + 7 * DAY)).toBe(0)
+    expect(freezeAvailable(s, T0 + 7 * DAY)).toBe(true)
+    expect(freezeFiredToday(s, T0 + DAY)).toBe(false)
+  })
+
+  it('normalizeState: запись заморозки с at в будущем не теряется, а статус корректен', () => {
+    const raw = { ...blankState(), streak: 5, lastDay: D(-2), freeze: { day: D(-1), at: T0 + DAY } }
+    const s = normalizeState(raw)
+    expect(s?.freeze).toEqual({ day: D(-1), at: T0 + DAY })
+    expect(freezeDaysLeft(s as AppState, T0)).toBe(0)
+    expect(freezeAvailable(s as AppState, T0)).toBe(true)
+  })
+
   it('граница ровно на 7-й день: пропуск снова закрывается, заморозка тратится повторно', () => {
     const now = T0 + FREEZE_PERIOD
     const s = blankState({
