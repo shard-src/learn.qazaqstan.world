@@ -1,7 +1,7 @@
 {
   "id": "literature",
   "words": [
-    {"kk": "қаламгер", "ex": "Қаламгер жаңа роман жазды.", "ru": {"w": "Литератор", "ex": "Писатель написал новый роман."}, "en": {"w": "man of letters", "ex": "The writer wrote a new novel."}},
+    {"kk": "қаламгер", "ex": "Қаламгер жаңа роман жазды.", "ru": {"w": "литератор", "ex": "Писатель написал новый роман."}, "en": {"w": "man of letters", "ex": "The writer wrote a new novel."}},
     {"kk": "поэт", "ex": "Поэт өлеңін мәнерлеп оқыды.", "ru": {"w": "поэт", "ex": "Поэт выразительно прочитал своё стихотворение."}, "en": {"w": "poet", "ex": "The poet recited his poem expressively."}},
     {"kk": "прозаик", "ex": "Прозаик әңгімелер жинағын шығарды.", "ru": {"w": "прозаик", "ex": "Прозаик выпустил сборник рассказов."}, "en": {"w": "prose writer", "ex": "The prose writer published a collection of stories."}},
     {"kk": "драматург", "ex": "Драматург жаңа пьеса жазды.", "ru": {"w": "драматург", "ex": "Драматург написал новую пьесу."}, "en": {"w": "playwright", "ex": "The playwright wrote a new play."}},

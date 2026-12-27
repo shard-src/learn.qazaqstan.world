@@ -4,7 +4,7 @@
     {"kk": "ит", "ex": "Ит үйде тұрады.", "ru": {"w": "собака", "ex": "Собака живёт в доме."}, "en": {"w": "dog", "ex": "The dog lives in the house."}},
     {"kk": "мысық", "ex": "Мысық сүт ішеді.", "ru": {"w": "кошка", "ex": "Кошка пьёт молоко."}, "en": {"w": "cat", "ex": "The cat drinks milk."}},
     {"kk": "жылқы", "ex": "Жылқы шөп жейді.", "ru": {"w": "лошадь", "ex": "Лошадь ест траву."}, "en": {"w": "horse", "ex": "The horse eats grass."}},
-    {"kk": "ат", "ex": "Ат үстінде бала отыр.", "ru": {"w": "конь", "ex": "На коне сидит ребёнок."}, "en": {"w": "steed", "ex": "A child is sitting on the horse."}},
+    {"kk": "ат", "ex": "Ат үстінде бала отыр.", "ru": {"w": "конь", "ex": "На коне сидит ребёнок."}, "en": {"w": "horse (riding horse)", "ex": "A child is sitting on the horse."}},
     {"kk": "сиыр", "ex": "Сиыр қорада тұр.", "ru": {"w": "корова", "ex": "Корова стоит в хлеву."}, "en": {"w": "cow", "ex": "The cow stands in the barn."}},
     {"kk": "бұқа", "ex": "Бұқа өте күшті.", "ru": {"w": "бык", "ex": "Бык очень сильный."}, "en": {"w": "bull", "ex": "The bull is very strong."}},
     {"kk": "қой", "ex": "Қой жайылып жүр.", "ru": {"w": "овца", "ex": "Овца пасётся."}, "en": {"w": "sheep", "ex": "The sheep is grazing."}},

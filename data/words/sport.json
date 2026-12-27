@@ -9,7 +9,7 @@
     {"kk": "ойын", "ex": "Бүгін ойын қызықты болды.", "ru": {"w": "игра", "ex": "Сегодня игра была интересной."}, "en": {"w": "game", "ex": "Today's game was interesting."}},
     {"kk": "ойыншы", "ex": "Ойыншы допты қақпаға түсірді.", "ru": {"w": "игрок", "ex": "Игрок забил мяч в ворота."}, "en": {"w": "player", "ex": "The player kicked the ball into the goal."}},
     {"kk": "доп", "ex": "Доп қақпаға кірді.", "ru": {"w": "мяч", "ex": "Мяч попал в ворота."}, "en": {"w": "ball", "ex": "The ball went into the goal."}},
-    {"kk": "қақпа", "ex": "Қақпашы қақпаны қорғайды.", "ru": {"w": "ворота", "ex": "Вратарь защищает ворота."}, "en": {"w": "gate", "ex": "The goalkeeper defends the goal."}},
+    {"kk": "қақпа", "ex": "Қақпашы қақпаны қорғайды.", "ru": {"w": "ворота", "ex": "Вратарь защищает ворота."}, "en": {"w": "goal (sport)", "ex": "The goalkeeper defends the goal."}},
     {"kk": "қақпашы", "ex": "Қақпашы допты ұстап алды.", "ru": {"w": "вратарь", "ex": "Вратарь поймал мяч."}, "en": {"w": "goalkeeper", "ex": "The goalkeeper caught the ball."}},
     {"kk": "стадион", "ex": "Стадион толы көрермен болды.", "ru": {"w": "стадион", "ex": "Стадион был полон зрителей."}, "en": {"w": "stadium", "ex": "The stadium was full of spectators."}},
     {"kk": "спортзал", "ex": "Спортзал мектептің жанында.", "ru": {"w": "спортзал", "ex": "Спортзал рядом со школой."}, "en": {"w": "gym", "ex": "The gym is next to the school."}},

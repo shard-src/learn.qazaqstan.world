@@ -35,7 +35,7 @@
     {"kk": "конференция", "ex": "Конференцияға шетелдік ғалымдар келді.", "ru": {"w": "конференция", "ex": "На конференцию приехали зарубежные учёные."}, "en": {"w": "conference", "ex": "Foreign scientists came to the conference."}},
     {"kk": "баяндама", "ex": "Ол конференцияда баяндама жасады.", "ru": {"w": "доклад", "ex": "Он выступил с докладом на конференции."}, "en": {"w": "report (presentation)", "ex": "He gave a report at the conference."}},
     {"kk": "публикация", "ex": "Оның публикациясы беделді журналда шықты.", "ru": {"w": "публикация", "ex": "Его публикация вышла в престижном журнале."}, "en": {"w": "publication", "ex": "His publication appeared in a prestigious journal."}},
-    {"kk": "пікірталас", "ex": "Пікірталас екі сағатқа созылды.", "ru": {"w": "дискуссия", "ex": "Дискуссия длилась два часа."}, "en": {"w": "panel discussion", "ex": "The debate lasted two hours."}},
+    {"kk": "пікірталас", "ex": "Пікірталас екі сағатқа созылды.", "ru": {"w": "дискуссия", "ex": "Дискуссия длилась два часа."}, "en": {"w": "discussion (debate)", "ex": "The debate lasted two hours."}},
     {"kk": "каталог", "ex": "Кітапхана каталогы жаңартылды.", "ru": {"w": "каталог", "ex": "Каталог библиотеки обновлён."}, "en": {"w": "catalogue", "ex": "The library catalogue has been updated."}},
     {"kk": "энциклопедия", "ex": "Бала энциклопедияны қызығып оқыды.", "ru": {"w": "энциклопедия", "ex": "Ребёнок с увлечением читал энциклопедию."}, "en": {"w": "encyclopedia", "ex": "The child read the encyclopedia with interest."}},
     {"kk": "қолжазба", "ex": "Ғалымның қолжазбасы мұрағатта сақталған.", "ru": {"w": "рукопись", "ex": "Рукопись учёного хранится в архиве."}, "en": {"w": "manuscript", "ex": "The scientist's manuscript is kept in the archive."}},
