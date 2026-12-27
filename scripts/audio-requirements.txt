@@ -1,0 +1,15 @@
+# Зависимости scripts/build-audio.py.
+# Устанавливать в отдельное виртуальное окружение вне репозитория:
+#   python -m venv .venv-audio
+#   .venv-audio/Scripts/python -m pip install -r scripts/audio-requirements.txt
+# Модель Kokoro (TilLabs/kokoro-tts-kazakh: config.json, kokoro_kazakh.pth, km_m1.pt) хранится
+# вне репозитория; путь передаётся через --model-dir или KOKORO_MODEL_DIR.
+# Whisper для проверки качества (CER) сюда не входит: он нужен только для измерения, не для сборки.
+# Провайдер edge (Microsoft Edge Read Aloud; неофициальный клиент, см. AUDIO_LICENSE.md).
+edge-tts>=7
+# Провайдер kokoro — локальная модель (устанавливается только если нужен kokoro).
+kokoro==0.9.4
+torch>=2.0
+numpy>=1.26
+imageio-ffmpeg>=0.4.9
+mutagen>=1.47
