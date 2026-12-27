@@ -5,7 +5,7 @@ import { useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
 import { useStore } from '@/app/store'
 import { NamedIcon } from '@/components/Icon'
-import { Onboarding, needsOnboarding } from '@/components/Onboarding'
+import { CatchUpCard, Onboarding, needsCatchUp, needsOnboarding } from '@/components/Onboarding'
 import { Ring } from '@/components/Ring'
 import { StatTile } from '@/components/StatTile'
 import { grammarRefsOf } from '@/components/grammar/list'
@@ -155,6 +155,9 @@ export function CoursePage() {
 
   // Онбординг показывает главную вместо hero: на первом экране остаётся ровно один главный CTA.
   const [onboardingOpen, setOnboardingOpen] = useState(() => needsOnboarding(state))
+  // Догоняющая карточка: прогресс уже есть, а онбординг не показывали (например, вход из поиска прямо в урок).
+  // Она идёт после hero и не заменяет главное действие экрана.
+  const [catchupOpen, setCatchupOpen] = useState(() => needsCatchUp(state))
   // Вкладка уровней: выбранный уровень профиля, у новичка — A1; «Все уровни» — отдельный явный выбор.
   const [levelTab, setLevelTab] = useState<LevelTab>(() => defaultLevelTab(state.level))
   useEffect(() => {
@@ -422,6 +425,9 @@ export function CoursePage() {
           </div>
         </section>
       )}
+
+      {/* Догоняющая карточка уровня и цели — только если прогресс уже есть, а онбординг не показывали. */}
+      {catchupOpen ? <CatchUpCard onDone={() => setCatchupOpen(false)} /> : null}
 
       {/* Переключатель уровней: выбранный уровень или осознанный выбор «Все уровни». */}
       <LevelSwitch value={levelTab} onChange={setLevelTab} />
