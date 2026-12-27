@@ -40,19 +40,24 @@ export function taskSignatures(tasks: readonly Task[]): Set<string> {
 
 /**
  * Новые задания для повтора: несколько сборок из пула, из которых берутся только задания
- * без пройденных подписей (seen) и без повторов внутри набора. Пустой массив — новых нет.
+ * без пройденных подписей (seen) и без повторов внутри набора. Сначала идут свежие задания
+ * первой сборки, затем — добор из следующих, но всего не больше limit (длина исходного
+ * занятия): повтор не длиннее того, что человек уже прошёл. Пустой массив — новых нет.
  */
 export function freshTasks(
   build: (attempt: number) => readonly Task[],
   seen: ReadonlySet<string>,
   attempts: number = REPEAT_ATTEMPTS,
+  limit: number = Infinity,
 ): Task[] {
+  if (!(limit > 0)) return []
   const found = new Map<string, Task>()
-  for (let i = 0; i < attempts; i++) {
+  for (let i = 0; i < attempts && found.size < limit; i++) {
     for (const task of build(i)) {
       const signature = taskSignature(task)
       if (seen.has(signature) || found.has(signature)) continue
       found.set(signature, task)
+      if (found.size >= limit) break
     }
   }
   return Array.from(found.values())

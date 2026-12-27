@@ -57,7 +57,7 @@ import {
 import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
-import { freshTasks, orderByStages, taskSignature } from './session/repeat'
+import { REPEAT_ATTEMPTS, freshTasks, orderByStages, taskSignature } from './session/repeat'
 
 type Explainer = ReturnType<typeof createExplainer>
 type EndingsDict = Pick<Endings, 'groups'>
@@ -480,7 +480,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     if (!data || !spec || !session) return
     const seen = new Set(seenTasksRef.current)
     for (const task of session.tasks) seen.add(taskSignature(task))
-    const fresh = freshTasks(() => buildPoolTasks(Math.random), seen)
+    // Повтор не длиннее исходного занятия: свежие задания первой сборки, затем добор из следующих.
+    const fresh = freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, session.tasks.length)
     if (fresh.length === 0) {
       setRepeatEmpty(true)
       return

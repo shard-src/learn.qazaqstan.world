@@ -246,8 +246,8 @@ describe('занятие: компактная шапка', () => {
   })
 
   it('«Пройти ещё раз» собирает новые задания и показывает сообщение, если новых нет', () => {
-    expect(flatSrc).toContain("import { freshTasks, orderByStages, taskSignature } from './session/repeat'")
-    expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen)')
+    expect(flatSrc).toContain("import { REPEAT_ATTEMPTS, freshTasks, orderByStages, taskSignature } from './session/repeat'")
+    expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, session.tasks.length)')
     expect(flatSrc).toContain("t('lesson.summary.noNewTasks')")
     expect(flatSrc).toContain('noNewTasks={repeatEmpty}')
   })

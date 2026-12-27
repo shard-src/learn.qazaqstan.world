@@ -106,4 +106,48 @@ describe('повтор занятия: новые задания из пула',
     ]
     expect(orderByStages(tasks).map((task) => task.key)).toEqual(['card-3', 'sentence-2', 'type-1', 'choice-4'])
   })
+
+  it('повтор не длиннее исходного набора: берутся только первые limit свежих заданий', () => {
+    const build = (attempt: number): Task[] =>
+      Array.from({ length: 20 }, (_, i) => ({
+        key: 'card-' + attempt + '-' + i,
+        kind: 'card' as const,
+        stage: 'words' as const,
+        word: word(100 + attempt * 20 + i),
+      }))
+    const fresh = freshTasks(build, new Set<string>(), 6, 12)
+    expect(fresh).toHaveLength(12)
+    expect(fresh.map((task) => task.key)).toEqual(Array.from({ length: 12 }, (_, i) => 'card-0-' + i))
+  })
+
+  it('при нехватке свежих заданий в первой сборке добор из следующих не превышает лимит', () => {
+    const seen = taskSignatures([{ key: 'card-1', kind: 'card', stage: 'words', word: word(1) }])
+    const fresh = freshTasks(
+      (attempt): Task[] =>
+        attempt === 0
+          ? [
+              { key: 'card-a', kind: 'card', stage: 'words', word: word(1) },
+              { key: 'card-b', kind: 'card', stage: 'words', word: word(2) },
+              { key: 'card-c', kind: 'card', stage: 'words', word: word(3) },
+              { key: 'card-d', kind: 'card', stage: 'words', word: word(3) },
+            ]
+          : attempt === 1
+            ? [
+                { key: 'type-e', kind: 'type', stage: 'check', word: word(4) },
+                { key: 'type-f', kind: 'type', stage: 'check', word: word(5) },
+                { key: 'type-g', kind: 'type', stage: 'check', word: word(6) },
+              ]
+            : [{ key: 'type-h', kind: 'type', stage: 'check', word: word(7) }],
+      seen,
+      6,
+      4,
+    )
+    expect(fresh.map((task) => task.key)).toEqual(['card-b', 'card-c', 'type-e', 'type-f'])
+  })
+
+  it('если новых заданий нет вовсе — пустой список даже с лимитом', () => {
+    const build = (): Task[] => [{ key: 'card-x', kind: 'card', stage: 'words', word: word(1) }]
+    const seen = taskSignatures(build())
+    expect(freshTasks(build, seen, 6, 20)).toEqual([])
+  })
 })
