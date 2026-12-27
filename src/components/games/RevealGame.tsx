@@ -126,7 +126,8 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5 sm:grid-cols-11">
+      {/* 5/8/11 колонок: на 360 px каждая кнопка не меньше 44 px, зазор — 8 px. */}
+      <div className="grid grid-cols-5 gap-2 sm:grid-cols-8 md:grid-cols-11">
         {ALPHABET.map((letter) => {
           const used = tried.has(letter)
           const hit = used && letters.includes(letter)
@@ -134,7 +135,7 @@ export function RevealGame({ words, lang, rounds, onFinish, onScore }: GameProps
             <button
               key={letter}
               type="button"
-              className="word-block kk min-h-11 justify-center px-0"
+              className="word-block kk min-h-11 min-w-touch justify-center px-0"
               lang="kk"
               data-state={used ? (hit ? 'right' : 'wrong') : undefined}
               disabled={used || state !== 'play'}

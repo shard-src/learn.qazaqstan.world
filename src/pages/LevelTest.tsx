@@ -108,6 +108,8 @@ export function LevelTestPage() {
 
   const next = () => {
     if (picked === null || !level) return
+    // Прокрутка к «Дальше» могла оставить страницу внизу: следующий вопрос и итог открываем с начала.
+    window.scrollTo({ top: 0, behavior: 'instant' })
     if (index + 1 < questions.length) {
       setIndex(index + 1)
       setPicked(null)
@@ -442,7 +444,13 @@ function Question({
   const kk = 'kk' in question.options
 
   useEffect(() => {
-    if (answered) nextRef.current?.focus({ preventScroll: true })
+    if (!answered) return
+    const button = nextRef.current
+    if (!button) return
+    // Фокус остаётся на «Дальше» для клавиатуры. Прокручиваем, только если кнопка вне окна:
+    // после длинного вопроса она иначе уходит под сгиб, и её приходится искать прокруткой.
+    button.focus({ preventScroll: true })
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [answered])
 
   return (
@@ -490,7 +498,8 @@ function Question({
             </p>
           </FeedbackPanel>
           <div>
-            <Button ref={nextRef} onClick={onNext}>
+            {/* Поля прокрутки: кнопка не прячется под липкой шапкой и нижней панелью вкладок. */}
+            <Button ref={nextRef} onClick={onNext} className="scroll-mt-32 scroll-mb-20 md:scroll-mb-6">
               {index + 1 >= total ? t('test.finish') : t('test.next')}
             </Button>
           </div>
