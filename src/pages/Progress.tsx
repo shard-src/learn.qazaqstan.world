@@ -546,7 +546,7 @@ export function ProgressPage() {
                   <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
               </Button>
-              <ul className="mt-4 grid gap-2 md:grid-cols-2">
+              <ul className="mt-4 grid grid-cols-1 gap-2 md:grid-cols-2">
               {weak.map((item) => {
                 const entry = weakById.get(item.id)
                 const cat = course.categories.find((c) => c.id === item.catId)

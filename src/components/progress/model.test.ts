@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { DayPoint } from '@/components/DayChart'
 import { blankState, completeLesson } from '@/lib/store'
-import type { Course, WordState } from '@/lib/types'
+import { WEAK_LIMIT, practiceTasks } from '@/lib/tasks'
+import type { Course, Pool, Word, WordState } from '@/lib/types'
 import {
   activityCalendar,
   activityDays,
@@ -28,6 +29,18 @@ import {
 // Полдень местного времени: соседние дни не зависят от часового пояса.
 const at = (y: number, m: number, d: number, h = 12): number => new Date(y, m - 1, d, h, 0, 0, 0).getTime()
 const NOW = at(2026, 1, 10)
+
+/** Детерминированный генератор случайных чисел для теста генерации заданий. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
 
 /** Запись о слове: уровень, ответы (всего, верных, ошибочных) и срок повторения. */
 const word = (l: number, n: number, c: number, w: number, due: number): WordState => ({ l, n, c, w, due, t: NOW })
@@ -249,6 +262,66 @@ describe('weakWords', () => {
     // Порядок, фильтры и лимит не изменились.
     expect(weakWords(withDict, dictCourse, 2).map((w) => w.id)).toEqual(['a:сәлем', 'a:слово'])
     expect(weakWords(withDict, COURSE).map((w) => w.kk)).toEqual(['сәлем', 'слово', 'жоқ', '1'])
+  })
+
+  it('по умолчанию берёт WEAK_LIMIT слов и ровно их же — тренировка «Слабые слова»', () => {
+    // 15 слов с ошибками, в том числе с равными ошибками, точностью и числом ответов.
+    const ids = [
+      ...Array.from({ length: 10 }, (_, i) => 'a:' + i),
+      ...Array.from({ length: 5 }, (_, i) => 'b:' + i),
+    ]
+    const words: Word[] = ids.map((id) => ({
+      id,
+      catId: id.split(':')[0],
+      kk: 'сөз' + id,
+      ex: 'Бұл сөз өте жақсы сөз',
+      ru: { w: 'перевод ' + id, ex: '' },
+      en: { w: 'translation ' + id, ex: '' },
+    }))
+    // Как и в словаре курса, категории несут слова темы со словом kk.
+    const course = {
+      ...COURSE,
+      categories: [
+        { ...COURSE.categories[0], words: words.filter((w) => w.catId === 'a') },
+        { ...COURSE.categories[1], words: words.filter((w) => w.catId === 'b') },
+      ],
+    }
+    // [ошибки, ответы, верные ответы]. У a:1 и b:0 равные ошибки, точность и число ответов — решает id.
+    const stats: Record<string, [number, number, number]> = {
+      'a:0': [5, 10, 4],
+      'a:1': [4, 10, 5],
+      'b:0': [4, 10, 5],
+      'a:2': [4, 8, 4],
+      'a:3': [3, 10, 5],
+      'b:1': [3, 10, 6],
+      'a:5': [2, 10, 8],
+      'a:6': [2, 10, 8],
+      'a:7': [2, 5, 4],
+      'a:8': [2, 10, 7],
+      'b:2': [2, 4, 3],
+      'b:3': [2, 4, 3],
+      'a:9': [2, 2, 2],
+      'a:4': [1, 4, 2],
+      'b:4': [1, 2, 1],
+    }
+    const wordsState: Record<string, WordState> = {}
+    for (const [id, [w, n, c]] of Object.entries(stats)) wordsState[id] = word(0, n, c, w, 0)
+    const state = blankState({ words: wordsState })
+    const pool: Pool = { words, morph: [], quiz: [] }
+
+    // Порядок: ошибки по убыванию → точность по возрастанию → ответы по убыванию → id.
+    const fromProgress = weakWords(state, course).map((w) => w.id)
+    expect(fromProgress).toEqual([
+      'a:0', 'a:1', 'b:0', 'a:2', 'a:3', 'b:1',
+      'a:8', 'b:2', 'b:3', 'a:5', 'a:6', 'a:7',
+    ])
+    expect(fromProgress).toHaveLength(WEAK_LIMIT)
+
+    // Тренировка берёт те же слова: расхождение лимита или порядка сломает сравнение наборов.
+    const tasks = practiceTasks('weak', pool, state, mulberry32(7))
+    const trained = new Set(tasks.flatMap((t) => ('word' in t ? [t.word.id] : [])))
+    expect(trained.size).toBe(WEAK_LIMIT)
+    expect([...trained].sort()).toEqual([...fromProgress].sort())
   })
 })
 

@@ -4,6 +4,7 @@ import { plural, pluralForm, translate } from '@/app/i18n'
 import type { DayPoint } from '@/components/DayChart'
 import { LEVEL_IDS } from '@/lib/levels'
 import { DAY, LEARNED_LEVEL, STEPS, isLearned, lessonId, todayKey, wordStatus } from '@/lib/store'
+import { WEAK_LIMIT } from '@/lib/tasks'
 import type { AppState, Course, Lang, LevelId, Word } from '@/lib/types'
 
 /** Готовые варианты дневной цели. normalizeState зажимает цель в диапазон 1–200. */
@@ -191,8 +192,9 @@ type CategoryWithWords = Course['categories'][number] & { words?: readonly Word[
 /**
  * Слова с ошибками: сначала с большим числом ошибок, при равенстве — с худшей точностью.
  * Слова без ошибок и слова из тем вне курса пропускаются.
+ * Лимит по умолчанию общий с тренировкой «Слабые слова» — WEAK_LIMIT.
  */
-export function weakWords(state: AppState, course: Course, limit = 8): WeakWord[] {
+export function weakWords(state: AppState, course: Course, limit = WEAK_LIMIT): WeakWord[] {
   const cats = new Set(course.categories.map((cat) => cat.id))
   // Исходное написание kk берём из словаря слов темы: в id слова оно хранится в нижнем регистре.
   // Слова вне словаря курса показываются как раньше — суффиксом id после двоеточия.
