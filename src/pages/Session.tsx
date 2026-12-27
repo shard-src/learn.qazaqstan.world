@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Check, ChevronDown, Flame, Volume2, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronDown, Flame, ListOrdered, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
@@ -31,37 +31,49 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   DRAFT_VERSION,
-  clearDraft,
-  clearDraftForSpec,
   draftAfterAnswer,
-  draftPosition,
   mayReplaceDraft,
-  readDraft,
   sameSpec,
-  saveDraft,
   type DraftSpec,
   type SessionDraft,
 } from '@/lib/draft'
+import { clearDraftFor, clearFinishedDraftFor, readDraftFor, saveDraftFor } from '@/lib/draft-routing'
 import { follow, useLoop } from '@/lib/living-ui'
+import { readSkipIntro } from '@/lib/prefs'
 import { lessonShare, practiceShare, siteUrl } from '@/lib/share'
-import { completeLesson, currentStreak, gradeNoWord, gradeWord, todayCount } from '@/lib/store'
+import { completeLesson, currentStreak, gradeNoWord, gradeWord, nextLesson, todayCount } from '@/lib/store'
 import {
+  estimateMinutes,
   lessonTasks,
   planOf,
   practiceTasks,
+  QUICK_MAX_TASKS,
   quizOptions,
   sentenceItem,
   shuffle,
   type PracticeMode,
   type Task,
 } from '@/lib/tasks'
-import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool } from '@/lib/types'
+import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { sessionXp } from '@/lib/xp'
 
 type Explainer = ReturnType<typeof createExplainer>
 type EndingsDict = Pick<Endings, 'groups'>
 
-const MODE_IDS: PracticeMode[] = ['cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix', 'weak']
+const MODE_IDS: PracticeMode[] = ['quick', 'cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix', 'weak']
+
+/**
+ * Что просит адрес занятия: показать вступление урока (?intro=1) или сразу первое задание (?start=1).
+ * Так онбординг ведёт к первому заданию в один клик, а вступление остаётся отдельной кнопкой.
+ */
+function startIntent(): 'intro' | 'start' | null {
+  const query = window.location.hash.split('?')[1] ?? ''
+  const params = new URLSearchParams(query)
+  if (params.get('intro') === '1') return 'intro'
+  if (params.get('start') === '1') return 'start'
+  return null
+}
 
 interface Spec {
   kind: 'lesson' | 'practice'
@@ -84,6 +96,8 @@ interface Session {
   answered: boolean
   startedAt: number
   xp0: number
+  /** Бонус за первое прохождение урока: входит в XP итога, но не в ответы. */
+  bonus: number
   /** Идёт повтор ошибок: запись урока при этом не обновляется. */
   retry: boolean
   /** Показывается вступление к уроку: план, слова и теория. */
@@ -106,7 +120,6 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const voice = useKazakhVoice()
   const [session, setSession] = useState<Session | null>(null)
   const [grammarId, setGrammarId] = useState<string | null>(null)
-  const [draft, setDraft] = useState<SessionDraft | null>(null)
   const [confirmExit, setConfirmExit] = useState(false)
   const [cheer, setCheer] = useState(false)
   const exitOpenerRef = useRef<HTMLElement | null>(null)
@@ -146,7 +159,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     const content = spec.catId === 'all' ? dataClient.allCategories(signal) : dataClient.category(spec.catId, signal)
     const [d, c] = await Promise.all([dicts, content])
     return { ...d, content: c }
-  }, [spec?.kind, spec?.catId])
+  }, [spec?.kind, spec?.catId, spec?.lessonIndex, spec?.mode])
 
   const explainer = useMemo<Explainer | null>(
     () => (data ? createExplainer({ endings: data.endings, stems: data.stems, grammar: course.grammar }) : null),
@@ -168,10 +181,63 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     latest.current = { state, title, listen: !!voice }
   })
 
+  // Восстановить занятие из черновика: задания, позиция, счётчики и результаты возвращаются как были.
+  // Возврат к незавершённому занятию открывает сразу задание, на котором остановились, без вступления.
+  // showIntro — явный ?intro=1: вступление показывается и при черновике, «Продолжить» вернёт на задание;
+  // завершённый черновик (все задания отвечены) сразу даёт итог.
+  const restore = useCallback(
+    (saved: SessionDraft, currentTitle: string, showIntro = false) => {
+      if (!spec) return
+      const byKey = new Map(saved.tasks.map((task) => [task.key, task] as const))
+      const mistakes = saved.mistakes.map((key) => byKey.get(key)).filter((task): task is Task => !!task)
+      const now = Date.now()
+      // Время закрытой вкладки в длительность занятия не входит.
+      const elapsed = Math.max(0, saved.savedAt - saved.startedAt)
+      // Последнее задание уже отвечено до перезагрузки: показываем итог, не открывая его заново.
+      const finished = saved.index >= saved.tasks.length
+      const pct = finished ? Math.round((saved.ok / saved.tasks.length) * 100) : 0
+      let bonus = 0
+      if (finished && spec.kind === 'lesson' && !saved.retry) {
+        update((s) => {
+          const nextState = completeLesson(s, spec.catId, spec.lessonIndex, pct)
+          bonus = Math.max(0, nextState.xp - s.xp)
+          return nextState
+        })
+      }
+      setSession({
+        title: currentTitle,
+        tasks: saved.tasks,
+        index: finished ? saved.tasks.length - 1 : saved.index,
+        ok: saved.ok,
+        bad: saved.bad,
+        mistakes,
+        results: saved.results,
+        answered: false,
+        startedAt: now - elapsed,
+        xp0: saved.xp0,
+        bonus,
+        retry: saved.retry,
+        intro: showIntro && spec.kind === 'lesson' && !finished,
+        finished,
+        pct,
+      })
+    },
+    [spec, update],
+  )
+
   const start = useCallback(() => {
     if (!data || !spec) return
     const { state: now, title: currentTitle, listen } = latest.current
     const content = data.content
+    const draftSpec = toDraftSpec(spec)
+    // Явный ?intro=1 — просьба показать вступление: открываем его даже при незавершённом занятии.
+    const intent = spec.kind === 'lesson' ? startIntent() : null
+    const saved = readDraftFor(draftSpec)
+    if (saved && sameSpec(saved.spec, draftSpec)) {
+      // Незавершённое занятие открывается сразу на задании из черновика, вступление не переспрашиваем.
+      restore(saved, currentTitle, intent === 'intro')
+      return
+    }
     const pool: Pool = Array.isArray(content)
       ? {
           words: content.flatMap((c) => c.words),
@@ -179,12 +245,22 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
           quiz: content.flatMap((c) => c.quiz),
         }
       : { words: content.words, morph: content.morph, quiz: content.quiz }
+    // «Тренировка дня» добирает новые слова из ближайшего урока, если он есть среди загруженных тем.
+    let nextLessonWords: readonly Word[] | undefined
+    if (spec.kind === 'practice' && spec.mode === 'quick') {
+      const next = nextLesson(now, course)
+      const categories = Array.isArray(content) ? content : [content]
+      const cat = next ? categories.find((c) => c.id === next.catId) : undefined
+      if (next && cat) {
+        nextLessonWords = cat.words.slice(next.lessonIndex * course.lessonSize, (next.lessonIndex + 1) * course.lessonSize)
+      }
+    }
     const tasks =
       spec.kind === 'lesson'
         ? lessonTasks(course, content as CategoryData, spec.lessonIndex, Math.random, { listen })
-        : practiceTasks(spec.mode as PracticeMode, pool, now, Math.random, { listen })
-    const saved = readDraft()
-    setDraft(saved && sameSpec(saved.spec, toDraftSpec(spec)) ? saved : null)
+        : practiceTasks(spec.mode as PracticeMode, pool, now, Math.random, { listen, nextLessonWords })
+    // Вступление показываем, только когда его просит адрес (?intro=1) или пользователь выбрал его в настройках.
+    const intro = spec.kind === 'lesson' && tasks.length > 0 && (intent === 'intro' || (intent !== 'start' && !readSkipIntro()))
     setSession({
       title: currentTitle,
       tasks,
@@ -196,12 +272,13 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       answered: false,
       startedAt: Date.now(),
       xp0: now.xp,
+      bonus: 0,
       retry: false,
-      intro: spec.kind === 'lesson' && tasks.length > 0,
+      intro,
       finished: tasks.length === 0,
       pct: 0,
     })
-  }, [data, spec, course])
+  }, [data, spec, course, restore])
 
   useEffect(() => {
     start()
@@ -211,72 +288,57 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     setSession((s) => (s ? { ...s, title } : s))
   }, [title])
 
-  // Продолжить с черновика: задания, позиция, счётчики и результаты возвращаются как были.
-  const resume = useCallback(() => {
-    if (!data || !spec) return
-    const saved = readDraft()
-    if (!saved || !sameSpec(saved.spec, toDraftSpec(spec))) {
-      setDraft(null)
-      return
-    }
-    const byKey = new Map(saved.tasks.map((task) => [task.key, task] as const))
-    const mistakes = saved.mistakes.map((key) => byKey.get(key)).filter((task): task is Task => !!task)
-    const now = Date.now()
-    // Время закрытой вкладки в длительность занятия не входит.
-    const elapsed = Math.max(0, saved.savedAt - saved.startedAt)
-    // Последнее задание уже отвечено до перезагрузки: показываем итог, не открывая его заново.
-    const finished = saved.index >= saved.tasks.length
-    const pct = finished ? Math.round((saved.ok / saved.tasks.length) * 100) : 0
-    if (finished && spec.kind === 'lesson' && !saved.retry) {
-      update((s) => completeLesson(s, spec.catId, spec.lessonIndex, pct))
-    }
-    setSession({
-      title: latest.current.title,
-      tasks: saved.tasks,
-      index: finished ? saved.tasks.length - 1 : saved.index,
-      ok: saved.ok,
-      bad: saved.bad,
-      mistakes,
-      results: saved.results,
-      answered: false,
-      startedAt: now - elapsed,
-      xp0: saved.xp0,
-      retry: saved.retry,
-      intro: false,
-      finished,
-      pct,
-    })
-    setDraft(null)
-  }, [data, spec, update])
-
   // Начать заново: черновик этого занятия удаляется, занятие идёт с первого задания.
   // Чужой черновик не трогаем: он сохранится до первого ответа в новом занятии.
   const restart = useCallback(() => {
     if (!spec) return
-    const saved = readDraft()
-    if (!saved || sameSpec(saved.spec, toDraftSpec(spec))) clearDraft()
-    setDraft(null)
-    setSession((s) => (s ? { ...s, intro: false } : s))
+    const draftSpec = toDraftSpec(spec)
+    const saved = readDraftFor(draftSpec)
+    if (!saved || sameSpec(saved.spec, draftSpec)) clearDraftFor(draftSpec)
+    setSession((s) =>
+      s
+        ? {
+            ...s,
+            index: 0,
+            ok: 0,
+            bad: 0,
+            mistakes: [],
+            results: {},
+            answered: false,
+            startedAt: Date.now(),
+            xp0: latest.current.state.xp,
+            bonus: 0,
+            retry: false,
+            intro: false,
+            finished: false,
+            pct: 0,
+          }
+        : s,
+    )
   }, [spec])
+
+  // Вступление урока, открытое кнопкой посреди задания, и возврат из него к тому же заданию.
+  const closeIntro = useCallback(() => setSession((s) => (s ? { ...s, intro: false } : s)), [])
+  const openIntro = useCallback(() => setSession((s) => (s ? { ...s, intro: true } : s)), [])
 
   // Черновик пишется между заданиями: пока текущее задание отвечено, не перезаписываем его.
   useEffect(() => {
     if (!spec || !session) return
     if (session.finished) {
-      // Завершённое занятие убирает черновик того же занятия независимо от того, какая
-      // вкладка его записала: иначе на главной осталось бы «Продолжить урок» с готовыми ответами.
-      clearDraftForSpec(toDraftSpec(spec))
+      // Завершённое занятие убирает черновик только этого занятия в его ключе независимо от того,
+      // какая вкладка его записала: иначе на главной осталось бы «Продолжить урок» с готовыми ответами.
+      clearFinishedDraftFor(toDraftSpec(spec))
       return
     }
-    if (session.intro || session.answered || draft || session.tasks.length === 0) return
+    if (session.intro || session.answered || session.tasks.length === 0) return
     const currentSpec = toDraftSpec(spec)
-    if (!mayReplaceDraft(readDraft(), currentSpec, session.ok + session.bad)) return
+    if (!mayReplaceDraft(readDraftFor(currentSpec), currentSpec, session.ok + session.bad)) return
     const keys = new Set(session.tasks.map((task) => task.key))
     const results: Record<string, boolean> = {}
     for (const [key, value] of Object.entries(session.results)) {
       if (keys.has(key)) results[key] = value
     }
-    saveDraft({
+    saveDraftFor({
       v: DRAFT_VERSION,
       spec: currentSpec,
       savedAt: Date.now(),
@@ -290,12 +352,10 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       xp0: session.xp0,
       retry: session.retry,
     })
-  }, [spec, session, draft])
+  }, [spec, session])
 
   const exit = useCallback(() => navigate(kind === 'lesson' ? '/' : '/practice'), [kind])
-  // На экране черновика тренировки терять нечего: подтверждение выхода не нужно.
-  const draftScreen = !!draft && spec?.kind === 'practice'
-  const needsExitConfirm = !!session && !session.finished && !session.intro && !draftScreen
+  const needsExitConfirm = !!session && !session.finished && !session.intro
   const requestExit = useCallback(() => {
     if (needsExitConfirm) {
       const active = document.activeElement
@@ -322,7 +382,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     if (!task) return
     // Сразу сохраняем черновик уже со следующим заданием: перезагрузка до «Дальше»
     // не должна открыть оплаченное задание заново и начислить XP и статистику ещё раз.
-    saveDraft(
+    saveDraftFor(
       draftAfterAnswer({
         spec: toDraftSpec(spec),
         tasks: session.tasks,
@@ -349,8 +409,16 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     }
     const pct = Math.round((session.ok / session.tasks.length) * 100)
     // Повтор ошибок не трогает запись урока: в ней остаётся лучший результат первой попытки.
-    if (spec?.kind === 'lesson' && !session.retry) update((s) => completeLesson(s, spec.catId, spec.lessonIndex, pct))
-    setSession({ ...session, finished: true, pct })
+    // Бонус за первое прохождение урока берём из фактической дельты XP этого обновления.
+    let bonus = 0
+    if (spec?.kind === 'lesson' && !session.retry) {
+      update((s) => {
+        const nextState = completeLesson(s, spec.catId, spec.lessonIndex, pct)
+        bonus = Math.max(0, nextState.xp - s.xp)
+        return nextState
+      })
+    }
+    setSession({ ...session, finished: true, pct, bonus: session.bonus + bonus })
   }
 
   const retryMistakes = () => {
@@ -365,6 +433,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       answered: false,
       startedAt: Date.now(),
       xp0: state.xp,
+      bonus: 0,
       retry: true,
       intro: false,
       finished: false,
@@ -392,8 +461,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       ? data.content.words.slice(spec.lessonIndex * size, (spec.lessonIndex + 1) * size)
       : []
   // Заголовок шапки — единственный h1 страницы, когда в содержимом своего h1 нет
-  // (интро, итог, черновик и ошибка загрузки рисуют h1 сами).
-  const contentHasH1 = !!error || (!!session && (session.finished || (session.intro && !!category) || draftScreen))
+  // (интро, итог и ошибка загрузки рисуют h1 сами).
+  const contentHasH1 = !!error || (!!session && (session.finished || (session.intro && !!category)))
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -436,27 +505,15 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             number={spec.number}
             words={lessonWords}
             tasks={session.tasks}
-            draft={draft ? { index: draft.index, total: draft.tasks.length } : null}
+            draft={
+              session.index > 0 || session.ok + session.bad > 0
+                ? { index: session.index, total: session.tasks.length }
+                : null
+            }
             onStart={restart}
-            onResume={resume}
+            onResume={closeIntro}
             onExit={requestExit}
           />
-        ) : draftScreen ? (
-          <section className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-8">
-            <h1 className="text-title">{t('lesson.draft.title')}</h1>
-            <p className="max-w-[55ch] text-muted-foreground">{t('lesson.draft.text')}</p>
-            <p className="num text-caption text-muted-foreground">
-              {t('lesson.draft.progress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length })}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Button size="lg" onClick={resume}>
-                {t('lesson.draft.continue')}
-              </Button>
-              <Button variant="outline" size="lg" onClick={restart}>
-                {t('lesson.draft.restart')}
-              </Button>
-            </div>
-          </section>
         ) : (
           <Stage
             session={session}
@@ -468,6 +525,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             onNext={next}
             onExit={requestExit}
             onOpenGrammar={setGrammarId}
+            onIntro={spec.kind === 'lesson' && category ? openIntro : undefined}
           />
         )}
       </main>
@@ -701,6 +759,7 @@ function Stage({
   onNext,
   onExit,
   onOpenGrammar,
+  onIntro,
 }: {
   session: Session
   course: Course
@@ -713,6 +772,8 @@ function Stage({
   onNext: () => void
   onExit: () => void
   onOpenGrammar: (id: string) => void
+  /** Открыть вступление урока; у тренировки его нет. */
+  onIntro?: () => void
 }) {
   const { t } = useI18n()
   const stageRef = useRef<HTMLDivElement>(null)
@@ -777,9 +838,17 @@ function Stage({
               </span>
             ) : null}
           </div>
-          <span className="num text-caption text-muted-foreground">
-            {t('lesson.count', { i: session.index + 1, n: total })}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {onIntro ? (
+              <Button variant="ghost" size="sm" className="min-h-11" onClick={onIntro}>
+                <ListOrdered className="size-4" aria-hidden="true" />
+                {t('lesson.intro.open')}
+              </Button>
+            ) : null}
+            <span className="num text-caption text-muted-foreground">
+              {t('lesson.count', { i: session.index + 1, n: total })}
+            </span>
+          </div>
         </div>
 
         <TaskView
@@ -984,10 +1053,10 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
             className="flip-face card-fit clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
             aria-hidden={flipped}
           >
-            <span className="card-word kk" style={frontFit}>
+            <span className="card-word kk" lang="kk" style={frontFit}>
               {word.kk}
             </span>
-            <span className="kk text-muted-foreground">{word.ex}</span>
+            <span className="kk text-muted-foreground" lang="kk">{word.ex}</span>
             <span className="text-caption text-muted-foreground">{t('lesson.card.tapToFlip')}</span>
           </span>
           <span
@@ -1009,10 +1078,10 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
         >
           {ok ? null : <p className="mt-1 text-muted-foreground">{t('lesson.card.didntKnowHint')}</p>}
           <p className="mt-1">
-            <span className="kk">{word.kk}</span> — {word[lang].w}
+            <span className="kk" lang="kk">{word.kk}</span> — {word[lang].w}
           </p>
           <p className="text-muted-foreground">
-            <span className="kk">{word.ex}</span> — {word[lang].ex}
+            <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
           </p>
         </FeedbackPanel>
       ) : null}
@@ -1073,7 +1142,7 @@ function Options({
     <div className="flex flex-col gap-5">
       {prompt ? (
         <div className="flex items-start gap-2">
-          <p className={cn('min-w-0 break-words text-title', promptKk && 'kk')}>{prompt}</p>
+          <p className={cn('min-w-0 break-words text-title', promptKk && 'kk')} lang={promptKk ? 'kk' : undefined}>{prompt}</p>
           {speak ? <SpeakButton text={speak} /> : null}
         </div>
       ) : null}
@@ -1085,6 +1154,7 @@ function Options({
               key={i}
               type="button"
               className={cn('option', optionKk && 'kk')}
+              lang={optionKk ? 'kk' : undefined}
               data-option={i + 1}
               data-state={state}
               data-autofocus={i === 0 ? true : undefined}
@@ -1136,10 +1206,10 @@ function ChoiceView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }:
         <>
           <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
             <p className="mt-1">
-              <span className="kk">{word.kk}</span> — {word[lang].w}
+              <span className="kk" lang="kk">{word.kk}</span> — {word[lang].w}
             </p>
             <p className="text-muted-foreground">
-              <span className="kk">{word.ex}</span> — {word[lang].ex}
+              <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
             </p>
           </FeedbackPanel>
           <div>
@@ -1261,10 +1331,10 @@ function TypeView({
               <AnswerHint result={result} grammar={grammar} onOpenGrammar={onOpenGrammar} />
             ) : null}
             <p className="mt-1">
-              {t('lesson.answerIs')}: <span className="kk">{word.kk}</span>
+              {t('lesson.answerIs')}: <span className="kk" lang="kk">{word.kk}</span>
             </p>
             <p className="text-muted-foreground">
-              <span className="kk">{word.ex}</span> — {word[lang].ex}
+              <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
             </p>
           </FeedbackPanel>
           <div>
@@ -1333,7 +1403,7 @@ function BlocksView({
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="break-words text-title">{prompt}</p>
+      <p className="break-words text-title" lang={sentence ? 'kk' : undefined}>{prompt}</p>
 
       <Blocks
         bank={bank}
@@ -1407,7 +1477,7 @@ function ClozeView({
     <div className="flex flex-col gap-6">
       <p className="text-caption text-muted-foreground">{t('lesson.cloze.prompt')}</p>
       <div>
-        <p className="kk break-words text-title">
+        <p className="kk break-words text-title" lang="kk">
           {task.before ? task.before + ' ' : ''}
           <span
             className={cn(
@@ -1437,10 +1507,10 @@ function ClozeView({
               <AnswerHint result={explanation} grammar={grammar} onOpenGrammar={onOpenGrammar} />
             ) : null}
             <p className="mt-1">
-              <span className="kk">{word.ex}</span> — {word[lang].ex}
+              <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
             </p>
             <p className="text-muted-foreground">
-              <span className="kk">{word.kk}</span> — {word[lang].w}
+              <span className="kk" lang="kk">{word.kk}</span> — {word[lang].w}
             </p>
           </FeedbackPanel>
           <div>
@@ -1483,7 +1553,7 @@ function TranslateView({
     <div className="flex flex-col gap-6">
       <p className="text-caption text-muted-foreground">{t('lesson.translate.prompt')}</p>
       <div className="flex items-start gap-2">
-        <p className="kk min-w-0 break-words text-title">{word.ex}</p>
+        <p className="kk min-w-0 break-words text-title" lang="kk">{word.ex}</p>
         <SpeakButton text={word.ex} />
       </div>
       <Options
@@ -1500,7 +1570,7 @@ function TranslateView({
               <AnswerHint result={explanation} grammar={grammar} onOpenGrammar={onOpenGrammar} />
             ) : null}
             <p className="mt-1">
-              <span className="kk">{word.ex}</span> — {word[lang].ex}
+              <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
             </p>
           </FeedbackPanel>
           <div>
@@ -1559,7 +1629,7 @@ function ListenView({
         </Button>
         {voice ? null : (
           <>
-            <span className="kk text-title">{word.kk}</span>
+            <span className="kk text-title" lang="kk">{word.kk}</span>
             <span className="text-caption text-muted-foreground">{t('lesson.listen.noVoice')}</span>
           </>
         )}
@@ -1578,10 +1648,10 @@ function ListenView({
               <AnswerHint result={explanation} grammar={grammar} onOpenGrammar={onOpenGrammar} />
             ) : null}
             <p className="mt-1">
-              <span className="kk">{word.kk}</span> — {word[lang].w}
+              <span className="kk" lang="kk">{word.kk}</span> — {word[lang].w}
             </p>
             <p className="text-muted-foreground">
-              <span className="kk">{word.ex}</span> — {word[lang].ex}
+              <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
             </p>
           </FeedbackPanel>
           <div>
@@ -1664,6 +1734,7 @@ function MatchView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: 
               key={w.id}
               type="button"
               className="option kk"
+              lang="kk"
               data-state={state('kk', w.id)}
               data-selected={left === w.id ? 'true' : undefined}
               data-autofocus={i === 0 ? true : undefined}
@@ -1707,7 +1778,7 @@ function MatchView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: 
             <ul className="mt-1 flex flex-col gap-1">
               {task.words.map((w) => (
                 <li key={w.id}>
-                  <span className="kk">{w.kk}</span> — {w[lang].w}
+                  <span className="kk" lang="kk">{w.kk}</span> — {w[lang].w}
                 </li>
               ))}
             </ul>
@@ -1766,7 +1837,9 @@ function Summary({
   const { state } = useStore()
   const [now] = useState(() => Date.now())
   const total = session.tasks.length
-  const xp = Math.max(0, state.xp - session.xp0)
+  // XP итога — только этот сеанс: ответы по стоимости store.ts плюс бонус за первое прохождение урока.
+  // Правки XP из другой вкладки (общий state.xp) на итог больше не влияют.
+  const xp = sessionXp(session.ok, session.bad, session.bonus)
   const today = todayCount(state)
   const goal = state.goal
   const streak = currentStreak(state)
@@ -1776,7 +1849,9 @@ function Summary({
   const seconds = Math.max(0, Math.round((now - session.startedAt) / 1000))
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   const hasNextLesson = spec.kind === 'lesson' && spec.number < course.lessonsPerCategory
-  const stages = planOf(session.tasks).map((item) => {
+  const quickMinutes = estimateMinutes(QUICK_MAX_TASKS)
+  // Разбивка по этапам — это план урока; у тренировки (в том числе «Тренировки дня») этапов урока нет.
+  const stages = (spec.kind === 'lesson' ? planOf(session.tasks) : []).map((item) => {
     const list = session.tasks.filter((task) => task.stage === item.stage)
     const good = list.filter((task) => session.results[task.key] === true).length
     return { stage: item.stage, total: list.length, ok: good }
@@ -1799,25 +1874,37 @@ function Summary({
             url: siteUrl(window.location.href),
           })
 
-  // Пустой набор заданий: у режима «Слабые слова» свой текст, у остальных — общий;
+  // Пустой набор заданий: у «Слабых слов» и «Тренировки дня» свои текст и действие, у остальных — общий;
   // итог с 0 % и пустым кольцом не показываем. Заголовок занятия уже стоит в шапке,
   // поэтому единственный h1 карточки — текст пустого состояния, без дубля заголовка.
   if (total === 0) {
     const isWeak = spec.kind === 'practice' && spec.mode === 'weak'
+    const isQuick = spec.kind === 'practice' && spec.mode === 'quick'
+    const heading = isWeak
+      ? t('practice.weak.empty')
+      : isQuick
+        ? t('practice.quick.empty')
+        : spec.kind === 'practice'
+          ? t('practice.empty')
+          : t('lesson.empty')
+    const hint = isWeak ? t('practice.weak.emptyHint', { n: quickMinutes }) : isQuick ? t('practice.quick.emptyHint') : null
     return (
       <section className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-10">
-        <h1 className="max-w-[55ch] text-title">
-          {isWeak
-            ? t('practice.weak.empty')
-            : spec.kind === 'practice'
-              ? t('practice.empty')
-              : t('lesson.empty')}
-        </h1>
+        <h1 className="max-w-[55ch] text-title">{heading}</h1>
+        {hint ? <p className="max-w-[55ch] text-muted-foreground">{hint}</p> : null}
         <div className="flex flex-wrap items-center justify-center gap-3">
+          {/* Слабых слов нет — предлагаем короткую «Тренировку дня». */}
           {isWeak ? (
-            <Button onClick={() => navigate('/')}>{t('lesson.summary.toCourse')}</Button>
+            <Button className="min-h-11" onClick={() => navigate('/practice/quick/all')}>
+              {t('practice.weak.tryQuick')}
+            </Button>
           ) : null}
-          <Button variant={isWeak ? 'outline' : 'default'} onClick={onExit}>
+          {isQuick ? (
+            <Button className="min-h-11" onClick={() => navigate('/')}>
+              {t('lesson.summary.toCourse')}
+            </Button>
+          ) : null}
+          <Button className="min-h-11" variant={isWeak || isQuick ? 'outline' : 'default'} onClick={onExit}>
             {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
           </Button>
         </div>
@@ -1909,7 +1996,7 @@ function Summary({
               <li key={i} className="flex items-start gap-2">
                 <SpeakButton text={line.kk} />
                 <span className="min-w-0 break-words">
-                  <span className="kk">{line.kk}</span> — {line.text}
+                  <span className="kk" lang="kk">{line.kk}</span> — {line.text}
                 </span>
               </li>
             ))}

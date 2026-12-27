@@ -1,4 +1,4 @@
-import { Flame } from 'lucide-react'
+import { Clock, Flame } from 'lucide-react'
 import { useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -11,8 +11,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { draftPosition } from '@/lib/draft'
+import { readSkipIntro, saveSkipIntro } from '@/lib/prefs'
 import { currentStreak, todayCount } from '@/lib/store'
-import { planOf, type Task } from '@/lib/tasks'
+import { estimateMinutes, planOf, type Task } from '@/lib/tasks'
 import type { Category, GrammarRef, Word } from '@/lib/types'
 
 /** Сколько слов показываем до раскрытия полного списка. */
@@ -45,16 +46,27 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
   const streak = currentStreak(state)
   const over = today > goal
   const [all, setAll] = useState(false)
+  const [skip, setSkip] = useState(() => readSkipIntro())
   const sections = grammarRefsOf(course.grammar, category)
   const plan = planOf(tasks)
   const shown = all ? words : words.slice(0, PREVIEW)
+  // Оценка по числу заданий урока: ожидание по времени совпадает с реальностью.
+  const minutes = estimateMinutes(tasks.length)
 
   return (
     <section className="clay flex flex-col gap-6 p-5 sm:p-8">
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{t('lesson.intro.level', { level: category.level.toUpperCase() })}</Badge>
-          <span className="kk text-caption text-muted-foreground">{category.kk}</span>
+          <span className="kk text-caption text-muted-foreground" lang="kk">
+            {category.kk}
+          </span>
+          {minutes > 0 ? (
+            <span className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-caption text-muted-foreground">
+              <Clock className="size-4" aria-hidden="true" />
+              <span className="num">{t('lesson.intro.time', { n: minutes })}</span>
+            </span>
+          ) : null}
         </div>
         <h1 className="text-title">{t('lesson.intro.title', { n: number, topic: category.name[lang] })}</h1>
         <p className="max-w-[70ch] text-muted-foreground">{t('lesson.intro.lead')}</p>
@@ -122,10 +134,16 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
             <li key={word.id} className="flex items-start gap-2 rounded-md border bg-card p-3">
               <div className="min-w-0 flex-1">
                 <p className="break-words">
-                  <span className="kk font-medium">{word.kk}</span> — {word[lang].w}
+                  <span className="kk font-medium" lang="kk">
+                    {word.kk}
+                  </span>{' '}
+                  — {word[lang].w}
                 </p>
                 <p className="mt-0.5 text-caption text-muted-foreground">
-                  <span className="kk">{word.ex}</span> — {word[lang].ex}
+                  <span className="kk" lang="kk">
+                    {word.ex}
+                  </span>{' '}
+                  — {word[lang].ex}
                 </p>
               </div>
               <SpeakButton text={word.kk} />
@@ -157,27 +175,41 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button size="lg" onClick={onResume}>
+            <Button size="lg" className="min-h-11" onClick={onResume}>
               {t('lesson.draft.continue')}
             </Button>
-            <Button variant="outline" size="lg" onClick={onStart}>
+            <Button variant="outline" size="lg" className="min-h-11" onClick={onStart}>
               {t('lesson.draft.restart')}
             </Button>
-            <Button variant="ghost" onClick={onExit}>
+            <Button variant="ghost" className="min-h-11" onClick={onExit}>
               {t('lesson.summary.toCourse')}
             </Button>
           </div>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          <Button size="lg" onClick={onStart}>
+          <Button size="lg" className="min-h-11" onClick={onStart}>
             {t('lesson.intro.start')}
           </Button>
-          <Button variant="ghost" onClick={onExit}>
+          <Button variant="ghost" className="min-h-11" onClick={onExit}>
             {t('lesson.summary.toCourse')}
           </Button>
         </div>
       )}
+
+      {/* Выбор запоминается: следующие уроки откроются сразу с задания. */}
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start text-caption text-muted-foreground">
+        <input
+          type="checkbox"
+          className="size-4 shrink-0 accent-primary"
+          checked={skip}
+          onChange={(e) => {
+            setSkip(e.target.checked)
+            saveSkipIntro(e.target.checked)
+          }}
+        />
+        <span>{t('lesson.intro.skip')}</span>
+      </label>
     </section>
   )
 }

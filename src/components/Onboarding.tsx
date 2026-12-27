@@ -1,19 +1,18 @@
-import { ArrowRight, Gauge } from 'lucide-react'
+import { ArrowRight, BookOpen, Gauge } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Button } from '@/components/ui/button'
+import { LEVEL_IDS } from '@/lib/levels'
+import { goalOptions, readSkipIntro, saveSkipIntro } from '@/lib/prefs'
 import { GOAL_MAX, GOAL_MIN } from '@/lib/store'
 import type { AppState } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 /** Ключ, что онбординг уже показан: отдельно от прогресса и его резервных копий. */
 export const ONBOARDING_KEY = 'kazakh-trainer-onboarding-v1'
-
-/** Варианты дневной цели для первого запуска. */
-const GOAL_OPTIONS = [10, 20, 30] as const
 
 function hasSeen(): boolean {
   try {
@@ -49,9 +48,14 @@ export function Onboarding() {
   const { state, update } = useStore()
   const { t, plural } = useI18n()
   const [visible, setVisible] = useState(() => !hasSeen() && !hasProgress(state))
+  // «Не показывать вступление» — выбор по умолчанию, запоминается между визитами.
+  const [skipIntro, setSkipIntro] = useState(() => readSkipIntro())
+  const [testOpen, setTestOpen] = useState(false)
   const groupRef = useRef<HTMLDivElement>(null)
 
   if (!visible) return null
+
+  const choices = goalOptions(state.goal)
 
   const close = () => {
     markSeen()
@@ -64,33 +68,49 @@ export function Onboarding() {
     update((s) => ({ ...s, goal }))
   }
 
-  const selectedIndex = GOAL_OPTIONS.findIndex((n) => n === state.goal)
+  const selectedIndex = choices.findIndex((n) => n === state.goal)
   const tabStop = selectedIndex >= 0 ? selectedIndex : 0
 
   const onGoalKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const from = selectedIndex >= 0 ? selectedIndex : 0
     let to = -1
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = (from + 1) % GOAL_OPTIONS.length
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = (from - 1 + GOAL_OPTIONS.length) % GOAL_OPTIONS.length
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = (from + 1) % choices.length
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = (from - 1 + choices.length) % choices.length
     else if (e.key === 'Home') to = 0
-    else if (e.key === 'End') to = GOAL_OPTIONS.length - 1
+    else if (e.key === 'End') to = choices.length - 1
     if (to < 0) return
     e.preventDefault()
-    chooseGoal(GOAL_OPTIONS[to])
+    chooseGoal(choices[to])
     groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to]?.focus()
   }
 
+  /** Первый урок первого уровня A1: к нему ведут обе кнопки старта. */
+  const firstLessonPath = (): string | null => {
+    const first = course.categories.find((c) => c.level === 'a1') ?? course.categories[0]
+    return first ? '/lesson/' + first.id + '/1' : null
+  }
+
+  // Главная кнопка: сразу первое задание. Вступление — только если пользователь снял галочку.
   const startA1 = () => {
     markSeen()
     setVisible(false)
-    const first = course.categories.find((c) => c.level === 'a1') ?? course.categories[0]
-    if (first) navigate('/lesson/' + first.id + '/1')
+    saveSkipIntro(skipIntro)
+    const to = firstLessonPath()
+    if (to) navigate(to + (skipIntro ? '?start=1' : '?intro=1'))
   }
 
-  const takeTest = () => {
+  // Отдельная кнопка: открыть вступление урока (план, слова, теория), не меняя выбор по умолчанию.
+  const openIntro = () => {
     markSeen()
     setVisible(false)
-    navigate('/levels')
+    const to = firstLessonPath()
+    if (to) navigate(to + '?intro=1')
+  }
+
+  const startTest = (level: string) => {
+    markSeen()
+    setVisible(false)
+    navigate('/test/' + level)
   }
 
   return (
@@ -114,7 +134,7 @@ export function Onboarding() {
           className="mt-3 flex flex-wrap gap-2"
           onKeyDown={onGoalKeyDown}
         >
-          {GOAL_OPTIONS.map((n, i) => {
+          {choices.map((n, i) => {
             const active = state.goal === n
             return (
               <button
@@ -136,19 +156,53 @@ export function Onboarding() {
         </div>
       </div>
 
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 self-start text-sm text-muted-foreground">
+        <input
+          type="checkbox"
+          className="size-4 shrink-0 accent-primary"
+          checked={skipIntro}
+          onChange={(e) => {
+            setSkipIntro(e.target.checked)
+            saveSkipIntro(e.target.checked)
+          }}
+        />
+        <span>{t('lesson.intro.skip')}</span>
+      </label>
+
       <div className="flex flex-wrap items-center gap-3">
-        <Button size="lg" onClick={startA1}>
+        <Button size="lg" className="min-h-11" onClick={startA1}>
           {t('onboarding.startA1')}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
-        <Button variant="outline" size="lg" onClick={takeTest}>
+        <Button variant="outline" size="lg" className="min-h-11" onClick={openIntro}>
+          <BookOpen className="size-4" aria-hidden="true" />
+          {t('onboarding.intro')}
+        </Button>
+        <Button variant="outline" size="lg" className="min-h-11" aria-expanded={testOpen} onClick={() => setTestOpen((v) => !v)}>
           <Gauge className="size-4" aria-hidden="true" />
           {t('onboarding.takeTest')}
         </Button>
-        <Button variant="ghost" onClick={close}>
+        <Button variant="ghost" className="min-h-11" onClick={close}>
           {t('onboarding.skip')}
         </Button>
       </div>
+
+      {/* Тест уровня открывается сразу с выбора уровня, без захода на страницу «Уровни». */}
+      {testOpen ? (
+        <div className="flex flex-col gap-2 rounded-md border bg-card p-3">
+          <p id="onboarding-test-level" className="text-caption text-muted-foreground">
+            {t('onboarding.pickTestLevel')}
+          </p>
+          <div role="group" aria-labelledby="onboarding-test-level" className="flex flex-wrap gap-2">
+            {LEVEL_IDS.map((id) => (
+              <Button key={id} variant="outline" className="min-h-11" onClick={() => startTest(id)}>
+                <span className="num">{id.toUpperCase()}</span>
+                <span className="text-caption text-muted-foreground">{t('level.name.' + id)}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

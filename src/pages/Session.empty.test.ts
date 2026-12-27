@@ -4,56 +4,195 @@ import { fileURLToPath } from 'node:url'
 
 const src = readFileSync(fileURLToPath(new URL('./Session.tsx', import.meta.url)), 'utf8')
 
-/** Вырезка исходника между маркерами: от start до ближайшего end после него. */
-function slice(start: string, end: string): string {
-  const a = src.indexOf(start)
-  const b = src.indexOf(end, a + start.length)
-  expect(a, `не найден маркер: ${start}`).toBeGreaterThanOrEqual(0)
-  expect(b, `не найден маркер: ${end}`).toBeGreaterThan(a)
-  return src.slice(a, b)
+/** Исходник без привязки к форматированию: переводы строк и повторные пробелы схлопываются. */
+function flat(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
 }
 
+/** Отрезок нормализованного исходника между маркерами. */
+function between(text: string, from: string, to: string): string {
+  const a = text.indexOf(from)
+  const b = text.indexOf(to, a + from.length)
+  expect(a, 'не найден маркер: ' + from).toBeGreaterThanOrEqual(0)
+  expect(b, 'не найден маркер: ' + to).toBeGreaterThan(a)
+  return text.slice(a, b)
+}
+
+/** Открывающие теги <name …> с учётом вложенных фигурных скобок (стрелки и объекты в атрибутах). */
+function tagsOf(text: string, name: string): string[] {
+  const tags: string[] = []
+  const re = new RegExp('<' + name + '\\b', 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    let depth = 0
+    let i = m.index + m[0].length
+    for (; i < text.length; i++) {
+      const ch = text[i]
+      if (ch === '{') depth += 1
+      else if (ch === '}' && depth > 0) depth -= 1
+      else if (ch === '>' && depth === 0) break
+    }
+    tags.push(text.slice(m.index, i + 1))
+  }
+  return tags
+}
+
+const flatSrc = flat(src)
+
 describe('занятие: пустое состояние итога', () => {
-  const branch = slice('if (total === 0) {', '  return (\n    <section className="clay clay-raised my-auto flex flex-col items-center gap-6')
+  const start = flatSrc.indexOf('if (total === 0) {')
+  const end = flatSrc.indexOf('</section>', start)
+  const branch = flatSrc.slice(start, end)
 
   it('не дублирует заголовок занятия: h1 карточки — текст пустого состояния', () => {
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(end).toBeGreaterThan(start)
     expect(branch).not.toContain('{session.title}')
-    expect(branch).toMatch(/<h1 className="max-w-\[55ch\] text-title">/)
-    expect(branch).toMatch(/isWeak\s*\?\s*t\('practice\.weak\.empty'\)/)
-    expect(branch).toContain("t('practice.empty')")
-    expect(branch).toContain("t('lesson.empty')")
+    expect(branch).toMatch(/<h1 className="max-w-\[55ch\] text-title">\{heading\}<\/h1>/)
+    expect(branch).toContain("t('practice.weak.empty'")
+    expect(branch).toContain("t('practice.quick.empty'")
+    expect(branch).toContain("t('practice.empty'")
+    expect(branch).toContain("t('lesson.empty'")
   })
 
-  it('в карточке пустого состояния ровно один h1 и нет отдельного абзаца с тем же текстом', () => {
+  it('в карточке пустого состояния ровно один h1 и один поясняющий абзац', () => {
     expect(branch.match(/<h1\b/g) ?? []).toHaveLength(1)
-    expect(branch).not.toMatch(/<p\b/)
+    expect(branch.match(/<p\b/g) ?? []).toHaveLength(1)
   })
 
   it('заголовок занятия в шапке показывается один раз', () => {
-    expect(src.match(/\{session\.title\}/g) ?? []).toHaveLength(0)
-    expect(src).toMatch(/heading \? \(\s*<h1[^>]*>\{title\}<\/h1>\s*\) : \(\s*<span[^>]*>\{title\}<\/span>/)
+    expect(flatSrc.match(/\{session\.title\}/g) ?? []).toHaveLength(0)
+    expect(flatSrc).toMatch(/heading\s*\?\s*\(\s*<h1[^>]*>\{title\}<\/h1>\s*\)\s*:\s*\(\s*<span[^>]*>\{title\}<\/span>/)
+  })
+
+  it('пустые «Слабые слова» и «Тренировка дня» объясняют причину и предлагают действие', () => {
+    expect(branch).toContain("t('practice.weak.emptyHint', { n: quickMinutes })")
+    expect(branch).toContain("t('practice.quick.emptyHint')")
+    expect(branch).toContain("t('practice.weak.tryQuick')")
+    expect(branch).toContain("navigate('/practice/quick/all')")
   })
 
   it('кнопки возврата остаются в пустом состоянии', () => {
     expect(branch).toContain("t('lesson.summary.toCourse')")
     expect(branch).toContain("t('lesson.summary.toPractice')")
   })
+
+  it('кнопки пустого состояния — тач-цели не меньше 44 px', () => {
+    const tags = tagsOf(branch, 'Button')
+    expect(tags.length).toBeGreaterThanOrEqual(3)
+    for (const tag of tags) expect(tag, 'тач-цель: ' + tag.slice(0, 100)).toContain('min-h-11')
+  })
+})
+
+describe('занятие: возврат к черновику сразу с задания', () => {
+  const start = between(flatSrc, 'const start = useCallback(() => {', 'useEffect(() => { start() }, [start])')
+  const restore = between(flatSrc, 'const restore = useCallback(', 'const start = useCallback(() => {')
+
+  it('start читает черновик своего занятия до сборки заданий', () => {
+    expect(start).toContain('const draftSpec = toDraftSpec(spec)')
+    expect(start).toContain('const saved = readDraftFor(draftSpec)')
+    expect(src.indexOf('readDraftFor(')).toBeLessThan(src.indexOf('lessonTasks('))
+  })
+
+  it('незавершённое занятие восстанавливается сразу на задании, а явный ?intro=1 открывает вступление', () => {
+    expect(start).toMatch(/if \(saved && sameSpec\(saved\.spec, draftSpec\)\) \{.*?restore\(saved, currentTitle, intent === 'intro'\).*?return/)
+    expect(start).toContain("const intent = spec.kind === 'lesson' ? startIntent() : null")
+    expect(restore).toContain("intro: showIntro && spec.kind === 'lesson' && !finished")
+    expect(restore).toContain('index: finished ? saved.tasks.length - 1 : saved.index')
+  })
+
+  it('черновик пишется и очищается в ключе своего занятия', () => {
+    expect(flatSrc).toContain('if (!saved || sameSpec(saved.spec, draftSpec)) clearDraftFor(draftSpec)')
+    expect(flatSrc).toContain('mayReplaceDraft(readDraftFor(currentSpec), currentSpec')
+    expect(flatSrc).toMatch(/saveDraftFor\(\s*\{ v: DRAFT_VERSION/)
+    expect(flatSrc).toMatch(/saveDraftFor\(\s*draftAfterAnswer\(/)
+    expect(flatSrc).toContain('clearFinishedDraftFor(toDraftSpec(spec))')
+    // Мимо маршрутизации занятие общий ключ не читает и не чистит.
+    expect(flatSrc).not.toMatch(/\breadDraft\(\)/)
+    expect(flatSrc).not.toMatch(/\bsaveDraft\(/)
+    expect(flatSrc).not.toMatch(/\bclearDraft\(\)/)
+    expect(flatSrc).not.toMatch(/\bclearDraftForSpec\(/)
+  })
+
+  it('отдельного экрана черновика больше нет, а вступление открывается кнопкой посреди урока', () => {
+    expect(src).not.toContain('draftScreen')
+    expect(src).not.toContain("t('lesson.draft.title')")
+    expect(flatSrc).toContain("t('lesson.intro.open')")
+    expect(flatSrc).toContain("onIntro={spec.kind === 'lesson' && category ? openIntro : undefined}")
+    expect(flatSrc).toContain('onResume={closeIntro}')
+  })
+})
+
+describe('занятие: XP в итогах по дельте сессии', () => {
+  const summary = flatSrc.slice(flatSrc.indexOf('function Summary('))
+  const nextFn = between(flatSrc, 'const next = () => {', 'const retryMistakes = () => {')
+
+  it('итог считает XP только из ответов и бонуса этого занятия, а не из общего state.xp', () => {
+    expect(summary).not.toContain('state.xp - session.xp0')
+    expect(summary).toContain('sessionXp(session.ok, session.bad, session.bonus)')
+  })
+
+  it('стоимость ответа одна на всё приложение: в занятии нет своих XP-констант', () => {
+    expect(flatSrc).not.toContain('const XP_OK = 10')
+    expect(flatSrc).not.toContain('const XP_BAD = 2')
+    expect(flatSrc).toContain("import { sessionXp } from '@/lib/xp'")
+  })
+
+  it('бонус за урок берётся из фактической дельты completeLesson', () => {
+    expect(nextFn).toContain('const nextState = completeLesson(s, spec.catId, spec.lessonIndex, pct)')
+    expect(nextFn).toContain('bonus = Math.max(0, nextState.xp - s.xp)')
+    expect(nextFn).toContain('bonus: session.bonus + bonus')
+  })
+
+  it('итог тренировки не показывает разбивку по этапам урока', () => {
+    expect(summary).toContain("const stages = (spec.kind === 'lesson' ? planOf(session.tasks) : []).map(")
+    expect(summary).toContain('{stages.length > 1 ? (')
+  })
+})
+
+describe('занятие: загрузка данных и язык казахских текстов', () => {
+  it('useAsync зависит от номера урока и режима тренировки, а не только от темы', () => {
+    expect(flatSrc).toContain('[spec?.kind, spec?.catId, spec?.lessonIndex, spec?.mode]')
+  })
+
+  it('каждый элемент с классом kk помечен lang="kk"', () => {
+    const kkTags = ['span', 'p', 'Input', 'button']
+      .flatMap((name) => tagsOf(flatSrc, name))
+      .filter((tag) => /class(Name)?=(?:"[^"]*\bkk\b[^"]*"|\{[^}]*\bkk\b[^}]*\})/.test(tag))
+    expect(kkTags.length).toBeGreaterThanOrEqual(10)
+    for (const tag of kkTags) {
+      expect(tag, 'нет lang: ' + tag.slice(0, 140)).toMatch(/lang=("kk"|\{[^}]*'kk'[^}]*\})/)
+    }
+  })
+
+  it('казахские промпты и варианты заданий помечены lang="kk" по условию', () => {
+    expect(flatSrc).toContain("className={cn('min-w-0 break-words text-title', promptKk && 'kk')} lang={promptKk ? 'kk' : undefined}")
+    expect(flatSrc).toContain("className={cn('option', optionKk && 'kk')}")
+    expect(flatSrc).toContain("lang={optionKk ? 'kk' : undefined}")
+    expect(flatSrc).toContain("<p className=\"break-words text-title\" lang={sentence ? 'kk' : undefined}>{prompt}</p>")
+    expect(flatSrc).toContain('<span className="kk" lang="kk">{line.kk}</span> — {line.text}')
+    expect(flatSrc).not.toContain('<span className="kk">')
+  })
 })
 
 describe('занятие: объявление панели объяснений в live-области', () => {
-  const grade = slice('const grade = (wordId', 'const view: ViewProps')
-  const check = slice("const check = () => {", '    <div className="flex flex-col gap-6">\n      <p className="break-words text-title">{prompt}</p>')
+  const grade = between(flatSrc, 'const grade = (wordId', 'const view: ViewProps')
+  const check = between(
+    flatSrc,
+    'const check = () => {',
+    "<p className=\"break-words text-title\" lang={sentence ? 'kk' : undefined}>{prompt}</p>",
+  )
 
   it('сборка блоков передаёт сводку панели только при ошибке', () => {
     expect(check.match(/explainPanelSummary\(/g) ?? []).toHaveLength(1)
-    expect(check).toMatch(/r\.ok \? undefined : explainPanelSummary\(r, course\.grammar, lang, t\)/)
+    expect(check).toContain('r.ok ? undefined : explainPanelSummary(r, course.grammar, lang, t)')
   })
 
   it('live-область обновляется один раз за ответ: текст и сводка склеиваются в одно сообщение', () => {
     // Два присваивания — взаимоисключающие ветви if/else, за вызов выполняется одно.
     expect(grade.match(/liveRef\.current\.textContent =/g) ?? []).toHaveLength(2)
-    expect(grade).toMatch(/if \(!panel\) \{[\s\S]*?liveRef\.current\.textContent = base[\s\S]*?\} else \{/)
-    expect(grade).toMatch(/\/\[\.!\?…:\]\$\/\.test\(text\) \? ' ' : '\. '\}/)
+    expect(grade).toContain('if (!panel) { liveRef.current.textContent = base } else {')
+    expect(grade).toContain("liveRef.current.textContent = `${text}${/[.!?…:]$/.test(text) ? ' ' : '. '}${panel}`")
   })
 
   it('тексты верного ответа, карточки и message без панели не меняются', () => {
