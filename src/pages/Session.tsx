@@ -1106,11 +1106,19 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
           className="flip-inner w-full text-left"
           disabled={checked}
           onClick={() => setFlipped((f) => !f)}
-          aria-label={flipped ? word[lang].w : `${word.kk}. ${t('lesson.card.tapToFlip')}`}
         >
+          <span className="sr-only">
+            {flipped ? (
+              word[lang].w
+            ) : (
+              <>
+                <span lang="kk">{word.kk}</span>. {t('lesson.card.tapToFlip')}
+              </>
+            )}
+          </span>
           <span
             className="flip-face card-fit clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
-            aria-hidden={flipped}
+            aria-hidden="true"
           >
             <span className="card-word kk" lang="kk" style={frontFit}>
               {word.kk}
@@ -1120,7 +1128,7 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
           </span>
           <span
             className="flip-face flip-back card-fit clay clay-raised flex min-h-52 flex-col items-center justify-center gap-3 p-6 text-center"
-            aria-hidden={!flipped}
+            aria-hidden="true"
           >
             <span className="card-word" style={backFit}>
               {word[lang].w}
@@ -1255,6 +1263,7 @@ function ChoiceView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }:
         prompt={toKk ? word[lang].w : word.kk}
         promptKk={!toKk}
         options={options}
+        optionKk={toKk}
         correct={task.correct}
         picked={picked}
         checked={checked}
@@ -1302,6 +1311,7 @@ function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
       <Options
         prompt={task.item[lang].q}
         options={options}
+        optionKk={'kk' in task.item.options}
         correct={correct}
         picked={picked}
         checked={checked}
