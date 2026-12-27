@@ -318,9 +318,9 @@ function declarationsOf(fragment, selectors) {
   return merged
 }
 
-/** Правила селектора в CSS вне блока @media (max-width: 480px). */
+/** Правила селектора в CSS вне мобильного блока @media (max-width: 719px). */
 function baseCss(css) {
-  const start = css.indexOf('@media (max-width: 480px)')
+  const start = css.indexOf('@media (max-width: 719px)')
   return start === -1 ? css : css.slice(0, start)
 }
 
@@ -1128,6 +1128,9 @@ describe('страницы тем /topics/<id>/', () => {
         }
         // Бренд в шапке, название темы по-казахски и по два казахских фрагмента на слово.
         expect((html.match(/lang="kk"/g) || []).length).toBe(2 + words.length * 2)
+        // Таблица слов остаётся настоящей таблицей: thead с th scope="col" (скрыт только визуально на мобильном).
+        expect(html).toContain('<div class="table-wrap word-list"><table class="word-table">')
+        expect(html).toContain('<thead><tr><th scope="col">')
         expect((html.match(/<tr>/g) || []).length).toBe(1 + words.length)
 
         // 4 урока темы в приложении и словарь темы.
@@ -1552,18 +1555,81 @@ describe('generateSite', () => {
     const narrowCell = declarationsOf(narrow, ['th', 'td'])
     expect(narrowCell.padding).toBe('8px 4px')
     expect(narrowCell['overflow-wrap']).toBe('break-word')
-    expect(Number.parseFloat(declarationsOf(narrow, ['table'])['font-size'] ?? '')).toBeCloseTo(0.8, 5)
+    // Кегль таблиц на узких экранах — не меньше 14 px (0.875rem при корневом 16 px).
+    expect(Number.parseFloat(declarationsOf(narrow, ['table'])['font-size'] ?? '')).toBeCloseTo(0.875, 5)
   })
 
-  it('хлебные крошки на узких экранах: ссылка с зоной нажатия не меньше 44 px', () => {
+  it('хлебные крошки на мобильных: ссылка с зоной нажатия не меньше 44 px', () => {
     const css = readFileSync(path.join(outDir, CSS_FILE), 'utf8')
-    const narrow = cssBlock(css, '@media (max-width: 480px)')
-    const crumbLink = declarationsOf(narrow, ['.breadcrumbs a'])
+    const mobile = cssBlock(css, '@media (max-width: 719px)')
+    const crumbLink = declarationsOf(mobile, ['.breadcrumbs a'])
     expect(crumbLink.display).toBe('inline-flex')
     expect(crumbLink['align-items']).toBe('center')
     expect(crumbLink['min-height']).toBe('44px')
     // На десктопе вид не меняется: вне медиазапроса правила для ссылок крошек нет.
     expect(declarationsOf(baseCss(css), ['.breadcrumbs a'])['min-height']).toBeUndefined()
+  })
+
+  it('тач-цели ссылок на всех ширинах и кегль не меньше 14 px', () => {
+    const css = readFileSync(path.join(outDir, CSS_FILE), 'utf8')
+    const base = baseCss(css)
+
+    // Бренд, чипы тем и ссылки в блоках .list-links — не меньше 44 px по высоте.
+    const brand = declarationsOf(base, ['.brand'])
+    expect(brand.display).toBe('inline-flex')
+    expect(brand['align-items']).toBe('center')
+    expect(brand['min-height']).toBe('44px')
+
+    const chip = declarationsOf(base, ['.topic-list a'])
+    expect(chip.display).toBe('inline-flex')
+    expect(chip['align-items']).toBe('center')
+    expect(chip['min-height']).toBe('44px')
+
+    const listLink = declarationsOf(base, ['.list-links a'])
+    expect(listLink.display).toBe('inline-flex')
+    expect(listLink['align-items']).toBe('center')
+    expect(listLink['min-height']).toBe('44px')
+
+    // Мелкие подписи подняты до 14 px (0.875rem при корневом 16 px).
+    for (const selector of ['.badge', '.pager-label', '.ex-tr', '.cell-tr']) {
+      expect(declarationsOf(base, [selector])['font-size'], selector).toBe('0.875rem')
+    }
+  })
+
+  it('список слов на мобильном: таблица становится карточками, на 720 px и шире остаётся таблицей', () => {
+    const css = readFileSync(path.join(outDir, CSS_FILE), 'utf8')
+    const base = baseCss(css)
+    const mobile = cssBlock(css, '@media (max-width: 719px)')
+    expect(mobile.length).toBeGreaterThan(0)
+
+    // На десктопе таблица слов не переопределяется — колонки на месте.
+    const cardSelectors = ['.word-table', '.word-table tbody', '.word-table tr', '.word-table td']
+    expect(declarationsOf(base, cardSelectors).display).toBeUndefined()
+
+    // На < 720 px каждая строка — блок-карточка: слово, перевод, пример с переводом.
+    expect(declarationsOf(mobile, cardSelectors).display).toBe('block')
+    const list = declarationsOf(mobile, ['.word-list'])
+    expect(list.overflow).toBe('visible')
+    expect(list.border).toBe('0')
+    const row = declarationsOf(mobile, ['.word-table tbody tr'])
+    expect(row['border-bottom']).toBe('1px solid var(--border)')
+    expect(row.background).toBe('transparent')
+    const cell = declarationsOf(mobile, ['.word-table td'])
+    expect(cell.padding).toBe('0')
+    expect(cell.border).toBe('0')
+
+    // Слово-ссылка — зона нажатия не меньше 44 px.
+    const wordLink = declarationsOf(mobile, ['.word-table td:first-child a'])
+    expect(wordLink.display).toBe('inline-flex')
+    expect(wordLink['align-items']).toBe('center')
+    expect(wordLink['min-height']).toBe('44px')
+
+    // Заголовки колонок скрыты визуально, но остаются в дереве доступности (не display:none).
+    const head = declarationsOf(mobile, ['.word-table thead'])
+    expect(head.position).toBe('absolute')
+    expect(head.overflow).toBe('hidden')
+    expect(head['clip-path']).toBe('inset(50%)')
+    expect(head.display).not.toBe('none')
   })
 
   it('относительные ссылки на стили и иконки разрешаются в файлы сборки', () => {
