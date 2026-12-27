@@ -5,6 +5,7 @@ import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Ring } from '@/components/Ring'
+import { ShareButton } from '@/components/share/ShareButton'
 import { StatTile } from '@/components/StatTile'
 import { AssembleGame } from '@/components/games/AssembleGame'
 import { EndingsGame } from '@/components/games/EndingsGame'
@@ -29,6 +30,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { resolveRounds } from '@/lib/game-config'
 import { categoryIds, gameMeta, isGameId } from '@/lib/games'
 import { isLevelId, LEVEL_IDS } from '@/lib/levels'
+import { gameShare, siteUrl } from '@/lib/share'
 import { currentStreak, finishGame, gameBest, saveEndless, setGameRounds, todayCount } from '@/lib/store'
 import type { LevelId } from '@/lib/types'
 
@@ -246,6 +248,16 @@ export function GamePlayPage() {
 
   const volume = total + live
   const limitScore = limit?.result.score ?? 0
+  // Рекорд для шаринга: у бесконечного режима — объём, у партии — лучший счёт за это число раундов.
+  const shareRecord = !result
+    ? 0
+    : result.endless
+      ? Math.max(state.games[meta.id]?.endless ?? 0, result.score)
+      : (() => {
+          const prev = gameBest(state, meta.id, rounds)
+          if (prev === undefined) return result.score
+          return meta.lowerIsBetter ? Math.min(prev, result.score) : Math.max(prev, result.score)
+        })()
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -380,6 +392,15 @@ export function GamePlayPage() {
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Button onClick={again}>{t('games.again')}</Button>
+              <ShareButton
+                share={gameShare(lang, {
+                  game: t('games.name.' + meta.id),
+                  score: result.score,
+                  best: shareRecord,
+                  unitKey: result.endless ? meta.endlessUnit : meta.unit,
+                  url: siteUrl(window.location.href),
+                })}
+              />
               <Button variant="ghost" onClick={() => navigate('/games')}>
                 {t('games.toGames')}
               </Button>

@@ -85,4 +85,13 @@ export const common = {
     ru: 'Казахский голос в системе не найден — озвучка недоступна.',
     en: 'No Kazakh voice found on this device — audio is unavailable.',
   },
+
+  // Шаринг результата: кнопка, подтверждение и запасное поле для копирования.
+  'share.button': { ru: 'Поделиться', en: 'Share' },
+  'share.copied': { ru: 'Скопировано', en: 'Copied' },
+  'share.manualLabel': { ru: 'Текст для отправки', en: 'Text to share' },
+  'share.copyFailed': {
+    ru: 'Не удалось скопировать автоматически — текст выделен, скопируйте его вручную.',
+    en: 'Could not copy automatically — the text is selected, copy it manually.',
+  },
 } satisfies Record<string, Record<Lang, string>>

@@ -186,4 +186,18 @@ export const lesson = {
   'lesson.daily.left': { ru: 'До цели дня осталось: {answers}', en: 'Left to daily goal: {answers}' },
   'lesson.daily.met': { ru: 'Цель дня выполнена', en: 'Daily goal reached' },
   'lesson.daily.cheer': { ru: 'Цель дня выполнена! Так держать.', en: 'Daily goal reached! Keep it up.' },
+
+  // Текст для шаринга итога занятия и тренировки.
+  'lesson.share.lesson': {
+    ru: 'Казахский язык: урок {n} темы «{topic}» — {pct} % верных ответов. Тренажёр: {url}',
+    en: 'Kazakh language: lesson {n} on “{topic}” — {pct}% correct. Practice: {url}',
+  },
+  'lesson.share.practice': {
+    ru: 'Казахский язык: тренировка «{mode}» по теме «{topic}» — {pct} % верных ответов. Тренажёр: {url}',
+    en: 'Kazakh language: “{mode}” practice on “{topic}” — {pct}% correct. Practice: {url}',
+  },
+  'lesson.share.practiceTitle': {
+    ru: 'Тренажёр: {mode} · {topic}',
+    en: 'Practice: {mode} · {topic}',
+  },
 } satisfies Record<string, Record<Lang, string>>

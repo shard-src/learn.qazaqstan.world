@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest'
+import { messages } from '@/i18n'
+import {
+  gameShare,
+  isShareCancel,
+  lessonShare,
+  levelTestShare,
+  pickShareMethod,
+  practiceShare,
+  siteUrl,
+} from './share'
+
+const URL = 'https://learn.qazaqstan.world/'
+
+describe('siteUrl', () => {
+  it('отбрасывает хеш и query', () => {
+    expect(siteUrl('https://learn.qazaqstan.world/#/lesson/greetings/3')).toBe(URL)
+    expect(siteUrl('https://learn.qazaqstan.world/#/games/speed/b1?rounds=5')).toBe(URL)
+    expect(siteUrl('https://learn.qazaqstan.world/?utm=1#/levels')).toBe(URL)
+    expect(siteUrl('https://learn.qazaqstan.world/')).toBe(URL)
+  })
+
+  it('сохраняет путь, если сайт открыт из подпапки', () => {
+    expect(siteUrl('https://example.com/trainer/#/lesson/greetings/3')).toBe('https://example.com/trainer/')
+  })
+})
+
+describe('тексты шаринга', () => {
+  it('урок: ru и en', () => {
+    const ru = lessonShare('ru', { number: 3, topic: 'Город', pct: 92, url: URL })
+    expect(ru).toEqual({
+      title: 'Урок 3: Город',
+      text: 'Казахский язык: урок 3 темы «Город» — 92 % верных ответов. Тренажёр: https://learn.qazaqstan.world/',
+      url: URL,
+    })
+    const en = lessonShare('en', { number: 3, topic: 'City', pct: 92, url: URL })
+    expect(en).toEqual({
+      title: 'Lesson 3: City',
+      text: 'Kazakh language: lesson 3 on “City” — 92% correct. Practice: https://learn.qazaqstan.world/',
+      url: URL,
+    })
+  })
+
+  it('тренировка: режим, тема и процент', () => {
+    const ru = practiceShare('ru', { mode: 'Карточки', topic: 'Все темы', pct: 100, url: URL })
+    expect(ru).toEqual({
+      title: 'Тренажёр: Карточки · Все темы',
+      text: 'Казахский язык: тренировка «Карточки» по теме «Все темы» — 100 % верных ответов. Тренажёр: https://learn.qazaqstan.world/',
+      url: URL,
+    })
+    const en = practiceShare('en', { mode: 'Flashcards', topic: 'All topics', pct: 100, url: URL })
+    expect(en).toEqual({
+      title: 'Practice: Flashcards · All topics',
+      text: 'Kazakh language: “Flashcards” practice on “All topics” — 100% correct. Practice: https://learn.qazaqstan.world/',
+      url: URL,
+    })
+  })
+
+  it('тест уровня: сданный уровень и процент ниже порога', () => {
+    expect(levelTestShare('ru', { level: 'B1', pct: 78, passed: true, url: URL })).toEqual({
+      title: 'Мой уровень казахского: B1',
+      text: 'Мой уровень казахского по КАЗТЕСТ: B1 (78 %). Проверь свой: https://learn.qazaqstan.world/',
+      url: URL,
+    })
+    expect(levelTestShare('en', { level: 'B1', pct: 78, passed: true, url: URL })).toEqual({
+      title: 'My Kazakh level: B1',
+      text: 'My Kazakh level on KAZTEST: B1 (78%). Check yours: https://learn.qazaqstan.world/',
+      url: URL,
+    })
+    expect(levelTestShare('ru', { level: 'B1', pct: 40, passed: false, url: URL }).text).toBe(
+      'Казахский язык: тест КАЗТЕСТ B1 — 40 %. Проверь свой: https://learn.qazaqstan.world/',
+    )
+    expect(levelTestShare('en', { level: 'B1', pct: 40, passed: false, url: URL }).text).toBe(
+      'Kazakh language: KAZTEST B1 test — 40%. Check yours: https://learn.qazaqstan.world/',
+    )
+  })
+
+  it('игра: счёт с числительным и рекорд', () => {
+    const ru = gameShare('ru', { game: 'Скорость', score: 240, best: 300, unitKey: 'games.unit.points', url: URL })
+    expect(ru).toEqual({
+      title: 'Игра «Скорость»',
+      text: 'Игра «Скорость»: 240 очков (рекорд 300). https://learn.qazaqstan.world/',
+      url: URL,
+    })
+    const en = gameShare('en', { game: 'Speed', score: 240, best: 300, unitKey: 'games.unit.points', url: URL })
+    expect(en).toEqual({
+      title: 'Game “Speed”',
+      text: 'Game “Speed”: 240 points (best 300). https://learn.qazaqstan.world/',
+      url: URL,
+    })
+  })
+
+  it('игра: формы числительных по числу очков', () => {
+    const points = (lang: 'ru' | 'en', score: number) =>
+      gameShare(lang, { game: 'Speed', score, best: 5, unitKey: 'games.unit.points', url: URL }).text
+    expect(points('ru', 1)).toContain('1 очко')
+    expect(points('ru', 2)).toContain('2 очка')
+    expect(points('ru', 5)).toContain('5 очков')
+    expect(points('en', 1)).toContain('1 point ')
+    expect(points('en', 2)).toContain('2 points ')
+  })
+
+  it('игра: ходы в «Парах»', () => {
+    const ru = gameShare('ru', { game: 'Пары', score: 12, best: 10, unitKey: 'games.unit.moves', url: URL })
+    expect(ru.text).toBe('Игра «Пары»: 12 ходов (рекорд 10). https://learn.qazaqstan.world/')
+  })
+
+  it('не оставляет незаполненных плейсхолдеров и использует ключи словаря', () => {
+    const texts = [
+      lessonShare('ru', { number: 1, topic: 'Тема', pct: 50, url: URL }),
+      lessonShare('en', { number: 1, topic: 'Topic', pct: 50, url: URL }),
+      practiceShare('ru', { mode: 'Микс', topic: 'Тема', pct: 50, url: URL }),
+      practiceShare('en', { mode: 'Mix', topic: 'Topic', pct: 50, url: URL }),
+      levelTestShare('ru', { level: 'A1', pct: 50, passed: true, url: URL }),
+      levelTestShare('en', { level: 'A1', pct: 50, passed: false, url: URL }),
+      gameShare('ru', { game: 'Скорость', score: 1, best: 1, unitKey: 'games.unit.points', url: URL }),
+      gameShare('en', { game: 'Speed', score: 1, best: 1, unitKey: 'games.unit.points', url: URL }),
+    ]
+    for (const item of texts) {
+      expect(item.text).not.toMatch(/[{}]/)
+      expect(item.text).toContain(item.url)
+      expect(item.title).not.toMatch(/[{}]/)
+    }
+    for (const key of [
+      'share.button',
+      'share.copied',
+      'share.manualLabel',
+      'share.copyFailed',
+      'lesson.share.lesson',
+      'lesson.share.practice',
+      'lesson.share.practiceTitle',
+      'levels.share.text',
+      'levels.share.failed',
+      'levels.share.title',
+      'games.share.text',
+      'games.share.title',
+    ]) {
+      expect(messages[key], key).toBeDefined()
+      expect(messages[key].ru.length).toBeGreaterThan(0)
+      expect(messages[key].en.length).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('pickShareMethod', () => {
+  const writeText = async () => {}
+  const share = async () => {}
+
+  it('выбирает системное окно шаринга, если share есть', () => {
+    expect(pickShareMethod({ share })).toBe('share')
+    expect(pickShareMethod({ share, canShare: () => true, clipboard: { writeText } })).toBe('share')
+  })
+
+  it('уважает отказ canShare и переходит к буферу обмена', () => {
+    expect(pickShareMethod({ share, canShare: () => false, clipboard: { writeText } })).toBe('clipboard')
+  })
+
+  it('ошибка canShare не роняет выбор', () => {
+    const canShare = () => {
+      throw new Error('boom')
+    }
+    expect(pickShareMethod({ share, canShare, clipboard: { writeText } })).toBe('clipboard')
+    expect(pickShareMethod({ share, canShare })).toBe('manual')
+  })
+
+  it('без share копирует через буфер обмена', () => {
+    expect(pickShareMethod({ clipboard: { writeText } })).toBe('clipboard')
+  })
+
+  it('без share и буфера обмена — ручное копирование', () => {
+    expect(pickShareMethod({})).toBe('manual')
+    expect(pickShareMethod({ clipboard: {} })).toBe('manual')
+  })
+})
+
+describe('isShareCancel', () => {
+  it('отмена пользователем — AbortError', () => {
+    expect(isShareCancel({ name: 'AbortError' })).toBe(true)
+    expect(isShareCancel(new DOMException('The user dismissed the dialog', 'AbortError'))).toBe(true)
+  })
+
+  it('прочие ошибки не считаются отменой', () => {
+    expect(isShareCancel(new Error('NotAllowedError'))).toBe(false)
+    expect(isShareCancel({ name: 'NotAllowedError' })).toBe(false)
+    expect(isShareCancel(null)).toBe(false)
+    expect(isShareCancel(undefined)).toBe(false)
+  })
+})
