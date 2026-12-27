@@ -44,7 +44,11 @@ export function shownCount(pager: PagerState, total: number): number {
   return Math.min(total, pager.shown)
 }
 
-/** Состояние пейджера для текущего фильтра: при смене ключа — начальное, без лишнего кадра. */
+/**
+ * Состояние пейджера для текущего фильтра: при смене ключа — начальное, без лишнего кадра.
+ * Возвращённое состояние нужно сохранять вместо прежнего: иначе при возврате к старому
+ * ключу всплывёт старое состояние с прежними shown и autoMax.
+ */
 export function pagerFor(state: PagerState, key: string): PagerState {
   return state.key === key ? state : initialPager(key)
 }

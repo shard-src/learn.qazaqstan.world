@@ -70,6 +70,12 @@ export function DictionaryPage() {
   // Счётчик показанных сбрасывается при смене фильтров без лишнего кадра.
   const filterKey = filters.level + '|' + filters.catId + '|' + filters.status + '|' + filters.query
   const [pagerState, setPagerState] = useState(() => initialPager(filterKey))
+  // Смена ключа заменяет сохранённое состояние начальным для нового фильтра:
+  // возврат к прежнему ключу (сброс, очистка поиска) тоже начинает с первой порции,
+  // иначе старый счётчик и потолок автоподгрузки «всплывают» при возврате.
+  if (pagerState.key !== filterKey) {
+    setPagerState(initialPager(filterKey))
+  }
   const pager = pagerFor(pagerState, filterKey)
   const total = filtered.length
   const shown = shownCount(pager, total)

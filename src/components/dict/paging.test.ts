@@ -69,13 +69,46 @@ describe('порции словаря и потолок автоподгрузк
     expect(shownCount(manualMore(start, 100), 100)).toBe(100)
   })
 
-  it('смена фильтра сбрасывает счётчик на первую порцию', () => {
+  it('смена фильтра сбрасывает счётчик на первую порцию, включая возврат к прежнему ключу', () => {
     const total = 2700
-    const atCap = autoAll(initialPager('a|all|all|'), total).pager
-    expect(shownCount(atCap, total)).toBe(300)
-    const fresh = pagerFor(atCap, 'b|all|all|')
-    expect(fresh).toEqual(initialPager('b|all|all|'))
-    expect(shownCount(fresh, total)).toBe(60)
-    expect(pagerFor(atCap, 'a|all|all|')).toBe(atCap)
+    const a = 'a|all|all|'
+    const b = 'b|all|all|'
+    // Страница сохраняет результат pagerFor вместо прежнего состояния.
+    let held = autoAll(initialPager(a), total).pager
+    expect(shownCount(held, total)).toBe(300)
+
+    held = pagerFor(held, b)
+    expect(held).toEqual(initialPager(b))
+    expect(shownCount(held, total)).toBe(60)
+
+    // Возврат к прежнему ключу начинает заново: старый счётчик не всплывает.
+    held = pagerFor(held, a)
+    expect(held).toEqual(initialPager(a))
+    expect(shownCount(held, total)).toBe(60)
+  })
+
+  it('регресс: возврат к прежнему фильтру сбрасывает счётчик и потолок автоподгрузки до 300', () => {
+    const total = 2700
+    const a = 'a|all|all|'
+    const b = 'b|all|all|'
+    // Фильтр a: кнопка «Показать ещё» и автоподгрузка уводят счётчик к 1020, как в жалобе.
+    let held = autoAll(initialPager(a), total).pager
+    held = autoAll(manualMore(held, total), total).pager
+    held = autoAll(manualMore(held, total), total).pager
+    expect(shownCount(held, total)).toBe(1020)
+    expect(held.autoMax).toBe(1020)
+
+    // Смена фильтра и возврат к прежнему ключу: первая порция и потолок автоподгрузки 300.
+    held = pagerFor(held, b)
+    held = pagerFor(held, a)
+    expect(held).toEqual(initialPager(a))
+    expect(shownCount(held, total)).toBe(60)
+    expect(held.autoMax).toBe(AUTO_LIMIT)
+
+    // Без нового нажатия «Показать ещё» автоподгрузка останавливается на 300.
+    const after = autoAll(held, total)
+    expect(after.steps).toEqual([120, 180, 240, 300])
+    expect(shownCount(after.pager, total)).toBe(300)
+    expect(canAutoLoad(after.pager, total)).toBe(false)
   })
 })
