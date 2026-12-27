@@ -109,6 +109,7 @@ interface FakeWindowClient {
 
 interface SwHarnessOptions {
   version?: string
+  scope?: string
   precache?: string[]
   warm?: string[]
   seo?: string
@@ -132,6 +133,7 @@ function contentTypeFor(url: string): string {
 /** Мини-окружение service worker: кэши в памяти, фейковые Request/Response и перехват событий. */
 function createSw(options: SwHarnessOptions = {}) {
   const version = options.version ?? 'ver1'
+  const scope = options.scope ?? SCOPE
   const precache = options.precache ?? ['index.html']
   const warm = options.warm ?? []
   const failOn = new Set(options.failOn ?? [])
@@ -197,7 +199,7 @@ function createSw(options: SwHarnessOptions = {}) {
   const openWindowCalls: string[] = []
   const matchAllCalls: Array<Record<string, unknown>> = []
   const self = {
-    registration: { scope: SCOPE },
+    registration: { scope },
     navigator: options.navigator ?? { onLine: false },
     clients: {
       claim: async () => undefined,
@@ -486,16 +488,50 @@ describe('шаблон service worker: офлайн-заглушка для не
     expect(pages?.has(SCOPE + OFFLINE_STUB_EN) ?? false).toBe(false)
   })
 
-  it('если установка не докачала заглушку, офлайн отдаётся index.html приложения', async () => {
+  it('если установка не докачала заглушку, офлайн-переход на вложенный адрес возвращает на корень области действия', async () => {
     const sw = createSw({
       precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN],
       failOn: [SCOPE + OFFLINE_STUB_RU, SCOPE + OFFLINE_STUB_EN],
     })
     await sw.install()
     sw.setFetch(offline)
-    const response = await sw.navigate(SCOPE + 'grammar/harmony/')
+    // Обе локали и вложенный адрес: редирект на корень, а не index.html как есть.
+    const ru = await sw.navigate(SCOPE + 'grammar/converb/')
+    expect(ru.status).toBe(302)
+    expect(ru.location).toBe(SCOPE)
+    const en = await sw.navigate(SCOPE + 'en/grammar/converb/')
+    expect(en.status).toBe(302)
+    expect(en.location).toBe(SCOPE)
+    expect(sw.cacheMap.get(PAGES_CACHE)?.has(SCOPE + 'grammar/converb/') ?? false).toBe(false)
+    expect(sw.cacheMap.get(PAGES_CACHE)?.has(SCOPE + 'en/grammar/converb/') ?? false).toBe(false)
+  })
+
+  it('без заглушки и без index.html офлайн — ошибка сети (Response.error)', async () => {
+    const sw = createSw({
+      precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN],
+      failOn: [SCOPE + 'index.html', SCOPE + OFFLINE_STUB_RU, SCOPE + OFFLINE_STUB_EN],
+    })
+    await sw.install()
+    sw.setFetch(offline)
+    const response = await sw.navigate(SCOPE + 'grammar/converb/')
+    expect(response.status).toBe(0)
+    expect(response.type).toBe('error')
+  })
+
+  it('scope с кавычками, & и <script> экранируется в <base>, разметка не ломается', async () => {
+    const badScope = 'https://learn.example/sub/&"><script>alert(1)</script>/'
+    const sw = createSw({ scope: badScope, precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
+    await sw.install()
+    sw.setFetch(offline)
+    const target = new URL('grammar/converb/', badScope).href
+    const response = await sw.navigate(target)
     expect(response.status).toBe(200)
-    expect(response.body).toBe('ok')
+    const base = response.body.match(/<base href="([^"]*)" \/>/)?.[1]
+    expect(base).toBe('https://learn.example/sub/&amp;&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;/')
+    // Сырой <script> и неэкранированные кавычки/& в атрибут не попадают.
+    expect(response.body).not.toContain('<script>')
+    expect(response.body).not.toContain('&"><')
+    expect(new URL('./', base!).origin).toBe('https://learn.example')
   })
 
   it('прямой офлайн-переход на файл заглушки отдаёт её же с <base> области действия', async () => {

@@ -222,13 +222,15 @@ async function withScopeBase(stub, scope) {
 }
 
 // Офлайн-заглушка для непосещённой статической страницы: файл из precache оболочки
-// (offline.html или en/offline.html). Если установка его не докачала, отдаём кэшированный
-// index.html приложения, а без него — ошибку.
+// (offline.html или en/offline.html). Если установка его не докачала, возвращаем на корень
+// области действия: кэшированный index.html как есть на вложенном адресе сломал бы
+// относительные ./assets и ./data/course.json, а по корню приложение откроется из SHELL_CACHE.
+// Без index.html в кэше — ошибка сети.
 async function offlineStubResponse(path, index) {
   const shell = await caches.open(SHELL_CACHE)
   const stub = await shell.match(scopedUrl(path))
   if (stub) return withScopeBase(stub, self.registration.scope)
-  if (index) return index
+  if (index) return Response.redirect(self.registration.scope, 302)
   return Response.error()
 }
 
