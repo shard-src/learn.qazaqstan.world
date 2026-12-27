@@ -1,9 +1,10 @@
-import { BookOpen, ChartColumn, Dumbbell, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Star, Sun } from 'lucide-react'
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { BookOpen, ChartColumn, Dumbbell, Ellipsis, FileText, Flame, Gamepad2, Gauge, GraduationCap, Library, Moon, Star, Sun } from 'lucide-react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Link, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Ring } from '@/components/Ring'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { currentStreak, todayCount } from '@/lib/store'
 import type { Lang } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -18,6 +19,12 @@ const NAV = [
   { to: '/cheats', key: 'nav.cheats', icon: FileText },
   { to: '/progress', key: 'nav.progress', icon: ChartColumn },
 ] as const
+
+/** Нижняя панель на телефоне: основные разделы с подписями. */
+const PRIMARY_NAV = NAV.filter((item) => item.to === '/' || item.to === '/practice' || item.to === '/dict' || item.to === '/progress')
+
+/** Остальные разделы — в шторке «Ещё» на телефоне. */
+const MORE_NAV = NAV.filter((item) => item.to === '/levels' || item.to === '/games' || item.to === '/grammar' || item.to === '/cheats')
 
 function isActive(path: string, to: string): boolean {
   return to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`)
@@ -43,7 +50,7 @@ function LangSwitch() {
   const { lang, t } = useI18n()
   const { setLang } = useStore()
   return (
-    <div role="group" aria-label={t('lang.label')} className="flex h-8 rounded-md border p-0.5">
+    <div role="group" aria-label={t('lang.label')} className="flex min-h-8 rounded-md border p-0.5">
       {(['ru', 'en'] as Lang[]).map((code) => (
         <button
           key={code}
@@ -109,11 +116,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   const route = useRoute()
   const store = useStore()
   const dark = useIsDark()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreActive = MORE_NAV.some((item) => isActive(route.path, item.to))
 
   return (
     <div className="flex min-h-dvh flex-col">
       <a
         href="#main"
+        onClick={(e) => {
+          // Хеш — это маршрут приложения, поэтому переход к содержимому делаем без смены адреса.
+          e.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2"
       >
         {t('common.skipToContent')}
@@ -171,16 +185,20 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-12">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-[calc(6rem_+_env(safe-area-inset-bottom))] outline-hidden sm:px-6 md:pb-12"
+      >
         {children}
       </main>
 
       <nav
         aria-label={t('nav.label')}
-        className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
       >
-        <ul className="mx-auto grid max-w-lg grid-cols-8">
-          {NAV.map((item) => {
+        <ul className="mx-auto grid max-w-lg grid-cols-5">
+          {PRIMARY_NAV.map((item) => {
             const Icon = item.icon
             const active = isActive(route.path, item.to)
             return (
@@ -188,21 +206,81 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
-                  aria-label={t(item.key)}
                   className={cn(
-                    'flex min-h-12 items-center justify-center',
-                    active ? 'text-primary' : 'text-muted-foreground',
+                    'relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.6875rem] leading-tight',
+                    active ? 'font-semibold text-primary' : 'font-medium text-muted-foreground',
                   )}
                 >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'absolute top-0 h-0.5 w-8 rounded-full bg-primary transition-opacity',
+                      active ? 'opacity-100' : 'opacity-0',
+                    )}
+                  />
                   <Icon className="size-5" aria-hidden="true" />
+                  <span>{t(item.key)}</span>
                 </Link>
               </li>
             )
           })}
+          <li>
+            <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+              <SheetTrigger asChild>
+                <button
+                  type="button"
+                  aria-current={moreActive ? 'page' : undefined}
+                  className={cn(
+                    'relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.6875rem] leading-tight',
+                    moreActive || moreOpen ? 'font-semibold text-primary' : 'font-medium text-muted-foreground',
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'absolute top-0 h-0.5 w-8 rounded-full bg-primary transition-opacity',
+                      moreActive || moreOpen ? 'opacity-100' : 'opacity-0',
+                    )}
+                  />
+                  <Ellipsis className="size-5" aria-hidden="true" />
+                  <span>{t('nav.more')}</span>
+                </button>
+              </SheetTrigger>
+              <SheetContent
+                side="bottom"
+                closeLabel={t('common.close')}
+                className="max-h-[80dvh] gap-0 overflow-y-auto pb-[env(safe-area-inset-bottom)]"
+              >
+                <SheetHeader className="pr-10 pb-2">
+                  <SheetTitle>{t('nav.moreTitle')}</SheetTitle>
+                  <SheetDescription className="sr-only">{t('nav.moreLead')}</SheetDescription>
+                </SheetHeader>
+                <ul className="grid gap-1 px-4 pb-6">
+                  {MORE_NAV.map((item) => {
+                    const Icon = item.icon
+                    const active = isActive(route.path, item.to)
+                    return (
+                      <li key={item.to}>
+                        <Link
+                          to={item.to}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => setMoreOpen(false)}
+                          className={cn(
+                            'flex min-h-12 items-center gap-3 rounded-lg px-3 text-base font-medium',
+                            active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60',
+                          )}
+                        >
+                          <Icon className="size-5" aria-hidden="true" />
+                          {t(item.key)}
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </SheetContent>
+            </Sheet>
+          </li>
         </ul>
-        <p className="pb-1 text-center text-[0.6875rem] font-medium text-primary" aria-hidden="true">
-          {t(NAV.find((item) => isActive(route.path, item.to))?.key ?? 'nav.course')}
-        </p>
       </nav>
     </div>
   )

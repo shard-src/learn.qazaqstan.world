@@ -630,10 +630,19 @@
   [role='switch'],
   [role='tab'],
   [role='radio'],
+  a,
   input:not([type='checkbox']):not([type='radio']),
   select,
   [data-slot='select-trigger'] {
     min-height: 44px;
+  }
+
+  /* Иконочные кнопки без видимой подписи — ещё и по ширине не меньше 44 px. */
+  button:has(> svg:only-child),
+  a:has(> svg:only-child),
+  [role='button']:has(> svg:only-child),
+  button:has(> svg + .sr-only) {
+    min-width: 44px;
   }
 }
 

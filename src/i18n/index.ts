@@ -9,6 +9,7 @@ import { lesson } from './lesson'
 import { levels } from './levels'
 import { practice } from './practice'
 import { progress } from './progress'
+import { shell } from './shell'
 import { test } from './test'
 
 /** Все строки интерфейса: ключ → { ru, en }. */
@@ -23,5 +24,6 @@ export const messages: Record<string, Record<Lang, string>> = {
   ...levels,
   ...practice,
   ...progress,
+  ...shell,
   ...test,
 }

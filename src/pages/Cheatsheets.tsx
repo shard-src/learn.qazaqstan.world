@@ -6,6 +6,7 @@ import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
 import { FeedbackPanel } from '@/components/ExplainPanel'
 import { NamedIcon } from '@/components/Icon'
+import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -52,7 +53,10 @@ export function CheatsheetsPage() {
       </div>
 
       {loading ? (
-        <Skeleton className="h-72 w-full rounded-xl" />
+        <div role="status">
+          <span className="sr-only">{t('common.loading')}</span>
+          <Skeleton className="h-72 w-full rounded-xl" aria-hidden="true" />
+        </div>
       ) : error || !data ? (
         <div className="clay flex flex-col items-start gap-4 p-6">
           <h2 className="text-title">{t('common.error')}</h2>
@@ -110,7 +114,14 @@ export function CheatsheetPage({ id }: { id: string }) {
 
   const reveal = (key: string) => setShown((prev) => new Set(prev).add(key))
 
-  if (loading) return <Skeleton className="h-96 w-full rounded-xl" />
+  if (loading) {
+    return (
+      <div role="status">
+        <span className="sr-only">{t('common.loading')}</span>
+        <Skeleton className="h-96 w-full rounded-xl" aria-hidden="true" />
+      </div>
+    )
+  }
 
   if (error) {
     return (
@@ -338,6 +349,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
   const last = index + 1 >= items.length
   // Проверить можно один раз: второй клик до перерисовки не должен дать второй ответ.
   const answered = useRef(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const check = () => {
     if (checked !== null || answered.current || !value.trim()) return
@@ -417,10 +429,12 @@ function Drill({ items }: { items: CheatDrill[] }) {
             </Label>
             <Input
               id="cheat-drill"
+              ref={inputRef}
               className="kk h-12 w-40 text-lg"
               value={value}
               onChange={(e) => setValue(e.target.value)}
               disabled={checked !== null}
+              lang="kk"
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"
@@ -431,6 +445,10 @@ function Drill({ items }: { items: CheatDrill[] }) {
               {checked === null ? t('cheats.drillCheck') : last ? t('cheats.drillFinish') : t('cheats.drillNext')}
             </Button>
           </div>
+
+          {checked === null ? (
+            <KazakhKeyboard inputRef={inputRef} onInsert={setValue} label={t('cheats.keyboard.label')} />
+          ) : null}
 
           <p className="text-caption text-muted-foreground">{t('cheats.drillHint')}</p>
 
