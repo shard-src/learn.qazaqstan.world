@@ -132,6 +132,11 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const [repeatEmpty, setRepeatEmpty] = useState(false)
   /** Подписи заданий, уже пройденных в этом сеансе страницы: повтор их не берёт. */
   const seenTasksRef = useRef<Set<string>>(new Set())
+  /**
+   * Длина полного занятия этого вида — лимит для «Пройти ещё раз». Длину текущей сессии брать нельзя:
+   * после «Работы над ошибками» в session.tasks только ошибки.
+   */
+  const fullSizeRef = useRef(0)
 
   const today = todayCount(state)
   const goal = state.goal
@@ -213,6 +218,9 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
           return nextState
         })
       }
+      // Черновик обычного занятия — это полное занятие; у повтора ошибок в черновике только ошибки,
+      // поэтому его длину длиной полного занятия не считаем.
+      if (!saved.retry) fullSizeRef.current = saved.tasks.length
       setSession({
         title: currentTitle,
         tasks: saved.tasks,
@@ -281,6 +289,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     const intro = spec.kind === 'lesson' && tasks.length > 0 && (intent === 'intro' || (intent !== 'start' && !readSkipIntro()))
     setRepeatEmpty(false)
     seenTasksRef.current = new Set()
+    fullSizeRef.current = tasks.length
     setSession({
       title: currentTitle,
       tasks,
@@ -480,8 +489,12 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     if (!data || !spec || !session) return
     const seen = new Set(seenTasksRef.current)
     for (const task of session.tasks) seen.add(taskSignature(task))
-    // Повтор не длиннее исходного занятия: свежие задания первой сборки, затем добор из следующих.
-    const fresh = freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, session.tasks.length)
+    // Повтор не длиннее полного занятия этого вида: свежие задания первой сборки, затем добор из следующих.
+    // Лимит — длина полного занятия, а не текущей сессии: после «Работы над ошибками» в session.tasks
+    // только ошибки. Если полного занятия в этом сеансе ещё не было (перезагрузка посреди повтора ошибок),
+    // длину даёт одна полная сборка пула.
+    const limit = fullSizeRef.current > 0 ? fullSizeRef.current : buildPoolTasks(Math.random).length
+    const fresh = freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)
     if (fresh.length === 0) {
       setRepeatEmpty(true)
       return
@@ -489,6 +502,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     const tasks = spec.kind === 'lesson' ? orderByStages(fresh) : fresh
     for (const task of tasks) seen.add(taskSignature(task))
     seenTasksRef.current = seen
+    fullSizeRef.current = tasks.length
     setRepeatEmpty(false)
     setSession({
       ...session,

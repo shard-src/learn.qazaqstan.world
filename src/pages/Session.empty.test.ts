@@ -247,9 +247,35 @@ describe('занятие: компактная шапка', () => {
 
   it('«Пройти ещё раз» собирает новые задания и показывает сообщение, если новых нет', () => {
     expect(flatSrc).toContain("import { REPEAT_ATTEMPTS, freshTasks, orderByStages, taskSignature } from './session/repeat'")
-    expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, session.tasks.length)')
+    expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)')
     expect(flatSrc).toContain("t('lesson.summary.noNewTasks')")
     expect(flatSrc).toContain('noNewTasks={repeatEmpty}')
+  })
+})
+
+describe('занятие: лимит повтора — длина полного занятия, а не текущей сессии', () => {
+  const again = between(flatSrc, 'const again = useCallback(() => {', 'if (!spec) {')
+  const retry = between(flatSrc, 'const retryMistakes = () => {', 'const again = useCallback')
+  const start = between(flatSrc, 'const start = useCallback(() => {', 'useEffect(() => { start() }, [start])')
+  const restore = between(flatSrc, 'const restore = useCallback(', 'const start = useCallback(() => {')
+
+  it('«Пройти ещё раз» не берёт лимит из длины текущей сессии: после «Работы над ошибками» там только ошибки', () => {
+    expect(again).not.toContain('session.tasks.length')
+    expect(flatSrc).not.toContain('REPEAT_ATTEMPTS, session.tasks.length)')
+    expect(again).toContain('const limit = fullSizeRef.current > 0 ? fullSizeRef.current : buildPoolTasks(Math.random).length')
+    expect(again).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)')
+    expect(again).toContain('fullSizeRef.current = tasks.length')
+  })
+
+  it('длина полного занятия запоминается при старте и при повторе, но не при «Работе над ошибками»', () => {
+    expect(start).toContain('fullSizeRef.current = tasks.length')
+    expect(retry).not.toContain('fullSizeRef')
+    // Повтор ошибок пересобирает session.tasks из одних ошибок — длину полного занятия не трогает.
+    expect(retry).toContain('tasks: session.mistakes')
+  })
+
+  it('черновик повтора ошибок не подменяет длину полного занятия', () => {
+    expect(restore).toContain('if (!saved.retry) fullSizeRef.current = saved.tasks.length')
   })
 })
 
