@@ -242,4 +242,113 @@ describe('createDataClient', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0].endsWith('data/course.json')).toBe(true)
   })
+
+  it('зависший запрос отклоняется по таймауту понятной ошибкой и не остаётся в кэше', async () => {
+    const seen: string[] = []
+    const signals: (AbortSignal | null | undefined)[] = []
+    let hang = true
+    const hangOnce: typeof fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      seen.push(url)
+      signals.push(init?.signal)
+      if (hang) {
+        hang = false
+        // Запрос «завис»: не отвечает и не слушает отмену — таймаут всё равно должен сработать.
+        return new Promise<Response>(() => {})
+      }
+      return Promise.resolve(
+        textResponse(JSON.stringify({ version: 1, lessonSize: 25, lessonsPerCategory: 4, categories: [], grammar: [] })),
+      )
+    }
+    const client = createDataClient({ base: BASE, fetch: hangOnce, timeoutMs: 25 })
+    await expect(client.course()).rejects.toThrow(/превышено время ожидания/)
+    expect(seen).toHaveLength(1)
+    // Зависший запрос получил сигнал отмены от таймаута.
+    expect(signals[0]?.aborted).toBe(true)
+    // Ошибка не застряла в кэше: повтор снова идёт в сеть и может удаться.
+    const course = await client.course()
+    expect(course.version).toBe(1)
+    expect(seen).toHaveLength(2)
+  })
+
+  it('AbortSignal отменяет запрос; отменённый промис не кэшируется', async () => {
+    const controller = new AbortController()
+    const calls: string[] = []
+    const waiters: { signal?: AbortSignal; resolve: (res: Response) => void }[] = []
+    const abortable: typeof fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      calls.push(url)
+      return new Promise<Response>((resolve, reject) => {
+        const fail = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+        const signal = init?.signal ?? undefined
+        if (signal?.aborted) {
+          fail()
+          return
+        }
+        signal?.addEventListener('abort', fail, { once: true })
+        waiters.push({ signal, resolve })
+      })
+    }
+    const client = createDataClient({ base: BASE, fetch: abortable })
+
+    // Уже отменённый сигнал даже не доходит до сети.
+    const abortedBefore = new AbortController()
+    abortedBefore.abort()
+    await expect(client.course(abortedBefore.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(calls).toHaveLength(0)
+
+    const request = client.course(controller.signal)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(waiters).toHaveLength(1)
+    const requestSignal = waiters[0]?.signal
+    controller.abort()
+    await expect(request).rejects.toMatchObject({ name: 'AbortError' })
+    expect(requestSignal?.aborted).toBe(true)
+
+    // Отменённый запрос не в кэше: повтор снова идёт в сеть.
+    const retry = client.course()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls).toHaveLength(2)
+    waiters[1]?.resolve(
+      textResponse(JSON.stringify({ version: 1, lessonSize: 25, lessonsPerCategory: 4, categories: [], grammar: [] })),
+    )
+    await expect(retry).resolves.toMatchObject({ version: 1 })
+  })
+
+  it('отмена одного ожидающего не ломает общий запрос, пока его ждёт другой', async () => {
+    const first = new AbortController()
+    const second = new AbortController()
+    const calls: string[] = []
+    const waiters: { signal?: AbortSignal; resolve: (res: Response) => void }[] = []
+    const shared: typeof fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      calls.push(url)
+      return new Promise<Response>((resolve, reject) => {
+        const fail = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+        const signal = init?.signal ?? undefined
+        if (signal?.aborted) {
+          fail()
+          return
+        }
+        signal?.addEventListener('abort', fail, { once: true })
+        waiters.push({ signal, resolve })
+      })
+    }
+    const client = createDataClient({ base: BASE, fetch: shared })
+    const a = client.course(first.signal)
+    const b = client.course(second.signal)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls).toHaveLength(1)
+
+    first.abort()
+    await expect(a).rejects.toMatchObject({ name: 'AbortError' })
+    // Общий запрос ещё нужен второму ожидающему — не отменяем.
+    expect(waiters[0]?.signal?.aborted).toBe(false)
+
+    waiters[0]?.resolve(
+      textResponse(JSON.stringify({ version: 1, lessonSize: 25, lessonsPerCategory: 4, categories: [], grammar: [] })),
+    )
+    await expect(b).resolves.toMatchObject({ version: 1 })
+    expect(calls).toHaveLength(1)
+  })
 })

@@ -31,10 +31,14 @@ export function DictionaryPage() {
   const { lang, t, plural } = useI18n()
   const route = useRoute()
 
-  const { data, loading, error, retry } = useAsync(() => dataClient.allCategories(), [])
-
-  const words = useMemo(() => (data ? data.flatMap((c) => c.words) : []), [data])
   const categoryIds = useMemo(() => course.categories.map((c) => c.id), [course])
+  // Словарь берёт только слова тем: без морфем и викторин — вместо трёх файлов на тему один.
+  const { data, loading, error, retry } = useAsync(
+    (signal) => dataClient.words(categoryIds, signal),
+    [categoryIds],
+  )
+
+  const words = useMemo(() => data ?? [], [data])
   const levels = useMemo(() => new Map(course.categories.map((c) => [c.id, c.level] as const)), [course])
   const filters = useMemo(() => parseDictRoute(route.segments, categoryIds), [route.segments, categoryIds])
 

@@ -20,20 +20,30 @@ import type {
 } from './types'
 
 export interface DataClient {
-  course(): Promise<Course>
-  category(id: string): Promise<CategoryData>
-  allCategories(): Promise<CategoryData[]>
-  categories(ids: readonly string[]): Promise<CategoryData[]>
+  course(signal?: AbortSignal): Promise<Course>
+  category(id: string, signal?: AbortSignal): Promise<CategoryData>
+  allCategories(signal?: AbortSignal): Promise<CategoryData[]>
+  categories(ids: readonly string[], signal?: AbortSignal): Promise<CategoryData[]>
   /** Только слова тем, без морфем и викторин. */
-  words(ids: readonly string[]): Promise<Word[]>
+  words(ids: readonly string[], signal?: AbortSignal): Promise<Word[]>
   /** Markdown раздела грамматики без шапки --- … ---. */
-  grammar(id: string, lang: Lang): Promise<string>
-  explainDictionaries(): Promise<{ endings: Endings; stems: Stems }>
-  levels(): Promise<LevelsData>
-  levelTest(id: LevelId): Promise<LevelTest>
-  cheatsheetIndex(): Promise<CheatsheetIndex>
-  cheatsheet(id: string): Promise<Cheatsheet>
-  endingsDrill(): Promise<EndingsDrill>
+  grammar(id: string, lang: Lang, signal?: AbortSignal): Promise<string>
+  explainDictionaries(signal?: AbortSignal): Promise<{ endings: Endings; stems: Stems }>
+  levels(signal?: AbortSignal): Promise<LevelsData>
+  levelTest(id: LevelId, signal?: AbortSignal): Promise<LevelTest>
+  cheatsheetIndex(signal?: AbortSignal): Promise<CheatsheetIndex>
+  cheatsheet(id: string, signal?: AbortSignal): Promise<Cheatsheet>
+  endingsDrill(signal?: AbortSignal): Promise<EndingsDrill>
+}
+
+/** Таймаут одного запроса данных по умолчанию. */
+export const DEFAULT_TIMEOUT_MS = 15_000
+
+export interface DataClientOptions {
+  base?: string
+  fetch?: typeof fetch
+  /** Таймаут одного запроса в миллисекундах; 0 или Infinity отключают ограничение. */
+  timeoutMs?: number
 }
 
 interface WordsFile {
@@ -51,6 +61,14 @@ interface QuizFile {
   items: QuizItem[]
 }
 
+interface CacheEntry<T = unknown> {
+  promise: Promise<T>
+  controller: AbortController
+  /** Сколько активных ожидающих не отменилось: пока больше нуля, сеть не прерываем. */
+  consumers: number
+  settled: boolean
+}
+
 const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/
 
 /** Снимает YAML-шапку в начале markdown-файла. */
@@ -59,118 +77,274 @@ function stripFrontMatter(markdown: string): string {
   return text.replace(FRONT_MATTER, '').trim()
 }
 
-export function createDataClient(opts: { base?: string; fetch?: typeof fetch } = {}): DataClient {
+function abortError(signal?: AbortSignal): Error {
+  const reason: unknown = signal?.reason
+  if (reason instanceof Error) return reason
+  const error = new Error('Загрузка отменена')
+  error.name = 'AbortError'
+  return error
+}
+
+export function createDataClient(opts: DataClientOptions = {}): DataClient {
   const rawBase = opts.base ?? (import.meta.env.BASE_URL || '/') + 'data/'
   const base = rawBase.endsWith('/') ? rawBase : rawBase + '/'
   const fetcher: typeof fetch = opts.fetch ?? ((input, init) => globalThis.fetch(input, init))
-  const cache = new Map<string, Promise<unknown>>()
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const cache = new Map<string, CacheEntry>()
 
-  /** Кэширует промис по ключу; отклонённый промис удаляется из кэша. */
-  function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
-    const hit = cache.get(key)
-    if (hit) return hit as Promise<T>
-    const promise = Promise.resolve()
-      .then(load)
-      .catch((err: unknown) => {
-        cache.delete(key)
-        throw err
-      })
-    cache.set(key, promise)
-    return promise
+  function timeoutError(path: string): Error {
+    const wait = timeoutMs >= 1000 ? `${timeoutMs / 1000} с` : `${timeoutMs} мс`
+    return new Error('Не удалось загрузить ' + path + ': превышено время ожидания (' + wait + ')')
   }
 
-  async function getJson<T>(path: string): Promise<T> {
-    const res = await fetcher(base + path)
-    if (!res.ok) throw new Error('Не удалось загрузить ' + path + ' (HTTP ' + res.status + ')')
-    return (await res.json()) as T
-  }
+  /**
+   * Кэширует промис по ключу; отклонённый промис удаляется из кэша.
+   * Отмена сигнала ожидающего не ломает общий запрос, пока его ждёт кто-то ещё;
+   * если ждать перестали все — запрос прерывается и уходит из кэша.
+   */
+  function cached<T>(key: string, load: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) return Promise.reject(abortError(signal))
 
-  async function getText(path: string): Promise<string> {
-    const res = await fetcher(base + path)
-    if (!res.ok) throw new Error('Не удалось загрузить ' + path + ' (HTTP ' + res.status + ')')
-    return await res.text()
-  }
+    let entry = cache.get(key) as CacheEntry<T> | undefined
+    if (entry && !entry.settled && entry.controller.signal.aborted) {
+      // Прерванный, но ещё не удалённый из кэша запрос не переиспользуем.
+      const stale = entry as CacheEntry
+      if (cache.get(key) === stale) cache.delete(key)
+      entry = undefined
+    }
+    if (!entry) {
+      const controller = new AbortController()
+      const created: CacheEntry<T> = {
+        controller,
+        consumers: 0,
+        settled: false,
+        promise: undefined as unknown as Promise<T>,
+      }
+      created.promise = Promise.resolve()
+        .then(() => load(controller.signal))
+        .then(
+          (value) => {
+            created.settled = true
+            return value
+          },
+          (err: unknown) => {
+            created.settled = true
+            if (cache.get(key) === (created as CacheEntry)) cache.delete(key)
+            throw err
+          },
+        )
+      // Отклонение может прийти до того, как его заберёт вызывающий: не шумим unhandled rejection.
+      created.promise.catch(() => {})
+      cache.set(key, created as CacheEntry)
+      entry = created
+    }
 
-  function course(): Promise<Course> {
-    return cached('course', () => getJson<Course>('course.json'))
-  }
+    const current = entry
+    current.consumers += 1
+    if (!signal) return current.promise
 
-  function category(id: string): Promise<CategoryData> {
-    return cached('category:' + id, async () => {
-      // Файлы morph и quiz лежат по грамматической теме категории, а не по её id.
-      const data = await course()
-      const cat = data.categories.find((c) => c.id === id)
-      const topic = cat ? cat.grammar : id
-      const [words, morphFile, quizFile] = await Promise.all([
-        wordsOf(id),
-        getJson<MorphFile>('morph/' + topic + '.json'),
-        getJson<QuizFile>('quiz/' + topic + '.json'),
-      ])
-      return { id, words, morph: morphFile.items, quiz: quizFile.items }
+    return new Promise<T>((resolve, reject) => {
+      let done = false
+      const release = () => {
+        if (current.settled) return
+        current.consumers -= 1
+        if (current.consumers <= 0) {
+          if (cache.get(key) === (current as CacheEntry)) cache.delete(key)
+          current.controller.abort(abortError(signal))
+        }
+      }
+      const onAbort = () => {
+        if (done) return
+        done = true
+        signal.removeEventListener('abort', onAbort)
+        release()
+        reject(abortError(signal))
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      current.promise.then(
+        (value) => {
+          if (done) return
+          done = true
+          signal.removeEventListener('abort', onAbort)
+          release()
+          resolve(value)
+        },
+        (err) => {
+          if (done) return
+          done = true
+          signal.removeEventListener('abort', onAbort)
+          release()
+          reject(err)
+        },
+      )
     })
   }
 
-  function wordsOf(id: string): Promise<Word[]> {
-    return cached('words:' + id, async () => {
-      const file = await getJson<WordsFile>('words/' + id + '.json')
-      return file.words.map((w) => ({ ...w, id: id + ':' + w.kk, catId: id }))
+  /** Запрос с таймаутом и отменой: по истечении срока отклоняется понятной ошибкой. */
+  async function guarded<T>(
+    path: string,
+    signal: AbortSignal,
+    run: (requestSignal: AbortSignal) => Promise<T>,
+  ): Promise<T> {
+    if (signal.aborted) throw abortError(signal)
+    const controller = new AbortController()
+    const onAbort = () => controller.abort(abortError(signal))
+    signal.addEventListener('abort', onAbort, { once: true })
+
+    let timedOut = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let rejectTimeout: ((err: Error) => void) | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      rejectTimeout = reject
     })
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timer = setTimeout(() => {
+        timedOut = true
+        const err = timeoutError(path)
+        controller.abort(err)
+        rejectTimeout?.(err)
+      }, timeoutMs)
+    }
+
+    try {
+      return await Promise.race([run(controller.signal), timeout])
+    } catch (err) {
+      if (timedOut) throw timeoutError(path)
+      throw err
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
+
+  async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
+    return guarded(path, signal, async (requestSignal) => {
+      const res = await fetcher(base + path, { signal: requestSignal })
+      if (!res.ok) throw new Error('Не удалось загрузить ' + path + ' (HTTP ' + res.status + ')')
+      return (await res.json()) as T
+    })
+  }
+
+  async function getText(path: string, signal: AbortSignal): Promise<string> {
+    return guarded(path, signal, async (requestSignal) => {
+      const res = await fetcher(base + path, { signal: requestSignal })
+      if (!res.ok) throw new Error('Не удалось загрузить ' + path + ' (HTTP ' + res.status + ')')
+      return await res.text()
+    })
+  }
+
+  function course(signal?: AbortSignal): Promise<Course> {
+    return cached('course', (s) => getJson<Course>('course.json', s), signal)
+  }
+
+  function category(id: string, signal?: AbortSignal): Promise<CategoryData> {
+    return cached(
+      'category:' + id,
+      async (s) => {
+        // Файлы morph и quiz лежат по грамматической теме категории, а не по её id.
+        const data = await course(s)
+        const cat = data.categories.find((c) => c.id === id)
+        const topic = cat ? cat.grammar : id
+        const [words, morphFile, quizFile] = await Promise.all([
+          wordsOf(id, s),
+          getJson<MorphFile>('morph/' + topic + '.json', s),
+          getJson<QuizFile>('quiz/' + topic + '.json', s),
+        ])
+        return { id, words, morph: morphFile.items, quiz: quizFile.items }
+      },
+      signal,
+    )
+  }
+
+  function wordsOf(id: string, signal?: AbortSignal): Promise<Word[]> {
+    return cached(
+      'words:' + id,
+      async (s) => {
+        const file = await getJson<WordsFile>('words/' + id + '.json', s)
+        return file.words.map((w) => ({ ...w, id: id + ':' + w.kk, catId: id }))
+      },
+      signal,
+    )
   }
 
   /** Слова тем из списка id; неизвестные id пропускаются. */
-  function words(ids: readonly string[]): Promise<Word[]> {
-    return course()
-      .then((data) => {
+  function words(ids: readonly string[], signal?: AbortSignal): Promise<Word[]> {
+    return cached(
+      'words-list:' + ids.join('\u0000'),
+      async (s) => {
+        const data = await course(s)
         const known = ids.filter((id) => data.categories.some((c) => c.id === id))
-        return Promise.all(known.map((id) => wordsOf(id)))
-      })
-      .then((lists) => lists.flat())
+        const lists = await Promise.all(known.map((id) => wordsOf(id, s)))
+        return lists.flat()
+      },
+      signal,
+    )
   }
 
-  function allCategories(): Promise<CategoryData[]> {
-    return course().then((data) => Promise.all(data.categories.map((c) => category(c.id))))
+  function allCategories(signal?: AbortSignal): Promise<CategoryData[]> {
+    return cached(
+      'all-categories',
+      async (s) => {
+        const data = await course(s)
+        return Promise.all(data.categories.map((c) => category(c.id, s)))
+      },
+      signal,
+    )
   }
 
   /** Темы из списка id; неизвестные id пропускаются. */
-  function categories(ids: readonly string[]): Promise<CategoryData[]> {
-    return course().then((data) => {
-      const known = ids.filter((id) => data.categories.some((c) => c.id === id))
-      return Promise.all(known.map((id) => category(id)))
-    })
+  function categories(ids: readonly string[], signal?: AbortSignal): Promise<CategoryData[]> {
+    return cached(
+      'categories:' + ids.join('\u0000'),
+      async (s) => {
+        const data = await course(s)
+        const known = ids.filter((id) => data.categories.some((c) => c.id === id))
+        return Promise.all(known.map((id) => category(id, s)))
+      },
+      signal,
+    )
   }
 
-  function grammar(id: string, lang: Lang): Promise<string> {
-    return cached('grammar:' + id + ':' + lang, async () => {
-      const markdown = await getText('grammar/' + id + '.' + lang + '.md')
-      return stripFrontMatter(markdown)
-    })
+  function grammar(id: string, lang: Lang, signal?: AbortSignal): Promise<string> {
+    return cached(
+      'grammar:' + id + ':' + lang,
+      async (s) => {
+        const markdown = await getText('grammar/' + id + '.' + lang + '.md', s)
+        return stripFrontMatter(markdown)
+      },
+      signal,
+    )
   }
 
-  function explainDictionaries(): Promise<{ endings: Endings; stems: Stems }> {
-    return cached('dictionaries', async () => {
-      const [endings, stems] = await Promise.all([getJson<Endings>('endings.json'), getJson<Stems>('stems.json')])
-      return { endings, stems }
-    })
+  function explainDictionaries(signal?: AbortSignal): Promise<{ endings: Endings; stems: Stems }> {
+    return cached(
+      'dictionaries',
+      async (s) => {
+        const [endings, stems] = await Promise.all([getJson<Endings>('endings.json', s), getJson<Stems>('stems.json', s)])
+        return { endings, stems }
+      },
+      signal,
+    )
   }
 
-  function levels(): Promise<LevelsData> {
-    return cached('levels', () => getJson<LevelsData>('levels.json'))
+  function levels(signal?: AbortSignal): Promise<LevelsData> {
+    return cached('levels', (s) => getJson<LevelsData>('levels.json', s), signal)
   }
 
-  function levelTest(id: LevelId): Promise<LevelTest> {
-    return cached('leveltest:' + id, () => getJson<LevelTest>('leveltest/' + id + '.json'))
+  function levelTest(id: LevelId, signal?: AbortSignal): Promise<LevelTest> {
+    return cached('leveltest:' + id, (s) => getJson<LevelTest>('leveltest/' + id + '.json', s), signal)
   }
 
-  function cheatsheetIndex(): Promise<CheatsheetIndex> {
-    return cached('cheatsheets', () => getJson<CheatsheetIndex>('cheatsheets/index.json'))
+  function cheatsheetIndex(signal?: AbortSignal): Promise<CheatsheetIndex> {
+    return cached('cheatsheets', (s) => getJson<CheatsheetIndex>('cheatsheets/index.json', s), signal)
   }
 
-  function cheatsheet(id: string): Promise<Cheatsheet> {
-    return cached('cheatsheet:' + id, () => getJson<Cheatsheet>('cheatsheets/' + id + '.json'))
+  function cheatsheet(id: string, signal?: AbortSignal): Promise<Cheatsheet> {
+    return cached('cheatsheet:' + id, (s) => getJson<Cheatsheet>('cheatsheets/' + id + '.json', s), signal)
   }
 
-  function endingsDrill(): Promise<EndingsDrill> {
-    return cached('endings-drill', () => getJson<EndingsDrill>('games/endings.json'))
+  function endingsDrill(signal?: AbortSignal): Promise<EndingsDrill> {
+    return cached('endings-drill', (s) => getJson<EndingsDrill>('games/endings.json', s), signal)
   }
 
   return {

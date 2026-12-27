@@ -1,19 +1,44 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useI18n } from '@/app/i18n'
 import { useRoute } from '@/app/router'
 import { AppShell } from '@/components/AppShell'
-import { CheatsheetPage, CheatsheetsPage } from '@/pages/Cheatsheets'
-import { CoursePage } from '@/pages/Course'
-import { DictionaryPage } from '@/pages/Dictionary'
-import { GamePlayPage } from '@/pages/GamePlay'
-import { GamesPage } from '@/pages/Games'
-import { GrammarPage } from '@/pages/Grammar'
-import { LevelsPage } from '@/pages/Levels'
-import { LevelTestPage } from '@/pages/LevelTest'
-import { PracticePage } from '@/pages/Practice'
-import { ProgressPage } from '@/pages/Progress'
-import { SessionPage } from '@/pages/Session'
+import { Skeleton } from '@/components/ui/skeleton'
 import { isGameId } from '@/lib/games'
+import { CoursePage } from '@/pages/Course'
+
+// Главная остаётся в основном чанке, остальные страницы грузятся по требованию.
+const SessionPage = lazy(() => import('@/pages/Session').then((m) => ({ default: m.SessionPage })))
+const LevelTestPage = lazy(() => import('@/pages/LevelTest').then((m) => ({ default: m.LevelTestPage })))
+const GamePlayPage = lazy(() => import('@/pages/GamePlay').then((m) => ({ default: m.GamePlayPage })))
+const GamesPage = lazy(() => import('@/pages/Games').then((m) => ({ default: m.GamesPage })))
+const PracticePage = lazy(() => import('@/pages/Practice').then((m) => ({ default: m.PracticePage })))
+const LevelsPage = lazy(() => import('@/pages/Levels').then((m) => ({ default: m.LevelsPage })))
+const CheatsheetsPage = lazy(() => import('@/pages/Cheatsheets').then((m) => ({ default: m.CheatsheetsPage })))
+const CheatsheetPage = lazy(() => import('@/pages/Cheatsheets').then((m) => ({ default: m.CheatsheetPage })))
+const DictionaryPage = lazy(() => import('@/pages/Dictionary').then((m) => ({ default: m.DictionaryPage })))
+const GrammarPage = lazy(() => import('@/pages/Grammar').then((m) => ({ default: m.GrammarPage })))
+const ProgressPage = lazy(() => import('@/pages/Progress').then((m) => ({ default: m.ProgressPage })))
+const NotFoundPage = lazy(() => import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage })))
+
+/** Скелетон на время загрузки чанка страницы. */
+function PageSkeleton({ focused = false }: { focused?: boolean }) {
+  const { t } = useI18n()
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      className={
+        focused ? 'mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-4 px-4 pt-8' : 'flex flex-col gap-4'
+      }
+    >
+      <span className="sr-only">{t('common.loading')}</span>
+      <Skeleton className="h-8 w-48" aria-hidden="true" />
+      <Skeleton className="h-4 w-2/3" aria-hidden="true" />
+      <Skeleton className="h-44 w-full rounded-xl" aria-hidden="true" />
+      <Skeleton className="h-44 w-full rounded-xl" aria-hidden="true" />
+    </div>
+  )
+}
 
 export default function App() {
   const route = useRoute()
@@ -57,9 +82,12 @@ export default function App() {
   } else if (first === 'progress') {
     title = t('nav.progress')
     page = <ProgressPage />
-  } else {
+  } else if (first === undefined) {
     title = t('course.title')
     page = <CoursePage />
+  } else {
+    title = t('common.notFound.title')
+    page = <NotFoundPage />
   }
 
   useEffect(() => {
@@ -70,5 +98,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [route.path])
 
-  return session || focused ? page : <AppShell>{page}</AppShell>
+  const content = <Suspense fallback={<PageSkeleton focused={session || focused} />}>{page}</Suspense>
+  return session || focused ? content : <AppShell>{content}</AppShell>
 }
