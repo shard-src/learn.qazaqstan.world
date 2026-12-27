@@ -498,7 +498,7 @@ export function SettingsPage() {
               <Button
                 type="button"
                 variant="outline"
-                className="min-h-11 w-full sm:w-auto"
+                className="w-full sm:w-auto"
                 disabled={quiet}
                 onClick={handleCalendar}
               >
@@ -522,17 +522,17 @@ export function SettingsPage() {
         <p className="mt-1 max-w-prose text-muted-foreground">{t('progress.data.lead')}</p>
         <div className="clay mt-4 flex flex-col gap-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-center gap-3">
-            <Button className="min-h-11" onClick={handleExport}>
+            <Button onClick={handleExport}>
               <Download className="size-4" aria-hidden="true" />
               {t('progress.data.export')}
             </Button>
-            <Button variant="outline" className="min-h-11" onClick={() => fileRef.current?.click()}>
+            <Button variant="outline" onClick={() => fileRef.current?.click()}>
               <Upload className="size-4" aria-hidden="true" />
               {t('progress.data.import')}
             </Button>
             <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
               <DialogTrigger asChild>
-                <Button variant="destructive" className="min-h-11">
+                <Button variant="destructive">
                   <Trash className="size-4" aria-hidden="true" />
                   {t('progress.data.reset')}
                 </Button>
@@ -544,11 +544,11 @@ export function SettingsPage() {
                 </DialogHeader>
                 <DialogFooter>
                   <DialogClose asChild>
-                    <Button variant="outline" className="min-h-11">
+                    <Button variant="outline">
                       {t('progress.reset.cancel')}
                     </Button>
                   </DialogClose>
-                  <Button variant="destructive" className="min-h-11" onClick={handleReset}>
+                  <Button variant="destructive" onClick={handleReset}>
                     {t('progress.data.reset')}
                   </Button>
                 </DialogFooter>
@@ -589,7 +589,6 @@ export function SettingsPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-11"
                   disabled={!backup.exists}
                   onClick={refreshBackup}
                 >
@@ -607,16 +606,16 @@ export function SettingsPage() {
                   </DialogDescription>
                 </DialogHeader>
                 <DialogFooter className="sm:flex-wrap">
-                  <Button type="button" variant="outline" className="min-h-11" onClick={handleDownloadCurrent}>
+                  <Button type="button" variant="outline" onClick={handleDownloadCurrent}>
                     <Download className="size-4" aria-hidden="true" />
                     {t('settings.backup.downloadCurrent')}
                   </Button>
                   <DialogClose asChild>
-                    <Button type="button" variant="outline" className="min-h-11">
+                    <Button type="button" variant="outline">
                       {t('settings.backup.cancel')}
                     </Button>
                   </DialogClose>
-                  <Button type="button" variant="destructive" className="min-h-11" onClick={handleRestore}>
+                  <Button type="button" variant="destructive" onClick={handleRestore}>
                     {t('settings.backup.confirm')}
                   </Button>
                 </DialogFooter>

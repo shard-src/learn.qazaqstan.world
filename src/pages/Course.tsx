@@ -252,7 +252,7 @@ export function CoursePage() {
               <Button
                 variant="outline"
                 size="lg"
-                className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
+                className="h-auto max-w-full whitespace-normal py-2 text-left"
                 onClick={() => navigate('/practice/quick/all')}
               >
                 <Zap className="size-4 text-gold" aria-hidden="true" />

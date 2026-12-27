@@ -121,61 +121,74 @@ function resolveHref(pageUrlPath, href) {
   return new URL(href, 'https://example.test' + pageUrlPath)
 }
 
-function assertAppRoute(route, where) {
-  expect(route.startsWith('#/'), 'маршрут приложения должен начинаться с #/: ' + route + ' (' + where + ')').toBe(true)
+/** Почему маршрут приложения не принимается, или null, если маршрут корректен. */
+function appRouteProblem(route) {
+  if (!route.startsWith('#/')) return 'маршрут приложения должен начинаться с #/: ' + route
   const segments = route.slice(2).split('/').filter(Boolean)
-  if (segments.length === 0) return
+  if (segments.length === 0) return null
   const [first, second, third] = segments
   if (first === 'grammar') {
-    expect(second === undefined || grammarIds.has(second), 'неизвестный раздел грамматики: ' + second).toBe(true)
-    return
+    return second === undefined || grammarIds.has(second) ? null : 'неизвестный раздел грамматики: ' + second
   }
   if (first === 'cheats') {
-    expect(second === undefined || cheatIds.has(second), 'неизвестная шпаргалка: ' + second).toBe(true)
-    return
+    return second === undefined || cheatIds.has(second) ? null : 'неизвестная шпаргалка: ' + second
   }
   if (first === 'levels') {
-    expect(segments.length, 'лишние сегменты в #/levels').toBe(1)
-    return
+    return segments.length === 1 ? null : 'лишние сегменты в #/levels'
   }
   if (first === 'lesson') {
-    expect(categoryIds.has(second), 'неизвестная тема урока: ' + second).toBe(true)
-    expect(/^\d+$/.test(third ?? ''), 'номер урока должен быть числом: ' + third).toBe(true)
-    expect(Number(third)).toBeGreaterThan(0)
-    expect(Number(third)).toBeLessThanOrEqual(course.lessonsPerCategory)
-    return
+    if (!categoryIds.has(second)) return 'неизвестная тема урока: ' + second
+    if (!/^\d+$/.test(third ?? '')) return 'номер урока должен быть числом: ' + third
+    if (Number(third) <= 0) return 'номер урока должен быть больше нуля: ' + third
+    if (Number(third) > course.lessonsPerCategory) return 'номер урока больше ' + course.lessonsPerCategory + ': ' + third
+    return null
   }
   if (first === 'test') {
-    expect(second === undefined || LEVELS.includes(second), 'неизвестный уровень теста: ' + second).toBe(true)
-    return
+    return second === undefined || LEVELS.includes(second) ? null : 'неизвестный уровень теста: ' + second
   }
   if (first === 'dict') {
-    expect(
-      second === undefined || second === 'all' || LEVELS.includes(second) || categoryIds.has(second),
-      'неизвестный фильтр словаря: ' + second,
-    ).toBe(true)
-    return
+    return second === undefined || second === 'all' || LEVELS.includes(second) || categoryIds.has(second)
+      ? null
+      : 'неизвестный фильтр словаря: ' + second
   }
-  throw new Error('Неизвестный маршрут приложения: ' + route + ' (' + where + ')')
+  return 'Неизвестный маршрут приложения: ' + route
 }
 
-/** Проверка, что все <a href> страницы ведут на существующую статическую страницу или маршрут приложения. */
-function assertLinksResolve(page) {
+/**
+ * Проблемы со ссылками страницы: каждая <a href> должна вести на существующую статическую
+ * страницу или маршрут приложения. Возвращает список описаний; пустой список — всё в порядке.
+ * Нарушения собираются, а не проверяются через expect на каждой ссылке: так обход 5558 страниц
+ * с сотнями тысяч ссылок укладывается в секунды и не зависит от скорости раннера.
+ */
+function linkProblems(page) {
   const anchors = extractAnchors(page.html)
-  expect(anchors.length).toBeGreaterThan(5)
+  const problems = []
+  if (anchors.length <= 5) problems.push('мало ссылок на странице: ' + anchors.length + ' (' + page.urlPath + ')')
   for (const anchor of anchors) {
-    const url = resolveHref(page.urlPath, anchor.href)
-    if (url.pathname === '/' && url.hash.startsWith('#/')) {
-      assertAppRoute(url.hash, page.urlPath)
+    const href = anchor.href
+    if (href.startsWith('/')) {
+      problems.push('ссылка не должна быть от корня или протокол-относительной: ' + href + ' (' + page.urlPath + ')')
       continue
     }
-    expect(url.hash, 'у статической ссылки не должно быть хеша: ' + anchor.href).toBe('')
-    expect(url.search, 'у статической ссылки не должно быть query: ' + anchor.href).toBe('')
-    expect(
-      url.pathname === '/' || pagePaths.has(url.pathname),
-      'ссылка ' + anchor.href + ' со страницы ' + page.urlPath + ' ведёт на ' + url.pathname,
-    ).toBe(true)
+    if (/^[a-z]+:/i.test(href)) {
+      problems.push('ссылка не должна быть абсолютной: ' + href + ' (' + page.urlPath + ')')
+      continue
+    }
+    const url = new URL(href, 'https://example.test' + page.urlPath)
+    if (url.pathname === '/' && url.hash.startsWith('#/')) {
+      const problem = appRouteProblem(url.hash)
+      if (problem) problems.push(problem + ' (' + page.urlPath + ')')
+      continue
+    }
+    if (url.hash !== '') {
+      problems.push('у статической ссылки не должно быть хеша: ' + anchor.href + ' (' + page.urlPath + ')')
+    } else if (url.search !== '') {
+      problems.push('у статической ссылки не должно быть query: ' + anchor.href + ' (' + page.urlPath + ')')
+    } else if (url.pathname !== '/' && !pagePaths.has(url.pathname)) {
+      problems.push('ссылка ' + anchor.href + ' со страницы ' + page.urlPath + ' ведёт на ' + url.pathname)
+    }
   }
+  return problems
 }
 
 function assertWellFormedXml(xml) {
@@ -610,9 +623,19 @@ describe('страницы', () => {
     }
   })
 
-  it('все ссылки ведут на существующие страницы или маршруты приложения', () => {
-    for (const page of site.pages) assertLinksResolve(page)
-  })
+  // Обход 5558 страниц за один проход: нарушения копятся в списке и проверяются одним expect.
+  // Явный таймаут 60 с с запасом: на медленном раннере GitHub прежние 5 с по умолчанию не хватало.
+  it(
+    'все ссылки ведут на существующие страницы или маршруты приложения',
+    () => {
+      const problems = []
+      for (const page of site.pages) {
+        for (const problem of linkProblems(page)) problems.push(problem)
+      }
+      expect(problems.length, problems.slice(0, 10).join('\n')).toBe(0)
+    },
+    60_000,
+  )
 
   it('разделы грамматики: контент из markdown с таблицами, темы, интерактивная версия и соседи', () => {
     const ordered = course.grammar

@@ -899,7 +899,7 @@ function Stage({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {onIntro ? (
-              <Button variant="ghost" size="sm" className="min-h-11" onClick={onIntro}>
+              <Button variant="ghost" size="sm" onClick={onIntro}>
                 <ListOrdered className="size-4" aria-hidden="true" />
                 {t('lesson.intro.open')}
               </Button>
@@ -1956,16 +1956,16 @@ function Summary({
         <div className="flex flex-wrap items-center justify-center gap-3">
           {/* Слабых слов нет — предлагаем короткую «Тренировку дня». */}
           {isWeak ? (
-            <Button className="min-h-11" onClick={() => navigate('/practice/quick/all')}>
+            <Button onClick={() => navigate('/practice/quick/all')}>
               {t('practice.weak.tryQuick')}
             </Button>
           ) : null}
           {isQuick ? (
-            <Button className="min-h-11" onClick={() => navigate('/')}>
+            <Button onClick={() => navigate('/')}>
               {t('lesson.summary.toCourse')}
             </Button>
           ) : null}
-          <Button className="min-h-11" variant={isWeak || isQuick ? 'outline' : 'default'} onClick={onExit}>
+          <Button variant={isWeak || isQuick ? 'outline' : 'default'} onClick={onExit}>
             {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
           </Button>
         </div>
@@ -2072,13 +2072,12 @@ function Summary({
 
       <div className="flex flex-wrap items-center justify-center gap-3">
         {session.mistakes.length > 0 ? (
-          <Button className="min-h-11" onClick={onRetryMistakes}>
+          <Button onClick={onRetryMistakes}>
             {t('lesson.summary.retry')}
           </Button>
         ) : null}
         {hasNextLesson ? (
           <Button
-            className="min-h-11"
             variant={session.mistakes.length > 0 ? 'outline' : 'default'}
             onClick={() => navigate(`/lesson/${spec.catId}/${spec.number + 1}`)}
           >
@@ -2086,12 +2085,12 @@ function Summary({
           </Button>
         ) : null}
         {total > 0 ? (
-          <Button className="min-h-11" variant="outline" onClick={onAgain}>
+          <Button variant="outline" onClick={onAgain}>
             {t('lesson.summary.again')}
           </Button>
         ) : null}
         {share ? <ShareButton share={share} /> : null}
-        <Button className="min-h-11" variant="ghost" onClick={onExit}>
+        <Button variant="ghost" onClick={onExit}>
           {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
         </Button>
       </div>

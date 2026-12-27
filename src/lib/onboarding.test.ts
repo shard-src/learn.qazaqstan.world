@@ -38,11 +38,18 @@ const course = flat(read('../pages/Course.tsx'))
 const practice = flat(read('../pages/Practice.tsx'))
 const session = read('../pages/Session.tsx')
 
-/** Кнопка с этим обработчиком обязана быть тач-целью не меньше 44 px (min-h-11). */
+/**
+ * Кнопка с этим обработчиком — тач-цель не меньше 44 px: на сенсорных высоту поднимает
+ * глобальное правило @media (pointer: coarse), если кнопка не отключает его атрибутом
+ * data-touch="exempt" и не задаёт компактный размер. Крупные кнопки (lg) — 44 px на всех устройствах.
+ */
 function expectTouchTarget(source: string, handler: string, file: string, tag = 'Button'): void {
   const tags = tagsOf(source, tag).filter((item) => item.includes(handler))
   expect(tags.length, file + ': нет кнопки с ' + handler).toBeGreaterThan(0)
-  for (const item of tags) expect(item, file + ': тач-цель ' + handler).toContain('min-h-11')
+  for (const item of tags) {
+    expect(item, file + ': тач-цель ' + handler).not.toContain('data-touch="exempt"')
+    expect(item, file + ': компактный размер ' + handler).not.toMatch(/size="(xs|sm|icon-xs|icon-sm)"/)
+  }
 }
 
 const quickMinutes = estimateMinutes(QUICK_MAX_TASKS)
@@ -231,7 +238,14 @@ describe('тренажёр: режим quick и пустые слабые сло
 })
 
 describe('занятие: кнопка «Вступление» — тач-цель', () => {
-  it('кнопка «Вступление» в шапке задания не меньше 44 px', () => {
-    expectTouchTarget(flat(session), 'onClick={onIntro}', 'Session.tsx')
+  it('кнопка «Вступление» в шапке задания не меньше 44 px на сенсорных экранах', () => {
+    // Кнопка компактная (size="sm" — 36 px на десктопе); на сенсорных её высоту поднимает
+    // глобальное правило @media (pointer: coarse) в src/index.css, если она не отключает его.
+    const tags = tagsOf(flat(session), 'Button').filter((item) => item.includes('onClick={onIntro}'))
+    expect(tags.length).toBeGreaterThan(0)
+    for (const item of tags) {
+      expect(item).toContain('size="sm"')
+      expect(item, 'тач-цель onClick={onIntro}').not.toContain('data-touch="exempt"')
+    }
   })
 })

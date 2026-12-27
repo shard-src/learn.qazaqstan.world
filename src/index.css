@@ -57,12 +57,59 @@
   /* внимание: слова ждут повторения, точность ниже нормы */
   --warn-100: oklch(0.955 0.035 75);
   --warn-300: oklch(0.82 0.12 75);
-  --warn-700: oklch(0.56 0.14 55);
+  --warn-700: oklch(0.53 0.14 55);
 
   /* движение: короткие длительности, только transform и opacity */
   --dur-fast: 150ms;
   --dur-base: 200ms;
   --dur-slow: 300ms;
+}
+
+/* =====================================================================
+   1b. Шкалы раскладки: отступы (шаг 4 px), размеры компонентов,
+   контейнер, фокус. Значения в rem (1rem = 16 px), чтобы совпадать
+   с утилитами Tailwind и масштабироваться вместе с базовым кеглем.
+   ===================================================================== */
+:root {
+  /* отступы: шаг 4 px; 2 px — только для плотных пар «иконка + текст» */
+  --space-half: 0.125rem; /* 2 px */
+  --space-1: 0.25rem; /* 4 px */
+  --space-2: 0.5rem; /* 8 px */
+  --space-3: 0.75rem; /* 12 px */
+  --space-4: 1rem; /* 16 px */
+  --space-5: 1.25rem; /* 20 px */
+  --space-6: 1.5rem; /* 24 px */
+  --space-8: 2rem; /* 32 px */
+  --space-10: 2.5rem; /* 40 px */
+  --space-12: 3rem; /* 48 px */
+  --space-16: 4rem; /* 64 px */
+  --space-20: 5rem; /* 80 px */
+  --space-24: 6rem; /* 96 px */
+
+  /* размеры компонентов */
+  --size-touch: 2.75rem; /* 44 px — минимальная тач-цель */
+  --size-control-sm: 2.25rem; /* 36 px — компактная кнопка (Button size="sm", десктоп) */
+  --size-control: 2.5rem; /* 40 px — стандартная кнопка/поле/селект */
+  --size-control-lg: 2.75rem; /* 44 px — крупная кнопка (Button size="lg"), не меньше тач-цели */
+  --size-option: 3.25rem; /* 52 px — вариант ответа (.option) */
+  --size-word-block: 2.75rem; /* 44 px — блок-слово (.word-block) */
+  --size-header: 4rem; /* 64 px — шапка */
+  --size-bottom-nav: 3.5rem; /* 56 px — строка нижней навигации без safe-area */
+  --size-row: 3rem; /* 48 px — строка списка/навигации */
+  --size-row-compact: 2.5rem; /* 40 px — плотная строка (таблицы, десктоп) */
+  --size-chip: 2rem; /* 32 px — чип/пилюля */
+
+  /* сетка и фокус */
+  --content-max: 72rem; /* 1152 px — контейнер контента */
+  --gutter: 1rem; /* 16 px; от 640 px — 24 px */
+  --focus-width: 2px;
+  --focus-offset: 2px;
+}
+
+@media (min-width: 40rem) {
+  :root {
+    --gutter: 1.5rem; /* 24 px */
+  }
 }
 
 /* =====================================================================
@@ -179,6 +226,20 @@
     'Onest Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, monospace;
 
+  /* контейнер и размеры компонентов как утилиты Tailwind: max-w-content, min-h-touch, h-control, size-header… */
+  --container-content: var(--content-max);
+  --spacing-touch: var(--size-touch);
+  --spacing-control-sm: var(--size-control-sm);
+  --spacing-control: var(--size-control);
+  --spacing-control-lg: var(--size-control-lg);
+  --spacing-option: var(--size-option);
+  --spacing-word-block: var(--size-word-block);
+  --spacing-header: var(--size-header);
+  --spacing-bottom-nav: var(--size-bottom-nav);
+  --spacing-row: var(--size-row);
+  --spacing-row-compact: var(--size-row-compact);
+  --spacing-chip: var(--size-chip);
+
   /* радиусы: 8 / 12 / 16 px */
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
@@ -197,6 +258,14 @@
 }
 
 @theme {
+  /* шкала отступов: базовый шаг 4 px (утилиты p-1…p-24, gap-*, m-*) */
+  --spacing: 0.25rem;
+  /* брейкпоинты: значения Tailwind по умолчанию, зафиксированы как токены (sm/md/lg/xl) */
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+
   --text-display: 2.25rem;
   --text-display--line-height: 1.1;
   --text-display--font-weight: 600;
@@ -210,8 +279,13 @@
   --text-heading--font-weight: 600;
   --text-body: 1rem;
   --text-body--line-height: 1.5;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.4;
+  --text-label--font-weight: 500;
   --text-caption: 0.8125rem;
   --text-caption--line-height: 1.4;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.35;
 }
 
 /* =====================================================================
@@ -243,8 +317,8 @@
 
   /* Фокус всегда виден: 2px, с отступом 2px. */
   :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+    outline: var(--focus-width) solid var(--ring);
+    outline-offset: var(--focus-offset);
   }
 
   ::selection {
@@ -320,7 +394,7 @@
   .word-block {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: var(--size-word-block);
     padding: 0.5rem 0.875rem;
     border: 1px solid var(--input);
     border-radius: var(--radius-md);
@@ -448,7 +522,7 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    min-height: 52px;
+    min-height: var(--size-option);
     padding: 0.75rem 1rem;
     border: 1px solid var(--input);
     border-radius: var(--radius-md);
@@ -639,26 +713,28 @@
   }
 }
 
-/* На сенсорных экранах цель нажатия — не меньше 44×44 px. */
+/* На сенсорных экранах цель нажатия — не меньше 44×44 px.
+   Исключение — элемент с data-touch="exempt": автор разметки вывел его из-под
+   правила (например, инлайновая ссылка в тексте или своя зона нажатия ≥ 44 px). */
 @media (pointer: coarse) {
-  button,
-  [role='button'],
-  [role='switch'],
-  [role='tab'],
-  [role='radio'],
-  a,
-  input:not([type='checkbox']):not([type='radio']),
-  select,
-  [data-slot='select-trigger'] {
-    min-height: 44px;
+  button:not([data-touch='exempt']),
+  [role='button']:not([data-touch='exempt']),
+  [role='switch']:not([data-touch='exempt']),
+  [role='tab']:not([data-touch='exempt']),
+  [role='radio']:not([data-touch='exempt']),
+  a:not([data-touch='exempt']),
+  input:not([type='checkbox']):not([type='radio']):not([data-touch='exempt']),
+  select:not([data-touch='exempt']),
+  [data-slot='select-trigger']:not([data-touch='exempt']) {
+    min-height: var(--size-touch);
   }
 
   /* Иконочные кнопки без видимой подписи — ещё и по ширине не меньше 44 px. */
-  button:has(> svg:only-child),
-  a:has(> svg:only-child),
-  [role='button']:has(> svg:only-child),
-  button:has(> svg + .sr-only) {
-    min-width: 44px;
+  button:not([data-touch='exempt']):has(> svg:only-child),
+  a:not([data-touch='exempt']):has(> svg:only-child),
+  [role='button']:not([data-touch='exempt']):has(> svg:only-child),
+  button:not([data-touch='exempt']):has(> svg + .sr-only) {
+    min-width: var(--size-touch);
   }
 }
 

@@ -187,7 +187,7 @@ export function CheatsheetPage({ id }: { id: string }) {
           {t('cheats.selfCheck')}
         </Label>
         {hide ? <span className="text-caption text-muted-foreground">{t('cheats.selfCheckHint')}</span> : null}
-        <Button type="button" variant="outline" className="ml-auto min-h-11" onClick={() => window.print()}>
+        <Button type="button" variant="outline" className="ml-auto" onClick={() => window.print()}>
           <Printer className="size-4" aria-hidden="true" />
           {t('cheats.print')}
         </Button>

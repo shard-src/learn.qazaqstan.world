@@ -103,7 +103,7 @@ export function PracticePage() {
       {mode === 'weak' && noMistakes ? (
         <div className="clay flex flex-wrap items-center gap-3 p-4">
           <p className="max-w-[60ch] text-sm text-muted-foreground">{t('practice.weak.emptyHint', { n: quickMinutes })}</p>
-          <Button variant="outline" className="min-h-11" onClick={() => navigate('/practice/quick/all')}>
+          <Button variant="outline" onClick={() => navigate('/practice/quick/all')}>
             <Zap className="size-4" aria-hidden="true" />
             {t('practice.weak.tryQuick')}
           </Button>

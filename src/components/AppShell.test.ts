@@ -111,3 +111,60 @@ describe('индикатор заморозки в шапке', () => {
     expect(slash?.[1]).toMatch(/\bsm:hidden\b/)
   })
 })
+
+describe('тач-цели: исключение data-touch="exempt"', () => {
+  // Внутренность @media (pointer: coarse): блок заканчивается на '}' в начале строки.
+  const coarse = css.match(/@media \(pointer: coarse\) \{([\s\S]*?)\n\}\n/)?.[1] ?? ''
+  const rules = coarse
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('}')
+    .map((chunk) => chunk.split('{'))
+    .filter((parts) => parts.length === 2)
+    .map(([selectors, body]) => ({
+      selectors: selectors
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      body: body.trim(),
+    }))
+  const heightRule = rules.find((r) => r.body.includes('min-height: var(--size-touch)'))
+  const widthRule = rules.find((r) => r.body.includes('min-width: var(--size-touch)'))
+
+  it('правило 44 px на сенсорных на месте и опирается на --size-touch', () => {
+    expect(coarse.length).toBeGreaterThan(0)
+    expect(heightRule?.body).toBe('min-height: var(--size-touch);')
+    expect(widthRule?.body).toBe('min-width: var(--size-touch);')
+    expect(heightRule?.selectors).toHaveLength(9)
+    expect(widthRule?.selectors.length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('каждый селектор min-height отключается атрибутом data-touch="exempt"', () => {
+    for (const selector of heightRule?.selectors ?? []) {
+      expect(selector, selector).toMatch(/:not\(\[data-touch='exempt'\]\)$/)
+    }
+    const joined = (heightRule?.selectors ?? []).join(' ')
+    expect(joined).toContain("input:not([type='checkbox']):not([type='radio']):not([data-touch='exempt'])")
+    expect(joined).toContain("[data-slot='select-trigger']:not([data-touch='exempt'])")
+  })
+
+  it('иконочные кнопки тоже исключаются атрибутом data-touch="exempt"', () => {
+    for (const selector of widthRule?.selectors ?? []) {
+      expect(selector, selector).toContain(":not([data-touch='exempt'])")
+      expect(selector, selector).toContain(':has(')
+    }
+  })
+
+  it('переключатели языка RU/EN (32×44) помечены data-touch="exempt"', () => {
+    const langSwitch = shellSrc.match(/function LangSwitch\(\)[\s\S]*?\n\}/)?.[0] ?? ''
+    expect(langSwitch.length).toBeGreaterThan(0)
+    expect(langSwitch).toContain('data-touch="exempt"')
+    expect(langSwitch).toMatch(/min-h-11\b/)
+    expect(langSwitch).toMatch(/min-w-8\b/)
+  })
+
+  it('visual-check пропускает элементы с data-touch="exempt"', () => {
+    const script = read('../../scripts/visual-check.mjs')
+    expect(script).toContain('el.closest(\'[data-touch="exempt"]\')')
+    expect(script).toContain('data-touch="exempt"')
+  })
+})

@@ -64,6 +64,9 @@ function LangSwitch() {
         <button
           key={code}
           type="button"
+          // Осознанное исключение из правила 44×44: 32×44 px (WCAG 2.5.8 — не меньше 24×24 выполняется),
+          // иначе правый кластер шапки не помещается на 360 px. visual-check такие элементы пропускает.
+          data-touch="exempt"
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
           className={cn(
@@ -248,7 +251,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.6875rem] leading-tight',
+                    'relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-micro',
                     active ? 'font-semibold text-primary' : 'font-medium text-muted-foreground',
                   )}
                 >
@@ -272,7 +275,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   type="button"
                   aria-current={moreActive ? 'page' : undefined}
                   className={cn(
-                    'relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[0.6875rem] leading-tight',
+                    'relative flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-micro',
                     moreActive || moreOpen ? 'font-semibold text-primary' : 'font-medium text-muted-foreground',
                   )}
                 >

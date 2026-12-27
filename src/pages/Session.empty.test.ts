@@ -80,7 +80,12 @@ describe('занятие: пустое состояние итога', () => {
   it('кнопки пустого состояния — тач-цели не меньше 44 px', () => {
     const tags = tagsOf(branch, 'Button')
     expect(tags.length).toBeGreaterThanOrEqual(3)
-    for (const tag of tags) expect(tag, 'тач-цель: ' + tag.slice(0, 100)).toContain('min-h-11')
+    // 44 px на сенсорных даёт глобальное правило @media (pointer: coarse); кнопки пустого состояния
+    // не должны его отключать (data-touch="exempt") и не должны быть компактного размера.
+    for (const tag of tags) {
+      expect(tag, 'тач-цель: ' + tag.slice(0, 100)).not.toContain('data-touch="exempt"')
+      expect(tag, 'компактный размер: ' + tag.slice(0, 100)).not.toMatch(/size="(xs|sm|icon-xs|icon-sm)"/)
+    }
   })
 })
 
@@ -255,7 +260,12 @@ describe('занятие: подтверждения и поле ввода', ()
     const summary = flatSrc.slice(flatSrc.indexOf('function Summary({'))
     const buttons = tagsOf(summary, 'Button')
     expect(buttons.length).toBeGreaterThanOrEqual(7)
-    for (const tag of buttons) expect(tag, 'тач-цель: ' + tag.slice(0, 120)).toContain('min-h-11')
+    // 44 px на сенсорных даёт глобальное правило @media (pointer: coarse); кнопки итога
+    // не должны его отключать (data-touch="exempt") и не должны быть компактного размера.
+    for (const tag of buttons) {
+      expect(tag, 'тач-цель: ' + tag.slice(0, 120)).not.toContain('data-touch="exempt"')
+      expect(tag, 'компактный размер: ' + tag.slice(0, 120)).not.toMatch(/size="(xs|sm|icon-xs|icon-sm)"/)
+    }
     // Кнопка озвучки в «Словах для повторения»: size-8 из SpeakButton перекрывается min-h/min-w.
     const speaks = tagsOf(summary, 'SpeakButton')
     expect(speaks.length).toBeGreaterThanOrEqual(1)

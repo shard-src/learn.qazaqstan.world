@@ -316,7 +316,7 @@ export function ProgressPage() {
           <h1 className="text-title">{t('nav.progress')}</h1>
           <p className="mt-1 text-muted-foreground">{t('progress.lead')}</p>
         </div>
-        <Button asChild variant="outline" className="min-h-11">
+        <Button asChild variant="outline">
           <Link to="/settings">
             <Settings className="size-4" aria-hidden="true" />
             {t('progress.settings.open')}
@@ -524,7 +524,7 @@ export function ProgressPage() {
                   valueClassName="text-caption font-semibold"
                 />
                 <span className="num text-caption font-medium">{item.level.toUpperCase()}</span>
-                <span className="num whitespace-nowrap text-[0.6875rem] text-muted-foreground">
+                <span className="num whitespace-nowrap text-micro text-muted-foreground">
                   {t('progress.words.levelOf', { total: item.total })}
                 </span>
               </li>
@@ -733,7 +733,7 @@ export function ProgressPage() {
           <p className="min-w-0 flex-1 basis-56 text-caption text-muted-foreground">
             {t('progress.settings.cardLead')}
           </p>
-          <Button asChild className="min-h-11 w-full sm:w-auto">
+          <Button asChild className="w-full sm:w-auto">
             <Link to="/settings">
               <Settings className="size-4" aria-hidden="true" />
               {t('progress.settings.open')}
