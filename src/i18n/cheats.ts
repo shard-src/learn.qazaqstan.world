@@ -11,6 +11,11 @@ export const cheats = {
   'cheats.filter': { ru: 'Уровень', en: 'Level' },
   'cheats.all': { ru: 'Все', en: 'All' },
   'cheats.empty': { ru: 'Для этого уровня шпаргалок пока нет', en: 'No cheat sheets for this level yet' },
+  'cheats.emptyHint': {
+    ru: 'Выберите другой уровень или сбросьте фильтры.',
+    en: 'Pick another level or reset the filters.',
+  },
+  'cheats.resetFilter': { ru: 'Сбросить фильтры', en: 'Reset filters' },
   'cheats.back': { ru: 'К шпаргалкам', en: 'Back to cheat sheets' },
   'cheats.selfCheck': { ru: 'Скрыть переводы', en: 'Hide translations' },
   'cheats.selfCheckHint': {
@@ -18,6 +23,7 @@ export const cheats = {
     en: 'Select a cell to reveal its translation',
   },
   'cheats.reveal': { ru: 'Показать перевод', en: 'Show translation' },
+  'cheats.revealed': { ru: 'Перевод показан', en: 'Translation shown' },
   'cheats.drill': { ru: 'Тренажёр: вставьте пропуск', en: 'Drill: fill in the gap' },
   'cheats.drillHint': {
     ru: 'Введите недостающие буквы и нажмите Enter.',

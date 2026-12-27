@@ -1,53 +1,55 @@
-// Чистая логика порционной выдачи словаря: порция, потолок автоподгрузки и кнопка «Показать ещё».
+// Чистая логика порционной выдачи словаря: порция, страница и кнопка «Показать ещё».
 // Состояние не привязано к DOM и проверяется тестами.
 
-/** Порция слов, которая добавляется за раз. */
-export const PAGE = 60
+/** Порция слов, которая добавляется за раз (первая порция при открытии и шаг кнопки). */
+export const PAGE = 12
 
-/** Потолок автоподгрузки: сколько карточек максимум добавляет один заход без нажатия кнопки. */
-export const AUTO_LIMIT = 300
+/** Потолок карточек в DOM за раз: больше одной страницы слов в разметке не держим. */
+export const PAGE_MAX = 60
 
 export interface PagerState {
   /** Ключ фильтра: при его смене счётчик сбрасывается на первую порцию. */
   key: string
-  /** Сколько карточек показываем сейчас. */
+  /** Начало текущей страницы в выборке (кратно PAGE_MAX). */
+  offset: number
+  /** Сколько карточек показываем на текущей странице. */
   shown: number
-  /** Докуда автоподгрузка может дорасти в текущем заходе. */
-  autoMax: number
 }
 
-/** Начальное состояние для фильтра: первая порция и потолок автоподгрузки. */
+/** Начальное состояние для фильтра: первая страница, первая порция. */
 export function initialPager(key: string): PagerState {
-  return { key, shown: PAGE, autoMax: AUTO_LIMIT }
+  return { key, offset: 0, shown: PAGE }
 }
 
-/** Можно ли автоматически подгрузить следующую порцию, не упёршись в потолок и в конец выборки. */
-export function canAutoLoad(pager: PagerState, total: number): boolean {
-  return pager.shown < Math.min(total, pager.autoMax)
-}
-
-/** Шаг автоподгрузки: одна порция, но не дальше потолка текущего захода и конца выборки. */
-export function autoMore(pager: PagerState, total: number): PagerState {
-  const limit = Math.min(total, pager.autoMax)
-  if (pager.shown >= limit) return pager
-  return { ...pager, shown: Math.min(limit, pager.shown + PAGE) }
-}
-
-/** Нажатие «Показать ещё»: следующая порция и новый запас автоподгрузки в пределах потолка. */
-export function manualMore(pager: PagerState, total: number): PagerState {
-  const shown = Math.min(total, pager.shown + PAGE)
-  return { ...pager, shown, autoMax: Math.min(total, shown + AUTO_LIMIT) }
-}
-
-/** Сколько карточек реально видно с учётом размера выборки. */
+/** Сколько карточек реально видно на текущей странице с учётом размера выборки. */
 export function shownCount(pager: PagerState, total: number): number {
-  return Math.min(total, pager.shown)
+  return Math.min(pager.shown, Math.max(0, total - pager.offset))
+}
+
+/** Есть ли ещё слова после текущей порции. */
+export function hasMore(pager: PagerState, total: number): boolean {
+  return pager.offset + shownCount(pager, total) < total
+}
+
+/**
+ * Нажатие «Показать ещё»: внутри страницы добавляется следующая порция до PAGE_MAX карточек;
+ * когда страница заполнена и слова ещё остались — открывается следующая страница.
+ * В DOM одновременно не больше PAGE_MAX карточек.
+ */
+export function more(pager: PagerState, total: number): PagerState {
+  const shown = shownCount(pager, total)
+  const pageEnd = Math.min(pager.offset + PAGE_MAX, total)
+  if (pager.offset + shown < pageEnd) {
+    return { ...pager, shown: Math.min(pageEnd - pager.offset, shown + PAGE) }
+  }
+  if (pageEnd >= total) return pager
+  return { ...pager, offset: pageEnd, shown: Math.min(PAGE_MAX, total - pageEnd) }
 }
 
 /**
  * Состояние пейджера для текущего фильтра: при смене ключа — начальное, без лишнего кадра.
  * Возвращённое состояние нужно сохранять вместо прежнего: иначе при возврате к старому
- * ключу всплывёт старое состояние с прежними shown и autoMax.
+ * ключу всплывёт старое состояние с прежними offset и shown.
  */
 export function pagerFor(state: PagerState, key: string): PagerState {
   return state.key === key ? state : initialPager(key)

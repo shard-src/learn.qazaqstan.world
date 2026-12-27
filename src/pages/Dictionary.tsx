@@ -6,14 +6,7 @@ import { navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { DictLiveStatus } from '@/components/dict/DictLiveStatus'
 import { WordItem } from '@/components/dict/WordItem'
-import {
-  autoMore,
-  canAutoLoad,
-  initialPager,
-  manualMore,
-  pagerFor,
-  shownCount,
-} from '@/components/dict/paging'
+import { hasMore, initialPager, more, pagerFor, shownCount } from '@/components/dict/paging'
 import {
   buildDictPath,
   filterWords,
@@ -31,9 +24,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { exportFileName, toAnkiTsv, toCsv, type ExportKind } from '@/lib/export'
 import { LEVEL_IDS } from '@/lib/levels'
 import { todayKey, wordStatus } from '@/lib/store'
-
-/** Запас до конца списка, после которого автоподгрузка добавляет следующую порцию. */
-const AUTO_ROOT_MARGIN = '600px 0px'
 
 /** Страница «Словарь»: поиск, фильтры по теме и статусу, порционная выдача и экспорт выборки. */
 export function DictionaryPage() {
@@ -73,35 +63,30 @@ export function DictionaryPage() {
   const [pagerState, setPagerState] = useState(() => initialPager(filterKey))
   // Смена ключа заменяет сохранённое состояние начальным для нового фильтра:
   // возврат к прежнему ключу (сброс, очистка поиска) тоже начинает с первой порции,
-  // иначе старый счётчик и потолок автоподгрузки «всплывают» при возврате.
+  // иначе старые страница и счётчик «всплывают» при возврате.
   if (pagerState.key !== filterKey) {
     setPagerState(initialPager(filterKey))
   }
   const pager = pagerFor(pagerState, filterKey)
   const total = filtered.length
+  // На странице показываем не больше 60 карточек: shown — карточки текущей страницы, reached — счётчик достигнутых слов.
   const shown = shownCount(pager, total)
-  const visible = filtered.slice(0, shown)
-  const canMore = canAutoLoad(pager, total)
+  const reached = pager.offset + shown
+  const visible = filtered.slice(pager.offset, pager.offset + shown)
+  const canMore = hasMore(pager, total)
 
-  // Сторож внизу списка: сам подгружает порцию с запасом 600 px, пока не достигнут потолок.
-  // Кнопка «Показать ещё» остаётся запасным путём и для клавиатуры.
-  const sentinelRef = useRef<HTMLDivElement | null>(null)
-  // Кнопка «Показать ещё»: к ней ведёт ссылка-переход над списком.
+  // Кнопка «Показать ещё»: к ней ведёт ссылка-переход над списком; список — запасная цель фокуса.
   const moreRef = useRef<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    if (!canMore) return
-    const node = sentinelRef.current
-    if (!node || typeof IntersectionObserver === 'undefined') return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        setPagerState((prev) => autoMore(pagerFor(prev, filterKey), total))
-      },
-      { rootMargin: AUTO_ROOT_MARGIN },
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [filterKey, canMore, total, shown])
+  const listRef = useRef<HTMLUListElement | null>(null)
+  const loadMore = () => {
+    const next = more(pager, total)
+    if (next === pager) return
+    setPagerState(next)
+    // На последней порции кнопка исчезает: переводим фокус на список, а не на body.
+    if (!hasMore(next, total)) {
+      requestAnimationFrame(() => listRef.current?.focus())
+    }
+  }
 
   // После смены фильтра прежнее подтверждение экспорта уже не относится к выборке.
   const [exportedCount, setExportedCount] = useState<number | null>(null)
@@ -147,11 +132,11 @@ export function DictionaryPage() {
       </header>
 
       {/* Одно объявление счётчика на серию изменений: видимые счётчики ниже обновляются мгновенно и не объявляются. */}
-      {!loading && !error ? <DictLiveStatus shown={shown} total={total} /> : null}
+      {!loading && !error ? <DictLiveStatus shown={reached} total={total} /> : null}
 
-      <section aria-label={t('dict.filters')} className="clay flex flex-col gap-4 p-4 sm:p-6">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_15rem_13rem]">
-          <div className="flex flex-col gap-2 md:col-span-2 lg:col-span-1">
+      <section aria-label={t('dict.filters')} className="clay flex flex-col gap-3 p-4 sm:p-6">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_15rem_13rem]">
+          <div className="col-span-2 flex min-w-0 flex-col gap-2 md:col-span-2 lg:col-span-1">
             <Label htmlFor="dict-search">{t('dict.searchLabel')}</Label>
             <div className="relative">
               <Search
@@ -229,7 +214,7 @@ export function DictionaryPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="num text-caption text-muted-foreground">
             {!loading && !error ? plural(total, 'dict.found') : null}
           </p>
@@ -238,38 +223,6 @@ export function DictionaryPage() {
             {t('dict.reset')}
           </Button>
         </div>
-      </section>
-
-      <section aria-labelledby="dict-export-title" className="clay flex flex-col gap-3 p-4 sm:p-6">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 id="dict-export-title" className="text-heading">
-            {t('dict.export')}
-          </h2>
-          <p className="text-caption text-muted-foreground">{t('dict.exportHint')}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={exportDisabled}
-            onClick={() => handleExport('csv')}
-          >
-            <FileSpreadsheet className="size-4" aria-hidden="true" />
-            {t('dict.exportCsv')}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={exportDisabled}
-            onClick={() => handleExport('anki')}
-          >
-            <FileDown className="size-4" aria-hidden="true" />
-            {t('dict.exportAnki')}
-          </Button>
-        </div>
-        <p aria-live="polite" aria-atomic="true" className="min-h-4 text-caption text-muted-foreground">
-          {exportedCount !== null ? plural(exportedCount, 'dict.exportDone') : null}
-        </p>
       </section>
 
       {loading ? (
@@ -299,7 +252,7 @@ export function DictionaryPage() {
       ) : (
         <div className="flex flex-col gap-4">
           {/* Переход к «Показать ещё»: виден при фокусе, в обычном потоке не занимает места и не дублирует кнопку. */}
-          {shown < total ? (
+          {canMore ? (
             <button
               type="button"
               className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-input focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium"
@@ -308,7 +261,12 @@ export function DictionaryPage() {
               {t('dict.skipToMore')}
             </button>
           ) : null}
-          <ul aria-label={t('dict.listLabel')} className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <ul
+            ref={listRef}
+            tabIndex={-1}
+            aria-label={t('dict.listLabel')}
+            className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+          >
             {visible.map((word) => (
               <WordItem
                 key={word.id}
@@ -320,24 +278,49 @@ export function DictionaryPage() {
             ))}
           </ul>
 
-          {/* Сторож автоподгрузки: пустой, не мешает вёрстке и не читается скринридером. */}
-          <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-
           <div className="flex flex-wrap items-center gap-4">
             <p className="num text-caption text-muted-foreground">
-              {t('dict.shown', { shown, total })}
+              {t('dict.shown', { shown: reached, total })}
             </p>
-            {shown < total ? (
-              <Button
-                ref={moreRef}
-                variant="outline"
-                onClick={() => setPagerState((prev) => manualMore(pagerFor(prev, filterKey), total))}
-              >
+            {canMore ? (
+              <Button ref={moreRef} variant="outline" aria-label={t('dict.more')} onClick={loadMore}>
                 {t('dict.more')}
                 <ChevronDown className="size-4" aria-hidden="true" />
               </Button>
             ) : null}
           </div>
+
+        <section aria-labelledby="dict-export-title" className="clay flex flex-col gap-3 p-4 sm:p-6">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 id="dict-export-title" className="text-heading">
+              {t('dict.export')}
+            </h2>
+            <p className="text-caption text-muted-foreground">{t('dict.exportHint')}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={exportDisabled}
+              onClick={() => handleExport('csv')}
+            >
+              <FileSpreadsheet className="size-4" aria-hidden="true" />
+              {t('dict.exportCsv')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={exportDisabled}
+              onClick={() => handleExport('anki')}
+            >
+              <FileDown className="size-4" aria-hidden="true" />
+              {t('dict.exportAnki')}
+            </Button>
+          </div>
+          <p aria-live="polite" aria-atomic="true" className="min-h-4 text-caption text-muted-foreground">
+            {exportedCount !== null ? plural(exportedCount, 'dict.exportDone') : null}
+          </p>
+        </section>
         </div>
       )}
     </div>

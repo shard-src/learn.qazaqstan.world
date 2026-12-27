@@ -21,11 +21,15 @@ export const grammar = {
   'grammar.articleLabel': { ru: 'Текст раздела', en: 'Section text' },
   'grammar.filterLabel': { ru: 'Найти раздел', en: 'Find a section' },
   'grammar.filterPlaceholder': { ru: 'Название раздела', en: 'Section title' },
-  'grammar.resetFilter': { ru: 'Сбросить фильтр', en: 'Reset filter' },
+  'grammar.resetFilter': { ru: 'Сбросить фильтры', en: 'Reset filters' },
   'grammar.found.one': { ru: 'Найдено: {n} раздел', en: '{n} section found' },
   'grammar.found.few': { ru: 'Найдено: {n} раздела', en: '{n} sections found' },
   'grammar.found.many': { ru: 'Найдено: {n} разделов', en: '{n} sections found' },
   'grammar.empty': { ru: 'Разделов не найдено', en: 'No sections found' },
+  'grammar.emptyHint': {
+    ru: 'Измените запрос или уровень — или сбросьте фильтры.',
+    en: 'Try a different query or level, or reset the filters.',
+  },
   'grammar.noTopics': {
     ru: 'Отдельный раздел, не привязанный к теме курса',
     en: 'Standalone section, not tied to a course topic',
