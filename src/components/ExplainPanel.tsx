@@ -95,9 +95,15 @@ export function ExplainPanel({
             <p className="mt-2">{issue.reason}</p>
 
             {issue.grammar.length > 0 ? (
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              <div className="mt-2 flex min-w-0 flex-wrap gap-x-4 gap-y-1">
                 {issue.grammar.map((id) => (
-                  <Button key={id} variant="link" size="sm" className="h-auto p-0" onClick={() => onOpenGrammar(id)}>
+                  <Button
+                    key={id}
+                    variant="link"
+                    size="sm"
+                    className="h-auto max-w-full shrink whitespace-normal break-words p-0 text-left"
+                    onClick={() => onOpenGrammar(id)}
+                  >
                     {t('lesson.seeGrammar', { title: titleOf(id) })}
                   </Button>
                 ))}
@@ -197,8 +203,13 @@ export function AnswerHint({
         </p>
       ) : null}
       {grammarId && onOpenGrammar ? (
-        <div>
-          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onOpenGrammar(grammarId)}>
+        <div className="min-w-0">
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto max-w-full shrink whitespace-normal break-words p-0 text-left"
+            onClick={() => onOpenGrammar(grammarId)}
+          >
             {t('lesson.seeGrammar', { title: grammarTitle })}
           </Button>
         </div>

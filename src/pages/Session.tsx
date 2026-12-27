@@ -57,6 +57,7 @@ import {
 import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
+import { freshTasks, orderByStages, taskSignature } from './session/repeat'
 
 type Explainer = ReturnType<typeof createExplainer>
 type EndingsDict = Pick<Endings, 'groups'>
@@ -127,6 +128,10 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const restartOpenerRef = useRef<HTMLElement | null>(null)
   const restartConfirmedRef = useRef(false)
   const mainRef = useRef<HTMLElement>(null)
+  /** В «Пройти ещё раз» новых заданий нет: показываем сообщение вместо повтора тех же. */
+  const [repeatEmpty, setRepeatEmpty] = useState(false)
+  /** Подписи заданий, уже пройденных в этом сеансе страницы: повтор их не берёт. */
+  const seenTasksRef = useRef<Set<string>>(new Set())
 
   const today = todayCount(state)
   const goal = state.goal
@@ -229,10 +234,39 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     [spec, update],
   )
 
+  // Сборка заданий из пула урока или темы: общая для старта и для «Пройти ещё раз».
+  const buildPoolTasks = useCallback(
+    (rng: () => number): Task[] => {
+      if (!data || !spec) return []
+      const { state: now, listen } = latest.current
+      const content = data.content
+      const pool: Pool = Array.isArray(content)
+        ? {
+            words: content.flatMap((c) => c.words),
+            morph: content.flatMap((c) => c.morph),
+            quiz: content.flatMap((c) => c.quiz),
+          }
+        : { words: content.words, morph: content.morph, quiz: content.quiz }
+      // «Тренировка дня» добирает новые слова из ближайшего урока, если он есть среди загруженных тем.
+      let nextLessonWords: readonly Word[] | undefined
+      if (spec.kind === 'practice' && spec.mode === 'quick') {
+        const next = nextLesson(now, course)
+        const categories = Array.isArray(content) ? content : [content]
+        const cat = next ? categories.find((c) => c.id === next.catId) : undefined
+        if (next && cat) {
+          nextLessonWords = cat.words.slice(next.lessonIndex * course.lessonSize, (next.lessonIndex + 1) * course.lessonSize)
+        }
+      }
+      return spec.kind === 'lesson'
+        ? lessonTasks(course, content as CategoryData, spec.lessonIndex, rng, { listen })
+        : practiceTasks(spec.mode as PracticeMode, pool, now, rng, { listen, nextLessonWords })
+    },
+    [data, spec, course],
+  )
+
   const start = useCallback(() => {
     if (!data || !spec) return
-    const { state: now, title: currentTitle, listen } = latest.current
-    const content = data.content
+    const { state: now, title: currentTitle } = latest.current
     const draftSpec = toDraftSpec(spec)
     // Явный ?intro=1 — просьба показать вступление: открываем его даже при незавершённом занятии.
     const intent = spec.kind === 'lesson' ? startIntent() : null
@@ -242,29 +276,11 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       restore(saved, currentTitle, intent === 'intro')
       return
     }
-    const pool: Pool = Array.isArray(content)
-      ? {
-          words: content.flatMap((c) => c.words),
-          morph: content.flatMap((c) => c.morph),
-          quiz: content.flatMap((c) => c.quiz),
-        }
-      : { words: content.words, morph: content.morph, quiz: content.quiz }
-    // «Тренировка дня» добирает новые слова из ближайшего урока, если он есть среди загруженных тем.
-    let nextLessonWords: readonly Word[] | undefined
-    if (spec.kind === 'practice' && spec.mode === 'quick') {
-      const next = nextLesson(now, course)
-      const categories = Array.isArray(content) ? content : [content]
-      const cat = next ? categories.find((c) => c.id === next.catId) : undefined
-      if (next && cat) {
-        nextLessonWords = cat.words.slice(next.lessonIndex * course.lessonSize, (next.lessonIndex + 1) * course.lessonSize)
-      }
-    }
-    const tasks =
-      spec.kind === 'lesson'
-        ? lessonTasks(course, content as CategoryData, spec.lessonIndex, Math.random, { listen })
-        : practiceTasks(spec.mode as PracticeMode, pool, now, Math.random, { listen, nextLessonWords })
+    const tasks = buildPoolTasks(Math.random)
     // Вступление показываем, только когда его просит адрес (?intro=1) или пользователь выбрал его в настройках.
     const intro = spec.kind === 'lesson' && tasks.length > 0 && (intent === 'intro' || (intent !== 'start' && !readSkipIntro()))
+    setRepeatEmpty(false)
+    seenTasksRef.current = new Set()
     setSession({
       title: currentTitle,
       tasks,
@@ -282,7 +298,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       finished: tasks.length === 0,
       pct: 0,
     })
-  }, [data, spec, course, restore])
+  }, [data, spec, buildPoolTasks, restore])
 
   useEffect(() => {
     start()
@@ -458,9 +474,43 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     })
   }
 
+  // «Пройти ещё раз»: новые задания из пула урока или темы. Если новых нет —
+  // не повторяем те же, а показываем понятное сообщение в итоге.
+  const again = useCallback(() => {
+    if (!data || !spec || !session) return
+    const seen = new Set(seenTasksRef.current)
+    for (const task of session.tasks) seen.add(taskSignature(task))
+    const fresh = freshTasks(() => buildPoolTasks(Math.random), seen)
+    if (fresh.length === 0) {
+      setRepeatEmpty(true)
+      return
+    }
+    const tasks = spec.kind === 'lesson' ? orderByStages(fresh) : fresh
+    for (const task of tasks) seen.add(taskSignature(task))
+    seenTasksRef.current = seen
+    setRepeatEmpty(false)
+    setSession({
+      ...session,
+      tasks,
+      index: 0,
+      ok: 0,
+      bad: 0,
+      mistakes: [],
+      results: {},
+      answered: false,
+      startedAt: Date.now(),
+      xp0: latest.current.state.xp,
+      bonus: 0,
+      retry: false,
+      intro: false,
+      finished: false,
+      pct: 0,
+    })
+  }, [data, spec, session, buildPoolTasks])
+
   if (!spec) {
     return (
-      <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
+      <main id="main" className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
         <div className="clay flex flex-col items-start gap-4 p-6">
           <h1 className="text-title">{t('lesson.notFound')}</h1>
           <Button onClick={exit}>{kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}</Button>
@@ -499,7 +549,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         onGrammar={setGrammarId}
       />
 
-      <main ref={mainRef} tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 outline-hidden sm:px-6">
+      <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 outline-hidden sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('lesson.loadError')}</h1>
@@ -516,7 +566,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             course={course}
             spec={spec}
             onRetryMistakes={retryMistakes}
-            onAgain={start}
+            onAgain={again}
+            noNewTasks={repeatEmpty}
             onExit={exit}
           />
         ) : session.intro && category ? (
@@ -672,9 +723,11 @@ function SessionHeader({
   const goalLabel = over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')
   const only = grammar.length === 1 ? grammar[0] : null
 
-  // Меню разделов закрывается кликом мимо и по Escape; фокус возвращается на кнопку.
+  // Меню разделов: фокус на первом пункте при открытии, стрелки — по пунктам,
+  // клик мимо и Escape закрывают меню; после Escape фокус возвращается на кнопку.
   useEffect(() => {
     if (!menu) return
+    menuWrapRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
     const onDown = (e: MouseEvent) => {
       if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) setMenu(false)
     }
@@ -696,18 +749,25 @@ function SessionHeader({
 
   return (
     <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
-      <div className="relative mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
-        <Button variant="ghost" size="sm" onClick={onExit}>
+      {/* Компактная шапка в одну строку: h-14 + полоса хода = 63 px, заголовок обрезается многоточием. */}
+      <div className="relative mx-auto flex h-14 max-w-3xl items-center gap-1.5 px-4 sm:gap-3 sm:px-6">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="shrink-0"
+          onClick={onExit}
+          aria-label={t('lesson.exit')}
+          title={t('lesson.exit')}
+        >
           <ArrowLeft className="size-4" aria-hidden="true" />
-          {t('lesson.exit')}
         </Button>
         {heading ? (
-          <h1 className="min-w-[8rem] flex-1 text-sm font-medium leading-snug">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-label font-medium" title={title}>{title}</h1>
         ) : (
-          <span className="min-w-[8rem] flex-1 text-sm font-medium leading-snug">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-label font-medium" title={title}>{title}</span>
         )}
         <span
-          className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+          className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-1.5 py-1 text-caption"
           title={goalTitle}
         >
           <Ring
@@ -723,7 +783,7 @@ function SessionHeader({
           </span>
         </span>
         <span
-          className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+          className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-1.5 py-1 text-caption"
           title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
           role="img"
           aria-label={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
@@ -732,35 +792,60 @@ function SessionHeader({
           <span className="num font-medium">{streak}</span>
         </span>
         {only ? (
-          <Button variant="ghost" size="sm" onClick={() => onGrammar(only.id)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="min-w-11 shrink-0 sm:w-auto sm:px-3"
+            onClick={() => onGrammar(only.id)}
+            aria-label={t('lesson.grammar')}
+            title={t('lesson.grammar')}
+          >
             <BookOpen className="size-4" aria-hidden="true" />
-            {t('lesson.grammar')}
+            <span className="hidden sm:inline">{t('lesson.grammar')}</span>
           </Button>
         ) : grammar.length > 1 ? (
-          <div ref={menuWrapRef}>
+          <div ref={menuWrapRef} className="shrink-0">
             <Button
               ref={menuButtonRef}
               variant="ghost"
-              size="sm"
+              size="icon"
+              className="min-w-11 shrink-0 sm:w-auto sm:px-3"
+              aria-label={t('lesson.grammar')}
+              title={t('lesson.grammar')}
+              aria-haspopup="menu"
               aria-expanded={menu}
               aria-controls={menuId}
               onClick={() => setMenu((v) => !v)}
             >
               <BookOpen className="size-4" aria-hidden="true" />
-              {t('lesson.grammar')}
-              <ChevronDown className="size-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{t('lesson.grammar')}</span>
+              <ChevronDown className="hidden size-4 sm:block" aria-hidden="true" />
             </Button>
             <ul
               id={menuId}
+              role="menu"
               aria-label={t('grammar.listLabel')}
               hidden={!menu}
+              onKeyDown={(e) => {
+                if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+                const items = Array.from(
+                  menuWrapRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+                )
+                if (items.length === 0) return
+                e.preventDefault()
+                const at = items.indexOf(document.activeElement as HTMLElement)
+                const step = e.key === 'ArrowDown' ? 1 : -1
+                items[(at + step + items.length) % items.length]?.focus()
+              }}
               className="absolute right-4 z-30 mt-1 w-60 rounded-md border bg-card p-1 shadow-md sm:right-6"
             >
               {grammar.map((section) => (
-                <li key={section.id}>
+                <li key={section.id} role="none">
                   <Link
                     to={'/grammar/' + section.id}
-                    className="block rounded-sm px-2 py-1.5 text-sm hover:bg-accent focus-visible:bg-accent"
+                    role="menuitem"
+                    onClick={() => setMenu(false)}
+                    className="flex min-h-11 items-center rounded-sm px-2 py-1.5 text-label hover:bg-accent focus-visible:bg-accent"
                   >
                     {section.title[lang]}
                   </Link>
@@ -886,7 +971,7 @@ function Stage({
         tabIndex={-1}
         role="group"
         aria-label={t('lesson.stage')}
-        className="clay flex flex-col gap-6 p-5 outline-none sm:p-8"
+        className="clay flex flex-1 flex-col gap-6 p-5 outline-none sm:p-8"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -1099,7 +1184,7 @@ function CardView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: {
   const backFit = { '--card-chars': longestPiece(word[lang].w), '--card-max': '1.5rem' } as CSSProperties
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6">
       <div className="flip w-full" data-flipped={flipped ? 'true' : 'false'}>
         <button
           type="button"
@@ -1895,6 +1980,7 @@ function Summary({
   spec,
   onRetryMistakes,
   onAgain,
+  noNewTasks = false,
   onExit,
 }: {
   session: Session
@@ -1902,6 +1988,8 @@ function Summary({
   spec: Spec
   onRetryMistakes: () => void
   onAgain: () => void
+  /** В пуле не осталось новых заданий: вместо повтора тех же показываем сообщение. */
+  noNewTasks?: boolean
   onExit: () => void
 }) {
   const { lang, t, plural } = useI18n()
@@ -2095,9 +2183,15 @@ function Summary({
           </Button>
         ) : null}
         {total > 0 ? (
-          <Button variant="outline" onClick={onAgain}>
-            {t('lesson.summary.again')}
-          </Button>
+          noNewTasks ? (
+            <p role="status" className="max-w-md text-caption text-muted-foreground">
+              {t('lesson.summary.noNewTasks')}
+            </p>
+          ) : (
+            <Button variant="outline" onClick={onAgain}>
+              {t('lesson.summary.again')}
+            </Button>
+          )
         ) : null}
         {share ? <ShareButton share={share} /> : null}
         <Button variant="ghost" onClick={onExit}>

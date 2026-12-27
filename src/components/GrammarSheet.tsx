@@ -31,7 +31,10 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
         </SheetHeader>
         <ScrollArea className="min-h-0 flex-1 px-4 pb-6">
           {loading ? (
-            <Skeleton className="h-40 w-full" />
+            <div role="status">
+              <span className="sr-only">{t('common.loading')}</span>
+              <Skeleton className="h-40 w-full" aria-hidden="true" />
+            </div>
           ) : error ? (
             <div className="flex flex-col items-start gap-3">
               <p className="text-muted-foreground">{t('common.error')}</p>

@@ -86,6 +86,10 @@ export const lesson = {
   'lesson.summary.time': { ru: 'Время', en: 'Time' },
   'lesson.summary.retry': { ru: 'Повторить ошибки', en: 'Retry mistakes' },
   'lesson.summary.again': { ru: 'Пройти ещё раз', en: 'Do it again' },
+  'lesson.summary.noNewTasks': {
+    ru: 'Новых заданий для повтора нет: все задания этого пула уже пройдены.',
+    en: 'No new tasks to repeat: every task in this pool has been done.',
+  },
   'lesson.summary.nextLesson': { ru: 'Следующий урок', en: 'Next lesson' },
   'lesson.summary.toCourse': { ru: 'Вернуться в курс', en: 'Back to course' },
   'lesson.summary.toPractice': { ru: 'Вернуться в тренажёр', en: 'Back to practice' },
@@ -128,6 +132,10 @@ export const lesson = {
   'lesson.intro.theoryError': {
     ru: 'Теория недоступна: откройте раздел в «Грамматике»',
     en: 'The theory is unavailable: open the section in “Grammar”',
+  },
+  'lesson.intro.theoryEmpty': {
+    ru: 'Для этой темы раздела теории пока нет — откройте общую грамматику.',
+    en: 'There is no theory section for this topic yet — open the grammar overview.',
   },
   'lesson.intro.start': { ru: 'Начать урок', en: 'Start the lesson' },
   'lesson.intro.open': { ru: 'Вступление', en: 'Overview' },

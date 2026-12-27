@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { lessonTasks, type Task } from '@/lib/tasks'
+import type { CategoryData, Course, MorphItem, QuizItem, Word } from '@/lib/types'
+import { freshTasks, orderByStages, taskSignature, taskSignatures } from './repeat'
+
+function word(n: number): Word {
+  const kk = 'сөз' + n
+  return {
+    id: 'greetings:' + kk,
+    catId: 'greetings',
+    kk,
+    ex: 'Мен ' + kk + ' айттым.',
+    ru: { w: 'слово-' + n, ex: 'Я сказал слово-' + n + '.' },
+    en: { w: 'word-' + n, ex: 'I said word-' + n + '.' },
+  }
+}
+
+const COURSE = { lessonSize: 25, lessonsPerCategory: 4, categories: [], grammar: [] } as unknown as Course
+
+function data(): CategoryData {
+  const words = Array.from({ length: 25 }, (_, i) => word(i + 1))
+  const morph: MorphItem[] = Array.from({ length: 10 }, (_, i) => ({
+    blocks: ['сөз', '-тар-' + i],
+    wrong: ['-лар-' + i],
+    ru: { prompt: 'слова-' + i, hint: '' },
+    en: { prompt: 'words-' + i, hint: '' },
+  }))
+  const quiz: QuizItem[] = Array.from({ length: 6 }, (_, i) => ({
+    options: { kk: ['әке', 'ана', 'бала', 'үй'] },
+    correct: i % 4,
+    ru: { q: 'Вопрос-' + i, why: 'Потому что-' + i },
+    en: { q: 'Question-' + i, why: 'Because-' + i },
+  }))
+  return { id: 'greetings', words, morph, quiz }
+}
+
+/** Детерминированный генератор: одинаковый seed даёт одну и ту же сборку заданий. */
+function seeded(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 0x100000000
+  }
+}
+
+describe('повтор занятия: новые задания из пула', () => {
+  it('подпись различает вид задания, слово и направление выбора, но не зависит от ключа', () => {
+    const w = word(1)
+    const a: Task = { key: 'card-1', kind: 'card', stage: 'words', word: w }
+    const b: Task = { key: 'card-99', kind: 'card', stage: 'words', word: w }
+    const c: Task = { key: 'type-2', kind: 'type', stage: 'check', word: w }
+    const d: Task = { key: 'choice-3', kind: 'choice', stage: 'check', word: w, dir: 'toKk', options: [w, word(2)], correct: 0 }
+    const e: Task = { key: 'choice-4', kind: 'choice', stage: 'check', word: w, dir: 'fromKk', options: [w, word(2)], correct: 0 }
+    expect(taskSignature(a)).toBe(taskSignature(b))
+    expect(taskSignature(a)).not.toBe(taskSignature(c))
+    expect(taskSignature(d)).not.toBe(taskSignature(e))
+    expect(taskSignature(d)).not.toBe(taskSignature({ ...d, word: word(2) }))
+  })
+
+  it('freshTasks исключает пройденные задания и дубли внутри набора', () => {
+    const w1 = word(1)
+    const w2 = word(2)
+    const seen = taskSignatures([{ key: 'card-1', kind: 'card', stage: 'words', word: w1 }])
+    const fresh = freshTasks(
+      (attempt) =>
+        attempt === 0
+          ? [
+              { key: 'card-2', kind: 'card', stage: 'words', word: w1 },
+              { key: 'type-3', kind: 'type', stage: 'check', word: w2 },
+            ]
+          : [
+              { key: 'type-5', kind: 'type', stage: 'check', word: w2 },
+              { key: 'card-6', kind: 'card', stage: 'words', word: w2 },
+            ],
+      seen,
+    )
+    expect(fresh.map((task) => task.key)).toEqual(['type-3', 'card-6'])
+  })
+
+  it('если новых заданий нет — возвращается пустой список', () => {
+    const first = lessonTasks(COURSE, data(), 0, seeded(7))
+    expect(first.length).toBeGreaterThan(0)
+    const seen = taskSignatures(first)
+    // та же сборка с тем же seed — все подписи уже пройдены
+    const fresh = freshTasks(() => lessonTasks(COURSE, data(), 0, seeded(7)), seen)
+    expect(fresh).toEqual([])
+  })
+
+  it('другая сборка из пула урока даёт только новые задания', () => {
+    const first = lessonTasks(COURSE, data(), 0, seeded(1))
+    const seen = taskSignatures(first)
+    const fresh = freshTasks((attempt) => lessonTasks(COURSE, data(), 0, seeded(attempt + 2)), seen)
+    expect(fresh.length).toBeGreaterThan(0)
+    for (const task of fresh) expect(seen.has(taskSignature(task))).toBe(false)
+    // внутри повтора нет двух одинаковых по смыслу заданий
+    expect(new Set(fresh.map(taskSignature)).size).toBe(fresh.length)
+  })
+
+  it('orderByStages выстраивает задания урока по этапам, сохраняя порядок внутри этапа', () => {
+    const w = word(1)
+    const tasks: Task[] = [
+      { key: 'type-1', kind: 'type', stage: 'check', word: w },
+      { key: 'sentence-2', kind: 'sentence', stage: 'sentences', word: w, parts: [{ text: 'Сәлем', punct: '' }], bank: [{ text: 'Сәлем', punct: '' }] },
+      { key: 'card-3', kind: 'card', stage: 'words', word: w },
+      { key: 'choice-4', kind: 'choice', stage: 'check', word: w, dir: 'toKk', options: [w, word(2)], correct: 0 },
+    ]
+    expect(orderByStages(tasks).map((task) => task.key)).toEqual(['card-3', 'sentence-2', 'type-1', 'choice-4'])
+  })
+})

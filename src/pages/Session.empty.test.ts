@@ -96,7 +96,10 @@ describe('занятие: возврат к черновику сразу с з�
   it('start читает черновик своего занятия до сборки заданий', () => {
     expect(start).toContain('const draftSpec = toDraftSpec(spec)')
     expect(start).toContain('const saved = readDraftFor(draftSpec)')
-    expect(src.indexOf('readDraftFor(')).toBeLessThan(src.indexOf('lessonTasks('))
+    // черновик проверяется раньше, чем пул собирает новые задания
+    expect(start.indexOf('readDraftFor(draftSpec)')).toBeLessThan(start.indexOf('buildPoolTasks(Math.random)'))
+    expect(flatSrc).toContain('? lessonTasks(course, content as CategoryData, spec.lessonIndex, rng, { listen })')
+    expect(flatSrc).toContain('practiceTasks(spec.mode as PracticeMode, pool, now, rng, { listen, nextLessonWords })')
   })
 
   it('незавершённое занятие восстанавливается сразу на задании, а явный ?intro=1 открывает вступление', () => {
@@ -209,14 +212,44 @@ describe('занятие: объявление панели объяснений
   })
 })
 
-describe('занятие: шапка при двузначном счётчике', () => {
-  it('заголовок шапки не сжимается уже 8rem, поэтому плашки переносятся на следующую строку', () => {
+describe('занятие: компактная шапка', () => {
+  it('шапка в одну строку высотой 56 px плюс полоса хода — не выше 64 px', () => {
+    expect(flatSrc).toMatch(/<div className="relative mx-auto flex h-14 max-w-3xl items-center gap-1\.5 px-4 sm:gap-3 sm:px-6">/)
+    const row = flatSrc.match(/<div className="relative mx-auto flex h-14[^"]*">/)?.[0] ?? ''
+    expect(row).not.toContain('flex-wrap')
+    expect(flatSrc).toContain('<SessionBar value={done} max={total} />')
+  })
+
+  it('заголовок в одну строку с обрезкой многоточием', () => {
     for (const name of ['h1', 'span']) {
       const m = flatSrc.match(new RegExp('<' + name + '\\b[^>]*>\\{title\\}</' + name + '>'))
       expect(m, 'заголовок ' + name).not.toBeNull()
       const cls = (((m as RegExpMatchArray)[0].match(/className="([^"]*)"/) ?? ['', ''])[1] || '').split(/\s+/)
-      expect(cls, 'заголовок ' + name).toEqual(expect.arrayContaining(['min-w-[8rem]', 'flex-1']))
+      expect(cls, 'заголовок ' + name).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'truncate']))
     }
+    expect(flatSrc).not.toContain('min-w-[8rem]')
+  })
+
+  it('кнопка выхода и грамматика — иконочные с aria-label, цель и серия на месте', () => {
+    expect(flatSrc).toContain("aria-label={t('lesson.exit')}")
+    expect(flatSrc).toContain("aria-label={t('lesson.grammar')}")
+    expect(flatSrc).toContain('title={goalTitle}')
+    expect(flatSrc).toContain("t('lesson.daily.streak'")
+  })
+
+  it('меню грамматики размечено как menu: aria-haspopup, role=menu и пункты меню', () => {
+    expect(flatSrc).toContain('aria-haspopup="menu"')
+    expect(flatSrc).toContain('role="menu"')
+    expect(flatSrc).toContain('role="menuitem"')
+    expect(flatSrc).toContain('aria-expanded={menu}')
+    expect(flatSrc).toContain('menuButtonRef.current?.focus()')
+  })
+
+  it('«Пройти ещё раз» собирает новые задания и показывает сообщение, если новых нет', () => {
+    expect(flatSrc).toContain("import { freshTasks, orderByStages, taskSignature } from './session/repeat'")
+    expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen)')
+    expect(flatSrc).toContain("t('lesson.summary.noNewTasks')")
+    expect(flatSrc).toContain('noNewTasks={repeatEmpty}')
   })
 })
 

@@ -1,0 +1,67 @@
+// «Пройти ещё раз»: новые задания из пула урока или темы.
+// Каждая сборка выдаёт задания с новыми ключами, поэтому сравниваем их по смыслу —
+// по подписи: вид задания и слово, предложение, морфема или вопрос, с которым оно работает.
+
+import { STAGES, type Task } from '@/lib/tasks'
+
+/** Сколько раз пересобирать пул, чтобы набрать новые задания. */
+export const REPEAT_ATTEMPTS = 6
+
+/** Подпись задания: одинаковые по смыслу задания разных сборок имеют одну подпись. */
+export function taskSignature(task: Task): string {
+  switch (task.kind) {
+    case 'card':
+      return 'card:' + task.word.id
+    case 'type':
+      return 'type:' + task.word.id
+    case 'choice':
+      return 'choice:' + task.word.id + ':' + task.dir
+    case 'cloze':
+      return 'cloze:' + task.word.id
+    case 'translate':
+      return 'translate:' + task.word.id
+    case 'listen':
+      return 'listen:' + task.word.id
+    case 'sentence':
+      return 'sentence:' + task.word.id
+    case 'morph':
+      return 'morph:' + task.item.blocks.join('|') + ':' + task.item.ru.prompt
+    case 'quiz':
+      return 'quiz:' + task.item.ru.q
+    case 'match':
+      return 'match:' + task.words.map((w) => w.id).sort().join('|')
+  }
+}
+
+/** Подписи заданий занятия. */
+export function taskSignatures(tasks: readonly Task[]): Set<string> {
+  return new Set(tasks.map(taskSignature))
+}
+
+/**
+ * Новые задания для повтора: несколько сборок из пула, из которых берутся только задания
+ * без пройденных подписей (seen) и без повторов внутри набора. Пустой массив — новых нет.
+ */
+export function freshTasks(
+  build: (attempt: number) => readonly Task[],
+  seen: ReadonlySet<string>,
+  attempts: number = REPEAT_ATTEMPTS,
+): Task[] {
+  const found = new Map<string, Task>()
+  for (let i = 0; i < attempts; i++) {
+    for (const task of build(i)) {
+      const signature = taskSignature(task)
+      if (seen.has(signature) || found.has(signature)) continue
+      found.set(signature, task)
+    }
+  }
+  return Array.from(found.values())
+}
+
+/** Порядок этапов урока: задания повтора идут по плану, как в обычном уроке. */
+export function orderByStages(tasks: readonly Task[]): Task[] {
+  return tasks
+    .map((task, index) => ({ task, index, stage: STAGES.indexOf(task.stage) }))
+    .sort((a, b) => a.stage - b.stage || a.index - b.index)
+    .map((item) => item.task)
+}
