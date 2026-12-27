@@ -70,7 +70,7 @@
 | Опасность | `--destructive` / `--destructive-foreground` | `oklch(0.5 0.185 25)` / `oklch(0.995 0.002 240)` | `oklch(0.72 0.16 25)` / `oklch(0.17 0.016 245)` | Ошибки, кнопка подтверждения сброса |
 | Подложка ошибки | `--danger-soft` / `bg-danger-soft` | `oklch(0.945 0.025 25)` | `oklch(0.3 0.07 25)` | Неверный ответ `.option[data-state=wrong]` |
 | Успех | `--success` / `--success-soft` | `oklch(0.45 0.11 150)` / `oklch(0.94 0.04 150)` | `oklch(0.8 0.12 150)` / `oklch(0.3 0.06 150)` | Верный ответ, прогресс |
-| Внимание | `--warning` / `--warning-soft` | `oklch(0.56 0.14 55)` / `oklch(0.955 0.035 75)` | `oklch(0.82 0.12 75)` / `oklch(0.32 0.06 60)` | Слова к повторению, низкая точность (см. отклонение в разделе 13) |
+| Внимание | `--warning` / `--warning-soft` | `oklch(0.53 0.14 55)` / `oklch(0.955 0.035 75)` | `oklch(0.82 0.12 75)` / `oklch(0.32 0.06 60)` | Слова к повторению, низкая точность; текст на `warning-soft` — 4.84:1 в светлой теме |
 | Достижения | `--gold` / `--gold-soft` | `oklch(0.5 0.1 72)` / `oklch(0.95 0.05 85)` | `oklch(0.86 0.12 85)` / `oklch(0.32 0.06 80)` | Серия, XP, награды — и только они |
 | Граница | `--border` / `border-border` | `oklch(0.855 0.011 240)` | `oklch(0.345 0.022 245)` | Декоративные разделители и обводки (контраст < 3:1) |
 | Граница полей | `--input` / `border-input` | `oklch(0.58 0.018 240)` | `oklch(0.58 0.018 240)` | Рамки инпутов, `.option`, `.word-block` (≥ 3:1) |
@@ -89,10 +89,10 @@
 | `muted-foreground` → `card` | 7.3 | 6.2 | | `destructive` → `card` / `danger-soft` | 6.5 / 5.6 | 6.4 / 5.3 |
 | `muted-foreground` → `muted`/`secondary` | 6.4 | 4.9 | | `success` → `success-soft` | 6.0 | 7.5 |
 | `muted-foreground` → `accent` | 6.8 | 5.2 | | `gold` → `gold-soft` | 5.3 | 8.3 |
-| `secondary-foreground` → `secondary` | 11.8 | 11.8 | | `warning` → `warning-soft` | **4.27** ⚠ | 7.3 |
+| `secondary-foreground` → `secondary` | 11.8 | 11.8 | | `warning` → `warning-soft` / `card` / `background` | 4.8 / 5.5 / 5.2 | 7.3 / 9.6 / 10.8 |
 | `accent-foreground` → `accent` | 9.8 | 9.6 | | `input` → `card` / `background` (3:1) | 4.2 / 4.0 | 4.0 / 4.5 |
 
-Правило: новые пары «текст на фоне» вводить только из этой таблицы. `warning` на `warning-soft` в светлой теме — 4.27:1: до исправления (раздел 13) не ставить так обычный текст, только иконку/границу или крупный текст. `border` — декоративный (1.5:1), для границ интерактивных элементов только `--input`.
+Правило: новые пары «текст на фоне» вводить только из этой таблицы. `warning` (`--warn-700: oklch(0.53 0.14 55)`) проверен на `warning-soft`, `card` и `background` — все пары ≥ 4.5:1 в обеих темах. `border` — декоративный (1.5:1), для границ интерактивных элементов только `--input`.
 
 ## 6. Отступы
 
@@ -227,7 +227,6 @@
 | Унаследованные кегли `text-sm`/`text-xs`/`text-lg` | `AppShell`, `Course`, `Levels`, `Progress` и др. | `text-label`, `text-caption`, `text-heading`, `text-micro` |
 | `Button`: default 36 px (целевое 40) | `ui/button.tsx` | `h-control` (40) в фазе 2; `sm` 36 и `lg` 44 уже соответствуют системе |
 | `Input`/`SelectTrigger` 36 px; страницы вручную ставят `h-10` | `ui/input.tsx`, `ui/select.tsx`, `Dictionary.tsx` | `h-control` |
-| `warning` на `warning-soft` — 4.27:1 в светлой теме | токены `--warn-700` | затемнить `--warning` или осветлить `--warning-soft` |
 | Сегменты выбора и `Switch` уже 44 px на мобильном | `Settings.tsx` (16×44 и 32×44), найдено `visual-check` | обёртка/зона нажатия ≥ 44×44 |
 | Пункты `SelectItem` (`py-1.5 text-sm`) не покрыты правилом 44 px | `ui/select.tsx` | строка ≥ 44 px на `pointer: coarse` |
 | Анимация шторки 500/300 мс | `ui/sheet.tsx` | 300/200 мс (`--dur-slow`/`--dur-base`) |
