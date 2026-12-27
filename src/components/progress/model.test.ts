@@ -217,7 +217,41 @@ describe('weakWords', () => {
     expect(weakWords(state, COURSE, 2)).toHaveLength(2)
     expect(weakWords(blankState(), COURSE)).toEqual([])
   })
+
+  it('берёт kk из словаря курса с исходным регистром, а слова вне словаря оставляет суффиксом id', () => {
+    const dictCourse = {
+      ...COURSE,
+      categories: [
+        {
+          ...COURSE.categories[0],
+          words: [
+            { id: 'a:сәлем', catId: 'a', kk: 'Сәлем', ex: '', ru: { w: 'привет', ex: '' }, en: { w: 'hello', ex: '' } },
+            { id: 'a:жоқ', catId: 'a', kk: 'Жоқ', ex: '', ru: { w: 'нет', ex: '' }, en: { w: 'no', ex: '' } },
+          ],
+        },
+        COURSE.categories[1],
+      ],
+    }
+    const withDict = blankState({
+      words: {
+        'a:сәлем': word(1, 4, 1, 3, NOW),
+        'a:слово': word(1, 5, 3, 2, NOW),
+        'a:жоқ': word(1, 2, 1, 1, NOW),
+        'b:1': word(1, 2, 1, 1, NOW),
+      },
+    })
+    expect(weakWords(withDict, dictCourse)).toEqual([
+      { id: 'a:сәлем', catId: 'a', kk: 'Сәлем', wrong: 3, answers: 4, pct: 25 },
+      { id: 'a:слово', catId: 'a', kk: 'слово', wrong: 2, answers: 5, pct: 60 },
+      { id: 'a:жоқ', catId: 'a', kk: 'Жоқ', wrong: 1, answers: 2, pct: 50 },
+      { id: 'b:1', catId: 'b', kk: '1', wrong: 1, answers: 2, pct: 50 },
+    ])
+    // Порядок, фильтры и лимит не изменились.
+    expect(weakWords(withDict, dictCourse, 2).map((w) => w.id)).toEqual(['a:сәлем', 'a:слово'])
+    expect(weakWords(withDict, COURSE).map((w) => w.kk)).toEqual(['сәлем', 'слово', 'жоқ', '1'])
+  })
 })
+
 
 describe('summarizeActivity', () => {
   const point = (key: string, value: number): DayPoint => ({ key, label: key, value, title: key })
