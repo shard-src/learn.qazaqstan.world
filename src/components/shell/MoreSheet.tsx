@@ -57,7 +57,10 @@ export function MoreSheet({
           <SheetTitle>{t('nav.moreTitle')}</SheetTitle>
           <SheetDescription className="sr-only">{t('nav.moreLead')}</SheetDescription>
         </SheetHeader>
-        <ul className="grid gap-1 px-4 pb-6">
+        {/* pt-5 (20 px): кнопка закрытия (top-3 + 44 px на сенсорных = 56 px) заканчивается ниже
+            шапки (16 + 23,4 + 8 = 47,4 px), поэтому первая строка начинается на 67,4 px — с зазором
+            11,4 px от кнопки на сенсорных и 15,4 px при мыши. */}
+        <ul className="grid gap-1 px-4 pt-5 pb-6">
           {items.map((item) => {
             const Icon = item.icon
             const active = isActive(route.path, item.to)
