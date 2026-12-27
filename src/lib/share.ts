@@ -1,10 +1,13 @@
 import { plural, translate } from '@/app/i18n'
 import type { Lang } from '@/lib/types'
 
-/** Готовый текст для шаринга: короткий заголовок, строка с результатом и адрес сайта. */
+/** Готовый текст для шаринга: заголовок, текст без адреса и адрес отдельно. */
 export interface ShareText {
   title: string
+  /** Текст без адреса — для системного окна шаринга, где адрес передаётся полем url. */
   text: string
+  /** Полный текст с адресом — для буфера обмена и ручного поля, где поля url нет. */
+  fullText: string
   url: string
 }
 
@@ -19,14 +22,15 @@ export function lessonShare(
   lang: Lang,
   input: { number: number; topic: string; pct: number; url: string },
 ): ShareText {
+  const text = translate(lang, 'lesson.share.lesson', {
+    n: input.number,
+    topic: input.topic,
+    pct: input.pct,
+  })
   return {
     title: translate(lang, 'lesson.intro.title', { n: input.number, topic: input.topic }),
-    text: translate(lang, 'lesson.share.lesson', {
-      n: input.number,
-      topic: input.topic,
-      pct: input.pct,
-      url: input.url,
-    }),
+    text,
+    fullText: `${text} ${translate(lang, 'lesson.share.link', { url: input.url })}`,
     url: input.url,
   }
 }
@@ -36,14 +40,15 @@ export function practiceShare(
   lang: Lang,
   input: { mode: string; topic: string; pct: number; url: string },
 ): ShareText {
+  const text = translate(lang, 'lesson.share.practice', {
+    mode: input.mode,
+    topic: input.topic,
+    pct: input.pct,
+  })
   return {
     title: translate(lang, 'lesson.share.practiceTitle', { mode: input.mode, topic: input.topic }),
-    text: translate(lang, 'lesson.share.practice', {
-      mode: input.mode,
-      topic: input.topic,
-      pct: input.pct,
-      url: input.url,
-    }),
+    text,
+    fullText: `${text} ${translate(lang, 'lesson.share.link', { url: input.url })}`,
     url: input.url,
   }
 }
@@ -53,13 +58,14 @@ export function levelTestShare(
   lang: Lang,
   input: { level: string; pct: number; passed: boolean; url: string },
 ): ShareText {
+  const text = translate(lang, input.passed ? 'levels.share.text' : 'levels.share.failed', {
+    level: input.level,
+    pct: input.pct,
+  })
   return {
     title: translate(lang, 'levels.share.title', { level: input.level }),
-    text: translate(lang, input.passed ? 'levels.share.text' : 'levels.share.failed', {
-      level: input.level,
-      pct: input.pct,
-      url: input.url,
-    }),
+    text,
+    fullText: `${text} ${translate(lang, 'levels.share.link', { url: input.url })}`,
     url: input.url,
   }
 }
@@ -69,15 +75,16 @@ export function gameShare(
   lang: Lang,
   input: { game: string; score: number; best: number; unitKey: string; url: string },
 ): ShareText {
+  const text = translate(lang, 'games.share.text', {
+    game: input.game,
+    score: input.score,
+    unit: plural(lang, input.score, input.unitKey),
+    best: input.best,
+  })
   return {
     title: translate(lang, 'games.share.title', { game: input.game }),
-    text: translate(lang, 'games.share.text', {
-      game: input.game,
-      score: input.score,
-      unit: plural(lang, input.score, input.unitKey),
-      best: input.best,
-      url: input.url,
-    }),
+    text,
+    fullText: `${text} ${input.url}`,
     url: input.url,
   }
 }

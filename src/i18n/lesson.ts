@@ -187,14 +187,19 @@ export const lesson = {
   'lesson.daily.met': { ru: 'Цель дня выполнена', en: 'Daily goal reached' },
   'lesson.daily.cheer': { ru: 'Цель дня выполнена! Так держать.', en: 'Daily goal reached! Keep it up.' },
 
-  // Текст для шаринга итога занятия и тренировки.
+  // Текст для шаринга итога занятия и тренировки: без адреса — для системного окна,
+  // ссылка с подписью — отдельным ключом для буфера обмена и ручного поля.
   'lesson.share.lesson': {
-    ru: 'Казахский язык: урок {n} темы «{topic}» — {pct} % верных ответов. Тренажёр: {url}',
-    en: 'Kazakh language: lesson {n} on “{topic}” — {pct}% correct. Practice: {url}',
+    ru: 'Казахский язык: урок {n} темы «{topic}» — {pct} % верных ответов.',
+    en: 'Kazakh language: lesson {n} on “{topic}” — {pct}% correct.',
   },
   'lesson.share.practice': {
-    ru: 'Казахский язык: тренировка «{mode}» по теме «{topic}» — {pct} % верных ответов. Тренажёр: {url}',
-    en: 'Kazakh language: “{mode}” practice on “{topic}” — {pct}% correct. Practice: {url}',
+    ru: 'Казахский язык: тренировка «{mode}» по теме «{topic}» — {pct} % верных ответов.',
+    en: 'Kazakh language: “{mode}” practice on “{topic}” — {pct}% correct.',
+  },
+  'lesson.share.link': {
+    ru: 'Тренажёр: {url}',
+    en: 'Practice: {url}',
   },
   'lesson.share.practiceTitle': {
     ru: 'Тренажёр: {mode} · {topic}',
