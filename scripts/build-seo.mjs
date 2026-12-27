@@ -14,6 +14,10 @@ export const OG_IMAGE = SITE_ORIGIN + '/og-image.png'
 export const LANGS = ['ru', 'en']
 export const LEVELS = ['a1', 'a2', 'b1', 'b2', 'c1']
 export const CSS_FILE = 'seo.css'
+export const TITLE_MAX = 60
+export const DESCRIPTION_MAX = 160
+/** Страницы слов пока не включаем в sitemap: на них ведут страницы тем. Включить — поставить true. */
+export const WORDS_IN_SITEMAP = false
 
 // --- Экранирование ---
 
@@ -129,6 +133,17 @@ export function firstParagraphText(markdown) {
 }
 
 /** Обрезает текст до max знаков: по концу предложения, если он близко, иначе по границе слова. */
+/** Заголовок страницы слова не длиннее TITLE_MAX символов вместе с брендом; длинный перевод режется по границе слова. */
+export function wordTitleText(kk, translation) {
+  const suffix = ' — ' + SITE_NAME
+  const separator = ' — '
+  const maxCore = TITLE_MAX - suffix.length
+  const full = kk + separator + translation
+  if (full.length <= maxCore) return full + suffix
+  const budget = maxCore - kk.length - separator.length
+  return kk + separator + truncateText(translation, budget) + suffix
+}
+
 export function truncateText(value, max = 160) {
   const text = String(value).replace(/\s+/g, ' ').trim()
   if (text.length <= max) return text
@@ -273,9 +288,9 @@ const TEXT = {
     topics: 'Темы',
     courseH1: 'Курс казахского языка с нуля',
     courseTitle: (s) =>
-      `Курс казахского языка с нуля: ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')}, ${s.words} слов и грамматика | ${SITE_NAME}`,
+      `Курс казахского языка с нуля: ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')} — ${SITE_NAME}`,
     courseDescription: (s) =>
-      `Бесплатный онлайн-курс казахского языка с нуля: ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')} по уровням ${s.levelsText}, ${s.words} слов с примерами, грамматика, шпаргалки и тест уровня. Прогресс хранится в браузере.`,
+      `Бесплатный онлайн-курс казахского языка с нуля: ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')}, ${s.words} слов с примерами, грамматика, шпаргалки и тест уровня. Прогресс хранится в браузере.`,
     courseLead: (s) =>
       `Интерактивный курс-тренажёр казахского языка в браузере: ${s.topics} ${pluralRu(s.topics, 'тема', 'темы', 'тем')} по уровням ${s.levelsText}, ${s.lessons} уроков и ${s.words} слов с примерами и переводом. Без регистрации: прогресс хранится в вашем браузере.`,
     courseBadgeFree: 'Бесплатно',
@@ -372,10 +387,10 @@ const TEXT = {
       },
     ],
     topicsH1: 'Темы курса казахского языка',
-    topicsTitle: (n) =>
-      `Темы курса казахского языка: ${n} ${pluralRu(n, 'тема', 'темы', 'тем')} по уровням A1–C1 | ${SITE_NAME}`,
+    topicsListTitle: (n) =>
+      `Темы курса казахского языка: ${n} ${pluralRu(n, 'тема', 'темы', 'тем')} — ${SITE_NAME}`,
     topicsDescription: (n, words) =>
-      `Все ${n} тем курса казахского языка по уровням A1–C1: ${words} слов с переводом и примерами. Выберите тему, чтобы увидеть слова и перейти к урокам в тренажёре.`,
+      `Темы курса казахского языка по уровням A1–C1: ${n} ${pluralRu(n, 'тема', 'темы', 'тем')}, ${words} слов с переводом и примерами. Выберите тему и переходите к урокам в тренажёре.`,
     topicsLead: (n, words, perTopic, perLesson) =>
       `Курс состоит из ${n} тем на уровнях A1–C1 — ${words} слов с примерами и переводом. В каждой теме ${perTopic} урока по ${perLesson} слов, грамматика и шпаргалки уровня.`,
     topicsOpenApp: 'Открыть словарь в тренажёре',
@@ -384,10 +399,9 @@ const TEXT = {
     topicItemGrammar: (names) => `Грамматика: ${names}`,
     topicBadge: 'Тема курса',
     topicH1: (name) => `Казахские слова по теме „${name}“`,
-    topicTitle: (name, n) =>
-      `Казахские слова по теме „${name}“: ${n} слов с примерами и переводом | ${SITE_NAME}`,
+    topicTitle: (name) => `Казахские слова: ${name} — ${SITE_NAME}`,
     topicDescription: (name, level, n, lessons) =>
-      `Тема „${name}“ (уровень ${level}): ${n} казахских слов с переводом на русский, примерами и переводом примеров. ${lessons} ${pluralRu(lessons, 'урок', 'урока', 'уроков')}, грамматика и шпаргалки уровня.`,
+      `Тема „${name}“ (уровень ${level}): ${n} казахских слов с переводом и примерами. ${lessons} ${pluralRu(lessons, 'урок', 'урока', 'уроков')}, грамматика и шпаргалки уровня.`,
     topicLead: (n, lessons, level) =>
       `${n} слов с переводом и примерами · ${lessons} ${pluralRu(lessons, 'урок', 'урока', 'уроков')} · уровень ${level}`,
     topicListH2: 'Слова темы с переводом и примерами',
@@ -406,7 +420,6 @@ const TEXT = {
     topicNext: 'Следующая тема',
     pagerTopics: 'Соседние темы',
     wordBadge: 'Слово',
-    wordTitle: (kk, tr) => `${kk} — ${tr}: перевод и пример | ${SITE_NAME}`,
     wordDescription: (kk, tr, ex, exTr) => `${kk} — «${tr}». Пример: ${ex} — ${exTr}`,
     wordInTopic: (name) => `Слово из темы „${name}“`,
     wordTranslationsH2: 'Переводы',
@@ -470,10 +483,9 @@ const TEXT = {
     course: 'Course',
     topics: 'Topics',
     courseH1: 'Kazakh course from scratch',
-    courseTitle: (s) =>
-      `Kazakh course from scratch: ${s.topics} topics, ${s.words} words and grammar | ${SITE_NAME}`,
+    courseTitle: (s) => `Kazakh course from scratch: ${s.topics} topics — ${SITE_NAME}`,
     courseDescription: (s) =>
-      `Free online Kazakh course from scratch: ${s.topics} topics, ${s.words} words with examples and translations, grammar, cheat sheets and a level test. Progress stays in your browser.`,
+      `Free online Kazakh course from scratch: ${s.topics} topics, ${s.words} words with examples, grammar, cheat sheets, a level test and games. Progress stays in your browser.`,
     courseLead: (s) =>
       `An interactive Kazakh trainer in your browser: ${s.topics} topics across levels ${s.levelsText}, ${s.lessons} lessons and ${s.words} words with examples and translations. No sign-up: your progress stays in your browser.`,
     courseBadgeFree: 'Free',
@@ -570,9 +582,9 @@ const TEXT = {
       },
     ],
     topicsH1: 'Kazakh course topics',
-    topicsTitle: (n) => `Kazakh course topics: ${n} topics by levels A1–C1 | ${SITE_NAME}`,
+    topicsListTitle: (n) => `Kazakh course topics: ${n} topics — ${SITE_NAME}`,
     topicsDescription: (n, words) =>
-      `All ${n} topics of the Kazakh course by levels A1–C1: ${words} words with translations and examples. Pick a topic to see its words and open the lessons in the trainer.`,
+      `All ${n} topics of the Kazakh course by levels A1–C1: ${words} words with translations and examples. Pick a topic to open its lessons in the trainer.`,
     topicsLead: (n, words, perTopic, perLesson) =>
       `The course has ${n} topics across levels A1–C1 — ${words} words with examples and translations. Each topic has ${perTopic} lessons of ${perLesson} words, plus grammar and cheat sheets for its level.`,
     topicsOpenApp: 'Open the trainer’s dictionary',
@@ -580,10 +592,9 @@ const TEXT = {
     topicItemGrammar: (names) => `Grammar: ${names}`,
     topicBadge: 'Course topic',
     topicH1: (name) => `Kazakh words: ${name}`,
-    topicTitle: (name, n) =>
-      `Kazakh words on the topic “${name}”: ${n} words with examples and translations | ${SITE_NAME}`,
+    topicTitle: (name) => `Kazakh words: ${name} — ${SITE_NAME}`,
     topicDescription: (name, level, n, lessons) =>
-      `Topic “${name}” (level ${level}): ${n} Kazakh words with English translations, examples and example translations. ${lessons} lessons, grammar and cheat sheets of the level.`,
+      `Topic “${name}” (level ${level}): ${n} Kazakh words with English translations and examples. ${lessons} lessons, grammar and cheat sheets.`,
     topicLead: (n, lessons, level) => `${n} words with translations and examples · ${lessons} lessons · level ${level}`,
     topicListH2: 'Words of the topic with translations and examples',
     topicColWord: 'Word',
@@ -601,7 +612,6 @@ const TEXT = {
     topicNext: 'Next topic',
     pagerTopics: 'Neighbouring topics',
     wordBadge: 'Word',
-    wordTitle: (kk, tr) => `${kk} — ${tr}: English translation and example | ${SITE_NAME}`,
     wordDescription: (kk, tr, ex, exTr) => `${kk} — “${tr}”. Example: ${ex} — ${exTr}`,
     wordInTopic: (name) => `A word from the topic “${name}”`,
     wordTranslationsH2: 'Translations',
@@ -1271,15 +1281,20 @@ export function wordSlug(kk) {
 
 /** Слова темы с номером урока и стабильным слагом (повтор внутри темы получает суффикс -2, -3…). */
 export function buildWordEntries(words, lessonSize) {
-  const used = new Map()
+  const used = new Set()
   return words.map((word, index) => {
     const base = wordSlug(word.kk) || 'word-' + (index + 1)
-    const seen = (used.get(base) ?? 0) + 1
-    used.set(base, seen)
+    let slug = base
+    let suffix = 2
+    while (used.has(slug)) {
+      slug = base + '-' + suffix
+      suffix += 1
+    }
+    used.add(slug)
     return {
       word,
       index,
-      slug: seen === 1 ? base : base + '-' + seen,
+      slug,
       lesson: Math.floor(index / lessonSize) + 1,
     }
   })
@@ -1443,7 +1458,7 @@ export function buildTopicsListPage(data, lang) {
   const canonical = absoluteUrl(urlPath)
   const alternates = makeAlternates(topicsListPath('ru'), topicsListPath('en'))
   const count = data.course.categories.length
-  const title = t.topicsTitle(count)
+  const title = t.topicsListTitle(count)
   const description = t.topicsDescription(count, s.words)
   const prefix = rootPrefix(urlPath)
   const firstCategory = data.course.categories[0]
@@ -1555,7 +1570,7 @@ export function buildTopicPage(data, category, lang) {
   const level = category.level.toUpperCase()
   const count = entries.length
   const lessonsPerTopic = s.lessonsPerTopic
-  const title = t.topicTitle(category.name[lang], count)
+  const title = t.topicTitle(category.name[lang])
   const description = t.topicDescription(category.name[lang], level, count, lessonsPerTopic)
   const prefix = rootPrefix(urlPath)
   const grammarSections = grammarSectionsOf(data, category)
@@ -1703,8 +1718,8 @@ export function buildWordPage(data, category, entries, index, lang) {
   const canonical = absoluteUrl(urlPath)
   const alternates = makeAlternates(wordPath('ru', category.id, slug), wordPath('en', category.id, slug))
   const level = category.level.toUpperCase()
-  const title = t.wordTitle(word.kk, tr.w)
-  const description = truncateText(t.wordDescription(word.kk, tr.w, word.ex, tr.ex), 200)
+  const title = wordTitleText(word.kk, tr.w)
+  const description = truncateText(t.wordDescription(word.kk, tr.w, word.ex, tr.ex), DESCRIPTION_MAX)
   const prefix = rootPrefix(urlPath)
   const lessonHref = appHref(urlPath, '/lesson/' + category.id + '/' + lesson)
   const dictHref = appHref(urlPath, '/dict/all/all/' + encodeURIComponent(word.kk))
@@ -1809,7 +1824,7 @@ export function buildWordPage(data, category, entries, index, lang) {
 
 // --- Sitemap и сборка ---
 
-/** Карта сайта: главная, 4 списка и 96 страниц разделов. lastmod не ставим: дата сборки — не дата изменения. */
+/** Карта сайта: главная и индексируемые страницы. lastmod не ставим: дата сборки — не дата изменения. */
 export function renderSitemap(pages) {
   const entries = [
     { loc: absoluteUrl('/'), alternates: null },
@@ -1859,13 +1874,14 @@ export function buildSite({ dataDir }) {
       }
     }
   }
-  const sitemap = renderSitemap(pages)
-  return { pages, sitemap, data }
+  const sitemapPages = WORDS_IN_SITEMAP ? pages : pages.filter((page) => page.kind !== 'word')
+  const sitemap = renderSitemap(sitemapPages)
+  return { pages, sitemap, sitemapCount: sitemapPages.length + 1, data }
 }
 
 /** Записывает страницы, sitemap.xml и общий seo.css в outDir. */
 export function generateSite({ dataDir, outDir }) {
-  const { pages, sitemap } = buildSite({ dataDir })
+  const { pages, sitemap, sitemapCount } = buildSite({ dataDir })
   mkdirSync(outDir, { recursive: true })
   const files = []
   for (const page of pages) {
@@ -1877,7 +1893,7 @@ export function generateSite({ dataDir, outDir }) {
   writeFileSync(path.join(outDir, CSS_FILE), SEO_CSS, 'utf8')
   writeFileSync(path.join(outDir, 'sitemap.xml'), sitemap, 'utf8')
   files.push(CSS_FILE, 'sitemap.xml')
-  return { pages, sitemap, files }
+  return { pages, sitemap, sitemapCount, files }
 }
 
 // --- Стили: один общий файл, без внешних шрифтов и картинок ---
@@ -2022,7 +2038,8 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 }
 @media print {
   body { background: #fff; color: #000; font-size: 11pt; }
-  .site-header, .site-footer, .breadcrumbs, .pager, .cta, .topics, .actions { display: none; }
+  .site-header, .site-footer, .breadcrumbs, .pager, .cta, .topics { display: none; }
+  .actions { display: none; }
   .wrap { max-width: none; padding: 0; }
   .card { border: 0; border-radius: 0; padding: 0; background: #fff; }
   a { color: #000; }
@@ -2039,5 +2056,5 @@ const isMain = Boolean(process.argv[1]) && pathToFileURL(path.resolve(process.ar
 if (isMain) {
   const root = fileURLToPath(new URL('..', import.meta.url))
   const result = generateSite({ dataDir: path.join(root, 'data'), outDir: path.join(root, 'dist') })
-  console.log(`build-seo: страниц ${result.pages.length}, адресов в sitemap ${result.pages.length + 1}`)
+  console.log(`build-seo: страниц ${result.pages.length}, адресов в sitemap ${result.sitemapCount}`)
 }
