@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { checkAnswer, explainAnswer, levenshtein } from './answer-check'
 import type { ClozeTask, ListenTask, TranslateTask, TypeTask } from './tasks'
-import type { Word } from './types'
+import type { Endings, Word, WordEntry } from './types'
 
 function word(kk: string, ru: string = kk, en: string = kk, exRu: string = 'Пример ' + kk + '.', exEn: string = 'Example ' + kk + '.'): Word {
   return { id: 'a:' + kk, catId: 'a', kk, ex: 'Бұл ' + kk + '.', ru: { w: ru, ex: exRu }, en: { w: en, ex: exEn } }
@@ -213,6 +216,45 @@ describe('explainAnswer: задания на ввод (type)', () => {
     expect(res.ending).toBeUndefined()
   })
 
+  it('пары разных слов с озвончением в первом расхождении — «не то слово», а не окончание', () => {
+    const pairs: Array<[string, string]> = [
+      ['қақпа', 'қағу'],
+      ['қақпашы', 'қағу'],
+      ['жаттықтыру', 'жаттығу'],
+      ['тақия', 'тағу'],
+      ['апта', 'абырой'],
+      ['ақын', 'ағаш'],
+      ['ақын', 'аға'],
+      ['екі', 'егер'],
+      ['сапар', 'сабақ'],
+    ]
+    for (const [first, second] of pairs) {
+      for (const [expected, answer] of [
+        [first, second],
+        [second, first],
+      ] as Array<[string, string]>) {
+        const res = explainAnswer(typeTask(expected), answer)
+        expect(res.kind, expected + ' → ' + answer).toBe('word')
+        expect(res.ending, expected + ' → ' + answer).toBeUndefined()
+        expect(res.grammar, expected + ' → ' + answer).toBeUndefined()
+      }
+    }
+  })
+
+  it('двухбуквенная основа «ақ» после озвончения не даёт окончание', () => {
+    // Правило «не меньше двух совпавших букв до озвончённой согласной» отсекает основу из 2 букв.
+    for (const [expected, answer] of [
+      ['ақ', 'ағы'],
+      ['ағы', 'ақ'],
+      ['ақ', 'ағым'],
+      ['ақ', 'ағын'],
+    ] as Array<[string, string]>) {
+      const res = explainAnswer(typeTask(expected), answer)
+      expect(res.kind, expected + ' → ' + answer).toBe('word')
+      expect(res.ending, expected + ' → ' + answer).toBeUndefined()
+    }
+  })
+
   it('неверное окончание с разделом грамматики (дательный падеж)', () => {
     const res = explainAnswer(typeTask('мектепке'), 'мектеп')
     expect(res.ok).toBe(false)
@@ -315,6 +357,46 @@ describe('explainAnswer: задания на ввод (type)', () => {
     expect(res.kind).toBe('ending')
     expect(res.ending).toEqual({ right: 'қа', wrong: 'тен' })
     expect(res.grammar).toBe('style')
+  })
+})
+
+describe('explainAnswer: озвончение на реальном словаре', () => {
+  const dataDir = fileURLToPath(new URL('../../data/', import.meta.url))
+  const endings = JSON.parse(fs.readFileSync(path.join(dataDir, 'endings.json'), 'utf8')) as Endings
+  const wordsDir = path.join(dataDir, 'words')
+  const categories = new Map<string, string[]>()
+  for (const file of fs.readdirSync(wordsDir)) {
+    if (!file.endsWith('.json')) continue
+    const data = JSON.parse(fs.readFileSync(path.join(wordsDir, file), 'utf8')) as { id: string; words: WordEntry[] }
+    const lemmas = new Set<string>()
+    for (const w of data.words) {
+      // Сравнение без учёта регистра: слова в данных могут быть в любом регистре.
+      const kk = w.kk.trim().toLowerCase()
+      if (/^[а-яәғқңөұүһі]+$/.test(kk)) lemmas.add(kk)
+    }
+    categories.set(data.id, [...lemmas])
+  }
+  const VOICING: Record<string, string> = { п: 'б', к: 'г', қ: 'ғ' }
+  const isVoicingPair = (a: string | undefined, b: string | undefined): boolean =>
+    !!a && !!b && (VOICING[a] === b || VOICING[b] === a)
+
+  it('пары разных лемм одной темы с озвончением в первом расхождении — не ending и не form', () => {
+    const bad: string[] = []
+    for (const [cat, lemmas] of categories) {
+      for (const a of lemmas) {
+        for (const b of lemmas) {
+          if (a === b) continue
+          let p = 0
+          while (p < a.length && p < b.length && a[p] === b[p]) p++
+          if (!isVoicingPair(a[p], b[p])) continue
+          const res = explainAnswer(typeTask(a), b, { endings })
+          if (res.kind === 'ending' || res.kind === 'form') {
+            bad.push(cat + ': ' + a + ' → ' + b + ' :: ' + res.kind + ' ' + JSON.stringify(res.ending))
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([])
   })
 })
 

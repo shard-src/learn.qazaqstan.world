@@ -219,8 +219,12 @@ function isVoicingPair(a: string | undefined, b: string | undefined): boolean {
 }
 
 interface EndingSplit {
-  /** Длина основы до окончаний. */
+  /** Длина основы до окончаний (озвончённая согласная входит в основу). */
   start: number
+  /** Сколько букв совпало до первого расхождения. */
+  prefix: number
+  /** Первое расхождение — озвончение конечной согласной основы (п/б, к/г, қ/ғ). */
+  voiced: boolean
   /** Окончание эталона. */
   right: string
   /** Окончание ответа. */
@@ -237,7 +241,18 @@ function endingSplit(expected: string, actual: string): EndingSplit {
   while (p < expected.length && p < actual.length && expected[p] === actual[p]) p++
   const voiced = isVoicingPair(expected[p], actual[p])
   const start = voiced ? p + 1 : p
-  return { start, right: expected.slice(start), wrong: actual.slice(start) }
+  return { start, prefix: p, voiced, right: expected.slice(start), wrong: actual.slice(start) }
+}
+
+// Начальные гласные окончаний — тот же набор, что VOWEL_START в tasks.ts (без «у»).
+const VOWEL_START = /^[аәеёиоөұүыіэюя]/
+
+/**
+ * Хвост после озвончённой согласной основы: пустой или известное окончание, начинающееся
+ * с гласной — озвончение происходит только перед гласным окончанием.
+ */
+function voicedTailOk(tail: string, known: (s: string) => boolean): boolean {
+  return tail.length === 0 || (VOWEL_START.test(tail) && known(tail))
 }
 
 /**
@@ -248,8 +263,10 @@ function endingSplit(expected: string, actual: string): EndingSplit {
  * «қақпа → қақпашы» и «дәрігер → дәріхана» — «не то слово», а не «не то окончание».
  */
 function splitEnding(expected: string, actual: string, known: (s: string) => boolean, distance: number): EndingDiff | null {
-  const { start, right, wrong } = endingSplit(expected, actual)
-  if (start < 2) return null
+  const { prefix, right, wrong, voiced } = endingSplit(expected, actual)
+  // До согласной (в том числе озвончённой) должно совпасть не меньше двух букв: иначе основа
+  // слишком короткая и пары разных слов («апта → абырой», «ақын → ағаш») уходили бы в окончания.
+  if (prefix < 2) return null
   if (!right && !wrong) return null
   if (right.length > 6 || wrong.length > 6) return null
   // Удвоенная последняя буква (сәлем → сәлемм) — опечатка, а не притяжательное -м.
@@ -257,6 +274,12 @@ function splitEnding(expected: string, actual: string, known: (s: string) => boo
   if (!wrong && right.length === 1 && expected[expected.length - 2] === right) return null
   // При расстоянии 1 односимвольный хвост — заменённая буква, а не окончание.
   if (distance <= 1 && (right.length === 1 || wrong.length === 1)) return null
+  if (voiced) {
+    // При озвончении основы в окончания попадают только известные окончания с гласной,
+    // иначе хвостом становится кусок самого слова («қақпа → қағу»: right = «па»). Пустой хвост допустим.
+    if (!voicedTailOk(right, known) || !voicedTailOk(wrong, known)) return null
+    return { right, wrong }
+  }
   if (known(right) || known(wrong)) return { right, wrong }
   return null
 }
@@ -313,10 +336,16 @@ function classify(expectedRaw: string, actualRaw: string, endingsMap: Map<string
   }
   // «Другая форма» — только если расхождение после общей основы является известным окончанием
   // (такие пары уже разобраны выше). Словообразовательные суффиксы и прочие слова — «не то слово».
-  const { start, right, wrong } = endingSplit(chk.expected, chk.actual)
+  const { prefix, right, wrong, voiced } = endingSplit(chk.expected, chk.actual)
   const isEnding = (s: string): boolean => s.length > 0 && s.length <= 6 && endingsMap.has(s)
   const singleChar = chk.distance <= 1 && (right.length === 1 || wrong.length === 1)
-  const form = start >= 2 && !singleChar && (isEnding(right) || isEnding(wrong))
+  // При озвончении — те же ограничения, что и в splitEnding: каждый непустой хвост является
+  // известным окончанием с гласной, иначе это просто другое слово, а не форма.
+  const voicedTails =
+    (right.length === 0 || (right.length <= 6 && VOWEL_START.test(right) && isEnding(right))) &&
+    (wrong.length === 0 || (wrong.length <= 6 && VOWEL_START.test(wrong) && isEnding(wrong))) &&
+    (right.length > 0 || wrong.length > 0)
+  const form = prefix >= 2 && !singleChar && (voiced ? voicedTails : isEnding(right) || isEnding(wrong))
   return { ...base, kind: form ? 'form' : 'word' }
 }
 
