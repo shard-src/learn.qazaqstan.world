@@ -186,10 +186,13 @@ describe('меню «Ещё» в шапке', () => {
     expect(menuContentSrc).toContain('FOCUSABLE')
   })
 
-  it('пункты — ссылки высотой 44 px с подсветкой, фокус на первом пункте после открытия', () => {
+  it('пункты — ссылки высотой 48 px с подсветкой, фокус на первом пункте после открытия', () => {
     expect(menuContentSrc).toContain('<Link')
     expect(menuContentSrc).toContain('to={item.to}')
-    expect(menuContentSrc).toContain('min-h-11')
+    // --size-row (48 px) и локальный подъём --size-touch: глобальное правило 44 px на сенсорных
+    // не должно понижать строку меню.
+    expect(menuContentSrc).toContain('min-h-row')
+    expect(menuContentSrc).toContain('[--size-touch:var(--size-row)]')
     expect(menuContentSrc).toContain('data-[highlighted]:bg-accent')
     // Фокус — только на видимых пунктах (на lg+ «Уровни» скрыты) и после позиционирования меню,
     // иначе контейнер ещё скрыт через visibility: hidden и focus() не срабатывает.
@@ -211,6 +214,15 @@ describe('меню «Ещё» в шапке', () => {
     expect(headerMenuSrc).toContain("setFocusLast(last)")
     expect(headerMenuSrc).toContain("initialFocus={focusLast ? 'last' : 'first'}")
     expect(menuContentSrc).toContain("initialFocus?: 'first' | 'last'")
+  })
+
+  it('typeahead: печатный символ переводит фокус к пункту, название которого начинается с него', () => {
+    expect(menuContentSrc).toContain("from './menu-typeahead'")
+    expect(menuContentSrc).toContain('isTypeaheadChar(event.key)')
+    expect(menuContentSrc).toContain('typeaheadIndex(')
+    // Сочетания с модификаторами не перехватываются; пробел оставлен для активации пункта.
+    expect(menuContentSrc).toContain('event.ctrlKey || event.altKey || event.metaKey')
+    expect(menuContentSrc).toContain('lastCharRef.current === char')
   })
 
   it('Escape закрывает меню и возвращает фокус на кнопку, стрелки двигают фокус', () => {
@@ -247,12 +259,22 @@ describe('шторка «Ещё» в нижней навигации', () => {
     expect(moreSheetSrc).toContain('onShown?: () => void')
   })
 
-  it('шторка сохраняет Radix Sheet, заголовок и строки-ссылки не ниже 48 px', () => {
+  it('шторка сохраняет Radix Sheet, заголовок и строки-ссылки 48 px', () => {
     expect(moreSheetSrc).toContain("from '@/components/ui/sheet'")
     expect(moreSheetSrc).toContain('<Sheet open={open} onOpenChange={onOpenChange}>')
     expect(moreSheetSrc).toContain('<SheetTitle>{t(\'nav.moreTitle\')}</SheetTitle>')
-    expect(moreSheetSrc).toContain('min-h-12')
+    // --size-row (48 px) и локальный подъём --size-touch: глобальное правило 44 px на сенсорных
+    // не должно понижать строку шторки.
+    expect(moreSheetSrc).toContain('min-h-row')
+    expect(moreSheetSrc).toContain('[--size-touch:var(--size-row)]')
     expect(moreSheetSrc).toContain("t('nav.moreLead')")
+  })
+
+  it('шапка шторки не ужимает правый отступ под кнопку закрытия', () => {
+    // pr-10 (40 px) заводил заголовок под кнопку закрытия (12 + 44 = 56 px на сенсорных).
+    expect(moreSheetSrc).not.toContain('pr-10')
+    const sheetSrc = read('./ui/sheet.tsx')
+    expect(sheetSrc).toContain('p-4 pr-16')
   })
 
   it('шторка возвращает фокус на кнопку «Ещё» после закрытия', () => {
