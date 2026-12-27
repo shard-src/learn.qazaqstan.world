@@ -60,6 +60,18 @@ export const course = {
   'onboarding.demo.tap': { ru: 'Нажмите, чтобы увидеть перевод', en: 'Tap to see the translation' },
   'onboarding.demo.meaning': { ru: 'Перевод', en: 'Translation' },
 
+  // Догоняющая карточка на главной: урок уже начат, а онбординг не показывали.
+  'catchup.title': { ru: 'Уровень и цель дня', en: 'Level and daily goal' },
+  'catchup.lead': {
+    ru: 'Вы уже начали урок. Проверьте уровень и цель дня — их можно изменить в любой момент.',
+    en: 'You have already started a lesson. Check your level and daily goal — you can change them anytime.',
+  },
+  'catchup.levelAuto': {
+    ru: 'Уровень поставлен по умолчанию по теме, с которой вы начали. Его можно уточнить тестом уровня.',
+    en: 'The level is set by default from the topic you started. You can refine it with the level test.',
+  },
+  'catchup.ok': { ru: 'Понятно', en: 'Got it' },
+
   // Блок «Сегодня» на главной.
   'course.today.title': { ru: 'Сегодня', en: 'Today' },
   'course.today.goalAria': { ru: 'Цель дня: {today} из {goal}', en: 'Daily goal: {today} of {goal}' },
