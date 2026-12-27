@@ -1,5 +1,6 @@
 import { ArrowLeft, BookOpen, Check, ChevronDown, Flame, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
+import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
@@ -7,7 +8,7 @@ import { useI18n } from '@/app/i18n'
 import { Link, navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Blocks, type BlockItem } from '@/components/Blocks'
-import { AnswerHint, ExplainPanel, FeedbackPanel, answerReason, type Explanation } from '@/components/ExplainPanel'
+import { AnswerHint, ExplainPanel, FeedbackPanel, type Explanation } from '@/components/ExplainPanel'
 import { GrammarSheet } from '@/components/GrammarSheet'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
@@ -574,7 +575,7 @@ function SessionHeader({
 
   return (
     <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
+      <div className="relative mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
         <Button variant="ghost" size="sm" onClick={onExit}>
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('lesson.exit')}
@@ -597,7 +598,7 @@ function SessionHeader({
             showValue={false}
           />
           <span className="num font-medium">
-            {today}/{goal}
+            {over ? today : `${today}/${goal}`}
           </span>
         </span>
         <span
@@ -615,7 +616,7 @@ function SessionHeader({
             {t('lesson.grammar')}
           </Button>
         ) : grammar.length > 1 ? (
-          <div ref={menuWrapRef} className="relative">
+          <div ref={menuWrapRef}>
             <Button
               ref={menuButtonRef}
               variant="ghost"
@@ -632,7 +633,7 @@ function SessionHeader({
               id={menuId}
               aria-label={t('grammar.listLabel')}
               hidden={!menu}
-              className="absolute right-0 z-30 mt-1 w-60 rounded-md border bg-card p-1 shadow-md"
+              className="absolute right-4 z-30 mt-1 w-60 rounded-md border bg-card p-1 shadow-md sm:right-6"
             >
               {grammar.map((section) => (
                 <li key={section.id}>
@@ -800,7 +801,7 @@ function Stage({
 interface ViewProps {
   checked: boolean
   ok: boolean
-  grade: (wordId: string | null, good: boolean) => void
+  grade: (wordId: string | null, good: boolean, message?: string) => void
   onNext: () => void
   nextLabel: string
   primaryRef: RefObject<HTMLButtonElement | null>
@@ -811,8 +812,6 @@ interface AnswerProps {
   endings?: EndingsDict
   grammar: Course['grammar']
   onOpenGrammar: (id: string) => void
-  /** Область объявления для скринридера: причина ошибки проговаривается вместе с вердиктом. */
-  liveRef: RefObject<HTMLDivElement | null>
 }
 
 function TaskView({
@@ -865,7 +864,8 @@ function TaskView({
     if (checked) primaryRef.current?.focus({ preventScroll: true })
   }, [checked, primaryRef])
 
-  const grade = (wordId: string | null, good: boolean) => {
+  // Причина ошибки приходит одним сообщением: live-область обновляется один раз за ответ.
+  const grade = (wordId: string | null, good: boolean, message?: string) => {
     if (checked || answered.current) return
     answered.current = true
     setChecked(true)
@@ -875,13 +875,14 @@ function TaskView({
     if (liveRef.current) {
       // В карточке это самооценка, а не проверка ответа: сообщаем, что выбрал ученик.
       liveRef.current.textContent =
-        task.kind === 'card'
+        message ??
+        (task.kind === 'card'
           ? good
             ? t('lesson.card.knewTitle')
             : `${t('lesson.card.didntKnowTitle')}. ${t('lesson.card.didntKnowHint')}`
           : good
             ? t('lesson.correct')
-            : t('lesson.wrong')
+            : t('lesson.wrong'))
     }
   }
 
@@ -899,7 +900,6 @@ function TaskView({
           endings={endings}
           grammar={course.grammar}
           onOpenGrammar={onOpenGrammar}
-          liveRef={liveRef}
           {...view}
         />
       )
@@ -911,7 +911,6 @@ function TaskView({
           course={course}
           explainer={explainer}
           onOpenGrammar={onOpenGrammar}
-          liveRef={liveRef}
           {...view}
         />
       )
@@ -924,7 +923,6 @@ function TaskView({
           endings={endings}
           grammar={course.grammar}
           onOpenGrammar={onOpenGrammar}
-          liveRef={liveRef}
           {...view}
         />
       )
@@ -935,7 +933,6 @@ function TaskView({
           endings={endings}
           grammar={course.grammar}
           onOpenGrammar={onOpenGrammar}
-          liveRef={liveRef}
           {...view}
         />
       )
@@ -946,7 +943,6 @@ function TaskView({
           endings={endings}
           grammar={course.grammar}
           onOpenGrammar={onOpenGrammar}
-          liveRef={liveRef}
           {...view}
         />
       )
@@ -1201,7 +1197,6 @@ function TypeView({
   endings,
   grammar,
   onOpenGrammar,
-  liveRef,
 }: { task: Extract<Task, { kind: 'type' }> } & ViewProps & AnswerProps) {
   const { lang, t } = useI18n()
   const [value, setValue] = useState('')
@@ -1214,10 +1209,7 @@ function TypeView({
     if (checked || !value.trim()) return
     const res = explainAnswer(task, value, { lang, endings })
     setResult(res)
-    grade(word.id, res.ok)
-    if (!res.ok && liveRef.current) {
-      liveRef.current.textContent = `${t('lesson.wrong')}. ${answerReason(res, t)}`
-    }
+    grade(word.id, res.ok, res.ok ? undefined : `${t('lesson.wrong')}. ${answerHintText(res, t)}`)
   }
 
   return (
@@ -1289,12 +1281,10 @@ function BlocksView({
   onNext,
   nextLabel,
   primaryRef,
-  liveRef,
   onOpenGrammar,
 }: { task: Extract<Task, { kind: 'sentence' | 'morph' }> } & ViewProps & {
   course: Course
   explainer: Explainer
-  liveRef: RefObject<HTMLDivElement | null>
   onOpenGrammar: (id: string) => void
 }) {
   const { lang, t } = useI18n()
@@ -1321,11 +1311,11 @@ function BlocksView({
     const item = task.kind === 'sentence' ? sentenceItem(task) : task.item
     const r = explainer.explain(item, chosen, lang)
     setResult(r)
-    grade(task.kind === 'sentence' ? task.word.id : null, r.ok)
-    if (!r.ok && liveRef.current) {
-      const reason = r.issues[0]?.reason
-      liveRef.current.textContent = reason ? `${t('lesson.wrong')}. ${reason}` : t('lesson.wrong')
-    }
+    grade(
+      task.kind === 'sentence' ? task.word.id : null,
+      r.ok,
+      r.ok ? undefined : `${t('lesson.wrong')}. ${explanationReason(r, t)}`,
+    )
   }
 
   return (
@@ -1386,7 +1376,6 @@ function ClozeView({
   endings,
   grammar,
   onOpenGrammar,
-  liveRef,
 }: { task: Extract<Task, { kind: 'cloze' }> } & ViewProps & AnswerProps) {
   const { lang, t } = useI18n()
   const [picked, setPicked] = useState<number | null>(null)
@@ -1398,10 +1387,7 @@ function ClozeView({
     const res = explainAnswer(task, i, { lang, endings })
     setPicked(i)
     setExplanation(res)
-    grade(word.id, i === task.correct)
-    if (!res.ok && liveRef.current) {
-      liveRef.current.textContent = `${t('lesson.wrong')}. ${answerReason(res, t)}`
-    }
+    grade(word.id, i === task.correct, res.ok ? undefined : `${t('lesson.wrong')}. ${answerHintText(res, t)}`)
   }
 
   return (
@@ -1466,7 +1452,6 @@ function TranslateView({
   endings,
   grammar,
   onOpenGrammar,
-  liveRef,
 }: { task: Extract<Task, { kind: 'translate' }> } & ViewProps & AnswerProps) {
   const { lang, t } = useI18n()
   const [picked, setPicked] = useState<number | null>(null)
@@ -1478,10 +1463,7 @@ function TranslateView({
     const res = explainAnswer(task, i, { lang, endings })
     setPicked(i)
     setExplanation(res)
-    grade(word.id, i === task.correct)
-    if (!res.ok && liveRef.current) {
-      liveRef.current.textContent = `${t('lesson.wrong')}. ${answerReason(res, t)}`
-    }
+    grade(word.id, i === task.correct, res.ok ? undefined : `${t('lesson.wrong')}. ${answerHintText(res, t)}`)
   }
 
   return (
@@ -1530,7 +1512,6 @@ function ListenView({
   endings,
   grammar,
   onOpenGrammar,
-  liveRef,
 }: { task: Extract<Task, { kind: 'listen' }> } & ViewProps & AnswerProps) {
   const { lang, t } = useI18n()
   const voice = useKazakhVoice()
@@ -1548,10 +1529,7 @@ function ListenView({
     const res = explainAnswer(task, i, { lang, endings })
     setPicked(i)
     setExplanation(res)
-    grade(word.id, i === task.correct)
-    if (!res.ok && liveRef.current) {
-      liveRef.current.textContent = `${t('lesson.wrong')}. ${answerReason(res, t)}`
-    }
+    grade(word.id, i === task.correct, res.ok ? undefined : `${t('lesson.wrong')}. ${answerHintText(res, t)}`)
   }
 
   const play = () => {

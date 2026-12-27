@@ -1,4 +1,5 @@
 import { ArrowRight, Check, CircleCheck, CircleX, Lightbulb, RotateCcw, X } from 'lucide-react'
+import { answerReason } from '@/lib/answer-reason'
 import type { AnswerExplanation } from '@/lib/answer-check'
 import type { createExplainer } from '@/lib/explain.js'
 import type { GrammarRef, Lang } from '@/lib/types'
@@ -130,31 +131,7 @@ export function ExplainPanel({
   )
 }
 
-/** Короткая причина ошибки из answer-check: подсказка в панели и озвучка скринридером. */
-export function answerReason(result: AnswerExplanation, t: (key: string) => string): string {
-  switch (result.kind) {
-    case 'layout':
-      return t('lesson.issue.layout')
-    case 'typo':
-      return t('lesson.issue.typo')
-    case 'space':
-      return t('lesson.issue.space.' + (result.space ?? 'missing'))
-    case 'ending':
-      return t('lesson.issue.ending')
-    case 'form':
-      return t('lesson.issue.form')
-    case 'word':
-      return t('lesson.issue.word')
-    case 'translation':
-      return t('lesson.issue.translation')
-    case 'choice':
-      return t('lesson.issue.choice')
-    case 'empty':
-      return t('lesson.issue.empty')
-    default:
-      return t('lesson.why')
-  }
-}
+export { answerReason }
 
 /**
  * Короткое пояснение к неверному ответу из answer-check: раскладка, пробел, опечатка,

@@ -312,7 +312,7 @@ function TestHeader({
             showValue={false}
           />
           <span className="num font-medium">
-            {today}/{goal}
+            {over ? today : `${today}/${goal}`}
           </span>
         </span>
         <span
