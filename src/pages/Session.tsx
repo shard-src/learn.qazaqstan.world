@@ -1181,6 +1181,7 @@ function MatchView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: 
               type="button"
               className="option kk"
               data-state={state('kk', w.id)}
+              data-selected={left === w.id ? 'true' : undefined}
               data-autofocus={i === 0 ? true : undefined}
               disabled={checked || solved.has(w.id)}
               aria-pressed={left === w.id}
@@ -1201,6 +1202,7 @@ function MatchView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: 
                 type="button"
                 className="option"
                 data-state={state('tr', id)}
+                data-selected={right === id ? 'true' : undefined}
                 disabled={checked || solved.has(id)}
                 aria-pressed={right === id}
                 onClick={() => choose('tr', id)}

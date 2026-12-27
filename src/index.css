@@ -467,6 +467,13 @@
     transform: translateY(1px);
   }
 
+  /* Выбранная карточка в задании «Пары»: сразу видно, что она нажата. */
+  .option[data-selected='true'] {
+    border-color: var(--primary);
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--primary), var(--shadow-xs);
+  }
+
   .option[data-state='right'] {
     border-color: var(--success);
     background: var(--success-soft);
