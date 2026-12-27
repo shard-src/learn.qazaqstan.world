@@ -1,6 +1,7 @@
 // Черновик текущего занятия: отдельный ключ хранилища, версия схемы и срок жизни.
 // Чистые функции без DOM: хранилище и текущее время передаются параметрами.
 
+import type { TestQuestion } from './leveltest'
 import { STAGES, type PracticeMode, type Task } from './tasks'
 import type { MorphItem, QuizItem, Word } from './types'
 
@@ -12,6 +13,13 @@ export const DRAFT_VERSION = 1
 export const DRAFT_TTL = 7 * 24 * 60 * 60 * 1000
 /** Разумный предел числа заданий в черновике. */
 const MAX_TASKS = 300
+/**
+ * Отдельный ключ черновика теста уровня: тест не конфликтует с черновиком урока
+ * или тренировки (у них свои DRAFT_KEY и QUICK_DRAFT_KEY).
+ */
+export const TEST_DRAFT_KEY = 'kazakh-trainer-test-draft-v1'
+/** Версия схемы черновика теста. */
+export const TEST_DRAFT_VERSION = 1
 /**
  * Режимы тренировки: те же значения, что PracticeMode в tasks.ts, и режим 'quick'
  * («Тренировка дня» из ветки feat/quick-sessions): его черновик не должен теряться
@@ -365,12 +373,16 @@ function defaultStorage(): FullStorage | null {
   }
 }
 
-function remove(store: Pick<FullStorage, 'removeItem'>): void {
+function removeKey(store: Pick<FullStorage, 'removeItem'>, key: string): void {
   try {
-    store.removeItem(DRAFT_KEY)
+    store.removeItem(key)
   } catch {
     // Хранилище недоступно или запрещено: чистить нечего.
   }
+}
+
+function remove(store: Pick<FullStorage, 'removeItem'>): void {
+  removeKey(store, DRAFT_KEY)
 }
 
 /** Читает черновик; битые, просроченные и чужие данные дают null и удаляются. */
@@ -566,3 +578,175 @@ export function clearDraftForSpec(
     return false
   }
 }
+
+// --- Черновик теста уровня ---------------------------------------------------------------
+// Тест уровня хранит свои вопросы (они собираются случайно), номер текущего вопроса,
+// результаты ответов и выбранный вариант. Ключ отдельный: черновик урока или тренировки
+// не перезаписывается и не читается тестом.
+
+const TEST_QUESTION_KINDS = ['grammar', 'usage', 'reading', 'vocab'] as const
+
+/** Черновик незавершённого теста уровня. */
+export interface TestDraft {
+  v: typeof TEST_DRAFT_VERSION
+  /** Уровень теста, например 'a1'. */
+  level: string
+  savedAt: number
+  /** Начало теста: при продолжении время вне страницы не входит в длительность. */
+  startedAt: number
+  xp0: number
+  /** Вопросы попытки: при продолжении показываются те же, что были до перезагрузки. */
+  questions: TestQuestion[]
+  /** Номер текущего вопроса; завершённый тест в черновике не хранится. */
+  index: number
+  /** Результаты отвеченных вопросов: index или index + 1, если текущий уже отвечен. */
+  answers: boolean[]
+  /** Выбранный вариант текущего вопроса или null, если ответ ещё не дан. */
+  picked: number | null
+}
+
+function isTestQuestion(value: unknown): value is TestQuestion {
+  if (!isDict(value)) return false
+  if (!isStr(value.key) || value.key === '') return false
+  if (!isStr(value.kind) || !(TEST_QUESTION_KINDS as readonly string[]).includes(value.kind)) return false
+  if (!isStr(value.topic)) return false
+  if (!isDict(value.q) || !isStr(value.q.ru) || !isStr(value.q.en)) return false
+  if (!isDict(value.why) || !isStr(value.why.ru) || !isStr(value.why.en)) return false
+  if (value.wordId !== undefined && !(isStr(value.wordId) && value.wordId !== '')) return false
+  if (!isDict(value.options)) return false
+  const options = value.options
+  let count: number
+  if ('kk' in options) {
+    if (!Array.isArray(options.kk) || !isStringList(options.kk, 1)) return false
+    count = options.kk.length
+  } else if (isStringList(options.ru, 1) && isStringList(options.en, 1)) {
+    if (options.ru.length !== options.en.length) return false
+    count = options.ru.length
+  } else {
+    return false
+  }
+  const correct = integer(value.correct, 0)
+  return correct !== null && correct < count
+}
+
+function testOptionCount(q: TestQuestion): number {
+  return 'kk' in q.options ? q.options.kk.length : q.options.ru.length
+}
+
+/**
+ * Проверяет распарсенный черновик теста и приводит его к TestDraft.
+ * Возвращает null для чужой версии, просроченных и повреждённых данных.
+ */
+export function normalizeTestDraft(raw: unknown, now: number = Date.now()): TestDraft | null {
+  if (!isDict(raw) || raw.v !== TEST_DRAFT_VERSION) return null
+  if (!isStr(raw.level) || raw.level === '') return null
+
+  const savedAt = finite(raw.savedAt)
+  const startedAt = finite(raw.startedAt)
+  const xp0 = finite(raw.xp0)
+  if (savedAt === null || startedAt === null || xp0 === null) return null
+  if (savedAt <= 0 || startedAt <= 0 || startedAt > savedAt || xp0 < 0) return null
+  const age = now - savedAt
+  if (age < 0 || age > DRAFT_TTL) return null
+
+  if (!Array.isArray(raw.questions) || raw.questions.length === 0 || raw.questions.length > MAX_TASKS) return null
+  if (!raw.questions.every(isTestQuestion)) return null
+  const questions = raw.questions as TestQuestion[]
+  const keys = new Set<string>()
+  for (const q of questions) {
+    if (keys.has(q.key)) return null
+    keys.add(q.key)
+  }
+
+  const index = integer(raw.index, 0)
+  if (index === null || index >= questions.length) return null
+  if (!Array.isArray(raw.answers) || !raw.answers.every((value) => typeof value === 'boolean')) return null
+  const answers = raw.answers as boolean[]
+
+  let picked: number | null = null
+  if (raw.picked !== null) {
+    const option = integer(raw.picked, 0)
+    if (option === null || option >= testOptionCount(questions[index] as TestQuestion)) return null
+    picked = option
+  }
+  // Ответы идут строго по порядку: у текущего вопроса ответ есть только при выбранном варианте.
+  if (answers.length !== index + (picked !== null ? 1 : 0)) return null
+
+  return { v: TEST_DRAFT_VERSION, level: raw.level, savedAt, startedAt, xp0, questions, index, answers, picked }
+}
+
+/** Читает черновик теста уровня; чужой уровень, битые и просроченные данные дают null. */
+export function readTestDraft(
+  level: string,
+  now: number = Date.now(),
+  storage?: FullStorage,
+): TestDraft | null {
+  const store = storage ?? defaultStorage()
+  if (!store) return null
+  let text: string | null
+  try {
+    text = store.getItem(TEST_DRAFT_KEY)
+  } catch {
+    return null
+  }
+  if (text === null || text === '') return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text) as unknown
+  } catch {
+    removeKey(store, TEST_DRAFT_KEY)
+    return null
+  }
+  const draft = normalizeTestDraft(parsed, now)
+  if (!draft) {
+    removeKey(store, TEST_DRAFT_KEY)
+    return null
+  }
+  return draft.level === level ? draft : null
+}
+
+/** Сохраняет черновик теста в отдельный ключ; false — хранилище недоступно или запись не удалась. */
+export function saveTestDraft(
+  draft: TestDraft,
+  storage?: Pick<FullStorage, 'setItem'>,
+): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  try {
+    store.setItem(TEST_DRAFT_KEY, JSON.stringify(draft))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Удаляет черновик теста: после завершения теста или «начать заново».
+ * Если передан level, черновик другого уровня не трогается.
+ * Возвращает true, если черновика этого уровня больше нет.
+ */
+export function clearTestDraft(
+  level?: string,
+  storage?: Pick<FullStorage, 'removeItem'> & Partial<Pick<FullStorage, 'getItem'>>,
+): boolean {
+  const store = storage ?? defaultStorage()
+  if (!store) return false
+  if (level !== undefined && typeof store.getItem === 'function') {
+    try {
+      const raw = store.getItem(TEST_DRAFT_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown
+        if (isDict(parsed) && isStr(parsed.level) && parsed.level !== level) return false
+      }
+    } catch {
+      // битый черновик можно удалять
+    }
+  }
+  try {
+    store.removeItem(TEST_DRAFT_KEY)
+    return true
+  } catch {
+    return false
+  }
+}
+

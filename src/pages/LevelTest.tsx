@@ -19,6 +19,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  TEST_DRAFT_VERSION,
+  clearTestDraft,
+  readTestDraft,
+  saveTestDraft,
+} from '@/lib/draft'
 import { isLevelId, nextLevel } from '@/lib/levels'
 import { buildLevelTest, questionOptions, scoreByTopic, testPercent, type TestQuestion } from '@/lib/leveltest'
 import { follow, useLoop } from '@/lib/living-ui'
@@ -69,6 +75,7 @@ export function LevelTestPage() {
   const [cheer, setCheer] = useState(false)
   const exitOpenerRef = useRef<HTMLElement | null>(null)
   const started = useRef({ at: 0, xp: 0 })
+  const restored = useRef(false)
 
   const today = todayCount(state)
   const goal = state.goal
@@ -83,6 +90,39 @@ export function LevelTestPage() {
     const timer = window.setTimeout(() => setCheer(false), 4500)
     return () => window.clearTimeout(timer)
   }, [met])
+
+  // Незавершённый тест возвращается на тот же вопрос с сохранёнными ответами:
+  // вопросы хранятся в черновике, потому что при каждой сборке они перемешиваются заново.
+  useEffect(() => {
+    if (restored.current || !level || !data) return
+    restored.current = true
+    const saved = readTestDraft(level)
+    if (!saved) return
+    setQuestions(saved.questions)
+    setIndex(saved.index)
+    setAnswers(saved.answers)
+    setPicked(saved.picked)
+    // Время закрытой вкладки в длительность теста не входит.
+    const elapsed = Math.max(0, saved.savedAt - saved.startedAt)
+    started.current = { at: Date.now() - elapsed, xp: saved.xp0 }
+    setPhase('run')
+  }, [level, data])
+
+  // Черновик пишется при каждом ответе и переходе: перезагрузка не теряет ответы.
+  useEffect(() => {
+    if (phase !== 'run' || !level || questions.length === 0) return
+    saveTestDraft({
+      v: TEST_DRAFT_VERSION,
+      level,
+      savedAt: Date.now(),
+      startedAt: started.current.at,
+      xp0: started.current.xp,
+      questions,
+      index,
+      answers,
+      picked,
+    })
+  }, [phase, level, questions, index, answers, picked])
 
   const start = useCallback(() => {
     if (!data || !level) return
@@ -119,6 +159,8 @@ export function LevelTestPage() {
     const pct = testPercent(ok, questions.length)
     const keys = questions.map((q) => q.key)
     update((s) => completeLevelTest(s, level, pct, keys))
+    // Тест завершён — черновик больше не нужен.
+    clearTestDraft(level)
     setResult({
       ok,
       total: questions.length,
@@ -171,7 +213,7 @@ export function LevelTestPage() {
 
   if (!level) {
     return (
-      <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
+      <main id="main" className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
         <div className="clay flex flex-col items-start gap-4 p-6">
           <h1 className="text-title">{t('test.notFound')}</h1>
           <Button onClick={exit}>{t('test.result.levels')}</Button>
@@ -195,14 +237,17 @@ export function LevelTestPage() {
         heading={!error && phase !== 'intro' && !(phase === 'done' && result)}
       />
 
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
+      <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('test.loadError')}</h1>
             <Button onClick={retry}>{t('common.retry')}</Button>
           </div>
         ) : loading || !data ? (
-          <Skeleton className="h-72 w-full rounded-xl" />
+          <div role="status">
+            <span className="sr-only">{t('common.loading')}</span>
+            <Skeleton className="h-72 w-full rounded-xl" aria-hidden="true" />
+          </div>
         ) : phase === 'intro' ? (
           <Intro level={level} size={data.bank.size} pass={data.bank.pass} onStart={start} onExit={exit} />
         ) : phase === 'done' && result ? (
@@ -309,18 +354,25 @@ function TestHeader({
 
   return (
     <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
-        <Button variant="ghost" size="sm" onClick={onExit}>
+      {/* Компактная шапка одной строкой: высота h-14 + полоса хода = 63 px на любом экране. */}
+      <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="shrink-0"
+          onClick={onExit}
+          aria-label={t('test.exit')}
+          title={t('test.exit')}
+        >
           <ArrowLeft className="size-4" aria-hidden="true" />
-          {t('test.exit')}
         </Button>
         {heading ? (
-          <h1 className="min-w-[8rem] flex-1 text-sm font-medium leading-snug">{title}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-label font-medium" title={title}>{title}</h1>
         ) : (
-          <span className="min-w-[8rem] flex-1 text-sm font-medium leading-snug">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-label font-medium" title={title}>{title}</span>
         )}
         <span
-          className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+          className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-1.5 py-1 text-caption"
           title={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })}
         >
           <Ring
@@ -336,7 +388,7 @@ function TestHeader({
           </span>
         </span>
         <span
-          className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
+          className="flex shrink-0 items-center gap-1 rounded-full border bg-card px-1.5 py-1 text-caption"
           title={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}
           role="img"
           aria-label={t('lesson.daily.streak', { value: plural(streak, 'stats.days') })}

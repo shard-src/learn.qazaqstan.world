@@ -3,19 +3,27 @@ import {
   DRAFT_KEY,
   DRAFT_TTL,
   DRAFT_VERSION,
+  TEST_DRAFT_KEY,
+  TEST_DRAFT_VERSION,
   clearDraft,
   clearDraftForSpec,
+  clearTestDraft,
   draftAfterAnswer,
   draftPosition,
   mayReplaceDraft,
   mergeDrafts,
   normalizeDraft,
+  normalizeTestDraft,
   readDraft,
+  readTestDraft,
   sameSpec,
   saveDraft,
+  saveTestDraft,
   type DraftSpec,
   type SessionDraft,
+  type TestDraft,
 } from './draft'
+import type { TestQuestion } from './leveltest'
 import { STORE_KEY } from './store'
 import type { Task } from './tasks'
 import type { Word } from './types'
@@ -618,6 +626,138 @@ describe('слияние черновика и владение вкладкой
     expect(clearDraft(storage)).toBe(true)
     expect(storage.data.has(DRAFT_KEY)).toBe(false)
   })
+
+describe('черновик теста уровня', () => {
+  function question(n: number): TestQuestion {
+    return {
+      key: 'q-' + n,
+      kind: 'vocab',
+      topic: 'greetings',
+      q: { ru: 'Вопрос ' + n, en: 'Question ' + n },
+      options: { kk: ['әке', 'ана', 'бала', 'үй'] },
+      correct: n % 4,
+      why: { ru: 'Почему ' + n, en: 'Why ' + n },
+      wordId: 'greetings:сәлем-' + n,
+    }
+  }
+
+  function makeTestDraft(patch: Partial<TestDraft> = {}): TestDraft {
+    return {
+      v: TEST_DRAFT_VERSION,
+      level: 'a1',
+      savedAt: T0,
+      startedAt: T0 - 120_000,
+      xp0: 40,
+      questions: Array.from({ length: 10 }, (_, i) => question(i + 1)),
+      index: 4,
+      answers: [true, false, true, true],
+      picked: null,
+      ...patch,
+    }
+  }
+
+  it('перезагрузка на 5-м вопросе из 10 возвращает те же вопросы и ответы', () => {
+    const storage = memoryStorage()
+    const draft = makeTestDraft()
+    expect(saveTestDraft(draft, storage)).toBe(true)
+    const loaded = readTestDraft('a1', T0 + 2000, storage)
+    expect(loaded).toEqual(draft)
+    // номер текущего вопроса и ответы 1–4 сохранены
+    expect(loaded?.index).toBe(4)
+    expect(loaded?.answers).toEqual([true, false, true, true])
+    expect(loaded?.questions).toHaveLength(10)
+    expect(loaded?.questions[0]?.key).toBe('q-1')
+    expect(loaded?.questions[9]?.key).toBe('q-10')
+  })
+
+  it('отвеченный, но не подтверждённый вопрос сохраняет выбранный вариант', () => {
+    const storage = memoryStorage()
+    const draft = makeTestDraft({ answers: [true, false, true, true, false], picked: 2 })
+    saveTestDraft(draft, storage)
+    const loaded = readTestDraft('a1', T0 + 1000, storage)
+    expect(loaded).toEqual(draft)
+    expect(loaded?.picked).toBe(2)
+    expect(loaded?.answers).toHaveLength(5)
+  })
+
+  it('после завершения теста черновик удаляется', () => {
+    const storage = memoryStorage()
+    saveTestDraft(makeTestDraft(), storage)
+    expect(clearTestDraft('a1', storage)).toBe(true)
+    expect(storage.data.has(TEST_DRAFT_KEY)).toBe(false)
+    expect(readTestDraft('a1', T0 + 1000, storage)).toBeNull()
+  })
+
+  it('черновик теста не конфликтует с черновиком урока', () => {
+    const storage = memoryStorage()
+    const lesson = makeDraft()
+    saveDraft(lesson, storage)
+    const test = makeTestDraft()
+    saveTestDraft(test, storage)
+    // оба черновика лежат в своих ключах и читаются независимо
+    expect(TEST_DRAFT_KEY).not.toBe(DRAFT_KEY)
+    expect(storage.data.has(DRAFT_KEY)).toBe(true)
+    expect(storage.data.has(TEST_DRAFT_KEY)).toBe(true)
+    expect(readDraft(T0 + 1000, storage)).toEqual(lesson)
+    expect(readTestDraft('a1', T0 + 1000, storage)).toEqual(test)
+    // завершение теста не трогает черновик урока, а завершение урока — черновик теста
+    clearTestDraft('a1', storage)
+    expect(storage.data.has(DRAFT_KEY)).toBe(true)
+    expect(readDraft(T0 + 1000, storage)).toEqual(lesson)
+    saveTestDraft(test, storage)
+    clearDraftForSpec(SPEC, storage)
+    expect(storage.data.has(TEST_DRAFT_KEY)).toBe(true)
+    expect(readTestDraft('a1', T0 + 1000, storage)).toEqual(test)
+  })
+
+  it('удаление черновика другого уровня не задевает текущий', () => {
+    const storage = memoryStorage()
+    saveTestDraft(makeTestDraft({ level: 'a2' }), storage)
+    expect(clearTestDraft('a1', storage)).toBe(false)
+    expect(readTestDraft('a2', T0 + 1000, storage)?.level).toBe('a2')
+  })
+
+  it('чужой уровень, просроченный и битый черновик дают null', () => {
+    const storage = memoryStorage()
+    saveTestDraft(makeTestDraft(), storage)
+    // другой уровень — null, но черновик сохраняется для своего уровня
+    expect(readTestDraft('b1', T0 + 1000, storage)).toBeNull()
+    expect(storage.data.has(TEST_DRAFT_KEY)).toBe(true)
+    expect(readTestDraft('a1', T0 + 1000, storage)).not.toBeNull()
+    // просроченный черновик удаляется
+    expect(readTestDraft('a1', T0 + DRAFT_TTL + 1, storage)).toBeNull()
+    expect(storage.data.has(TEST_DRAFT_KEY)).toBe(false)
+    // битый JSON удаляется
+    storage.data.set(TEST_DRAFT_KEY, 'не json')
+    expect(readTestDraft('a1', T0, storage)).toBeNull()
+    expect(storage.data.has(TEST_DRAFT_KEY)).toBe(false)
+    // пустой ключ — null без ошибки
+    expect(readTestDraft('a1', T0, memoryStorage())).toBeNull()
+  })
+
+  it('нормализация отбрасывает неполный или противоречивый черновик', () => {
+    const draft = makeTestDraft()
+    expect(normalizeTestDraft(draft, T0 + 1000)).toEqual(draft)
+    expect(normalizeTestDraft({ ...draft, v: 2 }, T0)).toBeNull()
+    expect(normalizeTestDraft({ ...draft, level: '' }, T0)).toBeNull()
+    expect(normalizeTestDraft({ ...draft, questions: [] }, T0)).toBeNull()
+    // номер вопроса за пределами списка
+    expect(normalizeTestDraft({ ...draft, index: 10 }, T0)).toBeNull()
+    // число ответов не совпадает с позицией и выбранным вариантом
+    expect(normalizeTestDraft({ ...draft, answers: [true, false] }, T0)).toBeNull()
+    expect(normalizeTestDraft({ ...draft, picked: 1 }, T0)).toBeNull()
+    // выбранный вариант за пределами вариантов вопроса
+    expect(normalizeTestDraft({ ...draft, answers: [true, false, true, true, false], picked: 9 }, T0)).toBeNull()
+    // повтор ключей вопросов и битый вопрос
+    expect(normalizeTestDraft({ ...draft, questions: [question(1), question(1)] }, T0)).toBeNull()
+    expect(normalizeTestDraft({ ...draft, questions: [{ ...question(1), correct: 9 }] }, T0)).toBeNull()
+    expect(normalizeTestDraft({ ...draft, questions: [{ ...question(1), options: { kk: [] } }] }, T0)).toBeNull()
+    // просроченный и с временем из будущего
+    expect(normalizeTestDraft(draft, T0 + DRAFT_TTL + 1)).toBeNull()
+    expect(normalizeTestDraft(draft, T0 - 1)).toBeNull()
+    expect(normalizeTestDraft({ ...draft, startedAt: T0 + 10 }, T0)).toBeNull()
+  })
+})
 
   it('clearDraftForSpec удаляет черновик того же занятия из другой вкладки и не трогает чужое занятие', () => {
     const storage = memoryStorage()
