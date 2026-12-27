@@ -47,4 +47,6 @@ export const cheats = {
   'cheats.count.one': { ru: '{n} шпаргалка', en: '{n} cheat sheet' },
   'cheats.count.few': { ru: '{n} шпаргалки', en: '{n} cheat sheets' },
   'cheats.count.many': { ru: '{n} шпаргалок', en: '{n} cheat sheets' },
+  'cheats.print': { ru: 'Печать', en: 'Print' },
+  'cheats.drillPrint': { ru: 'Тренажёр: ответы', en: 'Drill: answers' },
 } satisfies Record<string, Record<Lang, string>>

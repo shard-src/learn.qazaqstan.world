@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Printer } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { dataClient, useAsync } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -20,6 +20,9 @@ import type { CheatBlock, CheatDrill, CheatTableCell, Lang, LevelId } from '@/li
 import { cn } from '@/lib/utils'
 
 const FILTERS: readonly ('all' | LevelId)[] = ['all', ...LEVEL_IDS]
+
+/** Адрес сайта в шапке печатной шпаргалки: печатается один раз в начале. */
+const SITE_HOST = 'learn.qazaqstan.world'
 
 /** Раздел «Шпаргалки»: список памяток с фильтром по уровню. */
 export function CheatsheetsPage() {
@@ -152,7 +155,7 @@ export function CheatsheetPage({ id }: { id: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
+      <div className="print-hide">
         <Button variant="ghost" size="sm" asChild>
           <Link to="/cheats">
             <ArrowLeft className="size-4" aria-hidden="true" />
@@ -162,6 +165,7 @@ export function CheatsheetPage({ id }: { id: string }) {
       </div>
 
       <header className="flex flex-col gap-3">
+        <p className="print-only text-caption">{SITE_HOST}</p>
         <div className="flex items-start gap-3">
           <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-accent text-accent-foreground" aria-hidden="true">
             <NamedIcon name={sheet.icon ?? 'file-text'} className="size-6" />
@@ -177,12 +181,16 @@ export function CheatsheetPage({ id }: { id: string }) {
         <p className="max-w-[70ch] text-muted-foreground">{sheet.summary[lang]}</p>
       </header>
 
-      <div className="clay flex flex-wrap items-center gap-3 p-4">
+      <div className="clay flex flex-wrap items-center gap-3 p-4 print-hide">
         <Switch id="cheat-self" checked={hide} onCheckedChange={setHide} />
         <Label htmlFor="cheat-self" className="text-sm font-medium">
           {t('cheats.selfCheck')}
         </Label>
         {hide ? <span className="text-caption text-muted-foreground">{t('cheats.selfCheckHint')}</span> : null}
+        <Button type="button" variant="outline" className="ml-auto min-h-11" onClick={() => window.print()}>
+          <Printer className="size-4" aria-hidden="true" />
+          {t('cheats.print')}
+        </Button>
       </div>
 
       {sheet.blocks.map((block, i) => (
@@ -199,7 +207,7 @@ export function CheatsheetPage({ id }: { id: string }) {
 
       {sheet.drill.length > 0 ? <Drill key={id} items={sheet.drill} /> : null}
 
-      <nav className="flex flex-wrap items-center justify-between gap-3">
+      <nav className="flex flex-wrap items-center justify-between gap-3 print-hide">
         {prev ? (
           <Button variant="outline" asChild>
             <Link to={'/cheats/' + prev.id}>
@@ -252,9 +260,11 @@ function Cell({ cell, id, lang, hide, shown, onReveal }: CellProps) {
       className="flex w-full flex-col items-start gap-0.5 rounded-sm text-left"
     >
       <span className="kk">{cell.kk}</span>
-      <span className="text-caption text-muted-foreground" aria-hidden="true">
+      <span className="text-caption text-muted-foreground print-hide" aria-hidden="true">
         •••
       </span>
+      {/* Перевод всегда в разметке: на экране его заменяет многоточие, при печати он виден. */}
+      <span className="print-reveal text-caption text-muted-foreground">{cell[lang]}</span>
     </button>
   )
 }
@@ -388,13 +398,13 @@ function Drill({ items }: { items: CheatDrill[] }) {
     <section className="clay flex flex-col gap-4 p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-heading">{t('cheats.drill')}</h2>
-        <span className="num text-caption text-muted-foreground">
+        <span className="num text-caption text-muted-foreground print-hide">
           {done ? ok + ' / ' + items.length : t('cheats.drillCount', { i: index + 1, n: items.length })}
         </span>
       </div>
 
       {done ? (
-        <div className="flex flex-col items-start gap-3">
+        <div className="flex flex-col items-start gap-3 print-hide">
           <p className="text-title">
             {t('cheats.drillDone')}: {ok} / {items.length}
           </p>
@@ -409,7 +419,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
             if (checked === null) check()
             else next()
           }}
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-4 print-hide"
         >
           <div>
             <p className="kk text-display">
@@ -467,6 +477,18 @@ function Drill({ items }: { items: CheatDrill[] }) {
           ) : null}
         </form>
       )}
+
+      {/* На печати вместо интерактивного тренажёра — готовые ответы без пустых мест. */}
+      <div className="print-only">
+        <h3 className="text-heading">{t('cheats.drillPrint')}</h3>
+        <ol className="mt-2 list-decimal space-y-1 pl-5">
+          {items.map((it, i) => (
+            <li key={i}>
+              <span className="kk">{it.q.replace('___', it.a)}</span> — {it[lang]}
+            </li>
+          ))}
+        </ol>
+      </div>
     </section>
   )
 }

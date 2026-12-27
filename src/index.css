@@ -662,3 +662,109 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* =====================================================================
+   7. Печать: шпаргалки. Служебные классы и стили @media print.
+   ===================================================================== */
+
+/* На экране скрыто, при печати показывается: адрес сайта и ответы тренажёра. */
+.print-only,
+.print-reveal {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 14mm 12mm;
+  }
+
+  html {
+    font-size: 12pt;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  /* Чёрный текст на белом фоне: без заливок, теней и цветных акцентов. */
+  body * {
+    color: #000 !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    border-color: #8a8a8a !important;
+  }
+
+  /* Оболочка приложения, нижняя навигация, баннеры и тосты в печать не идут. */
+  #root > div.min-h-dvh > header,
+  #root > div.min-h-dvh > nav,
+  #root > div.min-h-dvh > a,
+  #root > div[role='status'],
+  #root > div[role='alert'],
+  .print-hide {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  /* Перевод в режиме самопроверки на печати виден. */
+  .print-reveal {
+    display: block !important;
+  }
+
+  main {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* Блоки, карточки и строки таблиц не разрываются между страницами. */
+  section,
+  table,
+  tr,
+  li,
+  .clay,
+  .clay-raised {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Заголовок не остаётся один внизу страницы. */
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  /* Ячейка-кнопка самопроверки на печати выглядит обычным текстом. */
+  button {
+    padding: 0 !important;
+    border: 0 !important;
+    font: inherit !important;
+    text-align: left !important;
+  }
+
+  a {
+    text-decoration: none !important;
+  }
+}
