@@ -559,8 +559,20 @@
         "en": "The CEFR has a sixth level, C2 (Mastery): near-native command. KAZTEST does not assess it: officially Kazakhstan has five levels, A1 to C1. The benchmark is to understand any speech, read any text, and speak and write freely, conveying finer shades of meaning."
       },
       "can": {
-        "ru": [],
-        "en": []
+        "ru": [
+          "Понимает любую устную и письменную речь, включая быстрый темп и сложные по структуре тексты.",
+          "Свободно участвует в любом разговоре, понимает идиомы и разговорные выражения.",
+          "Точно передаёт оттенки смысла и свободно перефразирует сказанное.",
+          "Строит ясное, связное высказывание или рассуждение в подходящем стиле.",
+          "Пишет сложные письма, отчёты и статьи с убедительной логической структурой, резюме и рецензии."
+        ],
+        "en": [
+          "Understands any spoken or written language, including fast speech and structurally complex texts.",
+          "Takes part effortlessly in any conversation, with a good command of idioms and colloquial expressions.",
+          "Conveys finer shades of meaning precisely and rephrases what was said fluently.",
+          "Produces clear, smoothly flowing descriptions or arguments in a style appropriate to the context.",
+          "Writes complex letters, reports and articles with an effective logical structure, summaries and reviews."
+        ]
       },
       "cefrCan": {
         "ru": [

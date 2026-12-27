@@ -145,13 +145,12 @@
       },
       "options": {
         "kk": [
-          "үлкен кіші",
           "үлкенкіші",
           "үлкен-кіші",
           "үлкен, кіші"
         ]
       },
-      "correct": 2,
+      "correct": 1,
       "why": {
         "ru": "Парные слова пишутся через дефис: үлкен-кіші, ата-ана, бала-шаға.",
         "en": "Paired words are written with a hyphen: үлкен-кіші, ата-ана, бала-шаға."
@@ -190,7 +189,7 @@
       "options": {
         "kk": [
           "БҰҰ",
-          "бұұ",
+          "Бұұ",
           "Б.Ұ.Ұ.",
           "Б Ұ Ұ"
         ]
@@ -432,249 +431,261 @@
     {
       "id": "c1-19",
       "kind": "grammar",
-      "topic": "modal",
+      "topic": "syntax",
       "q": {
-        "ru": "Что означает предложение «Оған ерте кету керек болды»?",
-        "en": "What does the sentence “Оған ерте кету керек болды” mean?"
+        "ru": "На какие вопросы отвечает анықтауыш (определение)?",
+        "en": "What questions does the анықтауыш (attribute) answer?"
       },
       "options": {
-        "ru": [
-          "Ему не нужно было рано уходить.",
-          "Он не смог рано уйти.",
-          "Ему пришлось рано уйти.",
-          "Ему запретили рано уходить."
-        ],
-        "en": [
-          "He did not need to leave early.",
-          "He could not leave early.",
-          "He had to leave early.",
-          "He was forbidden to leave early."
+        "kk": [
+          "қандай? кімнің? ненің?",
+          "кім? не?",
+          "қайда? қашан? қалай?",
+          "кімді? нені? кімге?"
         ]
       },
-      "correct": 2,
+      "correct": 0,
       "why": {
-        "ru": "Сочетание «керек болды» выражает вынужденную необходимость в прошлом: «пришлось, нужно было».",
-        "en": "The combination “керек болды” expresses forced necessity in the past: “had to, needed to”."
+        "ru": "Анықтауыш обозначает признак предмета и отвечает на вопросы «қандай? кімнің? ненің?»: жаңа кітап, менің дәптерім.",
+        "en": "The attribute (анықтауыш) names a feature of a thing and answers «қандай? кімнің? ненің?»: жаңа кітап, менің дәптерім."
       }
     },
     {
       "id": "c1-20",
       "kind": "grammar",
-      "topic": "modal",
+      "topic": "syntax",
       "q": {
-        "ru": "Выберите верную форму: «Ол бұлай сөйлеуі ...» — «Ему не следовало так говорить».",
-        "en": "Choose the correct form: “Ол бұлай сөйлеуі ...” — “He should not have spoken like that”."
+        "ru": "На какой вопрос отвечает слово «досына» в предложении «Ол досына хат жазды»?",
+        "en": "What question does the word «досына» answer in the sentence «Ол досына хат жазды»?"
       },
       "options": {
         "kk": [
-          "тиіс еді",
-          "керек емес",
-          "мүмкін емес",
-          "тиіс емес еді"
+          "қайда?",
+          "кімге?",
+          "қандай?",
+          "не істеді?"
         ]
       },
-      "correct": 3,
+      "correct": 1,
       "why": {
-        "ru": "«Тиіс емес еді» — отрицание долженствования в прошлом: «не должен был, не следовало».",
-        "en": "“Тиіс емес еді” negates obligation in the past: “should not have, was not supposed to”."
+        "ru": "«Досына» — толықтауыш (дополнение) в дательном падеже, оно отвечает на вопрос «кімге?»: хат кімге? — досына.",
+        "en": "«Досына» is an object (толықтауыш) in the dative case; it answers the question «кімге?»: хат кімге? — досына."
       }
     },
     {
       "id": "c1-21",
       "kind": "grammar",
-      "topic": "modal",
+      "topic": "syntax",
       "q": {
-        "ru": "Выберите верную форму: «Олар әлдеқашан ...» — «Наверное, они уже ушли».",
-        "en": "Choose the correct form: “Олар әлдеқашан ...” — “They have probably already left”."
+        "ru": "Какой знак ставится на месте пропуска: «Дүкенде нан, сүт, жеміс ... бәрі бар»?",
+        "en": "Which mark goes in the gap: «Дүкенде нан, сүт, жеміс ... бәрі бар»?"
       },
       "options": {
         "kk": [
-          "кеткен шығар",
-          "кететін шығар",
-          "кетуі керек",
-          "кеткен екен"
+          "қос нүкте",
+          "үтір",
+          "сызықша",
+          "нүкте"
         ]
       },
-      "correct": 0,
+      "correct": 2,
       "why": {
-        "ru": "«Шығар» присоединяется к форме на -ған/-ген и выражает предположение о прошлом: кеткен шығар — «наверное, ушли».",
-        "en": "“Шығар” attaches to the -ған/-ген form and expresses a guess about the past: кеткен шығар — “they have probably left”."
+        "ru": "Если обобщающее слово «бәрі» стоит после однородных членов, перед ним ставится тире (сызықша): Дүкенде нан, сүт, жеміс — бәрі бар.",
+        "en": "When the generalising word «бәрі» follows homogeneous members, a dash (сызықша) is placed before it: Дүкенде нан, сүт, жеміс — бәрі бар."
       }
     },
     {
       "id": "c1-22",
       "kind": "grammar",
-      "topic": "modal",
+      "topic": "syntax",
       "q": {
-        "ru": "Выберите верную форму: «Ол қайтып ... екен» — «Оказывается, он уже вернулся».",
-        "en": "Choose the correct form: “Ол қайтып ... екен” — “It turns out he has already come back”."
+        "ru": "В каком предложении запятая поставлена правильно?",
+        "en": "In which sentence is the comma placed correctly?"
       },
       "options": {
         "kk": [
-          "келетін",
-          "келген",
-          "келмек",
-          "келеді"
+          "Мен шақырдым бірақ, ол келмеді.",
+          "Мен шақырдым, бірақ ол келмеді.",
+          "Мен шақырдым бірақ ол, келмеді.",
+          "Мен, шақырдым бірақ ол келмеді."
         ]
       },
       "correct": 1,
       "why": {
-        "ru": "«Екен» с формой прошедшего времени на -ған/-ген передаёт новую информацию: оказывается, он вернулся — келген екен.",
-        "en": "“Екен” with the past form -ған/-ген conveys newly learned information: it turns out he has come back — келген екен."
+        "ru": "Перед противительным союзом «бірақ» ставится запятая: Мен шақырдым, бірақ ол келмеді.",
+        "en": "A comma is placed before the adversative conjunction «бірақ»: Мен шақырдым, бірақ ол келмеді."
       }
     },
     {
       "id": "c1-23",
       "kind": "grammar",
-      "topic": "style",
+      "topic": "syntax",
       "q": {
-        "ru": "Как называется документ, в котором организация гарантирует выполнение обязательств, например оплату товара?",
-        "en": "What is the document called in which an organisation guarantees its obligations, for example payment for goods?"
+        "ru": "Какая схема соответствует предложению «Мұғалім: „Бүгін сабақ басталады“, — деді»?",
+        "en": "Which scheme matches the sentence «Мұғалім: „Бүгін сабақ басталады“, — деді»?"
       },
       "options": {
         "kk": [
-          "өтініш",
-          "баянат",
-          "кепілхат",
-          "хаттама"
+          "А: «П».",
+          "«П», — а.",
+          "«П» — а.",
+          "А: «П», — а."
         ]
       },
-      "correct": 2,
+      "correct": 3,
       "why": {
-        "ru": "«Кепілхат» — гарантийное письмо, документ с гарантией выполнения обязательств.",
-        "en": "“Кепілхат” is a letter of guarantee, a document guaranteeing that obligations will be met."
+        "ru": "Слова автора (А) стоят до и после прямой речи (П): модель А: «П», — а. — Мұғалім: «Бүгін сабақ басталады», — деді.",
+        "en": "The author’s words (А) come before and after the direct speech (П): the pattern is А: «П», — а. — Мұғалім: «Бүгін сабақ басталады», — деді."
       }
     },
     {
       "id": "c1-24",
       "kind": "grammar",
-      "topic": "style",
+      "topic": "syntax",
       "q": {
-        "ru": "Как называется документ, в котором сотрудник письменно докладывает руководству о нарушении или происшествии?",
-        "en": "What is the document called in which an employee reports a violation or an incident to the management in writing?"
+        "ru": "Каким членом предложения является слово «ертең» в предложении «Экскурсия ертең болады»?",
+        "en": "Which part of the sentence is the word «ертең» in the sentence «Экскурсия ертең болады»?"
       },
       "options": {
         "kk": [
-          "сенімхат",
-          "өтініш",
-          "кепілхат",
-          "баянат"
+          "бастауыш",
+          "баяндауыш",
+          "толықтауыш",
+          "пысықтауыш"
         ]
       },
       "correct": 3,
       "why": {
-        "ru": "«Баянат» — докладная записка, письменное донесение руководству о случившемся.",
-        "en": "“Баянат” is a report (memorandum) informing the management in writing about what happened."
+        "ru": "«Ертең» отвечает на вопрос «қашан?» и обозначает время действия — это пысықтауыш (обстоятельство).",
+        "en": "«Ертең» answers the question «қашан?» and tells the time of the action — it is a пысықтауыш (adverbial modifier)."
       }
     },
     {
       "id": "c1-25",
       "kind": "grammar",
-      "topic": "style",
+      "topic": "phraseology",
       "q": {
-        "ru": "Как называется письмо, которое прилагается к отправляемым документам и содержит их перечень?",
-        "en": "What is the letter called that accompanies documents being sent and lists them?"
+        "ru": "Что означает выражение «төбесі көкке жету»?",
+        "en": "What does the expression «төбесі көкке жету» mean?"
       },
       "options": {
-        "kk": [
-          "ілеспехат",
-          "кепілхат",
-          "өтініш",
-          "хаттама"
+        "ru": [
+          "Очень расстроиться, огорчиться.",
+          "Очень обрадоваться, быть на седьмом небе.",
+          "Сильно замёрзнуть на морозе.",
+          "Подняться высоко в горы."
+        ],
+        "en": [
+          "To get very upset.",
+          "To be overjoyed, to be on cloud nine.",
+          "To get very cold in the frost.",
+          "To climb high into the mountains."
         ]
       },
-      "correct": 0,
+      "correct": 1,
       "why": {
-        "ru": "«Ілеспехат» — сопроводительное письмо, оно прилагается к документам и перечисляет их.",
-        "en": "“Ілеспехат” is a covering letter; it accompanies documents and lists them."
+        "ru": "Фразеологизм «төбесі көкке жету» буквально значит «макушка достигла неба» и употребляется в значении «очень радоваться, быть на седьмом небе».",
+        "en": "The idiom «төбесі көкке жету» literally means “the crown of the head has reached the sky” and is used in the sense “to be overjoyed, to be on cloud nine”."
       }
     },
     {
       "id": "c1-26",
       "kind": "grammar",
-      "topic": "style",
+      "topic": "phraseology",
       "q": {
-        "ru": "Чем заверяют официальный документ, чтобы подтвердить его подлинность?",
-        "en": "What is put on an official document to confirm its authenticity?"
+        "ru": "Что означает выражение «қол ұшын беру»?",
+        "en": "What does the expression «қол ұшын беру» mean?"
       },
       "options": {
-        "kk": [
-          "тегі",
-          "мөр",
-          "мекенжайы",
-          "мазмұны"
+        "ru": [
+          "Поздороваться за руку при встрече.",
+          "Протянуть руку помощи, помочь в трудную минуту.",
+          "Помахать рукой на прощание.",
+          "Показать рукой дорогу."
+        ],
+        "en": [
+          "To shake hands when meeting.",
+          "To lend a helping hand, to help in a difficult moment.",
+          "To wave goodbye.",
+          "To point the way with a hand."
         ]
       },
       "correct": 1,
       "why": {
-        "ru": "«Мөр» — печать; мөр басу — поставить печать, которая подтверждает подлинность документа.",
-        "en": "“Мөр” is a seal or stamp; мөр басу means to stamp a document, confirming its authenticity."
+        "ru": "«Қол ұшын беру» — устойчивое выражение со значением «протянуть руку помощи, помочь»: Қиын сәтте досы оған қол ұшын берді.",
+        "en": "«Қол ұшын беру» is a set expression meaning “to lend a helping hand, to help”: Қиын сәтте досы оған қол ұшын берді."
       }
     },
     {
       "id": "c1-27",
       "kind": "grammar",
-      "topic": "reported",
+      "topic": "phraseology",
       "q": {
-        "ru": "Преобразуйте прямую речь в косвенную: Ол: «Мен бұл хатты жазбадым» деді. → Ол бұл хатты ... айтты.",
-        "en": "Change the direct speech into reported speech: Ол: «Мен бұл хатты жазбадым» деді. → Ол бұл хатты ... айтты."
+        "ru": "Выберите пропущенное слово: «Қиын сәтте досы оған ... берді».",
+        "en": "Choose the missing word: «Қиын сәтте досы оған ... берді»."
       },
       "options": {
         "kk": [
-          "жазбайтынын",
-          "жазбаған",
-          "жазбағанын",
-          "жазбады"
+          "аяқ ұшын",
+          "көз ұшын",
+          "қол ұшын",
+          "тіл ұшын"
         ]
       },
       "correct": 2,
       "why": {
-        "ru": "Отрицательное прошедшее жазбадым в косвенной речи переходит в форму -ғанын: жазбағанын айтты.",
-        "en": "The negative past жазбадым becomes -ғанын in reported speech: жазбағанын айтты."
+        "ru": "В устойчивом выражении «қол ұшын беру» (протянуть руку помощи) части нельзя заменять: правильно «қол ұшын берді».",
+        "en": "In the set expression «қол ұшын беру» (to lend a helping hand) the parts cannot be replaced: the correct form is «қол ұшын берді»."
       }
     },
     {
       "id": "c1-28",
       "kind": "grammar",
-      "topic": "reported",
+      "topic": "phraseology",
       "q": {
-        "ru": "Преобразуйте прямую речь в косвенную: Әкесі: «Сен ерте келуің керек» деді. → Әкесі оған ерте ... айтты.",
-        "en": "Change the direct speech into reported speech: Әкесі: «Сен ерте келуің керек» деді. → Әкесі оған ерте ... айтты."
+        "ru": "Что означает пословица «Ер жігітке жеті өнер де аз»?",
+        "en": "What does the proverb «Ер жігітке жеті өнер де аз» mean?"
       },
       "options": {
-        "kk": [
-          "келуі керек",
-          "келуі керек пе",
-          "келгенін",
-          "келуі керектігін"
+        "ru": [
+          "Семь раз отмерь, один раз отрежь.",
+          "Учёба даётся легко и быстро.",
+          "Настоящему джигиту и семи искусств мало — нужно осваивать всё новые умения.",
+          "Один в поле не воин."
+        ],
+        "en": [
+          "Measure seven times, cut once.",
+          "Studying comes easily and quickly.",
+          "Even seven skills are too few for a true dzhigit — he should keep learning new ones.",
+          "One man is no warrior in the field."
         ]
       },
-      "correct": 3,
+      "correct": 2,
       "why": {
-        "ru": "Модальное сочетание «келуің керек» в косвенной речи становится «келуі керектігін»: керектігін айтты.",
-        "en": "The modal phrase “келуің керек” becomes “келуі керектігін” in reported speech: керектігін айтты."
+        "ru": "Пословица говорит, что настоящему мужчине мало и семи умений: «жеті өнер де аз» — «и семи искусств мало». Она призывает постоянно учиться новому.",
+        "en": "The proverb says that even seven skills are too few for a real man: «жеті өнер де аз» — “even seven crafts are not enough”. It calls for learning new things all the time."
       }
     },
     {
       "id": "c1-29",
       "kind": "grammar",
-      "topic": "reported",
+      "topic": "phraseology",
       "q": {
-        "ru": "Передайте сообщение косвенно: Министр: «Келісімге қол қойылды» деп мәлімдеді. → Министр келісімге қол ... мәлімдеді.",
-        "en": "Report the statement indirectly: Министр: «Келісімге қол қойылды» деп мәлімдеді. → Министр келісімге қол ... мәлімдеді."
+        "ru": "Выберите пропущенное слово: «Туған жер — ... бесік».",
+        "en": "Choose the missing word: «Туған жер — ... бесік»."
       },
       "options": {
         "kk": [
-          "қойылғанын",
-          "қойылатынын",
-          "қойылды",
-          "қойылған"
+          "күміс",
+          "алтын",
+          "темір",
+          "ақ"
         ]
       },
-      "correct": 0,
+      "correct": 1,
       "why": {
-        "ru": "В косвенной речи форма страдательного прошедшего қойылды переходит в қойылғанын: қол қойылғанын мәлімдеді.",
-        "en": "In reported speech the passive past form қойылды becomes қойылғанын: қол қойылғанын мәлімдеді."
+        "ru": "Пословица «Туған жер — алтын бесік» сравнивает родную землю с золотой колыбелью: она даёт человеку тепло и опору.",
+        "en": "The proverb «Туған жер — алтын бесік» compares one’s native land to a golden cradle: it gives a person warmth and support."
       }
     },
     {
