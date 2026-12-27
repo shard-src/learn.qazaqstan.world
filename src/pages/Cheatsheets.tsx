@@ -13,9 +13,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { checkAnswer, type AnswerCheckResult } from '@/lib/answer-check'
 import { LEVEL_IDS } from '@/lib/levels'
 import { gradeNoWord } from '@/lib/store'
-import { normalizeAnswer } from '@/lib/tasks'
 import type { CheatBlock, CheatDrill, CheatTableCell, Lang, LevelId } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -339,6 +339,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
   const [index, setIndex] = useState(0)
   const [value, setValue] = useState('')
   const [checked, setChecked] = useState<boolean | null>(null)
+  const [result, setResult] = useState<AnswerCheckResult | null>(null)
   const [ok, setOk] = useState(0)
   const [done, setDone] = useState(false)
 
@@ -354,10 +355,11 @@ function Drill({ items }: { items: CheatDrill[] }) {
   const check = () => {
     if (checked !== null || answered.current || !value.trim()) return
     answered.current = true
-    const good = normalizeAnswer(value) === normalizeAnswer(item.a)
-    setChecked(good)
-    if (good) setOk((n) => n + 1)
-    update((s) => gradeNoWord(s, good))
+    const res = checkAnswer(item.a, value)
+    setResult(res)
+    setChecked(res.ok)
+    if (res.ok) setOk((n) => n + 1)
+    update((s) => gradeNoWord(s, res.ok))
   }
 
   const next = () => {
@@ -368,6 +370,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
     setIndex(index + 1)
     setValue('')
     setChecked(null)
+    setResult(null)
     answered.current = false
   }
 
@@ -375,6 +378,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
     setIndex(0)
     setValue('')
     setChecked(null)
+    setResult(null)
     answered.current = false
     setOk(0)
     setDone(false)
@@ -454,6 +458,8 @@ function Drill({ items }: { items: CheatDrill[] }) {
 
           {checked !== null ? (
             <FeedbackPanel tone={checked ? 'ok' : 'bad'} title={checked ? t('cheats.drillCorrect') : t('cheats.drillWrong')}>
+              {result?.layout ? <p className="mt-1 text-caption">{t('cheats.drillLayout')}</p> : null}
+              {result?.close ? <p className="mt-1 text-caption">{t('cheats.drillClose')}</p> : null}
               <p className="mt-1">
                 <span className="kk">{item.q.replace('___', item.a)}</span> — {item[lang]}
               </p>

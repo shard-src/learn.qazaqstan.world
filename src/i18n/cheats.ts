@@ -32,6 +32,14 @@ export const cheats = {
   'cheats.drillCorrect': { ru: 'Верно', en: 'Correct' },
   'cheats.drillWrong': { ru: 'Неверно', en: 'Wrong' },
   'cheats.drillAnswer': { ru: 'Ответ', en: 'Answer' },
+  'cheats.drillLayout': {
+    ru: 'Похоже, не та раскладка клавиатуры. Переключитесь на казахскую и попробуйте снова.',
+    en: 'Looks like the wrong keyboard layout. Switch to Kazakh and try again.',
+  },
+  'cheats.drillClose': {
+    ru: 'Почти верно: опечатка в одну букву.',
+    en: 'Almost right: a one-letter typo.',
+  },
   'cheats.drillCount': { ru: '{i} из {n}', en: '{i} of {n}' },
   'cheats.next': { ru: 'Следующая шпаргалка', en: 'Next cheat sheet' },
   'cheats.prev': { ru: 'Предыдущая шпаргалка', en: 'Previous cheat sheet' },
