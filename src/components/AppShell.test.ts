@@ -172,8 +172,22 @@ describe('меню «Ещё» в шапке', () => {
     // Фокус — только на видимых пунктах (на lg+ «Уровни» скрыты) и после позиционирования меню,
     // иначе контейнер ещё скрыт через visibility: hidden и focus() не срабатывает.
     expect(menuContentSrc).toContain('getClientRects().length > 0')
-    expect(menuContentSrc).toContain('visibleItems()[0]?.focus()')
+    expect(menuContentSrc).toContain("(initialFocus === 'last' ? list[list.length - 1] : list[0])?.focus()")
     expect(menuContentSrc).toContain('if (!pos || focusedOnce.current) return')
+  })
+
+  it('наведение фокусирует и подсвечивает именно наведённый пункт', () => {
+    // Индекс в items не совпадает с индексом в visibleItems, когда часть пунктов скрыта
+    // (на lg+ «Уровни» скрыты), поэтому фокус ставится на сам элемент, а не по индексу.
+    expect(menuContentSrc).toContain('onPointerEnter={(event) =>')
+    expect(menuContentSrc).toContain('event.currentTarget.focus()')
+    expect(menuContentSrc).not.toContain('focusItem(index)')
+  })
+
+  it('ArrowUp на кнопке открывает меню с фокусом на последнем пункте', () => {
+    expect(headerMenuSrc).toContain("setFocusLast(e.key === 'ArrowUp')")
+    expect(headerMenuSrc).toContain("initialFocus={focusLast ? 'last' : 'first'}")
+    expect(menuContentSrc).toContain("initialFocus?: 'first' | 'last'")
   })
 
   it('Escape закрывает меню и возвращает фокус на кнопку, стрелки двигают фокус', () => {

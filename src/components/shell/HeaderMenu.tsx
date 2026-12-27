@@ -21,7 +21,8 @@ const HeaderMenuContent = lazy(async () => ({ default: (await loadMenuContent())
 /**
  * Меню «Ещё» в шапке: остальные разделы. Кнопка-триггер остаётся в главном чанке и несёт
  * aria-haspopup="menu" / aria-expanded; содержимое открывается ленивым чанком и реализует
- * WAI-ARIA menu button: фокус на первом пункте после открытия, стрелки/Home/End, Escape
+ * WAI-ARIA menu button: фокус на первом (ArrowUp — на последнем) пункте после открытия,
+ * стрелки/Home/End, Escape
  * закрывает меню и возвращает фокус на кнопку, клик мимо закрывает меню.
  */
 export function HeaderMenu({ items }: { items: readonly HeaderMenuItem[] }) {
@@ -32,6 +33,8 @@ export function HeaderMenu({ items }: { items: readonly HeaderMenuItem[] }) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const prefetched = useRef(false)
   const [open, setOpen] = useState(false)
+  /** Открытие с ArrowUp ставит фокус на последний пункт, с ArrowDown/клика — на первый. */
+  const [focusLast, setFocusLast] = useState(false)
 
   /** Начинает загрузку чанка заранее — по наведению, фокусу или нажатию. */
   const prefetch = useCallback(() => {
@@ -46,10 +49,12 @@ export function HeaderMenu({ items }: { items: readonly HeaderMenuItem[] }) {
   }, [])
 
   const onTriggerKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    // Стрелки на кнопке открывают меню и ставят фокус на первый пункт (как у Radix Trigger).
+    // WAI-ARIA menu button: ArrowDown открывает меню с фокусом на первом пункте,
+    // ArrowUp — с фокусом на последнем.
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     prefetch()
+    setFocusLast(e.key === 'ArrowUp')
     setOpen(true)
   }
 
@@ -68,6 +73,7 @@ export function HeaderMenu({ items }: { items: readonly HeaderMenuItem[] }) {
         onKeyDown={onTriggerKeyDown}
         onClick={() => {
           prefetch()
+          setFocusLast(false)
           setOpen((value) => !value)
         }}
         className={cn(
@@ -85,6 +91,7 @@ export function HeaderMenu({ items }: { items: readonly HeaderMenuItem[] }) {
             labelledBy={triggerId}
             items={items}
             triggerRef={triggerRef}
+            initialFocus={focusLast ? 'last' : 'first'}
             onClose={close}
           />
         </Suspense>

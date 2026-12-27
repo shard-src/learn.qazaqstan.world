@@ -9,6 +9,8 @@ interface HeaderMenuContentProps {
   labelledBy: string
   items: readonly HeaderMenuItem[]
   triggerRef: RefObject<HTMLButtonElement | null>
+  /** Куда поставить фокус при открытии: ArrowDown — первый пункт, ArrowUp — последний. */
+  initialFocus?: 'first' | 'last'
   /** Закрыть меню; restoreFocus — вернуть фокус на кнопку-триггер. */
   onClose: (restoreFocus?: boolean) => void
 }
@@ -18,11 +20,18 @@ interface HeaderMenuContentProps {
  * role="menu" + role="menuitem", roving focus по стрелкам/Home/End, Escape и Tab закрывают
  * меню и возвращают фокус на кнопку, клик мимо меню закрывает его без возврата фокуса.
  */
-export function HeaderMenuContent({ menuId, labelledBy, items, triggerRef, onClose }: HeaderMenuContentProps) {
+export function HeaderMenuContent({
+  menuId,
+  labelledBy,
+  items,
+  triggerRef,
+  initialFocus = 'first',
+  onClose,
+}: HeaderMenuContentProps) {
   const { t } = useI18n()
   const menuRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
-  const [highlighted, setHighlighted] = useState(0)
+  const [highlighted, setHighlighted] = useState(initialFocus === 'last' ? items.length - 1 : 0)
 
   // Позиция у правого края триггера; если снизу не помещается — над ним.
   useLayoutEffect(() => {
@@ -58,14 +67,17 @@ export function HeaderMenuContent({ menuId, labelledBy, items, triggerRef, onClo
     return list ? Array.from(list).filter((el) => el.getClientRects().length > 0) : []
   }, [])
 
-  // Фокус на первом видимом пункте после открытия. Ждём, пока меню получит координаты:
-  // до этого контейнер скрыт через visibility: hidden, и focus() по пункту не срабатывает.
+  // Фокус на первом (ArrowDown) или последнем (ArrowUp) видимом пункте после открытия.
+  // Ждём, пока меню получит координаты: до этого контейнер скрыт через visibility: hidden,
+  // и focus() по пункту не срабатывает.
   const focusedOnce = useRef(false)
   useEffect(() => {
     if (!pos || focusedOnce.current) return
     focusedOnce.current = true
-    visibleItems()[0]?.focus()
-  }, [pos, visibleItems])
+    const list = visibleItems()
+    if (list.length === 0) return
+    ;(initialFocus === 'last' ? list[list.length - 1] : list[0])?.focus()
+  }, [pos, visibleItems, initialFocus])
 
   // Клик мимо меню и триггера закрывает меню.
   useEffect(() => {
@@ -145,9 +157,11 @@ export function HeaderMenuContent({ menuId, labelledBy, items, triggerRef, onClo
             tabIndex={-1}
             aria-current={item.active ? 'page' : undefined}
             data-highlighted={highlighted === index ? '' : undefined}
-            onPointerEnter={() => {
+            onPointerEnter={(event) => {
+              // Фокус — на сам наведённый пункт: индекс в items не совпадает с индексом в
+              // visibleItems, когда часть пунктов скрыта (например, «Уровни» на lg+).
               setHighlighted(index)
-              focusItem(index)
+              event.currentTarget.focus()
             }}
             onFocus={() => setHighlighted(index)}
             onClick={() => onClose(true)}

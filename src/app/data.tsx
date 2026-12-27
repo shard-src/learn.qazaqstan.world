@@ -11,8 +11,11 @@ import type { Course } from '@/lib/types'
 
 declare global {
   interface Window {
-    /** Ранний fetch data/course.json из index.html: стартует ещё до загрузки JS-бандла. */
-    __coursePrefetch?: Promise<Response>
+    /**
+     * Ранний fetch data/course.json из index.html: стартует ещё до загрузки JS-бандла.
+     * При сбое (ещё до подписки приложения) отдаёт null, чтобы не было unhandled rejection.
+     */
+    __coursePrefetch?: Promise<Response | null>
   }
 }
 
@@ -29,7 +32,7 @@ export const dataClient: DataClient = createDataClient({
     if (preloaded && url.endsWith('data/course.json')) {
       window.__coursePrefetch = undefined
       return preloaded.then(
-        (res) => (res.ok && !res.bodyUsed ? res : globalThis.fetch(input, init)),
+        (res) => (res && res.ok && !res.bodyUsed ? res : globalThis.fetch(input, init)),
         () => globalThis.fetch(input, init),
       )
     }

@@ -382,9 +382,13 @@
     <script>
       // Данные курса нужны приложению сразу: начинаем их загрузку, не дожидаясь JS-бандла.
       // app/data.tsx забирает этот ответ вместо повторного запроса (одноразово).
+      // .catch(() => null): отказ до подписки приложения не должен давать unhandled rejection —
+      // null для data.tsx означает «предзагрузки нет», и запрос повторяется обычным fetch.
       (function () {
         try {
-          window.__coursePrefetch = fetch('./data/course.json');
+          window.__coursePrefetch = fetch('./data/course.json').catch(function () {
+            return null;
+          });
         } catch (e) {}
       })();
     </script>
