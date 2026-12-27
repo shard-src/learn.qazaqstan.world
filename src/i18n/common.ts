@@ -33,6 +33,16 @@ export const common = {
     en: 'Check your connection and reload the page.',
   },
   'common.retry': { ru: 'Повторить загрузку', en: 'Retry loading' },
+  'common.crash.title': { ru: 'Что-то пошло не так', en: 'Something went wrong' },
+  'common.crash.hint': {
+    ru: 'Страница столкнулась с ошибкой. Прогресс остался в браузере: перезагрузите страницу или скачайте его файлом.',
+    en: 'The page hit an error. Your progress is still in the browser: reload the page or download it as a file.',
+  },
+  'common.crash.reload': { ru: 'Перезагрузить', en: 'Reload' },
+  'common.crash.resetFailed': {
+    ru: 'Не удалось сбросить прогресс — попробуйте перезагрузить страницу.',
+    en: 'Could not reset progress — try reloading the page.',
+  },
   'common.back': { ru: 'Назад', en: 'Back' },
   'common.next': { ru: 'Дальше', en: 'Next' },
   'common.finish': { ru: 'Завершить', en: 'Finish' },

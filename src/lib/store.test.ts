@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BACKUP_KEY,
   DAY,
+  GOAL_MAX,
+  GOAL_MIN,
+  IMPORT_LIMIT,
   LEARNED_LEVEL,
   STEPS,
   STORE_KEY,
+  UNRECOGNIZED_KEY,
   accuracy,
+  applyChange,
+  backupState,
   blankState,
   TEST_BONUS,
   completeLesson,
@@ -12,6 +19,7 @@ import {
   countLearned,
   currentStreak,
   dueIds,
+  ensureUnrecognized,
   exportState,
   finishGame,
   gameBest,
@@ -20,10 +28,17 @@ import {
   hasSavedState,
   isLearned,
   lessonId,
+  loadForBoot,
+  loadSnapshot,
   loadState,
   nextLesson,
   normalizeState,
   parseImport,
+  preserveUnrecognized,
+  readBackup,
+  readRawState,
+  readUnrecognized,
+  resetStoredProgress,
   saveEndless,
   saveState,
   setGameRounds,
@@ -775,5 +790,737 @@ describe('hasSavedState', () => {
       },
     }
     expect(hasSavedState(broken)).toBe(false)
+  })
+})
+
+const WORD_JSON = '{"l":1,"n":1,"c":1,"w":0,"due":0,"t":0}'
+
+describe('loadSnapshot: статус загрузки', () => {
+  it('различает пустое, распознанное и нераспознанное сохранение', () => {
+    expect(loadSnapshot(memoryStorage())).toEqual({ status: 'empty', state: blankState(), raw: null })
+
+    const s = completeLesson(gradeWord(blankState(), 'a:b', true, T0), 'a', 0, 90)
+    const text = JSON.stringify(s)
+    const mem = memoryStorage({ [STORE_KEY]: text })
+    const ok = loadSnapshot(mem)
+    expect(ok.status).toBe('ok')
+    expect(ok.state).toEqual(s)
+    expect(ok.raw).toBe(text)
+    expect(loadState(mem)).toEqual(s)
+  })
+
+  it('битый JSON и неизвестная версия дают unrecognized и возвращают исходную строку', () => {
+    for (const raw of ['{битый json', '42', 'null', '[]', JSON.stringify({ v: 2, xp: 500 }), '{"version":1}']) {
+      const mem = memoryStorage({ [STORE_KEY]: raw })
+      const res = loadSnapshot(mem)
+      expect(res.status).toBe('unrecognized')
+      expect(res.state).toEqual(blankState())
+      expect(res.raw).toBe(raw)
+      // сама загрузка ничего не пишет в хранилище
+      expect(mem.data.get(STORE_KEY)).toBe(raw)
+      expect(mem.data.has(BACKUP_KEY)).toBe(false)
+      expect(mem.data.has(UNRECOGNIZED_KEY)).toBe(false)
+    }
+  })
+
+  it('ошибка чтения хранилища даёт пустой статус', () => {
+    const broken = {
+      getItem: (): string | null => {
+        throw new Error('denied')
+      },
+    }
+    expect(loadSnapshot(broken)).toEqual({ status: 'empty', state: blankState(), raw: null })
+  })
+})
+
+describe('защита нераспознанного сохранения: отдельный ключ сырья', () => {
+  it('loadForBoot не затирает битый JSON и неизвестную версию, а копирует сырьё в отдельный ключ', () => {
+    for (const raw of ['{битый json', JSON.stringify({ v: 2, xp: 500 }), JSON.stringify({ v: 99 }), 'не json']) {
+      const mem = memoryStorage({ [STORE_KEY]: raw })
+      const res = loadForBoot(mem)
+      expect(res.status).toBe('unrecognized')
+      expect(res.state).toEqual(blankState())
+      expect(res.raw).toBe(raw)
+      expect(res.rawSaved).toBe(true)
+      // исходное сохранение на месте, копия — в отдельном ключе, бэкап не тронут
+      expect(mem.data.get(STORE_KEY)).toBe(raw)
+      expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(raw)
+      expect(readRawState(mem)).toBe(raw)
+      expect(readUnrecognized(mem)).toBe(raw)
+      expect(mem.data.has(BACKUP_KEY)).toBe(false)
+    }
+  })
+
+  it('loadForBoot не создаёт копий для пустого и распознанного сохранения', () => {
+    const empty = memoryStorage()
+    expect(loadForBoot(empty)).toMatchObject({ status: 'empty', rawSaved: false })
+    expect(empty.data.has(UNRECOGNIZED_KEY)).toBe(false)
+    expect(empty.data.has(BACKUP_KEY)).toBe(false)
+
+    const mem = memoryStorage({ [STORE_KEY]: JSON.stringify(blankState({ xp: 10 })) })
+    const res = loadForBoot(mem)
+    expect(res.status).toBe('ok')
+    expect(res.rawSaved).toBe(false)
+    expect(res.state.xp).toBe(10)
+    expect(mem.data.has(UNRECOGNIZED_KEY)).toBe(false)
+    expect(mem.data.has(BACKUP_KEY)).toBe(false)
+  })
+
+  it('занятый бэкап после прошлого импорта или сброса не мешает сохранить сырьё', () => {
+    const oldBackup = JSON.stringify(blankState({ xp: 7 }))
+    const mem = memoryStorage({ [STORE_KEY]: '{битый', [BACKUP_KEY]: oldBackup })
+    const res = loadForBoot(mem)
+    expect(res.status).toBe('unrecognized')
+    expect(res.rawSaved).toBe(true)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('{битый')
+    expect(mem.data.get(BACKUP_KEY)).toBe(oldBackup)
+    expect(mem.data.get(STORE_KEY)).toBe('{битый')
+  })
+
+  it('не затирает уже занятую копию сырья и честно сообщает rawSaved = false', () => {
+    const mem = memoryStorage({ [STORE_KEY]: '{битый 1' })
+    expect(loadForBoot(mem).rawSaved).toBe(true)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('{битый 1')
+
+    mem.data.set(STORE_KEY, '{битый 2')
+    const second = loadForBoot(mem)
+    expect(second.status).toBe('unrecognized')
+    expect(second.raw).toBe('{битый 2')
+    expect(second.rawSaved).toBe(false)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('{битый 1')
+    expect(mem.data.get(STORE_KEY)).toBe('{битый 2')
+
+    expect(preserveUnrecognized('{битый 1', mem)).toBe(true)
+    expect(preserveUnrecognized('{битый 3', mem)).toBe(false)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('{битый 1')
+  })
+
+  it('preserveUnrecognized и ensureUnrecognized не бросают при ошибке записи', () => {
+    const broken = {
+      getItem: (): string | null => null,
+      setItem: (): void => {
+        throw new Error('quota')
+      },
+    }
+    expect(preserveUnrecognized('x', broken)).toBe(false)
+    expect(ensureUnrecognized('x', broken)).toBe(false)
+    expect(readUnrecognized(broken)).toBeNull()
+    expect(readBackup(broken)).toBeNull()
+    expect(readRawState(memoryStorage())).toBeNull()
+    expect(loadForBoot(broken)).toMatchObject({ status: 'empty', rawSaved: false })
+  })
+
+  it('ensureUnrecognized гарантирует копию перед явным действием, заменяя прежнее сырьё', () => {
+    const mem = memoryStorage({ [UNRECOGNIZED_KEY]: '{старое' })
+    expect(ensureUnrecognized('{новое', mem)).toBe(true)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('{новое')
+    expect(ensureUnrecognized('{новое', mem)).toBe(true)
+  })
+
+  it('backupState кладёт снимок состояния в резервный ключ, не трогая основное сохранение', () => {
+    const mem = memoryStorage({ [STORE_KEY]: 'old', [UNRECOGNIZED_KEY]: 'raw' })
+    const s = blankState({ xp: 42, goal: 40 })
+    expect(backupState(s, mem)).toBe(true)
+    expect(mem.data.get(BACKUP_KEY)).toBe(exportState(s))
+    expect(mem.data.get(STORE_KEY)).toBe('old')
+    // бэкап не пересекается с копией нераспознанного сырья
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('raw')
+
+    const broken = {
+      setItem: (): void => {
+        throw new Error('quota')
+      },
+    }
+    expect(backupState(s, broken)).toBe(false)
+  })
+})
+
+describe('saveState: статус записи', () => {
+  it('возвращает true при успешной записи и false при ошибке хранилища', () => {
+    const mem = memoryStorage()
+    const s = blankState({ xp: 10 })
+    expect(saveState(s, mem)).toBe(true)
+    expect(loadState(mem)).toEqual(s)
+    expect(
+      saveState(s, {
+        setItem: (): void => {
+          throw new Error('quota')
+        },
+      }),
+    ).toBe(false)
+  })
+})
+
+describe('applyChange: запись, запрет записи при unrecognized, бэкап и гонка вкладок', () => {
+  it('обычный edit пишет в STORE_KEY, обновляет ревизию и не помечается rebased', () => {
+    const s0 = blankState({ xp: 10 })
+    const raw0 = exportState(s0)
+    const mem = memoryStorage({ [STORE_KEY]: raw0 })
+    const res = applyChange({
+      kind: 'edit',
+      current: s0,
+      lastRaw: raw0,
+      unrecognized: false,
+      raw: null,
+      edit: (s) => ({ ...s, xp: s.xp + 5 }),
+      storage: mem,
+    })
+    expect(res.changed).toBe(true)
+    expect(res.saved).toBe(true)
+    expect(res.saveFailed).toBe(false)
+    expect(res.rebased).toBe(false)
+    expect(res.backupFailed).toBeNull()
+    expect(res.state.xp).toBe(15)
+    expect(res.lastRaw).toBe(exportState(res.state))
+    expect(mem.data.get(STORE_KEY)).toBe(res.lastRaw)
+    expect(loadState(mem).xp).toBe(15)
+  })
+
+  it('B1: пока сохранение не распознано, edit меняет только память и не пишет STORE_KEY', () => {
+    const broken = '{битый json'
+    const mem = memoryStorage({ [STORE_KEY]: broken, [UNRECOGNIZED_KEY]: broken })
+    let storeWrites = 0
+    let anyWrites = 0
+    const tracking = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        anyWrites += 1
+        if (key === STORE_KEY) storeWrites += 1
+        mem.setItem(key, value)
+      },
+    }
+    const current = blankState({ xp: 5 })
+    const first = applyChange({
+      kind: 'edit',
+      current,
+      lastRaw: broken,
+      unrecognized: true,
+      raw: broken,
+      rawSaved: true,
+      edit: (s) => ({ ...s, xp: s.xp + 10, lang: 'en', theme: 'dark' }),
+      storage: tracking,
+    })
+    expect(first.changed).toBe(true)
+    expect(first.saved).toBe(false)
+    expect(first.saveFailed).toBe(false)
+    expect(first.unrecognized).toBe(true)
+    expect(first.raw).toBe(broken)
+    expect(first.rawSaved).toBe(true)
+    expect(first.lastRaw).toBe(broken)
+    expect(first.state).toMatchObject({ xp: 15, lang: 'en', theme: 'dark' })
+    expect(storeWrites).toBe(0)
+    expect(anyWrites).toBe(0)
+    expect(mem.data.get(STORE_KEY)).toBe(broken)
+
+    // следующее действие поверх состояния в памяти тоже не пишет STORE_KEY
+    const second = applyChange({
+      kind: 'edit',
+      current: first.state,
+      lastRaw: first.lastRaw,
+      unrecognized: first.unrecognized,
+      raw: first.raw,
+      rawSaved: first.rawSaved,
+      edit: (s) => ({ ...s, xp: s.xp + 1 }),
+      storage: tracking,
+    })
+    expect(second.state.xp).toBe(16)
+    expect(second.unrecognized).toBe(true)
+    expect(storeWrites).toBe(0)
+    expect(anyWrites).toBe(0)
+    expect(mem.data.get(STORE_KEY)).toBe(broken)
+  })
+
+  it('startOver сохраняет сырьё, перезаписывает STORE_KEY пустым состоянием и не удаляет копию', () => {
+    const broken = '{битый'
+    const oldBackup = 'old-backup'
+    const mem = memoryStorage({ [STORE_KEY]: broken, [UNRECOGNIZED_KEY]: broken, [BACKUP_KEY]: oldBackup })
+    const current = blankState({ lang: 'en', theme: 'dark' })
+    const res = applyChange({
+      kind: 'startOver',
+      current,
+      lastRaw: broken,
+      unrecognized: true,
+      raw: broken,
+      rawSaved: true,
+      storage: mem,
+    })
+    expect(res.changed).toBe(true)
+    expect(res.saved).toBe(true)
+    expect(res.saveFailed).toBe(false)
+    expect(res.backupFailed).toBeNull()
+    expect(res.unrecognized).toBe(false)
+    expect(res.raw).toBeNull()
+    expect(res.rawSaved).toBe(true)
+    expect(loadState(mem)).toMatchObject({ v: 1, xp: 0, lang: 'en', theme: 'dark' })
+    // сырьё и прежний бэкап не удалены
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(broken)
+    expect(mem.data.get(BACKUP_KEY)).toBe(oldBackup)
+    expect(res.lastRaw).toBe(exportState(res.state))
+    expect(mem.data.get(STORE_KEY)).toBe(res.lastRaw)
+  })
+
+  it('startOver гарантирует копию сырья, даже если в отдельном ключе лежало другое', () => {
+    const mem = memoryStorage({ [STORE_KEY]: '{новое', [UNRECOGNIZED_KEY]: '{старое' })
+    const res = applyChange({
+      kind: 'startOver',
+      current: blankState(),
+      lastRaw: '{новое',
+      unrecognized: true,
+      raw: '{новое',
+      rawSaved: false,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.rawSaved).toBe(true)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('{новое')
+    expect(loadState(mem).v).toBe(1)
+  })
+
+  it('startOver отменяется, если сырьё не удалось сохранить: данные не тронуты', () => {
+    const broken = '{битый'
+    const mem = memoryStorage({ [STORE_KEY]: broken })
+    let storeWrites = 0
+    const failUnrecognized = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === UNRECOGNIZED_KEY) throw new Error('quota')
+        if (key === STORE_KEY) storeWrites += 1
+        mem.setItem(key, value)
+      },
+    }
+    const current = blankState({ xp: 3 })
+    const res = applyChange({
+      kind: 'startOver',
+      current,
+      lastRaw: broken,
+      unrecognized: true,
+      raw: broken,
+      rawSaved: false,
+      storage: failUnrecognized,
+    })
+    expect(res.changed).toBe(false)
+    expect(res.saved).toBe(false)
+    expect(res.backupFailed).toBe(true)
+    expect(res.unrecognized).toBe(true)
+    expect(res.raw).toBe(broken)
+    expect(res.state).toBe(current)
+    expect(storeWrites).toBe(0)
+    expect(mem.data.get(STORE_KEY)).toBe(broken)
+  })
+
+  it('S2: reset без резервной копии не выполняется, текущие данные не тронуты', () => {
+    const s = blankState({ xp: 50, lang: 'en', theme: 'dark' })
+    const raw = exportState(s)
+    const mem = memoryStorage({ [STORE_KEY]: raw })
+    let storeWrites = 0
+    const failBackup = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === BACKUP_KEY) throw new Error('quota')
+        if (key === STORE_KEY) storeWrites += 1
+        mem.setItem(key, value)
+      },
+    }
+    const res = applyChange({ kind: 'reset', current: s, lastRaw: raw, unrecognized: false, raw: null, storage: failBackup })
+    expect(res.changed).toBe(false)
+    expect(res.saved).toBe(false)
+    expect(res.backupFailed).toBe(true)
+    expect(res.saveFailed).toBe(false)
+    expect(res.state).toBe(s)
+    expect(res.lastRaw).toBe(raw)
+    expect(storeWrites).toBe(0)
+    expect(mem.data.get(STORE_KEY)).toBe(raw)
+    expect(mem.data.has(BACKUP_KEY)).toBe(false)
+    expect(loadState(mem)).toEqual(s)
+  })
+
+  it('reset с успешным бэкапом кладёт текущий прогресс в бэкап и сохраняет пустое состояние', () => {
+    const s = blankState({ xp: 50, lang: 'en', theme: 'dark' })
+    const raw = exportState(s)
+    const mem = memoryStorage({ [STORE_KEY]: raw })
+    const res = applyChange({ kind: 'reset', current: s, lastRaw: raw, unrecognized: false, raw: null, storage: mem })
+    expect(res.saved).toBe(true)
+    expect(res.backupFailed).toBe(false)
+    expect(res.unrecognized).toBe(false)
+    expect(mem.data.get(BACKUP_KEY)).toBe(raw)
+    expect(loadState(mem)).toEqual({ ...blankState(), lang: 'en', theme: 'dark' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
+  })
+
+  it('S2: import без резервной копии не выполняется, данные не тронуты', () => {
+    const s = blankState({ xp: 50, lang: 'ru', theme: 'light' })
+    const raw = exportState(s)
+    const imported = blankState({ xp: 999, goal: 40 })
+    const mem = memoryStorage({ [STORE_KEY]: raw })
+    let storeWrites = 0
+    const failBackup = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === BACKUP_KEY) throw new Error('quota')
+        if (key === STORE_KEY) storeWrites += 1
+        mem.setItem(key, value)
+      },
+    }
+    const res = applyChange({
+      kind: 'import',
+      current: s,
+      lastRaw: raw,
+      unrecognized: false,
+      raw: null,
+      imported,
+      storage: failBackup,
+    })
+    expect(res.changed).toBe(false)
+    expect(res.saved).toBe(false)
+    expect(res.backupFailed).toBe(true)
+    expect(res.state).toBe(s)
+    expect(storeWrites).toBe(0)
+    expect(mem.data.get(STORE_KEY)).toBe(raw)
+    expect(loadState(mem)).toEqual(s)
+  })
+
+  it('import с успешным бэкапом сохраняет импорт с языком и темой устройства', () => {
+    const s = blankState({ xp: 50, lang: 'ru', theme: 'light' })
+    const raw = exportState(s)
+    const imported = blankState({ xp: 999, goal: 40, lang: 'en', theme: 'dark' })
+    const mem = memoryStorage({ [STORE_KEY]: raw })
+    const res = applyChange({
+      kind: 'import',
+      current: s,
+      lastRaw: raw,
+      unrecognized: false,
+      raw: null,
+      imported,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.backupFailed).toBe(false)
+    expect(mem.data.get(BACKUP_KEY)).toBe(raw)
+    expect(loadState(mem)).toMatchObject({ xp: 999, goal: 40, lang: 'ru', theme: 'light' })
+  })
+
+  it('reset при нераспознанном сохранении не трогает BACKUP_KEY, сохраняет сырьё и перезаписывает STORE_KEY', () => {
+    const broken = '{битый'
+    const goodBackup = JSON.stringify(blankState({ xp: 777 }))
+    const s = blankState({ xp: 30, lang: 'en' })
+    const mem = memoryStorage({ [STORE_KEY]: broken, [UNRECOGNIZED_KEY]: broken, [BACKUP_KEY]: goodBackup })
+    const res = applyChange({
+      kind: 'reset',
+      current: s,
+      lastRaw: broken,
+      unrecognized: true,
+      raw: broken,
+      rawSaved: true,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.unrecognized).toBe(false)
+    expect(res.backupFailed).toBeNull()
+    // прежняя хорошая копия не затёрта пустым состоянием-заглушкой
+    expect(mem.data.get(BACKUP_KEY)).toBe(goodBackup)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(broken)
+    expect(loadState(mem)).toMatchObject({ xp: 0, lang: 'en' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
+  })
+
+  it('import при нераспознанном сохранении не трогает BACKUP_KEY, сохраняет сырьё и применяет файл', () => {
+    const broken = '{битый'
+    const goodBackup = JSON.stringify(blankState({ xp: 555 }))
+    const imported = blankState({ xp: 120, goal: 40, lang: 'en', theme: 'dark' })
+    const mem = memoryStorage({ [STORE_KEY]: broken, [UNRECOGNIZED_KEY]: broken, [BACKUP_KEY]: goodBackup })
+    const res = applyChange({
+      kind: 'import',
+      current: blankState({ xp: 5, lang: 'en', theme: 'dark' }),
+      lastRaw: broken,
+      unrecognized: true,
+      raw: broken,
+      rawSaved: true,
+      imported,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.unrecognized).toBe(false)
+    expect(res.backupFailed).toBeNull()
+    expect(mem.data.get(BACKUP_KEY)).toBe(goodBackup)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(broken)
+    // язык и тема — с устройства, прогресс — из файла
+    expect(loadState(mem)).toMatchObject({ xp: 120, goal: 40, lang: 'en', theme: 'dark' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
+  })
+
+  it('reset при чужой битой записи (unrecognized: false) бэкапит состояние в памяти и сохраняет мусор в UNRECOGNIZED_KEY', () => {
+    const corrupted = '{мусор от другой вкладки'
+    const s = blankState({ xp: 50, lang: 'en' })
+    const mem = memoryStorage({ [STORE_KEY]: corrupted })
+    const res = applyChange({
+      kind: 'reset',
+      current: s,
+      lastRaw: exportState(s),
+      unrecognized: false,
+      raw: null,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.unrecognized).toBe(false)
+    expect(res.backupFailed).toBe(false)
+    expect(mem.data.get(BACKUP_KEY)).toBe(exportState(s))
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(corrupted)
+    expect(loadState(mem)).toMatchObject({ xp: 0, lang: 'en' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
+  })
+
+  it('import при чужой битой записи (unrecognized: false) бэкапит состояние в памяти и сохраняет мусор в UNRECOGNIZED_KEY', () => {
+    const corrupted = '{мусор от другой вкладки'
+    const s = blankState({ xp: 50, lang: 'ru', theme: 'light' })
+    const imported = blankState({ xp: 300, goal: 40 })
+    const mem = memoryStorage({ [STORE_KEY]: corrupted })
+    const res = applyChange({
+      kind: 'import',
+      current: s,
+      lastRaw: exportState(s),
+      unrecognized: false,
+      raw: null,
+      imported,
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.unrecognized).toBe(false)
+    expect(res.backupFailed).toBe(false)
+    expect(mem.data.get(BACKUP_KEY)).toBe(exportState(s))
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(corrupted)
+    expect(loadState(mem)).toMatchObject({ xp: 300, goal: 40, lang: 'ru', theme: 'light' })
+    expect(res.lastRaw).toBe(mem.data.get(STORE_KEY))
+  })
+
+  it('S3: гонка двух вкладок — перед записью берётся свежая ревизия, обе правки сохраняются', () => {
+    const startState = blankState({ xp: 10 })
+    const raw0 = exportState(startState)
+    const mem = memoryStorage({ [STORE_KEY]: raw0 })
+
+    // Обе вкладки прочитали одно и то же сохранение.
+    const tabA = { current: loadSnapshot(mem).state, lastRaw: raw0 }
+    const tabB = { current: loadSnapshot(mem).state, lastRaw: raw0 }
+
+    // Вкладка A отвечает на слово и пишет своё состояние.
+    const a = applyChange({
+      kind: 'edit',
+      current: tabA.current,
+      lastRaw: tabA.lastRaw,
+      unrecognized: false,
+      raw: null,
+      edit: (s) => gradeWord(s, 'a:1', true, T0),
+      storage: mem,
+    })
+    expect(a.saved).toBe(true)
+    expect(a.rebased).toBe(false)
+    expect(a.state.xp).toBe(20)
+    tabA.current = a.state
+    tabA.lastRaw = a.lastRaw ?? tabA.lastRaw
+
+    // Вкладка B ещё не получила storage-событие и работает со старым снимком.
+    const b = applyChange({
+      kind: 'edit',
+      current: tabB.current,
+      lastRaw: tabB.lastRaw,
+      unrecognized: false,
+      raw: null,
+      edit: (s) => gradeWord(s, 'b:2', true, T0),
+      storage: mem,
+    })
+    expect(b.saved).toBe(true)
+    expect(b.rebased).toBe(true)
+    expect(b.state.xp).toBe(30)
+    expect(b.state.words['a:1']).toBeDefined()
+    expect(b.state.words['b:2']).toBeDefined()
+    expect(loadState(mem)).toEqual(b.state)
+
+    // Вкладка A получает storage-событие: принимает свежую ревизию без записи обратно.
+    const received = loadSnapshot(mem)
+    expect(received.status).toBe('ok')
+    expect(received.state).toEqual(b.state)
+    expect(received.raw).toBe(b.lastRaw)
+    const after = applyChange({
+      kind: 'edit',
+      current: received.state,
+      lastRaw: received.raw,
+      unrecognized: false,
+      raw: null,
+      edit: (s) => ({ ...s, xp: s.xp + 1 }),
+      storage: mem,
+    })
+    expect(after.rebased).toBe(false)
+    expect(after.state.xp).toBe(31)
+  })
+
+  it('S3: если другая вкладка очистила STORE_KEY, правка применяется к пустому состоянию с языком вкладки', () => {
+    const oldRaw = exportState(blankState({ xp: 50 }))
+    const mem = memoryStorage()
+    const res = applyChange({
+      kind: 'edit',
+      current: blankState({ xp: 50, lang: 'en', theme: 'dark' }),
+      lastRaw: oldRaw,
+      unrecognized: false,
+      raw: null,
+      edit: (s) => ({ ...s, xp: s.xp + 1 }),
+      storage: mem,
+    })
+    expect(res.saved).toBe(true)
+    expect(res.rebased).toBe(true)
+    expect(res.state).toMatchObject({ xp: 1, lang: 'en', theme: 'dark' })
+  })
+
+  it('edit при ошибке записи оставляет прогресс в памяти и сообщает saveFailed', () => {
+    const s = blankState({ xp: 10 })
+    const raw = exportState(s)
+    const brokenWrite = {
+      getItem: (): string | null => raw,
+      setItem: (): void => {
+        throw new Error('quota')
+      },
+    }
+    const res = applyChange({
+      kind: 'edit',
+      current: s,
+      lastRaw: raw,
+      unrecognized: false,
+      raw: null,
+      edit: (x) => ({ ...x, xp: 20 }),
+      storage: brokenWrite,
+    })
+    expect(res.state.xp).toBe(20)
+    expect(res.changed).toBe(true)
+    expect(res.saved).toBe(false)
+    expect(res.saveFailed).toBe(true)
+    expect(res.lastRaw).toBe(raw)
+  })
+
+  it('edit переходит в режим unrecognized, если другая вкладка записала нечитаемые данные', () => {
+    const corrupted = '{битый от другой вкладки'
+    const mem = memoryStorage({ [STORE_KEY]: corrupted })
+    const s = blankState({ xp: 10 })
+    const res = applyChange({
+      kind: 'edit',
+      current: s,
+      lastRaw: exportState(s),
+      unrecognized: false,
+      raw: null,
+      edit: (x) => ({ ...x, xp: 15 }),
+      storage: mem,
+    })
+    expect(res.unrecognized).toBe(true)
+    expect(res.raw).toBe(corrupted)
+    expect(res.rawSaved).toBe(true)
+    expect(res.saved).toBe(false)
+    expect(res.state.xp).toBe(15)
+    expect(mem.data.get(STORE_KEY)).toBe(corrupted)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe(corrupted)
+  })
+})
+
+describe('resetStoredProgress для ErrorBoundary', () => {
+  it('кладёт валидный прогресс в бэкап и сохраняет пустое состояние с языком и темой', () => {
+    const s = blankState({ xp: 70, lang: 'en', theme: 'dark' })
+    const raw = exportState(s)
+    const mem = memoryStorage({ [STORE_KEY]: raw })
+    expect(resetStoredProgress(mem)).toBe(true)
+    expect(mem.data.get(BACKUP_KEY)).toBe(raw)
+    expect(loadState(mem)).toMatchObject({ xp: 0, lang: 'en', theme: 'dark' })
+  })
+
+  it('без резервной копии данные не трогает', () => {
+    const s = blankState({ xp: 70 })
+    const raw = exportState(s)
+    const mem = memoryStorage({ [STORE_KEY]: raw })
+    const failBackup = {
+      getItem: (key: string): string | null => mem.getItem(key),
+      setItem: (key: string, value: string): void => {
+        if (key === BACKUP_KEY) throw new Error('quota')
+        mem.setItem(key, value)
+      },
+    }
+    expect(resetStoredProgress(failBackup)).toBe(false)
+    expect(mem.data.get(STORE_KEY)).toBe(raw)
+    expect(mem.data.has(BACKUP_KEY)).toBe(false)
+  })
+
+  it('сырьё нераспознанного сохранения сохраняет в отдельный ключ и не удаляет', () => {
+    const mem = memoryStorage({ [STORE_KEY]: '{битый' })
+    expect(resetStoredProgress(mem)).toBe(true)
+    expect(mem.data.get(UNRECOGNIZED_KEY)).toBe('{битый')
+    expect(loadState(mem).v).toBe(1)
+  })
+})
+
+describe('импорт: размер, опасные ключи и цель дня', () => {
+  it('отклоняет файл больше лимита до разбора JSON', () => {
+    const huge = '{' + 'x'.repeat(IMPORT_LIMIT + 1)
+    expect(() => parseImport(huge)).toThrow(/больш/)
+    expect(() => parseImport('x'.repeat(IMPORT_LIMIT + 1))).toThrow(/больш/)
+    // строка в пределах лимита доходит до разбора JSON
+    expect(() => parseImport('x'.repeat(IMPORT_LIMIT))).toThrow(/JSON/)
+  })
+
+  it('игнорирует __proto__ и родственные ключи в словарях и не загрязняет прототип', () => {
+    const json =
+      '{"v":1,"goal":20,' +
+      '"days":{"__proto__":5,"' + D1 + '":3,"constructor":7,"prototype":8},' +
+      '"words":{"__proto__":' + WORD_JSON + ',"ok:w":' + WORD_JSON + ',"constructor":' + WORD_JSON + ',"prototype":' + WORD_JSON + '},' +
+      '"lessons":{"__proto__":{"done":true,"best":80},"ok-1":{"done":true,"best":70},"constructor":{"done":true,"best":10},"prototype":{"done":true,"best":20}},' +
+      '"games":{"__proto__":{"plays":1,"best":5},"pairs":{"plays":2,"best":{"6":10}},"constructor":{"plays":1}},' +
+      '"tests":{"__proto__":{"best":80,"last":80,"attempts":1,"passed":true,"at":1,"seen":[]}}}'
+    const s = parseImport(json)
+
+    expect(Object.getPrototypeOf(s.days)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(s.words)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(s.lessons)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(s.games)).toBe(Object.prototype)
+    expect(Object.getPrototypeOf(s.tests)).toBe(Object.prototype)
+
+    for (const dict of [s.days, s.words, s.lessons, s.games, s.tests] as Record<string, unknown>[]) {
+      expect(Object.hasOwn(dict, '__proto__')).toBe(false)
+      expect(Object.hasOwn(dict, 'constructor')).toBe(false)
+      expect(Object.hasOwn(dict, 'prototype')).toBe(false)
+    }
+
+    expect(s.days).toEqual({ [D1]: 3 })
+    expect(Object.keys(s.words)).toEqual(['ok:w'])
+    expect(s.words['ok:w']).toEqual({ l: 1, n: 1, c: 1, w: 0, due: 0, t: 0 })
+    expect(Object.keys(s.lessons)).toEqual(['ok-1'])
+    expect(s.lessons['ok-1']).toEqual({ done: true, best: 70 })
+    expect(Object.keys(s.games)).toEqual(['pairs'])
+    expect(s.games.pairs).toEqual({ best: { '6': 10 }, plays: 2, endless: 0 })
+    expect(s.tests).toEqual({})
+
+    // глобальный прототип не тронут
+    const probe = {} as Record<string, unknown>
+    expect(probe.done).toBeUndefined()
+    expect(probe.best).toBeUndefined()
+    expect(probe.plays).toBeUndefined()
+    expect(Object.getPrototypeOf(probe)).toBe(Object.prototype)
+  })
+
+  it('goal зажимается в диапазон 1–200, неверная цель заменяется значением по умолчанию', () => {
+    const goalOf = (goal: unknown) => normalizeState({ ...blankState(), goal } as unknown)?.goal
+    expect(GOAL_MIN).toBe(1)
+    expect(goalOf(20)).toBe(20)
+    expect(goalOf(GOAL_MIN)).toBe(GOAL_MIN)
+    expect(goalOf(2)).toBe(2)
+    expect(goalOf(4)).toBe(4)
+    expect(goalOf(0.4)).toBe(GOAL_MIN)
+    expect(goalOf(7.6)).toBe(8)
+    expect(goalOf(GOAL_MAX)).toBe(GOAL_MAX)
+    expect(goalOf(300)).toBe(GOAL_MAX)
+    expect(goalOf(1_000_000)).toBe(GOAL_MAX)
+    expect(goalOf(0)).toBe(20)
+    expect(goalOf(-10)).toBe(20)
+    expect(goalOf('много')).toBe(20)
+    expect(goalOf(Number.NaN)).toBe(20)
+    expect(goalOf(Number.POSITIVE_INFINITY)).toBe(20)
+
+    expect(parseImport(JSON.stringify({ v: 1, goal: 9999 })).goal).toBe(GOAL_MAX)
+    expect(parseImport(JSON.stringify({ v: 1, goal: 1 })).goal).toBe(1)
+    expect(parseImport(JSON.stringify({ v: 1, goal: 2 })).goal).toBe(2)
+    expect(parseImport(JSON.stringify({ v: 1, goal: -3 })).goal).toBe(20)
+    expect(GOAL_MIN).toBeLessThan(GOAL_MAX)
   })
 })
