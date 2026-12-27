@@ -7,6 +7,7 @@ function read(rel: string): string {
 }
 
 const shellSrc = read('./AppShell.tsx')
+const toastSrc = read('./AchievementsToast.tsx')
 const css = read('../index.css')
 
 /** Содержимое последнего блока @media print: он завершает index.css. */
@@ -29,6 +30,10 @@ describe('оболочка: печать', () => {
     expect(block).not.toMatch(/\[role=/)
     expect(block).toMatch(/\.print-hide \{\s*display: none !important;\s*\}/)
     expect(block.match(/display:\s*none\s*!important/g)).toHaveLength(1)
+  })
+
+  it('тост достижений помечен print-hide, чтобы не печататься', () => {
+    expect(toastSrc).toMatch(/<div\s+role="status"\s+aria-live="polite"[\s\S]*?className="[^"]*\bprint-hide\b[^"]*"/)
   })
 
   it('служебные классы печати скрыты только на экране', () => {
