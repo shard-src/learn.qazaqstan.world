@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 
 /** Страница «Уровни»: описания уровней КАЗТЕСТ и CEFR, материал курса и вход в тест уровня. */
 export function LevelsPage() {
-  const { data, loading, error, retry } = useAsync(() => dataClient.levels(), [])
+  const { data, loading, error, retry } = useAsync((signal) => dataClient.levels(signal), [])
   const { state } = useStore()
   const { lang, t } = useI18n()
   const [selected, setSelected] = useState<LevelKey>(() => state.level ?? 'a1')

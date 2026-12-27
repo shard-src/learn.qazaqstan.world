@@ -1,14 +1,16 @@
-import { ArrowLeft, BookOpen, Check, Flame, Volume2, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronDown, Flame, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
+import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
-import { navigate, useRoute } from '@/app/router'
+import { Link, navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { Blocks, type BlockItem } from '@/components/Blocks'
 import { AnswerHint, ExplainPanel, FeedbackPanel, type Explanation } from '@/components/ExplainPanel'
 import { GrammarSheet } from '@/components/GrammarSheet'
+import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
 import { LessonIntro } from '@/components/LessonIntro'
@@ -30,6 +32,7 @@ import {
   DRAFT_VERSION,
   clearDraft,
   draftAfterAnswer,
+  draftPosition,
   mayReplaceDraft,
   readDraft,
   sameSpec,
@@ -49,7 +52,7 @@ import {
   type PracticeMode,
   type Task,
 } from '@/lib/tasks'
-import type { CategoryData, Course, Endings, Lang, Pool } from '@/lib/types'
+import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 type Explainer = ReturnType<typeof createExplainer>
@@ -134,10 +137,10 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     return { kind, catId, lessonIndex: -1, number: 0, mode }
   }, [kind, route.segments, course])
 
-  const { data, loading, error, retry } = useAsync(async () => {
+  const { data, loading, error, retry } = useAsync(async (signal) => {
     if (!spec) return null
-    const dicts = dataClient.explainDictionaries()
-    const content = spec.catId === 'all' ? dataClient.allCategories() : dataClient.category(spec.catId)
+    const dicts = dataClient.explainDictionaries(signal)
+    const content = spec.catId === 'all' ? dataClient.allCategories(signal) : dataClient.category(spec.catId, signal)
     const [d, c] = await Promise.all([dicts, content])
     return { ...d, content: c }
   }, [spec?.kind, spec?.catId])
@@ -378,6 +381,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
 
   const busy = loading || (!error && (!data || !session || !explainer))
   const category = course.categories.find((c) => c.id === spec.catId)
+  const grammarSections = spec.kind === 'lesson' && category ? grammarRefsOf(course.grammar, category) : []
   const size = course.lessonSize
   const lessonWords =
     spec.kind === 'lesson' && data && !Array.isArray(data.content)
@@ -398,7 +402,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         goal={goal}
         streak={streak}
         onExit={requestExit}
-        onGrammar={spec.kind === 'lesson' && category ? () => setGrammarId(category.grammar) : undefined}
+        grammar={grammarSections}
+        onGrammar={setGrammarId}
       />
 
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
@@ -437,7 +442,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             <h1 className="text-title">{t('lesson.draft.title')}</h1>
             <p className="max-w-[55ch] text-muted-foreground">{t('lesson.draft.text')}</p>
             <p className="num text-caption text-muted-foreground">
-              {t('lesson.draft.progress', { i: Math.min(draft.tasks.length, draft.index + 1), n: draft.tasks.length })}
+              {t('lesson.draft.progress', { i: draftPosition(draft.index, draft.tasks.length), n: draft.tasks.length })}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <Button size="lg" onClick={resume}>
@@ -520,6 +525,7 @@ function SessionHeader({
   goal,
   streak,
   onExit,
+  grammar,
   onGrammar,
 }: {
   title: string
@@ -531,13 +537,45 @@ function SessionHeader({
   goal: number
   streak: number
   onExit: () => void
-  /** Открыть грамматику темы; у тренировки кнопки нет. */
-  onGrammar?: () => void
+  /** Разделы грамматики темы; у тренировки их нет. */
+  grammar: readonly GrammarRef[]
+  onGrammar: (id: string) => void
 }) {
-  const { t, plural } = useI18n()
+  const { lang, t, plural } = useI18n()
+  const [menu, setMenu] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const menuWrapRef = useRef<HTMLDivElement>(null)
+  const menuId = 'session-grammar-menu'
+  const over = today > goal
+  const goalTitle = over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })
+  const goalLabel = over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')
+  const only = grammar.length === 1 ? grammar[0] : null
+
+  // Меню разделов закрывается кликом мимо и по Escape; фокус возвращается на кнопку.
+  useEffect(() => {
+    if (!menu) return
+    const onDown = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) setMenu(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      // Escape закрывает только меню и не должен открывать подтверждение выхода из занятия.
+      e.preventDefault()
+      e.stopPropagation()
+      setMenu(false)
+      menuButtonRef.current?.focus()
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menu])
+
   return (
     <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
+      <div className="relative mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
         <Button variant="ghost" size="sm" onClick={onExit}>
           <ArrowLeft className="size-4" aria-hidden="true" />
           {t('lesson.exit')}
@@ -549,18 +587,18 @@ function SessionHeader({
         )}
         <span
           className="flex items-center gap-1.5 rounded-full border bg-card px-2 py-1 text-caption"
-          title={t('lesson.daily.goal', { today, goal })}
+          title={goalTitle}
         >
           <Ring
             value={Math.min(today, goal)}
             max={goal}
             size={20}
             stroke={4}
-            label={t('lesson.daily.goalLabel')}
+            label={goalLabel}
             showValue={false}
           />
           <span className="num font-medium">
-            {today}/{goal}
+            {over ? today : `${today}/${goal}`}
           </span>
         </span>
         <span
@@ -572,11 +610,43 @@ function SessionHeader({
           <Flame className="size-4 text-gold" aria-hidden="true" />
           <span className="num font-medium">{streak}</span>
         </span>
-        {onGrammar ? (
-          <Button variant="ghost" size="sm" onClick={onGrammar}>
+        {only ? (
+          <Button variant="ghost" size="sm" onClick={() => onGrammar(only.id)}>
             <BookOpen className="size-4" aria-hidden="true" />
             {t('lesson.grammar')}
           </Button>
+        ) : grammar.length > 1 ? (
+          <div ref={menuWrapRef}>
+            <Button
+              ref={menuButtonRef}
+              variant="ghost"
+              size="sm"
+              aria-expanded={menu}
+              aria-controls={menuId}
+              onClick={() => setMenu((v) => !v)}
+            >
+              <BookOpen className="size-4" aria-hidden="true" />
+              {t('lesson.grammar')}
+              <ChevronDown className="size-4" aria-hidden="true" />
+            </Button>
+            <ul
+              id={menuId}
+              aria-label={t('grammar.listLabel')}
+              hidden={!menu}
+              className="absolute right-4 z-30 mt-1 w-60 rounded-md border bg-card p-1 shadow-md sm:right-6"
+            >
+              {grammar.map((section) => (
+                <li key={section.id}>
+                  <Link
+                    to={'/grammar/' + section.id}
+                    className="block rounded-sm px-2 py-1.5 text-sm hover:bg-accent focus-visible:bg-accent"
+                  >
+                    {section.title[lang]}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </div>
       <SessionBar value={done} max={total} />
@@ -650,6 +720,11 @@ function Stage({
   const plan = planOf(session.tasks)
   const stageIndex = plan.findIndex((item) => item.stage === task.stage)
 
+  // Смена задания очищает область объявления: иначе следующий неверный ответ с тем же текстом не озвучится.
+  useEffect(() => {
+    if (liveRef.current) liveRef.current.textContent = ''
+  }, [session.index, task.key])
+
   // Клавиши: Ctrl+Enter — главное действие, 1–4 — вариант, ←/→ — оценка карточки, Esc — выход.
 // В режиме «на казахском» озвучка не показывается: иначе она выдавала бы ответ.
   useEffect(() => {
@@ -718,7 +793,7 @@ function Stage({
           onOpenGrammar={onOpenGrammar}
         />
       </div>
-      <div ref={liveRef} className="sr-only" aria-live="polite" aria-atomic="true" />
+      <div ref={liveRef} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />
     </>
   )
 }
@@ -726,7 +801,7 @@ function Stage({
 interface ViewProps {
   checked: boolean
   ok: boolean
-  grade: (wordId: string | null, good: boolean) => void
+  grade: (wordId: string | null, good: boolean, message?: string) => void
   onNext: () => void
   nextLabel: string
   primaryRef: RefObject<HTMLButtonElement | null>
@@ -789,7 +864,8 @@ function TaskView({
     if (checked) primaryRef.current?.focus({ preventScroll: true })
   }, [checked, primaryRef])
 
-  const grade = (wordId: string | null, good: boolean) => {
+  // Причина ошибки приходит одним сообщением: live-область обновляется один раз за ответ.
+  const grade = (wordId: string | null, good: boolean, message?: string) => {
     if (checked || answered.current) return
     answered.current = true
     setChecked(true)
@@ -799,13 +875,14 @@ function TaskView({
     if (liveRef.current) {
       // В карточке это самооценка, а не проверка ответа: сообщаем, что выбрал ученик.
       liveRef.current.textContent =
-        task.kind === 'card'
+        message ??
+        (task.kind === 'card'
           ? good
             ? t('lesson.card.knewTitle')
             : `${t('lesson.card.didntKnowTitle')}. ${t('lesson.card.didntKnowHint')}`
           : good
             ? t('lesson.correct')
-            : t('lesson.wrong')
+            : t('lesson.wrong'))
     }
   }
 
@@ -834,7 +911,6 @@ function TaskView({
           course={course}
           explainer={explainer}
           onOpenGrammar={onOpenGrammar}
-          liveRef={liveRef}
           {...view}
         />
       )
@@ -1133,7 +1209,7 @@ function TypeView({
     if (checked || !value.trim()) return
     const res = explainAnswer(task, value, { lang, endings })
     setResult(res)
-    grade(word.id, res.ok)
+    grade(word.id, res.ok, res.ok ? undefined : `${t('lesson.wrong')}. ${answerHintText(res, t)}`)
   }
 
   return (
@@ -1205,12 +1281,10 @@ function BlocksView({
   onNext,
   nextLabel,
   primaryRef,
-  liveRef,
   onOpenGrammar,
 }: { task: Extract<Task, { kind: 'sentence' | 'morph' }> } & ViewProps & {
   course: Course
   explainer: Explainer
-  liveRef: RefObject<HTMLDivElement | null>
   onOpenGrammar: (id: string) => void
 }) {
   const { lang, t } = useI18n()
@@ -1237,10 +1311,11 @@ function BlocksView({
     const item = task.kind === 'sentence' ? sentenceItem(task) : task.item
     const r = explainer.explain(item, chosen, lang)
     setResult(r)
-    grade(task.kind === 'sentence' ? task.word.id : null, r.ok)
-    if (!r.ok && liveRef.current) {
-      liveRef.current.textContent = `${t('lesson.wrong')}. ${r.issues[0]?.reason ?? ''}`
-    }
+    grade(
+      task.kind === 'sentence' ? task.word.id : null,
+      r.ok,
+      r.ok ? undefined : `${t('lesson.wrong')}. ${explanationReason(r, t)}`,
+    )
   }
 
   return (
@@ -1309,9 +1384,10 @@ function ClozeView({
 
   const pick = (i: number) => {
     if (checked) return
+    const res = explainAnswer(task, i, { lang, endings })
     setPicked(i)
-    setExplanation(explainAnswer(task, i, { lang, endings }))
-    grade(word.id, i === task.correct)
+    setExplanation(res)
+    grade(word.id, i === task.correct, res.ok ? undefined : `${t('lesson.wrong')}. ${answerHintText(res, t)}`)
   }
 
   return (
@@ -1384,9 +1460,10 @@ function TranslateView({
 
   const pick = (i: number) => {
     if (checked) return
+    const res = explainAnswer(task, i, { lang, endings })
     setPicked(i)
-    setExplanation(explainAnswer(task, i, { lang, endings }))
-    grade(word.id, i === task.correct)
+    setExplanation(res)
+    grade(word.id, i === task.correct, res.ok ? undefined : `${t('lesson.wrong')}. ${answerHintText(res, t)}`)
   }
 
   return (
@@ -1449,9 +1526,10 @@ function ListenView({
 
   const pick = (i: number) => {
     if (checked) return
+    const res = explainAnswer(task, i, { lang, endings })
     setPicked(i)
-    setExplanation(explainAnswer(task, i, { lang, endings }))
-    grade(word.id, i === task.correct)
+    setExplanation(res)
+    grade(word.id, i === task.correct, res.ok ? undefined : `${t('lesson.wrong')}. ${answerHintText(res, t)}`)
   }
 
   const play = () => {
@@ -1681,6 +1759,7 @@ function Summary({
   const streak = currentStreak(state)
   const left = Math.max(0, goal - today)
   const met = today >= goal
+  const over = today > goal
   const seconds = Math.max(0, Math.round((now - session.startedAt) / 1000))
   const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
   const hasNextLesson = spec.kind === 'lesson' && spec.number < course.lessonsPerCategory
@@ -1729,10 +1808,12 @@ function Summary({
               max={goal}
               size={28}
               stroke={5}
-              label={t('lesson.daily.goalLabel')}
+              label={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')}
               showValue={false}
             />
-            <span className="num">{t('lesson.daily.progress', { today, goal })}</span>
+            <span className="num">
+              {over ? t('lesson.daily.progressOver', { today }) : t('lesson.daily.progress', { today, goal })}
+            </span>
           </span>
           <span className="flex items-center gap-1.5 text-muted-foreground">
             <Flame className="size-4 text-gold" aria-hidden="true" />

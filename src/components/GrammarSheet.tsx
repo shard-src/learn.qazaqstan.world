@@ -17,7 +17,7 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
   const { lang, t } = useI18n()
   const course = useCourse()
   const { data, loading, error, retry } = useAsync(
-    () => (grammarId ? dataClient.grammar(grammarId, lang) : Promise.resolve('')),
+    (signal) => (grammarId ? dataClient.grammar(grammarId, lang, signal) : Promise.resolve('')),
     [grammarId, lang],
   )
   const section = course.grammar.find((g) => g.id === grammarId)

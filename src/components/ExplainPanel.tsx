@@ -1,4 +1,5 @@
 import { ArrowRight, Check, CircleCheck, CircleX, Lightbulb, RotateCcw, X } from 'lucide-react'
+import { answerReason } from '@/lib/answer-reason'
 import type { AnswerExplanation } from '@/lib/answer-check'
 import type { createExplainer } from '@/lib/explain.js'
 import type { GrammarRef, Lang } from '@/lib/types'
@@ -130,6 +131,8 @@ export function ExplainPanel({
   )
 }
 
+export { answerReason }
+
 /**
  * Короткое пояснение к неверному ответу из answer-check: раскладка, пробел, опечатка,
  * окончание (с разницей окончаний и ссылкой на грамматику), другая форма или другое слово.
@@ -146,38 +149,13 @@ export function AnswerHint({
   const { lang, t } = useI18n()
   if (result.ok) return null
 
-  const reason = (): string => {
-    switch (result.kind) {
-      case 'layout':
-        return t('lesson.issue.layout')
-      case 'typo':
-        return t('lesson.issue.typo')
-      case 'space':
-        return t('lesson.issue.space.' + (result.space ?? 'missing'))
-      case 'ending':
-        return t('lesson.issue.ending')
-      case 'form':
-        return t('lesson.issue.form')
-      case 'word':
-        return t('lesson.issue.word')
-      case 'translation':
-        return t('lesson.issue.translation')
-      case 'choice':
-        return t('lesson.issue.choice')
-      case 'empty':
-        return t('lesson.issue.empty')
-      default:
-        return t('lesson.why')
-    }
-  }
-
   const ending = result.kind === 'ending' ? result.ending : undefined
   const grammarId = result.grammar
   const grammarTitle = grammarId ? (grammar.find((g) => g.id === grammarId)?.title[lang] ?? grammarId) : ''
 
   return (
     <div className="mt-2 flex flex-col gap-1.5">
-      <p className="text-caption">{reason()}</p>
+      <p className="text-caption">{answerReason(result, t)}</p>
       {ending ? (
         <p className="flex flex-wrap items-center gap-2 text-caption">
           <span className="inline-flex items-center gap-1 rounded-sm border border-destructive/50 bg-danger-soft px-2 py-0.5">
