@@ -23,6 +23,7 @@ export const cheats = {
     ru: 'Введите недостающие буквы и нажмите Enter.',
     en: 'Type the missing letters and press Enter.',
   },
+  'cheats.keyboard.label': { ru: 'Казахские буквы', en: 'Kazakh letters' },
   'cheats.drillCheck': { ru: 'Проверить', en: 'Check' },
   'cheats.drillNext': { ru: 'Следующее слово', en: 'Next word' },
   'cheats.drillFinish': { ru: 'Завершить', en: 'Finish' },

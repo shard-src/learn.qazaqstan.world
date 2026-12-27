@@ -27,6 +27,7 @@ export const lesson = {
   'lesson.choice.fromKk': { ru: 'Выберите перевод', en: 'Choose the translation' },
   'lesson.type.prompt': { ru: 'Напишите по-казахски', en: 'Type it in Kazakh' },
   'lesson.type.placeholder': { ru: 'Введите слово', en: 'Type the word' },
+  'lesson.keyboard.label': { ru: 'Казахские буквы', en: 'Kazakh letters' },
   'lesson.blocks.answer': { ru: 'Ваш ответ', en: 'Your answer' },
   'lesson.blocks.bank': { ru: 'Доступные блоки', en: 'Available blocks' },
   'lesson.blocks.empty': {
