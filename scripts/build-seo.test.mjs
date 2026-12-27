@@ -1618,11 +1618,13 @@ describe('generateSite', () => {
     expect(cell.padding).toBe('0')
     expect(cell.border).toBe('0')
 
-    // Слово-ссылка — зона нажатия не меньше 44 px.
+    // Слово-ссылка — зона нажатия не меньше 44×44 px; текст у левого края бокса, подчёркивание под словом.
     const wordLink = declarationsOf(mobile, ['.word-table td:first-child a'])
     expect(wordLink.display).toBe('inline-flex')
     expect(wordLink['align-items']).toBe('center')
+    expect(wordLink['justify-content']).toBe('flex-start')
     expect(wordLink['min-height']).toBe('44px')
+    expect(wordLink['min-width']).toBe('44px')
 
     // Заголовки колонок скрыты визуально, но остаются в дереве доступности (не display:none).
     const head = declarationsOf(mobile, ['.word-table thead'])
@@ -1630,6 +1632,26 @@ describe('generateSite', () => {
     expect(head.overflow).toBe('hidden')
     expect(head['clip-path']).toBe('inset(50%)')
     expect(head.display).not.toBe('none')
+  })
+
+  it('ссылки-слова в табличной раскладке на сенсорных: зона 44×44, десктоп с мышью не меняется', () => {
+    const css = readFileSync(path.join(outDir, CSS_FILE), 'utf8')
+    const coarse = cssBlock(css, '@media (min-width: 720px) and (pointer: coarse)')
+    expect(coarse.length).toBeGreaterThan(0)
+
+    // На планшете с сенсорным экраном (≥ 720 px, pointer: coarse) ссылка-слово — не меньше 44×44 px.
+    const wordLink = declarationsOf(coarse, ['.word-table td:first-child a'])
+    expect(wordLink.display).toBe('inline-flex')
+    expect(wordLink['align-items']).toBe('center')
+    expect(wordLink['justify-content']).toBe('flex-start')
+    expect(wordLink['min-height']).toBe('44px')
+    expect(wordLink['min-width']).toBe('44px')
+
+    // На десктопе с мышью (pointer: fine) таблица слов не переопределяется: только цвет и подчёркивание при наведении.
+    const baseLink = declarationsOf(baseCss(css), ['.word-table td:first-child a'])
+    expect(baseLink.display).toBeUndefined()
+    expect(baseLink['min-height']).toBeUndefined()
+    expect(baseLink['min-width']).toBeUndefined()
   })
 
   it('относительные ссылки на стили и иконки разрешаются в файлы сборки', () => {
