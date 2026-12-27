@@ -23,7 +23,7 @@ import { Progress } from '@/components/ui/progress'
 import {
   ACHIEVEMENTS,
   XP_LEVELS,
-  unlockedAchievements,
+  openedAchievements,
   xpProgress,
   type Achievement,
   type AchievementIcon,
@@ -114,10 +114,13 @@ function AchievementCard({
 export function AchievementsPage() {
   const { state } = useStore()
   const { t } = useI18n()
-  const unlocked = unlockedAchievements(state)
+  // Открытые = объявленные ранее (даже если условие сейчас не выполняется) + выполняющиеся сейчас.
+  const unlocked = openedAchievements(state)
   const xp = xpProgress(state.xp)
   const levelName = t(xp.level.titleKey)
   const pct = Math.round(xp.fraction * 100)
+  // Текст для чтения с экрана: сколько опыта внутри уровня или сообщение о последнем уровне.
+  const xpValueText = xp.next ? t('achievements.xp.value', { into: xp.into, span: xp.span }) : t('achievements.xp.max')
   const open = ACHIEVEMENTS.filter((item) => unlocked.has(item.id))
   const locked = ACHIEVEMENTS.filter((item) => !unlocked.has(item.id))
 
@@ -160,6 +163,7 @@ export function AchievementsPage() {
             className="mt-2"
             value={pct}
             aria-valuenow={pct}
+            aria-valuetext={xpValueText}
             aria-label={t('achievements.xp.progressLabel', { n: xp.level.number, name: levelName, pct })}
           />
           <p className="mt-2 text-caption text-muted-foreground">

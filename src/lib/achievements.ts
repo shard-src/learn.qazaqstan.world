@@ -364,10 +364,27 @@ export function unlockedAchievements(state: AppState): Set<AchievementId> {
   return out
 }
 
-// --- Объявленные достижения (для плашки уведомления) ---
+// --- Объявленные достижения (для плашки и страницы) ---
 
-/** Отдельный ключ localStorage: id достижений, о которых уже объявляли плашкой. */
+/**
+ * Отдельный ключ localStorage: объявленные достижения и метка объёма прогресса.
+ * Основное сохранение kazakh-trainer-v1 не трогается.
+ */
 export const ACHIEVEMENTS_KEY = 'kazakh-trainer-achievements-v1'
+
+/** Версия записи в ACHIEVEMENTS_KEY. */
+export const ANNOUNCED_VERSION = 1
+
+/**
+ * Запись объявленных достижений. ids — объединение всех объявленных id; answers —
+ * totalAnswers(state) (c + w) на момент последней записи. Если текущий c + w меньше
+ * записанного, прогресс заменён: сброс, импорт более старой копии или аварийный сброс.
+ */
+export interface AnnouncedRecord {
+  v: 1
+  ids: AchievementId[]
+  answers: number
+}
 
 export interface AchievementStorage {
   getItem(key: string): string | null
@@ -382,14 +399,26 @@ function defaultStorage(): AchievementStorage | null {
   }
 }
 
+/** undefined — взять localStorage по умолчанию; null — хранилища нет. */
+type StorageArg = AchievementStorage | null | undefined
+
+function resolveStorage(storage: StorageArg): AchievementStorage | null {
+  return storage === undefined ? defaultStorage() : storage
+}
+
 const ACHIEVEMENT_IDS = new Set<string>(ACHIEVEMENTS.map((item) => item.id))
 
 export function isAchievementId(value: unknown): value is AchievementId {
   return typeof value === 'string' && ACHIEVEMENT_IDS.has(value)
 }
 
-/** Разбор списка объявленных id; null — ключа нет или значение нечитаемо (считаем первым запуском). */
-function parseAnnounced(raw: string | null): Set<AchievementId> | null {
+/**
+ * Разбор записи объявленных достижений. null — ключа нет, значение нечитаемо,
+ * это не объект с v: 1 (в том числе старый формат — голый массив id) или поле
+ * answers не число: такие случаи считаются первым запуском. Неизвестные id
+ * отбрасываются, дубли схлопываются.
+ */
+function parseAnnounced(raw: string | null): AnnouncedRecord | null {
   if (raw === null || raw === '') return null
   let parsed: unknown
   try {
@@ -397,38 +426,107 @@ function parseAnnounced(raw: string | null): Set<AchievementId> | null {
   } catch {
     return null
   }
-  if (!Array.isArray(parsed)) return null
-  const out = new Set<AchievementId>()
-  for (const item of parsed) if (isAchievementId(item)) out.add(item)
-  return out
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null
+  const record = parsed as Record<string, unknown>
+  if (record.v !== ANNOUNCED_VERSION) return null
+  if (!Array.isArray(record.ids)) return null
+  const answers = record.answers
+  if (typeof answers !== 'number' || !Number.isFinite(answers) || answers < 0) return null
+  const ids: AchievementId[] = []
+  const seen = new Set<AchievementId>()
+  for (const item of record.ids) {
+    if (isAchievementId(item) && !seen.has(item)) {
+      seen.add(item)
+      ids.push(item)
+    }
+  }
+  return { v: 1, ids, answers: Math.floor(answers) }
 }
 
-/**
- * Новые достижения для плашки. Объявленные id хранятся в отдельном ключе ACHIEVEMENTS_KEY;
- * состояние kazakh-trainer-v1 не трогается. При первом запуске (ключа нет или он нечитаем)
- * текущий набор записывается без уведомлений. Иначе возвращаются id, которых не было
- * в сохранённом наборе, а сохранённый набор заменяется актуальным (после сброса прогресса
- * достижения можно открыть и объявить заново). Без хранилища ничего не объявляется.
- */
-export function collectNewAchievements(state: AppState, storage?: AchievementStorage): AchievementId[] {
-  const store = storage ?? defaultStorage()
-  if (!store) return []
+function readAnnouncedRecord(store: AchievementStorage | null): { record: AnnouncedRecord | null; failed: boolean } {
+  if (!store) return { record: null, failed: false }
   let raw: string | null
   try {
     raw = store.getItem(ACHIEVEMENTS_KEY)
   } catch {
-    return []
+    return { record: null, failed: true }
   }
-  const known = parseAnnounced(raw)
+  return { record: parseAnnounced(raw), failed: false }
+}
+
+/**
+ * Объявленные достижения из отдельного ключа: только чтение, без записи.
+ * Терпит любое содержимое ключа и ошибки хранилища: отсутствие ключа, битый JSON,
+ * старый формат массива, неизвестные id и исключения дают пустое множество.
+ */
+export function announcedAchievements(storage?: StorageArg): Set<AchievementId> {
+  const { record } = readAnnouncedRecord(resolveStorage(storage))
+  return new Set(record ? record.ids : [])
+}
+
+/**
+ * Открытые достижения для страницы: объявленные ранее (даже если сейчас условие
+ * не выполняется) плюс выполняющиеся в текущем состоянии. Если запись устарела
+ * (записано больше ответов, чем сейчас), прогресс заменён и объявленные не
+ * учитываются — так же, как их очистит collectNewAchievements.
+ */
+export function openedAchievements(state: AppState, storage?: StorageArg): Set<AchievementId> {
+  const out = unlockedAchievements(state)
+  const { record } = readAnnouncedRecord(resolveStorage(storage))
+  if (record && record.answers <= totalAnswers(state)) {
+    for (const id of record.ids) out.add(id)
+  }
+  return out
+}
+
+/**
+ * Новые достижения для плашки; объявленные id хранятся в ACHIEVEMENTS_KEY.
+ *
+ * - Ключа нет, значение нечитаемо, это не запись v: 1 или старый формат (массив id) —
+ *   первый запуск: записываем текущий набор без уведомлений.
+ * - record.answers > totalAnswers(state) — прогресс заменён (сброс, импорт более старой
+ *   копии, аварийный сброс): записываем текущий набор без уведомлений.
+ * - Иначе объявленные — объединение прежних и текущих; записываем, только когда набор
+ *   вырос (вместе с меткой answers на момент записи), и возвращаем только новые id.
+ *   «Закрытие» достижения из-за ошибки на слове или смены дневной цели не убирает его
+ *   из объявленных и не даёт повторной плашки.
+ *
+ * Ограничение метки: c + w растёт с каждым ответом и уменьшается только при сбросе,
+ * импорте или «начать заново»; достижение, полученное при c + w = 0 (например, только
+ * игры), после сброса по этой метке не отличить. Если вторая вкладка отстала от первой,
+ * она может принять чужую запись за сброс — случай редкий, вкладки синхронизирует
+ * событие storage. Ошибки хранилища не дают уведомлений и не бросают исключений.
+ */
+export function collectNewAchievements(state: AppState, storage?: StorageArg): AchievementId[] {
+  const store = resolveStorage(storage)
+  if (!store) return []
+  const { record, failed } = readAnnouncedRecord(store)
+  if (failed) return []
+  const answers = totalAnswers(state)
   const current = Array.from(unlockedAchievements(state))
-  const payload = JSON.stringify(current)
-  if (raw !== payload) {
+
+  const write = (next: AnnouncedRecord): boolean => {
     try {
-      store.setItem(ACHIEVEMENTS_KEY, payload)
+      store.setItem(ACHIEVEMENTS_KEY, JSON.stringify(next))
+      return true
     } catch {
-      // Хранилище недоступно: плашка не критична, при следующем запуске снова будет первый.
+      return false
     }
   }
-  if (known === null) return []
-  return current.filter((id) => !known.has(id))
+
+  // Первый запуск или заменённый прогресс: текущий набор записывается без плашек.
+  if (record === null || record.answers > answers) {
+    write({ v: 1, ids: current, answers })
+    return []
+  }
+
+  const known = new Set<AchievementId>(record.ids)
+  const fresh = current.filter((id) => !known.has(id))
+  if (fresh.length === 0) return []
+
+  const ids = record.ids.slice()
+  for (const id of fresh) ids.push(id)
+  // Не удалось сохранить — не объявляем: иначе плашка повторялась бы на каждом запуске.
+  if (!write({ v: 1, ids, answers })) return []
+  return fresh
 }

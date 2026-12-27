@@ -287,6 +287,7 @@ export const progress = {
     ru: 'Прогресс уровня {n} ({name}): {pct}%',
     en: 'Progress of level {n} ({name}): {pct}%',
   },
+  'achievements.xp.value': { ru: '{into} из {span} XP', en: '{into} of {span} XP' },
   'achievements.xp.next': {
     ru: 'До уровня {n} «{name}» осталось {xp} XP',
     en: '{xp} XP to go until level {n} “{name}”',
