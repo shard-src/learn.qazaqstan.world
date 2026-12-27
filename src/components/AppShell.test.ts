@@ -131,6 +131,37 @@ describe('тач-цели шапки и вход в настройки', () => {
   })
 })
 
+describe('шапка: нулевые плашки серии и XP скрыты', () => {
+  const stats = shellSrc.slice(
+    shellSrc.indexOf('function Stats()'),
+    shellSrc.indexOf('/** Шапка, навигация и нижняя панель вкладок'),
+  )
+  const returnAt = stats.indexOf('return (')
+  const goalAt = stats.indexOf("title={t('stats.goal')}")
+  const streakAt = stats.indexOf('title={`${streakText}')
+  const xpAt = stats.indexOf("title={`${t('stats.xp')}")
+
+  it('плашки серии и XP рендерятся только при ненулевых значениях', () => {
+    expect(stats).toContain('const hasStreak = streak > 0')
+    expect(stats).toContain('const hasXp = state.xp > 0')
+    expect(stats).toMatch(/\{hasStreak \? \(\s*<Link\s+to="\/progress"/)
+    expect(stats).toMatch(/\{hasXp \? \(\s*<Link\s+to="\/progress"/)
+    // Условные плашки закрываются веткой null: при нуле в DOM их нет.
+    expect(stats).toMatch(/<\/Link>\s*\) : null\}/)
+  })
+
+  it('кольцо цели показывается всегда и идёт до условных плашек', () => {
+    expect(returnAt).toBeGreaterThanOrEqual(0)
+    expect(goalAt).toBeGreaterThan(returnAt)
+    expect(streakAt).toBeGreaterThan(goalAt)
+    expect(xpAt).toBeGreaterThan(goalAt)
+    // До кольца цели нет условий показа: оно рендерится в любом состоянии, в том числе на чистом профиле.
+    const beforeGoal = stats.slice(returnAt, goalAt)
+    expect(beforeGoal).not.toContain('hasStreak')
+    expect(beforeGoal).not.toContain('hasXp')
+  })
+})
+
 describe('индикатор заморозки в шапке', () => {
   it('состояния различаются формой значка, а не только цветом', () => {
     expect(shellSrc).toContain("data-freeze-state={freezeOk ? 'available' : 'used'}")

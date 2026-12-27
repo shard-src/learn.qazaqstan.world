@@ -1002,9 +1002,9 @@ function Stage({
         tabIndex={-1}
         role="group"
         aria-label={t('lesson.stage')}
-        className="clay flex flex-1 flex-col gap-6 p-5 outline-none sm:p-8"
+        className="clay flex flex-1 flex-col gap-4 p-4 outline-none sm:gap-6 sm:p-6"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{t(`lesson.kind.${task.kind}`)}</Badge>
             {showStages && stageIndex >= 0 ? (
@@ -1014,8 +1014,9 @@ function Stage({
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {/* «Вступление» — вторичная кнопка урока: видимая рамка outline и тач-цель 44 px. */}
             {onIntro ? (
-              <Button variant="ghost" size="sm" onClick={onIntro}>
+              <Button variant="outline" size="sm" className="min-h-11" onClick={onIntro}>
                 <ListOrdered className="size-4" aria-hidden="true" />
                 {t('lesson.intro.open')}
               </Button>
@@ -1026,20 +1027,23 @@ function Stage({
           </div>
         </div>
 
-        <TaskView
-          key={`${session.index}:${task.key}`}
-          task={task}
-          course={course}
-          explainer={explainer}
-          endings={endings}
-          primaryRef={primaryRef}
-          liveRef={liveRef}
-          stageRef={stageRef}
-          isLast={isLast}
-          onResult={onResult}
-          onNext={onNext}
-          onOpenGrammar={onOpenGrammar}
-        />
+        {/* Тело задания занимает всю оставшуюся высоту карточки: вопрос сверху, ответы и действие — внизу. */}
+        <div className="flex flex-1 flex-col">
+          <TaskView
+            key={`${session.index}:${task.key}`}
+            task={task}
+            course={course}
+            explainer={explainer}
+            endings={endings}
+            primaryRef={primaryRef}
+            liveRef={liveRef}
+            stageRef={stageRef}
+            isLast={isLast}
+            onResult={onResult}
+            onNext={onNext}
+            onOpenGrammar={onOpenGrammar}
+          />
+        </div>
       </div>
       <div ref={liveRef} className="sr-only" role="status" aria-live="polite" aria-atomic="true" />
     </>
@@ -1344,14 +1348,15 @@ function Options({
   speakKind?: 'w' | 'e'
 }) {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-1 flex-col gap-4 sm:justify-center sm:gap-6">
       {prompt ? (
         <div className="flex items-start gap-2">
           <p className={cn('min-w-0 break-words text-title', promptKk && 'kk')} lang={promptKk ? 'kk' : undefined}>{prompt}</p>
           {speak ? <SpeakButton text={speak} wordId={speakId} kind={speakKind} /> : null}
         </div>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* На мобильном варианты ответа уходят к нижнему краю карточки — в зону большого пальца. */}
+      <div className="mt-auto grid gap-3 sm:mt-0 sm:grid-cols-2">
         {options.map((option, i) => {
           const state = !checked ? undefined : i === correct ? 'right' : i === picked ? 'wrong' : undefined
           const kkLang = typeof optionKk === 'function' ? optionKk(option) : !!optionKk
@@ -1397,7 +1402,7 @@ function ChoiceView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }:
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <p className="text-caption text-muted-foreground">{t(toKk ? 'lesson.choice.toKk' : 'lesson.choice.fromKk')}</p>
       <Options
         prompt={toKk ? word[lang].w : word.kk}
@@ -1453,7 +1458,7 @@ export function QuizView({ task, checked, ok, grade, onNext, nextLabel, primaryR
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <Options
         prompt={task.item[lang].q}
         options={options}
@@ -1511,7 +1516,7 @@ function TypeView({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-6">
+    <form onSubmit={submit} className="flex flex-1 flex-col gap-4 sm:justify-center sm:gap-6">
       <div className="flex flex-col gap-2">
         <label htmlFor="type-answer" className="text-caption text-muted-foreground">
           {t('lesson.type.prompt')}
@@ -1519,55 +1524,59 @@ function TypeView({
         <p className="break-words text-title">{word[lang].w}</p>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Input
-          id="type-answer"
-          ref={inputRef}
-          data-autofocus
-          className="kk h-12 text-lg"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          disabled={checked}
-          lang="kk"
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          inputMode="text"
-          enterKeyHint="done"
-          placeholder={t('lesson.type.placeholder')}
-        />
-        {checked ? null : (
-          <KazakhKeyboard inputRef={inputRef} onInsert={setValue} label={t('lesson.keyboard.label')} />
-        )}
-      </div>
+      {/* Поле, казахская клавиатура и «Проверить» — у нижнего края карточки: при открытой
+          экранной клавиатуре и то и другое остаётся в видимой области. */}
+      <div className="mt-auto flex flex-col gap-4 sm:mt-0 sm:gap-6">
+        <div className="flex flex-col gap-2">
+          <Input
+            id="type-answer"
+            ref={inputRef}
+            data-autofocus
+            className="kk h-12 text-heading"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            disabled={checked}
+            lang="kk"
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode="text"
+            enterKeyHint="done"
+            placeholder={t('lesson.type.placeholder')}
+          />
+          {checked ? null : (
+            <KazakhKeyboard inputRef={inputRef} onInsert={setValue} label={t('lesson.keyboard.label')} />
+          )}
+        </div>
 
-      {checked ? (
-        <>
-          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
-            {result && !result.ok ? (
-              <AnswerHint result={result} grammar={grammar} onOpenGrammar={onOpenGrammar} />
-            ) : null}
-            <p className="mt-1">
-              {t('lesson.answerIs')}: <span className="kk" lang="kk">{word.kk}</span>
-            </p>
-            <p className="text-muted-foreground">
-              <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
-            </p>
-          </FeedbackPanel>
+        {checked ? (
+          <>
+            <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('lesson.correct') : t('lesson.wrong')}>
+              {result && !result.ok ? (
+                <AnswerHint result={result} grammar={grammar} onOpenGrammar={onOpenGrammar} />
+              ) : null}
+              <p className="mt-1">
+                {t('lesson.answerIs')}: <span className="kk" lang="kk">{word.kk}</span>
+              </p>
+              <p className="text-muted-foreground">
+                <span className="kk" lang="kk">{word.ex}</span> — {word[lang].ex}
+              </p>
+            </FeedbackPanel>
+            <div>
+              <Button type="button" ref={primaryRef} onClick={onNext}>
+                {nextLabel}
+              </Button>
+            </div>
+          </>
+        ) : (
           <div>
-            <Button type="button" ref={primaryRef} onClick={onNext}>
-              {nextLabel}
+            <Button type="submit" ref={primaryRef} disabled={!value.trim()}>
+              {t('lesson.check')}
             </Button>
           </div>
-        </>
-      ) : (
-        <div>
-          <Button type="submit" ref={primaryRef} disabled={!value.trim()}>
-            {t('lesson.check')}
-          </Button>
-        </div>
-      )}
+        )}
+      </div>
     </form>
   )
 }
@@ -1620,36 +1629,39 @@ function BlocksView({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-4 sm:justify-center sm:gap-6">
       <p className="break-words text-title">{prompt}</p>
 
-      <Blocks
-        bank={bank}
-        answer={answer}
-        onChange={setAnswer}
-        checked={checked}
-        marks={marks}
-        hidePunct={sentence && state.hidePunct}
-        labels={{
-          answer: t('lesson.blocks.answer'),
-          bank: t('lesson.blocks.bank'),
-          empty: t('lesson.blocks.empty'),
-          keys: t('lesson.blocks.keys'),
-          right: t('lesson.right'),
-          wrong: t('lesson.wrong'),
-        }}
-      />
+      {/* Строка ответа, банк блоков и «Проверить» — в нижней части карточки, под большим пальцем. */}
+      <div className="mt-auto flex flex-col gap-4 sm:mt-0 sm:gap-6">
+        <Blocks
+          bank={bank}
+          answer={answer}
+          onChange={setAnswer}
+          checked={checked}
+          marks={marks}
+          hidePunct={sentence && state.hidePunct}
+          labels={{
+            answer: t('lesson.blocks.answer'),
+            bank: t('lesson.blocks.bank'),
+            empty: t('lesson.blocks.empty'),
+            keys: t('lesson.blocks.keys'),
+            right: t('lesson.right'),
+            wrong: t('lesson.wrong'),
+          }}
+        />
 
-      <div>
-        {checked ? (
-          <Button ref={primaryRef} onClick={onNext}>
-            {nextLabel}
-          </Button>
-        ) : (
-          <Button ref={primaryRef} onClick={check} disabled={answer.length === 0}>
-            {t('lesson.check')}
-          </Button>
-        )}
+        <div>
+          {checked ? (
+            <Button ref={primaryRef} onClick={onNext}>
+              {nextLabel}
+            </Button>
+          ) : (
+            <Button ref={primaryRef} onClick={check} disabled={answer.length === 0}>
+              {t('lesson.check')}
+            </Button>
+          )}
+        </div>
       </div>
 
       {result ? (
@@ -1692,7 +1704,7 @@ function ClozeView({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <p className="text-caption text-muted-foreground">{t('lesson.cloze.prompt')}</p>
       <div>
         <p className="kk break-words text-title" lang="kk">
@@ -1768,7 +1780,7 @@ function TranslateView({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <p className="text-caption text-muted-foreground">{t('lesson.translate.prompt')}</p>
       <div className="flex items-start gap-2">
         <p className="kk min-w-0 break-words text-title" lang="kk">{word.ex}</p>
@@ -1844,7 +1856,7 @@ function ListenView({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-4 sm:gap-6">
       <p className="text-caption text-muted-foreground">{t('lesson.listen.prompt')}</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="outline" data-autofocus disabled={!canPlay} onClick={play}>
@@ -1949,9 +1961,9 @@ function MatchView({ task, checked, ok, grade, onNext, nextLabel, primaryRef }: 
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-4 sm:justify-center sm:gap-6">
       <p className="text-caption text-muted-foreground">{t('lesson.match.prompt')}</p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="mt-auto grid gap-4 sm:mt-0 sm:grid-cols-2">
         <div role="group" aria-label={t('lesson.match.left')} className="flex flex-col gap-2">
           {task.words.map((w, i) => (
             <button

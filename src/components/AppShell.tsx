@@ -120,6 +120,10 @@ function Stats() {
   const freezeText = freezeOk ? t('stats.freeze.available') : plural(freezeLeft, 'stats.freeze.used')
   const freezeShort = freezeOk ? t('stats.freeze.short.available') : plural(freezeLeft, 'stats.freeze.short')
   const streakText = `${t('stats.streak')}: ${plural(streak, 'stats.days')}`
+  // У новичка в шапке только кольцо цели: плашки серии и XP появляются с первым ненулевым значением.
+  // Высота строки шапки фиксирована (h-16), поэтому появление плашек не меняет её высоту.
+  const hasStreak = streak > 0
+  const hasXp = state.xp > 0
   return (
     <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 xl:gap-0.5">
       <Link
@@ -133,14 +137,15 @@ function Stats() {
           {today}/{state.goal}
         </span>
       </Link>
-      {/* Плашка серии показывается с 640 px и снова с 1024 px: на 360 px и на планшете
-          (768–1023) место в шапке нужно навигации с подписями. */}
-      <Link
-        to="/progress"
-        className="hidden h-8 items-center gap-1 rounded-full border bg-card px-1.5 text-caption sm:flex sm:gap-1.5 sm:px-2 md:hidden lg:flex xl:gap-1 xl:px-1.5"
-        title={`${streakText} · ${freezeText}`}
-        aria-label={`${streakText} · ${freezeText}`}
-      >
+      {/* Плашка серии: только при ненулевой серии; показывается с 640 px и снова с 1024 px —
+          на 360 px и на планшете (768–1023) место в шапке нужно навигации с подписями. */}
+      {hasStreak ? (
+        <Link
+          to="/progress"
+          className="hidden h-8 items-center gap-1 rounded-full border bg-card px-1.5 text-caption sm:flex sm:gap-1.5 sm:px-2 md:hidden lg:flex xl:gap-1 xl:px-1.5"
+          title={`${streakText} · ${freezeText}`}
+          aria-label={`${streakText} · ${freezeText}`}
+        >
         <Flame className="size-4 text-gold" aria-hidden="true" />
         <span className="num font-medium">{streak}</span>
         {/* Статус заморозки различается и формой значка: доступна — снежинка,
@@ -158,20 +163,24 @@ function Stats() {
             />
           )}
         </span>
-        <span className={cn('hidden text-caption lg:inline', freezeOk ? 'text-foreground' : 'text-muted-foreground')}>
-          {freezeShort}
-        </span>
-      </Link>
-      <Link
-        to="/progress"
-        className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2 text-caption xl:flex xl:gap-1 xl:px-1.5"
-        title={`${t('stats.xp')}: ${state.xp} XP`}
-        aria-label={`${t('stats.xp')}: ${state.xp} XP`}
-      >
-        <Star className="size-4 text-gold" aria-hidden="true" />
-        <span className="num font-medium">{state.xp}</span>
-        <span className="hidden text-muted-foreground lg:inline">XP</span>
-      </Link>
+          <span className={cn('hidden text-caption lg:inline', freezeOk ? 'text-foreground' : 'text-muted-foreground')}>
+            {freezeShort}
+          </span>
+        </Link>
+      ) : null}
+      {/* Плашка XP: показывается при ненулевом опыте, иначе у новичка оставалось бы «0 XP». */}
+      {hasXp ? (
+        <Link
+          to="/progress"
+          className="hidden h-8 items-center gap-1.5 rounded-full border bg-card px-2 text-caption xl:flex xl:gap-1 xl:px-1.5"
+          title={`${t('stats.xp')}: ${state.xp} XP`}
+          aria-label={`${t('stats.xp')}: ${state.xp} XP`}
+        >
+          <Star className="size-4 text-gold" aria-hidden="true" />
+          <span className="num font-medium">{state.xp}</span>
+          <span className="hidden text-muted-foreground lg:inline">XP</span>
+        </Link>
+      ) : null}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { ArrowRight, Blocks, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, Target, Zap, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Blocks, Check, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, Target, Zap, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -48,7 +48,51 @@ export function PracticePage() {
         <p className="mt-1 text-muted-foreground">{t('practice.lead')}</p>
       </header>
 
-      {/* Фильтр по теме — сразу под заголовком, чтобы карточки режимов шли ниже. */}
+      {/* Режим — первый шаг: заголовок «Режим» и компактная сетка, чтобы выбранный по умолчанию
+          «Микс» был виден на первом экране телефона без прокрутки. Порядок режимов прежний. */}
+      <section aria-labelledby="practice-mode-title" className="flex flex-col gap-2 sm:gap-3">
+        <h2 id="practice-mode-title" className="text-heading">{t('practice.mode.label')}</h2>
+        <div role="group" aria-label={t('practice.modes')} className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+          {MODES.map((item) => {
+            const Icon = item.icon
+            const active = mode === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setMode(item.id)}
+                className={cn(
+                  'clay flex min-h-touch w-full min-w-0 items-center gap-1.5 px-2 py-1.5 text-left sm:min-h-0 sm:items-start sm:gap-3 sm:p-4',
+                  active && 'border-primary ring-2 ring-ring/30',
+                )}
+              >
+                <span
+                  className={cn(
+                    'grid size-6 shrink-0 place-items-center rounded-md sm:size-10 sm:rounded-lg',
+                    active ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground',
+                  )}
+                  aria-hidden="true"
+                >
+                  <Icon className="size-4 sm:size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  {/* Выбранный режим отмечен галочкой: состояние читается без опоры на цвет. */}
+                  <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-label font-medium">
+                    <span className="min-w-0 break-words">{t(`practice.mode.${item.id}`)}</span>
+                    {active ? <Check className="size-4 shrink-0 text-primary" aria-hidden="true" /> : null}
+                  </span>
+                  <span className="mt-1 hidden text-caption text-muted-foreground sm:block">
+                    {t(`practice.mode.${item.id}.desc`, item.id === 'quick' ? { n: quickMinutes } : undefined)}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* Тема — второй шаг: из неё собираются задания выбранного режима. */}
       <section aria-label={t('practice.filter')} className="clay flex flex-wrap items-end gap-4 p-4">
         <div className="flex w-full min-w-56 flex-col gap-2 sm:w-auto">
           <Label htmlFor="practice-topic">{t('practice.topic')}</Label>
@@ -79,41 +123,6 @@ export function PracticePage() {
           )}
         </p>
       </section>
-
-      <div role="group" aria-label={t('practice.modes')} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {MODES.map((item) => {
-          const Icon = item.icon
-          const active = mode === item.id
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setMode(item.id)}
-              className={cn(
-                'clay flex w-full min-w-0 items-start gap-3 p-4 text-left',
-                active && 'border-primary ring-2 ring-ring/30',
-              )}
-            >
-              <span
-                className={cn(
-                  'grid size-10 shrink-0 place-items-center rounded-lg',
-                  active ? 'bg-primary text-primary-foreground' : 'bg-accent text-accent-foreground',
-                )}
-                aria-hidden="true"
-              >
-                <Icon className="size-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block font-medium">{t(`practice.mode.${item.id}`)}</span>
-                <span className="mt-1 block text-caption text-muted-foreground">
-                  {t(`practice.mode.${item.id}.desc`, item.id === 'quick' ? { n: quickMinutes } : undefined)}
-                </span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
 
       {mode === 'weak' && noMistakes ? (
         <div className="clay flex flex-col items-start gap-3 p-6">
