@@ -1,21 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import {
+  AUDIO_CACHE,
+  AUDIO_CACHE_LIMIT,
+  AUDIO_TIMEOUT_MS,
   DATA_CACHE,
   DATA_TIMEOUT_MS,
   NAV_TIMEOUT_MS,
   NAV_TIMEOUT_UNVISITED_MS,
   PAGES_CACHE,
   SEO_CSS_FILE,
+  audioResponseKind,
   buildServiceWorkerScript,
   classifyRequest,
   dataFetchTimeout,
   dataResponseKind,
   isAppShellUrl,
   isSkipWaitingMessage,
+  manifestFetchTimeout,
   navigationFetchTimeout,
   offlineNavigationAction,
   pickNotificationClient,
   planCacheLists,
+  selectAudioKeysToEvict,
   selectCachesToDelete,
   serviceWorkerVersionHash,
   shellCacheName,
@@ -104,6 +110,18 @@ describe('planCacheLists: списки precache и фоновой догрузк
     expect(precache).toEqual(['index.html'])
     expect(warm).toEqual(['data/words/a.json'])
   })
+
+  it('аудио (audio/**) не попадает ни в precache, ни в warm: клипы кэшируются отдельно по запросу', () => {
+    const audio = [
+      'audio/manifest.json',
+      'audio/animals/b0dc8829a7.mp3',
+      'audio/greetings/0e1f2a3b4c.mp3',
+    ]
+    expect(planCacheLists(audio)).toEqual({ precache: [], warm: [] })
+    const mixed = planCacheLists([...audio, 'index.html', 'data/words/a.json'])
+    expect(mixed.precache).toEqual(['index.html'])
+    expect(mixed.warm).toEqual(['data/words/a.json'])
+  })
 })
 
 describe('имена кэшей и версии', () => {
@@ -112,11 +130,13 @@ describe('имена кэшей и версии', () => {
     expect(shellCacheName('v1')).not.toBe(shellCacheName('v2'))
   })
 
-  it('кэши данных и страниц не привязаны к версии оболочки', () => {
+  it('кэши данных, страниц и аудио не привязаны к версии оболочки', () => {
     expect(DATA_CACHE).toBe('kazakh-trainer-data-v1')
     expect(PAGES_CACHE).toBe('kazakh-trainer-pages-v1')
+    expect(AUDIO_CACHE).toBe('kazakh-trainer-audio-v1')
     expect(DATA_CACHE.startsWith('kazakh-trainer-shell-')).toBe(false)
     expect(PAGES_CACHE.startsWith('kazakh-trainer-shell-')).toBe(false)
+    expect(AUDIO_CACHE.startsWith('kazakh-trainer-shell-')).toBe(false)
   })
 
   it('при активации удаляются только старые кэши оболочки', () => {
@@ -126,6 +146,7 @@ describe('имена кэшей и версии', () => {
       'kazakh-trainer-shell-new',
       DATA_CACHE,
       PAGES_CACHE,
+      AUDIO_CACHE,
       'other-app-cache',
     ]
     expect(selectCachesToDelete(names, 'kazakh-trainer-shell-new')).toEqual([
@@ -165,6 +186,16 @@ describe('classifyRequest: классификация запросов', () => {
     expect(classifyRequest({ ...base, url: scope + 'data/words/greetings.json' })).toBe('data')
     expect(classifyRequest({ ...base, url: scope + 'data/words/greetings.json?v=2' })).toBe('data')
     expect(classifyRequest({ ...base, url: scope + 'data/course.json' })).toBe('data')
+  })
+
+  it('audio/** — audio: манифест и клипы, query-строка не мешает', () => {
+    expect(classifyRequest({ ...base, url: scope + 'audio/manifest.json' })).toBe('audio')
+    expect(classifyRequest({ ...base, url: scope + 'audio/manifest.json?v=1' })).toBe('audio')
+    expect(classifyRequest({ ...base, url: scope + 'audio/animals/b0dc8829a7.mp3' })).toBe('audio')
+    expect(classifyRequest({ ...base, url: scope + 'audio/animals/b0dc8829a7.mp3?x=2' })).toBe('audio')
+    // path с «audio/» не в начале пути файла — не аудио
+    expect(classifyRequest({ ...base, url: scope + 'data/audio/a.mp3' })).toBe('data')
+    expect(classifyRequest({ ...base, url: scope + 'assets/audio/a.mp3' })).toBe('shell')
   })
 
   it('хэшированные assets/** — shell (из кэша сразу)', () => {
@@ -246,6 +277,27 @@ describe('shouldCacheResponse: чужие ответы не портят кэш'
     expect(shouldCacheResponse({ ok: false, type: 'basic', contentType: 'text/css' }, 'shell')).toBe(false)
   })
 
+  it('аудио — только успешный basic-ответ audio/mpeg, манифест — JSON', () => {
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mpeg' }, 'audio')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mpeg; charset=binary' }, 'audio')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mpeg' }, 'manifest')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/json' }, 'audio')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/html' }, 'audio')).toBe(false)
+    expect(shouldCacheResponse({ ok: false, type: 'basic', contentType: 'audio/mpeg' }, 'audio')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/json' }, 'manifest')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/json; charset=utf-8' }, 'manifest')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/html' }, 'manifest')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'cors', contentType: 'audio/mpeg' }, 'audio')).toBe(false)
+  })
+
+  it('тип ответа audio/**: клипы .mp3 — audio, манифест — JSON', () => {
+    expect(audioResponseKind('https://learn.example/sub/audio/animals/b0dc8829a7.mp3')).toBe('audio')
+    expect(audioResponseKind('https://learn.example/sub/audio/animals/b0dc8829a7.MP3?v=1')).toBe('audio')
+    expect(audioResponseKind('https://learn.example/sub/audio/manifest.json')).toBe('manifest')
+    expect(audioResponseKind('https://learn.example/sub/audio/manifest.json?v=2')).toBe('manifest')
+    expect(audioResponseKind('не адрес')).toBe('audio')
+  })
+
   it('любой ответ другого источника (cors/opaque/error) не кэшируется', () => {
     for (const type of ['cors', 'opaque', 'error', 'opaqueredirect', 'default']) {
       expect(shouldCacheResponse({ ok: true, type, contentType: 'application/json' }, 'data')).toBe(false)
@@ -254,6 +306,38 @@ describe('shouldCacheResponse: чужие ответы не портят кэш'
     }
     expect(shouldCacheResponse(null, 'data')).toBe(false)
     expect(shouldCacheResponse(undefined, 'page')).toBe(false)
+  })
+})
+
+describe('selectAudioKeysToEvict: какие клипы удалить сверх лимита', () => {
+  const clip = (i: number) => 'https://learn.example/sub/audio/animals/c' + i + '.mp3'
+  const manifest = 'https://learn.example/sub/audio/manifest.json'
+
+  it('лимит по умолчанию — 300 клипов', () => {
+    expect(AUDIO_CACHE_LIMIT).toBe(300)
+  })
+
+  it('пока клипов не больше лимита, удалять нечего', () => {
+    expect(selectAudioKeysToEvict([])).toEqual([])
+    expect(selectAudioKeysToEvict([clip(1), clip(2)], 5)).toEqual([])
+    expect(selectAudioKeysToEvict([clip(1), clip(2)], 2)).toEqual([])
+  })
+
+  it('сверх лимита удаляются самые старые по порядку ключей', () => {
+    expect(selectAudioKeysToEvict([clip(1), clip(2), clip(3), clip(4)], 2)).toEqual([clip(1), clip(2)])
+    expect(selectAudioKeysToEvict([clip(1), clip(2), clip(3), clip(4)], 3)).toEqual([clip(1)])
+  })
+
+  it('манифест в лимит клипов не входит и не вытесняется', () => {
+    expect(selectAudioKeysToEvict([manifest, clip(1), clip(2), clip(3)], 2)).toEqual([clip(1)])
+    expect(selectAudioKeysToEvict([manifest], 1)).toEqual([])
+  })
+
+  it('не-массив и некорректный лимит не ломают функцию', () => {
+    expect(selectAudioKeysToEvict(null as unknown as string[])).toEqual([])
+    expect(selectAudioKeysToEvict(undefined as unknown as string[])).toEqual([])
+    expect(selectAudioKeysToEvict([manifest, clip(1)], 0)).toEqual([clip(1)])
+    expect(selectAudioKeysToEvict([clip(1), clip(2)], 1.9)).toEqual([clip(1)])
   })
 })
 
@@ -365,6 +449,12 @@ describe('таймауты сети service worker: зависят от нали
     expect(NAV_TIMEOUT_UNVISITED_MS).toBe(8000)
     expect(navigationFetchTimeout(false)).toBe(NAV_TIMEOUT_UNVISITED_MS)
     expect(navigationFetchTimeout(false)).toBeGreaterThan(navigationFetchTimeout(true))
+  })
+
+  it('манифест озвучки: с копией в AUDIO_CACHE — таймаут 3 с, без копии — без таймаута (как data/**)', () => {
+    expect(AUDIO_TIMEOUT_MS).toBe(3000)
+    expect(manifestFetchTimeout(true)).toBe(AUDIO_TIMEOUT_MS)
+    expect(manifestFetchTimeout(false)).toBe(0)
   })
 })
 

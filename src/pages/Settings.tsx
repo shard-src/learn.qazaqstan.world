@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
+import { useSoundPrefs } from '@/lib/audio'
 import { ICS_FILE_NAME, buildReminderIcs } from '@/lib/ics'
 import {
   REMINDERS_CHANGED_EVENT,
@@ -31,12 +32,14 @@ import {
   type ReminderSettings,
 } from '@/lib/reminders'
 import { IMPORT_LIMIT, exportState, readBackupInfo, todayCount, todayKey, type BackupInfo } from '@/lib/store'
+import type { SoundRate } from '@/lib/prefs'
 import type { Lang, ThemeMode } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const THEMES: readonly ThemeMode[] = ['auto', 'light', 'dark']
 const LANGS: readonly Lang[] = ['ru', 'en']
 const DAYS: readonly ReminderDays[] = ['daily', 'weekdays', 'weekends']
+const SOUND_RATES: readonly SoundRate[] = [0.8, 1]
 
 interface Notice {
   kind: 'ok' | 'error'
@@ -120,6 +123,7 @@ function NoticeLine({ notice }: { notice: Notice | null }) {
 export function SettingsPage() {
   const { state, update, setLang, setTheme, reset, importState, restoreBackup } = useStore()
   const { lang, t, plural } = useI18n()
+  const sound = useSoundPrefs()
 
   const [supported] = useState(notificationsSupported)
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(permissionNow)
@@ -393,7 +397,59 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* 2. Напоминания: время и дни, уведомление в браузере и событие в календаре. */}
+      {/* 2. Звук: озвучка слов и примеров и скорость воспроизведения. */}
+      <section aria-labelledby="settings-sound-title">
+        <h2 id="settings-sound-title" className="text-title">
+          {t('settings.sound.title')}
+        </h2>
+        <p className="mt-1 max-w-prose text-muted-foreground">{t('settings.sound.lead')}</p>
+        <div className="clay mt-4 flex flex-col gap-6 p-4 sm:p-6">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <label htmlFor="settings-sound-enabled" className="cursor-pointer font-medium">
+                {t('settings.sound.enabled')}
+              </label>
+              <p id="settings-sound-enabled-hint" className="mt-1 text-caption text-muted-foreground">
+                {t('settings.sound.enabledHint')}
+              </p>
+            </div>
+            <label
+              htmlFor="settings-sound-enabled"
+              className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center"
+            >
+              <Switch
+                id="settings-sound-enabled"
+                checked={sound.enabled}
+                aria-describedby="settings-sound-enabled-hint"
+                onCheckedChange={sound.setEnabled}
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t pt-6">
+            <h3 id="settings-sound-rate-label" className="text-heading">
+              {t('settings.sound.rate')}
+            </h3>
+            <RadioGroup
+              aria-labelledby="settings-sound-rate-label"
+              value={sound.rate === 0.8 ? '0.8' : '1'}
+              onValueChange={(value) => sound.setRate(value === '0.8' ? 0.8 : 1)}
+              className="grid grid-cols-2 gap-2 sm:max-w-xs"
+            >
+              {SOUND_RATES.map((rate) => (
+                <Label key={rate} htmlFor={`settings-sound-rate-${rate}`} className={optionClass(sound.rate === rate)}>
+                  <RadioGroupItem id={`settings-sound-rate-${rate}`} value={String(rate)} data-touch="exempt" />
+                  <span className="num font-medium">
+                    {t(rate === 0.8 ? 'settings.sound.rate.slow' : 'settings.sound.rate.normal')}
+                  </span>
+                </Label>
+              ))}
+            </RadioGroup>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Напоминания: время и дни, уведомление в браузере и событие в календаре. */}
       <section aria-labelledby="settings-reminders-title">
         <h2 id="settings-reminders-title" className="text-title">
           {t('settings.reminders.title')}
@@ -518,7 +574,7 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* 3. Сохранение прогресса: скачать, загрузить, сбросить через подтверждение. */}
+      {/* 4. Сохранение прогресса: скачать, загрузить, сбросить через подтверждение. */}
       <section aria-labelledby="settings-data-title">
         <h2 id="settings-data-title" className="text-title">
           {t('progress.data.title')}
@@ -574,7 +630,7 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* 4. Восстановление из резервной копии: дата копии, предупреждение и скачивание текущего прогресса. */}
+      {/* 5. Восстановление из резервной копии: дата копии, предупреждение и скачивание текущего прогресса. */}
       <section aria-labelledby="settings-backup-title">
         <h2 id="settings-backup-title" className="text-title">
           {t('settings.backup.title')}

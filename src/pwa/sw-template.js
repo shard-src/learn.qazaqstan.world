@@ -274,6 +274,59 @@ async function handleShell(request) {
   }
 }
 
+// Кладёт ответ аудио в AUDIO_CACHE и вытесняет самые старые клипы сверх лимита.
+// Манифест (не .mp3) не вытесняется: он обновляется онлайн и нужен офлайн.
+async function cacheAudio(cache, url, response) {
+  if (!shouldCacheResponse(responseMeta(response), audioResponseKind(url))) return
+  try {
+    await cache.put(url, response.clone())
+    const keys = await cache.keys()
+    const urls = keys.map((key) => (typeof key === 'string' ? key : key.url))
+    const evict = new Set(selectAudioKeysToEvict(urls))
+    if (evict.size === 0) return
+    for (let i = 0; i < keys.length; i++) {
+      if (evict.has(urls[i])) await cache.delete(keys[i])
+    }
+  } catch {
+    // ошибка кэша не должна мешать ответу пользователю
+  }
+}
+
+// Звук (audio/**): манифест — сначала сеть с таймаутом (при зависании — кэш; новый манифест
+// подхватывается онлайн, офлайн работает); клипы неизменяемы (имя — хеш текста) — сначала кэш.
+async function handleAudio(request) {
+  const url = request.url
+  const audio = await caches.open(AUDIO_CACHE)
+  if (audioResponseKind(url) === 'audio') {
+    const hit = await audio.match(url)
+    if (hit) return hit
+    try {
+      // Клип маленький, поэтому просим его целиком по URL (без Range-заголовка): на Range
+      // сервер отвечает 206, а частичный ответ Cache API не сохраняет — офлайн клип не играл бы.
+      const response = await fetch(url)
+      if (response && response.ok) await cacheAudio(audio, url, response)
+      return response
+    } catch {
+      return Response.error()
+    }
+  }
+  // Манифест: сеть с таймаутом (3 с, если копия уже в кэше), затем копия из кэша — как в
+  // handleData: зависшая сеть не мешает отдать закэшированный манифест.
+  const hit = await audio.match(url, { ignoreSearch: true })
+  let response = null
+  try {
+    response = await fetchWithTimeout(request, manifestFetchTimeout(Boolean(hit)))
+  } catch {
+    response = null
+  }
+  if (response && response.ok) {
+    await cacheAudio(audio, url, response)
+    return response
+  }
+  if (hit) return hit
+  return response || Response.error()
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request
   const kind = classifyRequest({
@@ -290,6 +343,10 @@ self.addEventListener('fetch', (event) => {
   }
   if (kind === 'data') {
     event.respondWith(handleData(request))
+    return
+  }
+  if (kind === 'audio') {
+    event.respondWith(handleAudio(request))
     return
   }
   event.respondWith(handleShell(request))

@@ -49,7 +49,7 @@ export function WordItem({
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 items-start gap-1">
             <span className="kk text-heading break-words" lang="kk">{word.kk}</span>
-            <SpeakButton text={word.kk} />
+            <SpeakButton text={word.kk} wordId={word.id} kind="w" />
           </div>
           <p className="text-muted-foreground">{tr.w}</p>
         </div>
@@ -62,7 +62,7 @@ export function WordItem({
       <div className="flex flex-col gap-1 border-t pt-3">
         <div className="flex min-w-0 items-start gap-1">
           <span className="kk break-words" lang="kk">{word.ex}</span>
-          <SpeakButton text={word.ex} />
+          <SpeakButton text={word.ex} wordId={word.id} kind="e" />
         </div>
         <p className="text-caption text-muted-foreground">{tr.ex}</p>
       </div>
