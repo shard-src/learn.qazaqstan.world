@@ -130,3 +130,156 @@ export function pickShareMethod(nav: ShareNavigatorLike, data?: ShareDataLike): 
 export function isShareCancel(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
 }
+
+/** Плитка показателя на карточке результата: значение и подпись. */
+export interface ShareCardStat {
+  value: string
+  label: string
+}
+
+/** Готовые данные карточки результата для отрисовки на Canvas. */
+export interface ShareCardData {
+  /** Бренд: «Қазақ тілі» (как в OG-картинке). */
+  brand: string
+  /** Подпись бренда: «Тренажёр казахского языка». */
+  tagline: string
+  /** Занятие: «Урок 3 · Город» или «Карточки · Все темы». */
+  title: string
+  /** Подпись над точностью: «Точность». */
+  accuracyLabel: string
+  /** Точность крупно: «92 %» / «92%». */
+  accuracy: string
+  /** Плитки итога: верные ответы, опыт за занятие, время. */
+  stats: ShareCardStat[]
+  /** Адрес сайта без хеша и query. */
+  url: string
+  /** Имя файла PNG: латиницей, без пробелов и спецсимволов. */
+  fileName: string
+}
+
+/** Итог занятия, из которого собирается карточка. */
+export interface ShareCardInput {
+  kind: 'lesson' | 'practice'
+  /** Номер урока в теме, с единицы (для урока). */
+  number?: number
+  /** Отображаемое имя режима тренировки: «Карточки». */
+  mode?: string
+  /** Машинный код режима для имени файла: cards, quick… */
+  modeId?: string
+  topic: string
+  pct: number
+  ok: number
+  total: number
+  xp: number
+  /** Время занятия мм:сс. */
+  time: string
+  url: string
+}
+
+/** Безопасная часть имени файла: только строчная латиница, цифры и дефис. */
+function fileSlug(value: string): string {
+  const slug = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return slug || 'practice'
+}
+
+/** Имя файла карточки: qazaq-tili-lesson-3-92.png или qazaq-tili-practice-quick-92.png. */
+export function shareCardFileName(input: {
+  kind: 'lesson' | 'practice'
+  number?: number
+  modeId?: string
+  mode?: string
+  pct: number
+}): string {
+  const pct = Math.round(input.pct)
+  if (input.kind === 'lesson') return `qazaq-tili-lesson-${input.number ?? 1}-${pct}.png`
+  return `qazaq-tili-practice-${fileSlug(input.modeId ?? input.mode ?? '')}-${pct}.png`
+}
+
+/** Карточка итога занятия: бренд, занятие, точность, плитки и адрес сайта на языке интерфейса. */
+export function sessionCard(lang: Lang, input: ShareCardInput): ShareCardData {
+  const title =
+    input.kind === 'lesson'
+      ? translate(lang, 'share.card.lesson', { n: input.number ?? 1, topic: input.topic })
+      : translate(lang, 'share.card.practice', { mode: input.mode ?? '', topic: input.topic })
+  return {
+    brand: translate(lang, 'app.name'),
+    tagline: translate(lang, 'share.card.tagline'),
+    title,
+    accuracyLabel: translate(lang, 'lesson.summary.accuracy'),
+    accuracy: translate(lang, 'share.card.pct', { pct: input.pct }),
+    stats: [
+      { value: `${input.ok} / ${input.total}`, label: translate(lang, 'lesson.summary.correct') },
+      { value: `+${input.xp}`, label: translate(lang, 'lesson.summary.xp') },
+      { value: input.time, label: translate(lang, 'lesson.summary.time') },
+    ],
+    url: siteUrl(input.url),
+    fileName: shareCardFileName(input),
+  }
+}
+
+/** Как отдать готовую картинку: системным окном с файлом или скачиванием. */
+export type CardDelivery = 'share' | 'download'
+
+/** Минимум полей navigator для выбора способа отдачи картинки. */
+export interface ShareFileNavigatorLike {
+  share?: (data: { files: File[] }) => Promise<void>
+  canShare?: (data: { files: File[] }) => boolean
+}
+
+/**
+ * Выбор способа отдачи: системное окно шаринга с файлом, если share и canShare
+ * поддерживают файлы; иначе скачивание через <a download>. Ошибка canShare — скачивание.
+ */
+export function pickCardDelivery(nav: ShareFileNavigatorLike | null | undefined, file: File): CardDelivery {
+  if (!nav || typeof nav.share !== 'function' || typeof nav.canShare !== 'function') return 'download'
+  try {
+    return nav.canShare({ files: [file] }) ? 'share' : 'download'
+  } catch {
+    return 'download'
+  }
+}
+
+/** Состояние кнопки сохранения картинки: обычное, подтверждение, ошибка. */
+export type SaveImageState = 'idle' | 'saved' | 'failed'
+
+/** Подписи кнопки сохранения картинки: видимый текст и доступное имя на узком и широком экране. */
+export interface SaveImageLabels {
+  /** Видимая подпись на узком экране (< 640 px). */
+  short: string
+  /** Видимая подпись на sm+ (в сохранённом состоянии — общая для всех ширин). */
+  long: string
+  /** Подсказка только для скринридера к короткой подписи; пустая, если она совпадает с полной. */
+  hint: string
+  /** Доступное имя на узком экране: содержимое кнопки (видимая подпись + sr-only подсказка). */
+  narrowName: string
+  /** Доступное имя на sm+: содержимое кнопки (видимая подпись). */
+  wideName: string
+}
+
+/**
+ * Подписи кнопки сохранения картинки. Доступное имя собирается из содержимого кнопки
+ * (без aria-label), поэтому всегда содержит видимую подпись — WCAG 2.5.3 Label in Name:
+ * — обычное состояние и ошибка: «Картинка» + sr-only подсказка на узком экране,
+ *   «Сохранить картинку» на sm+; в EN короткая и полная подписи совпадают — «Save image»;
+ * — сохранено: видимое «Сохранено» и имя «Сохранено» на всех ширинах; полный текст
+ *   «Картинка сохранена» сообщает живой статус role="status".
+ */
+export function saveImageLabels(lang: Lang, state: SaveImageState): SaveImageLabels {
+  if (state === 'saved') {
+    const saved = translate(lang, 'share.card.savedShort')
+    return { short: saved, long: saved, hint: '', narrowName: saved, wideName: saved }
+  }
+  const short = translate(lang, 'share.card.buttonShort')
+  const long = translate(lang, 'share.card.button')
+  const hint = short !== long ? translate(lang, 'share.card.buttonHint') : ''
+  return {
+    short,
+    long,
+    hint,
+    narrowName: hint ? short + hint : short,
+    wideName: long,
+  }
+}

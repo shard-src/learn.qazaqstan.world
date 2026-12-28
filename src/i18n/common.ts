@@ -113,4 +113,19 @@ export const common = {
     ru: 'Не удалось скопировать автоматически — текст выделен, скопируйте его вручную.',
     en: 'Could not copy automatically — the text is selected, copy it manually.',
   },
+
+  // Карточка результата картинкой: кнопка, подтверждение, ошибка и тексты на самой картинке.
+  'share.card.button': { ru: 'Сохранить картинку', en: 'Save image' },
+  'share.card.buttonShort': { ru: 'Картинка', en: 'Save image' },
+  'share.card.buttonHint': { ru: ' — сохранить картинку результата', en: ' — save the result card' },
+  'share.card.savedShort': { ru: 'Сохранено', en: 'Saved' },
+  'share.card.saved': { ru: 'Картинка сохранена', en: 'Image saved' },
+  'share.card.failed': {
+    ru: 'Не удалось создать картинку. Попробуйте ещё раз.',
+    en: 'Could not create the image. Please try again.',
+  },
+  'share.card.tagline': { ru: 'Тренажёр казахского языка', en: 'Kazakh language trainer' },
+  'share.card.lesson': { ru: 'Урок {n} · {topic}', en: 'Lesson {n} · {topic}' },
+  'share.card.practice': { ru: '{mode} · {topic}', en: '{mode} · {topic}' },
+  'share.card.pct': { ru: '{pct} %', en: '{pct}%' },
 } satisfies Record<string, Record<Lang, string>>

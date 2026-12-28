@@ -5,8 +5,12 @@ import {
   isShareCancel,
   lessonShare,
   levelTestShare,
+  pickCardDelivery,
   pickShareMethod,
   practiceShare,
+  saveImageLabels,
+  sessionCard,
+  shareCardFileName,
   siteUrl,
   type ShareText,
 } from './share'
@@ -256,5 +260,227 @@ describe('isShareCancel', () => {
     expect(isShareCancel({ name: 'NotAllowedError' })).toBe(false)
     expect(isShareCancel(null)).toBe(false)
     expect(isShareCancel(undefined)).toBe(false)
+  })
+})
+
+describe('sessionCard', () => {
+  const base = { pct: 92, ok: 23, total: 25, xp: 280, time: '12:34' }
+
+  it('урок: бренд, занятие, точность, плитки и адрес', () => {
+    const ru = sessionCard('ru', {
+      kind: 'lesson',
+      number: 3,
+      topic: 'Город',
+      ...base,
+      url: 'https://learn.qazaqstan.world/?utm=1#/lesson/city/3',
+    })
+    expect(ru).toEqual({
+      brand: 'Қазақ тілі',
+      tagline: 'Тренажёр казахского языка',
+      title: 'Урок 3 · Город',
+      accuracyLabel: 'Точность',
+      accuracy: '92 %',
+      stats: [
+        { value: '23 / 25', label: 'Верных ответов' },
+        { value: '+280', label: 'Получено опыта' },
+        { value: '12:34', label: 'Время' },
+      ],
+      url: URL,
+      fileName: 'qazaq-tili-lesson-3-92.png',
+    })
+    const en = sessionCard('en', {
+      kind: 'lesson',
+      number: 3,
+      topic: 'City',
+      ...base,
+      url: URL,
+    })
+    expect(en).toEqual({
+      brand: 'Қазақ тілі',
+      tagline: 'Kazakh language trainer',
+      title: 'Lesson 3 · City',
+      accuracyLabel: 'Accuracy',
+      accuracy: '92%',
+      stats: [
+        { value: '23 / 25', label: 'Correct answers' },
+        { value: '+280', label: 'XP earned' },
+        { value: '12:34', label: 'Time' },
+      ],
+      url: URL,
+      fileName: 'qazaq-tili-lesson-3-92.png',
+    })
+  })
+
+  it('тренировка: режим и тема в заголовке, имя файла по коду режима', () => {
+    const ru = sessionCard('ru', {
+      kind: 'practice',
+      mode: 'Карточки',
+      modeId: 'cards',
+      topic: 'Все темы',
+      pct: 100,
+      ok: 20,
+      total: 20,
+      xp: 200,
+      time: '7:05',
+      url: URL,
+    })
+    expect(ru.title).toBe('Карточки · Все темы')
+    expect(ru.accuracy).toBe('100 %')
+    expect(ru.stats[0]).toEqual({ value: '20 / 20', label: 'Верных ответов' })
+    expect(ru.fileName).toBe('qazaq-tili-practice-cards-100.png')
+
+    const en = sessionCard('en', {
+      kind: 'practice',
+      mode: 'Flashcards',
+      modeId: 'cards',
+      topic: 'All topics',
+      pct: 100,
+      ok: 20,
+      total: 20,
+      xp: 200,
+      time: '7:05',
+      url: URL,
+    })
+    expect(en.title).toBe('Flashcards · All topics')
+    expect(en.accuracy).toBe('100%')
+    expect(en.stats[1].label).toBe('XP earned')
+  })
+
+  it('длинная тема сохраняется целиком — перенос делает отрисовка', () => {
+    const topic = 'Чувства, характер и качества, оттенки эмоций и оценки'
+    const card = sessionCard('ru', { kind: 'lesson', number: 4, topic, ...base, url: URL })
+    expect(card.title).toBe('Урок 4 · ' + topic)
+  })
+
+  it('адрес без хеша и query, пустой режим не ломает имя файла', () => {
+    const card = sessionCard('ru', {
+      kind: 'practice',
+      mode: '',
+      topic: 'Все темы',
+      ...base,
+      url: 'https://learn.qazaqstan.world/#/practice/quick/all?x=1',
+    })
+    expect(card.url).toBe(URL)
+    expect(card.fileName).toBe('qazaq-tili-practice-practice-92.png')
+    expect(shareCardFileName({ kind: 'practice', modeId: 'weak', pct: 70.4 })).toBe('qazaq-tili-practice-weak-70.png')
+    expect(shareCardFileName({ kind: 'practice', mode: 'Слабые слова', pct: 70 })).toBe('qazaq-tili-practice-practice-70.png')
+    expect(shareCardFileName({ kind: 'lesson', number: 12, pct: 100 })).toBe('qazaq-tili-lesson-12-100.png')
+  })
+})
+
+describe('pickCardDelivery', () => {
+  const file = new File([new Uint8Array([137, 80, 78, 71])], 'card.png', { type: 'image/png' })
+  const share = async () => {}
+
+  it('системное окно с файлом, если canShare принимает файлы', () => {
+    let passed: File[] = []
+    const canShare = (data?: { files?: File[] }) => {
+      passed = data?.files ?? []
+      return true
+    }
+    expect(pickCardDelivery({ share, canShare }, file)).toBe('share')
+    expect(passed).toEqual([file])
+  })
+
+  it('canShare возражает или недоступен — скачивание', () => {
+    expect(pickCardDelivery({ share, canShare: () => false }, file)).toBe('download')
+    expect(pickCardDelivery({ share }, file)).toBe('download')
+    expect(pickCardDelivery({ canShare: () => true }, file)).toBe('download')
+    expect(pickCardDelivery({}, file)).toBe('download')
+    expect(pickCardDelivery(undefined, file)).toBe('download')
+    expect(pickCardDelivery(null, file)).toBe('download')
+  })
+
+  it('ошибка canShare не роняет выбор — скачивание', () => {
+    const canShare = () => {
+      throw new Error('boom')
+    }
+    expect(pickCardDelivery({ share, canShare }, file)).toBe('download')
+  })
+})
+
+describe('saveImageLabels', () => {
+  const langs = ['ru', 'en'] as const
+  const states = ['idle', 'saved', 'failed'] as const
+
+  it('доступное имя всегда содержит видимую подпись — узкий экран и sm+ (WCAG 2.5.3)', () => {
+    for (const lang of langs) {
+      for (const state of states) {
+        const labels = saveImageLabels(lang, state)
+        const variants = [
+          { where: 'узкий экран', visible: labels.short, name: labels.narrowName },
+          { where: 'sm+', visible: labels.long, name: labels.wideName },
+        ]
+        for (const variant of variants) {
+          const key = lang + '/' + state + '/' + variant.where
+          expect(variant.visible, key).not.toBe('')
+          expect(variant.name, key).not.toBe('')
+          expect(variant.name.toLowerCase(), key).toContain(variant.visible.toLowerCase())
+        }
+      }
+    }
+  })
+
+  it('обычное состояние: «Картинка» с sr-only подсказкой на узком экране, полная подпись на sm+', () => {
+    expect(saveImageLabels('ru', 'idle')).toEqual({
+      short: 'Картинка',
+      long: 'Сохранить картинку',
+      hint: ' — сохранить картинку результата',
+      narrowName: 'Картинка — сохранить картинку результата',
+      wideName: 'Сохранить картинку',
+    })
+    expect(saveImageLabels('en', 'idle')).toEqual({
+      short: 'Save image',
+      long: 'Save image',
+      hint: '',
+      narrowName: 'Save image',
+      wideName: 'Save image',
+    })
+  })
+
+  it('сохранено: имя равно видимому «Сохранено» / «Saved», полный текст — в живом статусе', () => {
+    expect(saveImageLabels('ru', 'saved')).toEqual({
+      short: 'Сохранено',
+      long: 'Сохранено',
+      hint: '',
+      narrowName: 'Сохранено',
+      wideName: 'Сохранено',
+    })
+    expect(saveImageLabels('en', 'saved')).toEqual({
+      short: 'Saved',
+      long: 'Saved',
+      hint: '',
+      narrowName: 'Saved',
+      wideName: 'Saved',
+    })
+    expect(messages['share.card.saved'].ru).toBe('Картинка сохранена')
+    expect(messages['share.card.saved'].en).toBe('Image saved')
+    expect(saveImageLabels('ru', 'saved').wideName).not.toContain(messages['share.card.saved'].ru)
+    expect(saveImageLabels('en', 'saved').wideName).not.toContain(messages['share.card.saved'].en)
+  })
+
+  it('ошибка: подписи и имя как в обычном состоянии', () => {
+    for (const lang of langs) {
+      expect(saveImageLabels(lang, 'failed')).toEqual(saveImageLabels(lang, 'idle'))
+    }
+  })
+
+  it('ключи подписей и подсказки есть в обоих языках', () => {
+    for (const key of [
+      'share.card.button',
+      'share.card.buttonShort',
+      'share.card.buttonHint',
+      'share.card.savedShort',
+      'share.card.saved',
+      'share.card.failed',
+      'share.card.tagline',
+      'share.card.lesson',
+      'share.card.practice',
+      'share.card.pct',
+    ]) {
+      expect(messages[key], key).toBeDefined()
+      expect(messages[key].ru.trim().length, key).toBeGreaterThan(0)
+      expect(messages[key].en.trim().length, key).toBeGreaterThan(0)
+    }
   })
 })

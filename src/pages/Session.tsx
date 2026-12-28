@@ -17,6 +17,7 @@ import { GrammarSheet } from '@/components/GrammarSheet'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
+import { SaveImageButton } from '@/components/share/SaveImageButton'
 import { ShareButton } from '@/components/share/ShareButton'
 import { LessonIntro } from '@/components/LessonIntro'
 import { SpeakButton, speak, useKazakhVoice } from '@/components/SpeakButton'
@@ -42,7 +43,7 @@ import {
 import { clearDraftFor, clearFinishedDraftFor, readDraftFor, saveDraftFor } from '@/lib/draft-routing'
 import { follow, useLoop } from '@/lib/living-ui'
 import { readSkipIntro } from '@/lib/prefs'
-import { lessonShare, practiceShare, siteUrl } from '@/lib/share'
+import { lessonShare, practiceShare, sessionCard, siteUrl } from '@/lib/share'
 import { completeLesson, currentStreak, gradeNoWord, gradeWord, nextLesson, todayCount } from '@/lib/store'
 import {
   estimateMinutes,
@@ -2159,6 +2160,23 @@ function Summary({
             pct: session.pct,
             url: siteUrl(window.location.href),
           })
+  // Карточка результата для PNG: тот же итог и адрес, что у текстового шеринга.
+  const card =
+    total === 0
+      ? null
+      : sessionCard(lang, {
+          kind: spec.kind,
+          number: spec.number,
+          mode: spec.kind === 'practice' ? t('practice.mode.' + (spec.mode ?? '')) : '',
+          modeId: spec.mode ?? '',
+          topic,
+          pct: session.pct,
+          ok: session.ok,
+          total,
+          xp,
+          time,
+          url: siteUrl(window.location.href),
+        })
 
   // Пустой набор заданий: у «Слабых слов» и «Тренировки дня» свои текст и действие, у остальных — общий;
   // итог с 0 % и пустым кольцом не показываем. Заголовок занятия уже стоит в шапке,
@@ -2289,6 +2307,7 @@ function Summary({
             </Button>
           ) : null}
           {share ? <ShareButton share={share} /> : null}
+          {card ? <SaveImageButton card={card} /> : null}
           {actions.exit ? (
             <Button variant="ghost" onClick={onExit}>
               {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
