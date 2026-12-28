@@ -3,7 +3,7 @@ id: accusative
 kk: Табыс септігі
 ---
 
-Answers the questions **кімді?** (whom?), **нені?** (what?). Endings: **-ны/-ні** after vowels, **-ды/-ді** after voiced consonants, **-ты/-ті** after voiceless consonants. After a possessive ending, use **-н**: кітабым → кітабымды, анасы → анасын.
+Answers the questions **кімді?** (whom?), **нені?** (what?). Endings: **-ны/-ні** after vowels (except **у**), **-ды/-ді** after voiced consonants and after **у** (суды, тауды), **-ты/-ті** after voiceless consonants. After a 3rd person possessive ending, use **-н**: анасы → анасын, кітабы → кітабын; after 1st and 2nd person possessive endings, use the regular endings: кітабым → кітабымды, кітабың → кітабыңды.
 
 | Word | Whom? What? | Example |
 | --- | --- | --- |

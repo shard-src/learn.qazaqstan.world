@@ -118,8 +118,8 @@
       "kind": "grammar",
       "topic": "syntax",
       "q": {
-        "ru": "Какой знак ставится после обобщающего слова «бәрі» перед однородными членами: «Жиналысқа бәрі ... оқушылар, мұғалімдер, ата-аналар»?",
-        "en": "Which punctuation mark goes after the generalising word “бәрі” before the homogeneous members: “Жиналысқа бәрі ... оқушылар, мұғалімдер, ата-аналар”?"
+        "ru": "Какой знак ставится после обобщающего слова «бәрі» перед однородными членами: «Жиналысқа бәрі келді ... оқушылар, мұғалімдер, ата-аналар»?",
+        "en": "Which punctuation mark goes after the generalising word “бәрі” before the homogeneous members: “Жиналысқа бәрі келді ... оқушылар, мұғалімдер, ата-аналар”?"
       },
       "options": {
         "kk": [
@@ -417,7 +417,7 @@
           "Не всё то золото, что блестит."
         ],
         "en": [
-          "Don’t count your chickens before they hatch.",
+          "Don’t have a hundred rubles, but have a hundred friends.",
           "Don’t spit in the well you drink from.",
           "Don’t put off until tomorrow what you can do today.",
           "All that glitters is not gold."
