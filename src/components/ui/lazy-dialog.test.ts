@@ -9,6 +9,7 @@ import { createElement as h, type ReactElement, type ReactNode } from 'react'
 import { renderToPipeableStream, renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanupTestClients, mountClient } from './test-dom'
+import { intentWarm } from './intent-warm'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 
@@ -345,93 +346,279 @@ function tagsOf(text: string, name: string): string[] {
   return tags
 }
 
-/** Тег триггера должен прогревать чанк на наведение, фокус и касание. */
-function expectIntentHandlers(tag: string, symbol: string, label: string): void {
-  for (const handler of ['onPointerEnter', 'onFocus', 'onTouchStart']) {
-    expect(tag, label + ': ' + handler).toMatch(
-      new RegExp(handler + '=\\{[^}]*\\b' + symbol + '\\b[^}]*\\}'),
-    )
+/** Локальное имя экспорта, импортированного из модуля (учитывает `as`-алиас). */
+function importedLocalName(file: string, moduleSuffix: string, exported: string): string | null {
+  const src = sourceOf(file)
+  const re = new RegExp('import\\s*\\{([^}]*)\\}\\s*from\\s*[\'"][^\'"]*' + moduleSuffix + '[\'"]', 'g')
+  for (const match of src.matchAll(re)) {
+    for (const part of (match[1] ?? '').split(',')) {
+      const entry = part.trim()
+      if (!entry) continue
+      const m = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(entry)
+      if (m && m[1] === exported) return m[2] ?? m[1]
+    }
+  }
+  return null
+}
+
+/** Нормализует пробелы и переносы: стражи терпят форматирование выражения. */
+function norm(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function countOf(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1
+}
+
+/** Парные элементы <name …>…</name> (и самозакрывающиеся): открывающий тег и содержимое. */
+function elementsOf(text: string, name: string): { tag: string; body: string }[] {
+  const out: { tag: string; body: string }[] = []
+  const re = new RegExp('<' + name + '\\b', 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    let depth = 0
+    let i = m.index + m[0].length
+    for (; i < text.length; i++) {
+      const ch = text[i]
+      if (ch === '{') depth += 1
+      else if (ch === '}' && depth > 0) depth -= 1
+      else if (ch === '>' && depth === 0) break
+    }
+    const tag = text.slice(m.index, i + 1)
+    if (tag.endsWith('/>')) {
+      out.push({ tag, body: '' })
+    } else {
+      const close = text.indexOf('</' + name + '>', i + 1)
+      out.push({ tag, body: close < 0 ? '' : text.slice(i + 1, close) })
+    }
+    re.lastIndex = i + 1
+  }
+  return out
+}
+
+/** Элемент ищем по устойчивой семантике (i18n-ключ текста, aria-label, id), а не по имени обработчика. */
+function elementWith(
+  elements: { tag: string; body: string }[],
+  needle: string,
+  label: string,
+): { tag: string; body: string } {
+  const found = elements.filter((el) => el.tag.includes(needle) || el.body.includes(needle))
+  expect(found.length, label + ': элемент с ' + needle).toBeGreaterThanOrEqual(1)
+  return found[0] as { tag: string; body: string }
+}
+
+/** Аргументы spread-вызова helper(условие, warm) в теге: первая запятая верхнего уровня. */
+function intentWarmArgs(tag: string, helper: string): { condition: string; warm: string } | null {
+  const re = new RegExp('\\{\\s*\\.\\.\\.\\s*' + helper + '\\s*\\(', 'g')
+  const m = re.exec(tag)
+  if (!m) return null
+  const start = m.index + m[0].length
+  let depth = 1
+  let i = start
+  for (; i < tag.length && depth > 0; i++) {
+    if (tag[i] === '(') depth += 1
+    else if (tag[i] === ')') depth -= 1
+  }
+  if (depth !== 0) return null
+  const body = tag.slice(start, i - 1)
+  let nested = 0
+  let comma = -1
+  for (let j = 0; j < body.length; j++) {
+    const ch = body[j]
+    if (ch === '(' || ch === '[' || ch === '{') nested += 1
+    else if (ch === ')' || ch === ']' || ch === '}') nested -= 1
+    else if (ch === ',' && nested === 0) {
+      comma = j
+      break
+    }
+  }
+  if (comma < 0) return null
+  // Висячая запятая после функции прогрева (вызов в несколько строк) допустима.
+  const warm = norm(body.slice(comma + 1).replace(/,\s*$/, ''))
+  if (!/^[A-Za-z_$][\w$]*$/.test(warm)) return null
+  return { condition: norm(body.slice(0, comma)), warm }
+}
+
+/**
+ * Триггер греет чанк только через intentWarm(условие, warm): сырые onPointerEnter/onFocus/
+ * onTouchStart запрещены (иначе условие легко потерять), условие должно совпадать с ожидаемым —
+ * безусловный прогрев (true вместо условия) не пройдёт.
+ */
+function expectWarmTrigger(
+  tag: string,
+  opts: { helper: string | null; warm: string | null; condition: string; label: string },
+): void {
+  const { helper, warm, condition, label } = opts
+  expect(helper, label + ': файл импортирует intentWarm').toBeTruthy()
+  expect(warm, label + ': файл импортирует функцию прогрева').toBeTruthy()
+  expect(tag, label + ': сырые onPointerEnter/onFocus/onTouchStart запрещены — только intentWarm').not.toMatch(
+    /\bon(?:PointerEnter|Focus|TouchStart)\s*=/,
+  )
+  const args = intentWarmArgs(tag, helper as string)
+  expect(args, label + ': нужен spread ' + helper + '(условие, ' + warm + ')').not.toBeNull()
+  expect(args?.warm, label + ': функция прогрева').toBe(warm)
+  expect(args?.condition, label + ': условие прогрева не должно быть безусловным').toBe(condition)
+}
+
+/** Триггер не должен греться: ни сырых атрибутов намерения, ни вызова хелпера/функции прогрева. */
+function expectNoWarm(tag: string, tokens: (string | null)[], label: string): void {
+  expect(tag, label + ': атрибуты намерения запрещены').not.toMatch(/\bon(?:PointerEnter|Focus|TouchStart)\s*=/)
+  for (const token of tokens) {
+    if (token) expect(tag, label + ': не должен использовать ' + token).not.toContain(token)
   }
 }
 
-function tagWith(tags: string[], needle: string, label: string): string {
-  const tag = tags.find((item) => item.includes(needle))
-  expect(tag, label + ': не найден тег с ' + needle).toBeTruthy()
-  return tag as string
-}
+describe('прогрев по намерению: триггеры греют чанк только по условию (intentWarm) и только там, где слой откроется', () => {
+  const sessionFile = path.join(ROOT, 'src/pages/Session.tsx')
+  const introFile = path.join(ROOT, 'src/components/LessonIntro.tsx')
+  const levelFile = path.join(ROOT, 'src/pages/LevelTest.tsx')
+  const gameFile = path.join(ROOT, 'src/pages/GamePlay.tsx')
+  const explainFile = path.join(ROOT, 'src/components/ExplainPanel.tsx')
 
-describe('прогрев по намерению: триггеры диалога и шторки просят чанк на наведение, фокус и касание', () => {
-  it('Session: выход из шапки и «Вступление» греют диалог; «Грамматика», меню разделов и пункты — шторку', () => {
-    const src = sourceOf(path.join(ROOT, 'src/pages/Session.tsx'))
-    const buttons = tagsOf(src, 'Button')
-    expectIntentHandlers(
-      tagWith(buttons, "aria-label={t('lesson.exit')}", 'SessionHeader exit'),
-      'preloadDialog',
-      'SessionHeader exit',
+  it('Session: выход и «Вступление» греют диалог по условию; «Грамматика» при одном разделе — шторку; меню разделов не греет', () => {
+    const src = sourceOf(sessionFile)
+    const buttons = elementsOf(src, 'Button')
+    const helper = importedLocalName(sessionFile, 'ui/intent-warm', 'intentWarm')
+    const dlg = importedLocalName(sessionFile, 'ui/lazy-dialog', 'preloadDialog')
+    const sheet = importedLocalName(sessionFile, 'ui/lazy-grammar-sheet', 'preloadGrammarSheet')
+
+    // Выход из шапки: благодаря условию exitConfirms обработчиков нет, пока нет подтверждения.
+    expectWarmTrigger(elementWith(buttons, "aria-label={t('lesson.exit')}", 'SessionHeader exit').tag, {
+      helper,
+      warm: dlg,
+      condition: 'exitConfirms',
+      label: 'SessionHeader exit',
+    })
+    // Условие подтверждения выхода вычисляется из состояния занятия, а не константой true.
+    const exitConst =
+      /(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*[^\n]*!session\.intro\s*\|\|\s*session\.ok \+ session\.bad > 0/.exec(src)?.[1] ??
+      null
+    expect(exitConst, 'Session: needsExitConfirm учитывает интро и ответы').toBeTruthy()
+    const headerCall = elementWith(elementsOf(src, 'SessionHeader'), 'SessionHeader', 'SessionHeader').tag
+    expect(norm(headerCall), 'SessionHeader: exitConfirms получает условие, а не true').toContain(
+      'exitConfirms={' + exitConst + '}',
     )
-    expectIntentHandlers(
-      tagWith(buttons, 'onClick={() => onGrammar(only.id)}', 'SessionHeader grammar'),
-      'preloadGrammarSheet',
-      'SessionHeader grammar',
+    const introCall = elementWith(elementsOf(src, 'LessonIntro'), 'LessonIntro', 'LessonIntro call').tag
+    expect(norm(introCall), 'LessonIntro: exitConfirms получает условие').toContain('exitConfirms={' + exitConst + '}')
+    expect(norm(introCall), 'LessonIntro: startConfirms только когда есть ответы').toContain(
+      'startConfirms={!!session && session.ok + session.bad > 0}',
     )
-    expectIntentHandlers(
-      tagWith(buttons, 'onClick={() => setMenu((v) => !v)}', 'SessionHeader menu'),
-      'preloadGrammarSheet',
-      'SessionHeader menu',
-    )
-    expectIntentHandlers(tagWith(buttons, 'onClick={onIntro}', 'Stage intro'), 'preloadDialog', 'Stage intro')
+
+    // «Грамматика» при одном разделе открывает шторку напрямую — прогрев по намерению нужен.
+    const grammarButtons = buttons.filter((el) => el.tag.includes("aria-label={t('lesson.grammar')}"))
+    expect(grammarButtons.length).toBeGreaterThanOrEqual(2)
+    const direct = grammarButtons.find((el) => !el.tag.includes('aria-haspopup')) as { tag: string; body: string }
+    expect(direct, 'SessionHeader: кнопка «Грамматика» при одном разделе').toBeTruthy()
+    expectWarmTrigger(direct.tag, { helper, warm: sheet, condition: 'true', label: 'SessionHeader grammar' })
+
+    // Меню разделов: пункты — Link на /grammar/<id>, шторка не открывается — прогрева нет (L1).
+    const menu = grammarButtons.find((el) => el.tag.includes('aria-haspopup')) as { tag: string; body: string }
+    expect(menu, 'SessionHeader: кнопка-меню разделов').toBeTruthy()
+    expectNoWarm(menu.tag, [helper, sheet], 'SessionHeader menu button')
     const links = tagsOf(src, 'Link').filter((tag) => tag.includes('role="menuitem"'))
     expect(links.length).toBeGreaterThanOrEqual(1)
-    for (const link of links) expectIntentHandlers(link, 'preloadGrammarSheet', 'SessionHeader menu item')
+    for (const link of links) expectNoWarm(link, [helper, sheet], 'SessionHeader menu item')
+    const withoutSheetImport = src.replace(/import\s*\{[^}]*\}\s*from\s*['"][^'"]*lazy-grammar-sheet['"]/, '')
+    expect(sheet, 'Session импортирует preloadGrammarSheet').toBeTruthy()
+    expect(
+      countOf(withoutSheetImport, sheet as string),
+      'Session: preloadGrammarSheet только на кнопке «Грамматика» при одном разделе',
+    ).toBe(1)
+
+    // «Вступление»: без ответов подтверждения нет — прогрев только при наличии ответов.
+    expectWarmTrigger(elementWith(buttons, "t('lesson.intro.open')", 'Stage intro').tag, {
+      helper,
+      warm: dlg,
+      condition: 'session.ok + session.bad > 0',
+      label: 'Stage intro',
+    })
   })
 
-  it('LevelTest: выход из теста (фаза run) греет диалог', () => {
-    const buttons = tagsOf(sourceOf(path.join(ROOT, 'src/pages/LevelTest.tsx')), 'Button')
-    expectIntentHandlers(
-      tagWith(buttons, "aria-label={t('test.exit')}", 'TestHeader exit'),
-      'preloadDialog',
-      'TestHeader exit',
+  it('LessonIntro: старт и выход греют диалог только по условию; «Продолжить» не греет', () => {
+    const src = sourceOf(introFile)
+    const buttons = elementsOf(src, 'Button')
+    const helper = importedLocalName(introFile, 'ui/intent-warm', 'intentWarm')
+    const dlg = importedLocalName(introFile, 'ui/lazy-dialog', 'preloadDialog')
+    // Без пропсов прогрев выключен: значения по умолчанию — false.
+    expect(src).toMatch(/startConfirms\s*=\s*false/)
+    expect(src).toMatch(/exitConfirms\s*=\s*false/)
+    const starts = buttons.filter(
+      (el) => el.body.includes("t('lesson.intro.start')") || el.body.includes("t('lesson.draft.restart')"),
     )
-  })
-
-  it('GamePlay: выход, настройки и выбор уровня/раундов греют диалог', () => {
-    const src = sourceOf(path.join(ROOT, 'src/pages/GamePlay.tsx'))
-    const buttons = tagsOf(src, 'Button')
-    expectIntentHandlers(tagWith(buttons, 'onClick={requestExit}', 'GamePlay exit'), 'preloadDialog', 'GamePlay exit')
-    expectIntentHandlers(
-      tagWith(buttons, 'onClick={() => setSettingsOpen(true)}', 'GamePlay settings'),
-      'preloadDialog',
-      'GamePlay settings',
-    )
-    const triggers = tagsOf(src, 'SelectTrigger')
-    expectIntentHandlers(tagWith(triggers, 'id="game-rounds"', 'game-rounds'), 'preloadDialog', 'game-rounds')
-    expectIntentHandlers(tagWith(triggers, 'id="game-level"', 'game-level'), 'preloadDialog', 'game-level')
-  })
-
-  it('LessonIntro: «Начать заново» и выход в черновике греют диалог, «Продолжить» — нет', () => {
-    const buttons = tagsOf(sourceOf(path.join(ROOT, 'src/components/LessonIntro.tsx')), 'Button')
-    const starts = buttons.filter((tag) => tag.includes('onClick={onStart}'))
-    const exits = buttons.filter((tag) => tag.includes('onClick={onExit}'))
     expect(starts).toHaveLength(2)
+    for (const el of starts) {
+      expectWarmTrigger(el.tag, { helper, warm: dlg, condition: 'startConfirms', label: 'LessonIntro start' })
+    }
+    const exits = buttons.filter((el) => el.body.includes("t('lesson.summary.toCourse')"))
     expect(exits).toHaveLength(2)
-    for (const tag of starts) expectIntentHandlers(tag, 'preloadDialog', 'LessonIntro onStart')
-    for (const tag of exits) expectIntentHandlers(tag, 'preloadDialog', 'LessonIntro onExit')
-    const resume = tagWith(buttons, 'onClick={onResume}', 'LessonIntro onResume')
-    expect(resume).not.toContain('preloadDialog')
+    for (const el of exits) {
+      expectWarmTrigger(el.tag, { helper, warm: dlg, condition: 'exitConfirms', label: 'LessonIntro exit' })
+    }
+    const resume = elementWith(buttons, "t('lesson.draft.continue')", 'LessonIntro resume')
+    expectNoWarm(resume.tag, [helper, dlg], 'LessonIntro resume')
   })
 
-  it('ExplainPanel и AnswerHint: ссылки «См. раздел» греют шторку', () => {
-    const buttons = tagsOf(sourceOf(path.join(ROOT, 'src/components/ExplainPanel.tsx')), 'Button')
-    expectIntentHandlers(
-      tagWith(buttons, 'onClick={() => onOpenGrammar(id)}', 'ExplainPanel grammar'),
-      'preloadGrammarSheet',
-      'ExplainPanel grammar',
-    )
-    expectIntentHandlers(
-      tagWith(buttons, 'onClick={() => onOpenGrammar(grammarId)}', 'AnswerHint grammar'),
-      'preloadGrammarSheet',
-      'AnswerHint grammar',
-    )
+  it('LevelTest: выход из теста греет диалог только в фазе run', () => {
+    const src = sourceOf(levelFile)
+    const buttons = elementsOf(src, 'Button')
+    const helper = importedLocalName(levelFile, 'ui/intent-warm', 'intentWarm')
+    const dlg = importedLocalName(levelFile, 'ui/lazy-dialog', 'preloadDialog')
+    expectWarmTrigger(elementWith(buttons, "aria-label={t('test.exit')}", 'TestHeader exit').tag, {
+      helper,
+      warm: dlg,
+      condition: 'exitConfirms',
+      label: 'TestHeader exit',
+    })
+    const headerCall = elementWith(elementsOf(src, 'TestHeader'), 'exitConfirms=', 'TestHeader').tag
+    expect(norm(headerCall), 'TestHeader: exitConfirms только в фазе run').toContain("exitConfirms={phase === 'run'}")
+  })
+
+  it('GamePlay: выход, раунды и уровень греют диалог только при идущей партии; настройки — всегда', () => {
+    const src = sourceOf(gameFile)
+    const buttons = elementsOf(src, 'Button')
+    const helper = importedLocalName(gameFile, 'ui/intent-warm', 'intentWarm')
+    const dlg = importedLocalName(gameFile, 'ui/lazy-dialog', 'preloadDialog')
+    expectWarmTrigger(elementWith(buttons, "{t('games.exit')}", 'GamePlay exit').tag, {
+      helper,
+      warm: dlg,
+      condition: 'playing',
+      label: 'GamePlay exit',
+    })
+    expectWarmTrigger(elementWith(buttons, "aria-label={t('games.settings')}", 'GamePlay settings').tag, {
+      helper,
+      warm: dlg,
+      condition: 'true',
+      label: 'GamePlay settings',
+    })
+    const triggers = elementsOf(src, 'SelectTrigger')
+    expectWarmTrigger(elementWith(triggers, 'id="game-rounds"', 'game-rounds').tag, {
+      helper,
+      warm: dlg,
+      condition: 'playing',
+      label: 'game-rounds',
+    })
+    expectWarmTrigger(elementWith(triggers, 'id="game-level"', 'game-level').tag, {
+      helper,
+      warm: dlg,
+      condition: 'playing',
+      label: 'game-level',
+    })
+    const withoutDlgImport = src.replace(/import\s*\{[^}]*\}\s*from\s*['"][^'"]*lazy-dialog['"]/, '')
+    expect(
+      countOf(withoutDlgImport, dlg as string),
+      'GamePlay: preloadDialog только в intentWarm (выход, настройки, раунды, уровень)',
+    ).toBe(4)
+  })
+
+  it('ExplainPanel и AnswerHint: ссылки «См. раздел» греют шторку всегда', () => {
+    const src = sourceOf(explainFile)
+    const helper = importedLocalName(explainFile, 'ui/intent-warm', 'intentWarm')
+    const sheet = importedLocalName(explainFile, 'ui/lazy-grammar-sheet', 'preloadGrammarSheet')
+    const links = elementsOf(src, 'Button').filter((el) => el.body.includes("t('lesson.seeGrammar'"))
+    expect(links).toHaveLength(2)
+    for (const el of links) {
+      expectWarmTrigger(el.tag, { helper, warm: sheet, condition: 'true', label: 'См. раздел' })
+    }
   })
 })
 
@@ -897,3 +1084,48 @@ describe('поведение в DOM: закрытый диалог и шторк
   })
 })
 
+
+describe('intentWarm: прогрев по намерению включается только по условию', () => {
+  afterEach(async () => {
+    await cleanupTestClients()
+    vi.restoreAllMocks()
+  })
+
+  it('enabled=false — обработчиков нет и warm не вызывается; enabled=true — наведение, фокус и касание вызывают warm', () => {
+    const warm = vi.fn()
+    const off = intentWarm(false, warm)
+    expect(off.onPointerEnter).toBeUndefined()
+    expect(off.onFocus).toBeUndefined()
+    expect(off.onTouchStart).toBeUndefined()
+    expect(warm).not.toHaveBeenCalled()
+    const on = intentWarm(true, warm)
+    expect(warm, 'создание обработчиков не греет чанк заранее').not.toHaveBeenCalled()
+    on.onPointerEnter?.()
+    on.onFocus?.()
+    on.onTouchStart?.()
+    expect(warm).toHaveBeenCalledTimes(3)
+  })
+
+  it('в DOM-шиммере выключенный intentWarm молчит на наведение, фокус и касание, а включённый — греет', async () => {
+    const client = await mountClient()
+    const create = client.React.createElement
+    const warm = vi.fn()
+    function Trigger({ enabled, fn }: { enabled: boolean; fn: () => void }) {
+      return create('button', { type: 'button', ...intentWarm(enabled, fn) }, 'Триггер')
+    }
+
+    await client.render(create(Trigger, { enabled: false, fn: warm }))
+    await client.pointerEnter('Триггер')
+    await client.focus('Триггер')
+    await client.touchStart('Триггер')
+    expect(warm, 'безусловный прогрев при выключенном условии недопустим').not.toHaveBeenCalled()
+
+    await client.render(create(Trigger, { enabled: true, fn: warm }))
+    await client.pointerEnter('Триггер')
+    expect(warm, 'наведение').toHaveBeenCalledTimes(1)
+    await client.focus('Триггер')
+    expect(warm, 'фокус').toHaveBeenCalledTimes(2)
+    await client.touchStart('Триггер')
+    expect(warm, 'касание').toHaveBeenCalledTimes(3)
+  })
+})

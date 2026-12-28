@@ -16,6 +16,7 @@ import { useStore } from '@/app/store'
 import { SUMMARY_OPEN_EVENT } from '@/components/AchievementsToast'
 import { Blocks, type BlockItem } from '@/components/Blocks'
 import { AnswerHint, ExplainPanel, FeedbackPanel, explainPanelSummary, type Explanation } from '@/components/ExplainPanel'
+import { intentWarm } from '@/components/ui/intent-warm'
 import { LazyGrammarSheet, preloadGrammarSheet } from '@/components/ui/lazy-grammar-sheet'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
@@ -806,9 +807,7 @@ function SessionHeader({
           onClick={onExit}
           aria-label={t('lesson.exit')}
           title={t('lesson.exit')}
-          onPointerEnter={exitConfirms ? preloadDialog : undefined}
-          onFocus={exitConfirms ? preloadDialog : undefined}
-          onTouchStart={exitConfirms ? preloadDialog : undefined}
+          {...intentWarm(exitConfirms, preloadDialog)}
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>
@@ -850,9 +849,7 @@ function SessionHeader({
             onClick={() => onGrammar(only.id)}
             aria-label={t('lesson.grammar')}
             title={t('lesson.grammar')}
-            onPointerEnter={preloadGrammarSheet}
-            onFocus={preloadGrammarSheet}
-            onTouchStart={preloadGrammarSheet}
+            {...intentWarm(true, preloadGrammarSheet)}
           >
             <BookOpen className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">{t('lesson.grammar')}</span>
@@ -870,9 +867,6 @@ function SessionHeader({
               aria-expanded={menu}
               aria-controls={menuId}
               onClick={() => setMenu((v) => !v)}
-              onPointerEnter={preloadGrammarSheet}
-              onFocus={preloadGrammarSheet}
-              onTouchStart={preloadGrammarSheet}
             >
               <BookOpen className="size-4" aria-hidden="true" />
               <span className="hidden sm:inline">{t('lesson.grammar')}</span>
@@ -902,9 +896,6 @@ function SessionHeader({
                     to={'/grammar/' + section.id}
                     role="menuitem"
                     onClick={() => setMenu(false)}
-                    onPointerEnter={preloadGrammarSheet}
-                    onFocus={preloadGrammarSheet}
-                    onTouchStart={preloadGrammarSheet}
                     className="flex min-h-11 items-center rounded-sm px-2 py-1.5 text-label hover:bg-accent focus-visible:bg-accent"
                   >
                     {section.title[lang]}
@@ -1050,9 +1041,7 @@ function Stage({
                 size="sm"
                 className="min-h-11"
                 onClick={onIntro}
-                onPointerEnter={session.ok + session.bad > 0 ? preloadDialog : undefined}
-                onFocus={session.ok + session.bad > 0 ? preloadDialog : undefined}
-                onTouchStart={session.ok + session.bad > 0 ? preloadDialog : undefined}
+                {...intentWarm(session.ok + session.bad > 0, preloadDialog)}
               >
                 <ListOrdered className="size-4" aria-hidden="true" />
                 {t('lesson.intro.open')}

@@ -29,6 +29,7 @@ import {
   DialogTitle,
   preloadDialog,
 } from '@/components/ui/lazy-dialog'
+import { intentWarm } from '@/components/ui/intent-warm'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -272,9 +273,7 @@ export function GamePlayPage() {
             size="sm"
             className="shrink-0"
             onClick={requestExit}
-            onPointerEnter={playing ? preloadDialog : undefined}
-            onFocus={playing ? preloadDialog : undefined}
-            onTouchStart={playing ? preloadDialog : undefined}
+            {...intentWarm(playing, preloadDialog)}
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             {t('games.exit')}
@@ -316,9 +315,7 @@ export function GamePlayPage() {
                 aria-expanded={settingsOpen}
                 title={t('games.settings')}
                 onClick={() => setSettingsOpen(true)}
-                onPointerEnter={preloadDialog}
-                onFocus={preloadDialog}
-                onTouchStart={preloadDialog}
+                {...intentWarm(true, preloadDialog)}
               >
                 <SlidersHorizontal className="size-4" aria-hidden="true" />
               </Button>
@@ -349,9 +346,7 @@ export function GamePlayPage() {
                         <SelectTrigger
                           id="game-rounds"
                           className="h-9 w-full"
-                          onPointerEnter={playing ? preloadDialog : undefined}
-                          onFocus={playing ? preloadDialog : undefined}
-                          onTouchStart={playing ? preloadDialog : undefined}
+                          {...intentWarm(playing, preloadDialog)}
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -379,9 +374,7 @@ export function GamePlayPage() {
                           <SelectTrigger
                             id="game-level"
                             className="h-9 w-full"
-                            onPointerEnter={playing ? preloadDialog : undefined}
-                            onFocus={playing ? preloadDialog : undefined}
-                            onTouchStart={playing ? preloadDialog : undefined}
+                            {...intentWarm(playing, preloadDialog)}
                           >
                             <SelectValue />
                           </SelectTrigger>

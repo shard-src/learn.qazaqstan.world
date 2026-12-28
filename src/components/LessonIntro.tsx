@@ -10,6 +10,7 @@ import { Ring } from '@/components/Ring'
 import { SpeakButton } from '@/components/SpeakButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { intentWarm } from '@/components/ui/intent-warm'
 import { preloadDialog } from '@/components/ui/lazy-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { draftPosition } from '@/lib/draft'
@@ -224,18 +225,14 @@ export function LessonIntro({
               variant="outline"
               size="lg"
               onClick={onStart}
-              onPointerEnter={startConfirms ? preloadDialog : undefined}
-              onFocus={startConfirms ? preloadDialog : undefined}
-              onTouchStart={startConfirms ? preloadDialog : undefined}
+              {...intentWarm(startConfirms, preloadDialog)}
             >
               {t('lesson.draft.restart')}
             </Button>
             <Button
               variant="ghost"
               onClick={onExit}
-              onPointerEnter={exitConfirms ? preloadDialog : undefined}
-              onFocus={exitConfirms ? preloadDialog : undefined}
-              onTouchStart={exitConfirms ? preloadDialog : undefined}
+              {...intentWarm(exitConfirms, preloadDialog)}
             >
               {t('lesson.summary.toCourse')}
             </Button>
@@ -245,18 +242,14 @@ export function LessonIntro({
             <Button
               size="lg"
               onClick={onStart}
-              onPointerEnter={startConfirms ? preloadDialog : undefined}
-              onFocus={startConfirms ? preloadDialog : undefined}
-              onTouchStart={startConfirms ? preloadDialog : undefined}
+              {...intentWarm(startConfirms, preloadDialog)}
             >
               {t('lesson.intro.start')}
             </Button>
             <Button
               variant="ghost"
               onClick={onExit}
-              onPointerEnter={exitConfirms ? preloadDialog : undefined}
-              onFocus={exitConfirms ? preloadDialog : undefined}
-              onTouchStart={exitConfirms ? preloadDialog : undefined}
+              {...intentWarm(exitConfirms, preloadDialog)}
             >
               {t('lesson.summary.toCourse')}
             </Button>

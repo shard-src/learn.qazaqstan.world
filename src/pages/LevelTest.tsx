@@ -24,6 +24,7 @@ import {
   DialogTitle,
   preloadDialog,
 } from '@/components/ui/lazy-dialog'
+import { intentWarm } from '@/components/ui/intent-warm'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   TEST_DRAFT_VERSION,
@@ -378,9 +379,7 @@ function TestHeader({
           onClick={onExit}
           aria-label={t('test.exit')}
           title={t('test.exit')}
-          onPointerEnter={exitConfirms ? preloadDialog : undefined}
-          onFocus={exitConfirms ? preloadDialog : undefined}
-          onTouchStart={exitConfirms ? preloadDialog : undefined}
+          {...intentWarm(exitConfirms, preloadDialog)}
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>
