@@ -16,8 +16,8 @@ export const LEVELS = ['a1', 'a2', 'b1', 'b2', 'c1']
 export const CSS_FILE = 'seo.css'
 export const TITLE_MAX = 60
 export const DESCRIPTION_MAX = 160
-/** Страницы слов пока не включаем в sitemap: на них ведут страницы тем. Включить — поставить true. */
-export const WORDS_IN_SITEMAP = false
+/** Страницы слов в sitemap: 5400 словарных статей закрывают длинный хвост запросов вида «слово перевод». */
+export const WORDS_IN_SITEMAP = true
 
 // --- Экранирование ---
 
