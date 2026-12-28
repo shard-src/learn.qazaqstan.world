@@ -1,6 +1,7 @@
 // Генератор статических SEO-страниц разделов грамматики и шпаргалок.
 // Запускается после `vite build`: читает data/ и пишет в dist/ готовые HTML-страницы
-// без JavaScript и внешних запросов, общий CSS и sitemap.xml.
+// без JavaScript приложения и внешних запросов (только разметка, JSON-LD и инлайн-скрипт
+// прогрева оболочки по намерению посетителя), общий CSS и sitemap.xml.
 // Чистые функции экспортируются для тестов (scripts/build-seo.test.mjs).
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -18,6 +19,8 @@ export const TITLE_MAX = 60
 export const DESCRIPTION_MAX = 160
 /** Страницы слов в sitemap: 5400 словарных статей закрывают длинный хвост запросов вида «слово перевод». */
 export const WORDS_IN_SITEMAP = true
+/** Атрибут инлайн-скрипта прогрева и создаваемых им prefetch-ссылок оболочки приложения. */
+export const SHELL_WARM_ATTR = 'data-shell-warm'
 
 // --- Экранирование ---
 
@@ -227,6 +230,146 @@ export function relativeUrl(fromPath, toPath) {
 export function appHref(fromPath, route) {
   const langQuery = /^\/en(\/|$)/.test(fromPath) ? '?lang=en' : ''
   return rootPrefix(fromPath) + langQuery + '#' + route
+}
+
+// --- Прогрев оболочки приложения с SEO-страниц (W8-02) ---
+
+function normalizeAssetHref(href) {
+  const value = String(href).trim()
+  if (!value || /^[a-z]+:/i.test(value) || value.startsWith('//')) {
+    throw new Error('build-seo: ассет оболочки должен быть относительным: ' + href)
+  }
+  return value.replace(/^\.\//, '').replace(/^\/+/, '')
+}
+
+/** Имена главного JS-чанка и CSS-бандла приложения из HTML собранного dist/index.html. */
+export function parseShellAssets(indexHtml) {
+  const source = String(indexHtml)
+  let script = null
+  for (const match of source.matchAll(/<script\b([^>]*)>/g)) {
+    const attrs = match[1]
+    const src = /\bsrc="([^"]+)"/.exec(attrs)?.[1]
+    if (src && /\btype="module"/.test(attrs) && !attrs.includes(SHELL_WARM_ATTR)) {
+      script = src
+      break
+    }
+  }
+  let style = null
+  for (const match of source.matchAll(/<link\b([^>]*)>/g)) {
+    const attrs = match[1]
+    const href = /\bhref="([^"]+)"/.exec(attrs)?.[1]
+    if (href && /\bas="style"/.test(attrs)) {
+      style = href
+      break
+    }
+  }
+  if (!style) {
+    for (const match of source.matchAll(/<link\b([^>]*)>/g)) {
+      const attrs = match[1]
+      const href = /\bhref="([^"]+)"/.exec(attrs)?.[1]
+      if (href && /\brel="stylesheet"/.test(attrs)) {
+        style = href
+        break
+      }
+    }
+  }
+  if (!script) throw new Error('build-seo: в dist/index.html не найден главный JS-чанк приложения')
+  if (!style) throw new Error('build-seo: в dist/index.html не найден CSS-бандл приложения')
+  return { script: normalizeAssetHref(script), style: normalizeAssetHref(style) }
+}
+
+/** Читает имена ассетов оболочки из готового dist/index.html. */
+export function discoverShellAssets(distDir) {
+  const indexPath = path.join(distDir, 'index.html')
+  let html
+  try {
+    html = readFileSync(indexPath, 'utf8')
+  } catch {
+    throw new Error('build-seo: не найден ' + indexPath + ' — генератор запускается после vite build')
+  }
+  return parseShellAssets(html)
+}
+
+/**
+ * Инлайн-скрипт прогрева оболочки приложения по намерению посетителя: без зависимостей,
+ * без внешних запросов и только по pointerenter/focusin на ссылке в приложение (a[href] с «#/»)
+ * или по первой прокрутке на сенсорных устройствах. При saveData прогрева нет.
+ * Имена ассетов и пути подставляются на этапе сборки; код без «=>» и шаблонных строк.
+ */
+export function renderShellWarmScript({ urlPath, shellAssets }) {
+  const prefix = rootPrefix(urlPath)
+  const appDocument = appHref(urlPath, '/').replace(/#\/$/, '')
+  const data = {
+    doc: appDocument,
+    js: prefix + normalizeAssetHref(shellAssets.script),
+    css: prefix + normalizeAssetHref(shellAssets.style),
+  }
+  const code = `(function () {
+  var a = ${serializeJsonLd(data)};
+  var done = false;
+  function blocked() {
+    try {
+      var c = navigator.connection;
+      return !!(c && c.saveData === true);
+    } catch (e) {
+      return false;
+    }
+  }
+  function warm() {
+    if (done || blocked()) return;
+    done = true;
+    try {
+      var root = document.documentElement;
+      if (root.getAttribute('${SHELL_WARM_ATTR}') === '1') return;
+      root.setAttribute('${SHELL_WARM_ATTR}', '1');
+      var head = document.head || root;
+      var items = [
+        [a.doc, 'document', false],
+        [a.js, 'script', true],
+        [a.css, 'style', true]
+      ];
+      for (var i = 0; i < items.length; i++) {
+        var link = document.createElement('link');
+        link.rel = 'prefetch';
+        link.setAttribute('href', items[i][0]);
+        link.setAttribute('as', items[i][1]);
+        if (items[i][2]) link.setAttribute('crossorigin', 'anonymous');
+        link.setAttribute('${SHELL_WARM_ATTR}', '');
+        head.appendChild(link);
+      }
+    } catch (e) {}
+  }
+  function intent(e) {
+    if (done) return;
+    var el = e && e.target;
+    while (el && el.nodeType === 1) {
+      if (el.tagName && String(el.tagName).toUpperCase() === 'A') {
+        var href = el.getAttribute ? el.getAttribute('href') : '';
+        if (href && href.indexOf('#/') !== -1) warm();
+        return;
+      }
+      el = el.parentNode;
+    }
+  }
+  try {
+    document.addEventListener('pointerenter', intent, true);
+    document.addEventListener('focusin', intent, true);
+  } catch (e) {}
+  try {
+    if (window.matchMedia && window.matchMedia('(hover: none)').matches) {
+      window.addEventListener('scroll', warm, { passive: true, once: true });
+    }
+  } catch (e) {}
+})();`
+  return `<script ${SHELL_WARM_ATTR}>\n  ${code.replace(/\n/g, '\n  ')}\n</script>`
+}
+
+/** Вставляет инлайн-скрипт прогрева перед закрывающим тегом body. */
+export function injectShellWarm(html, { urlPath, shellAssets }) {
+  const script = renderShellWarmScript({ urlPath, shellAssets })
+  const index = html.lastIndexOf('</body>')
+  if (index < 0) throw new Error('build-seo: в шаблоне страницы нет </body>')
+  return html.slice(0, index) + script + '\n' + html.slice(index)
 }
 
 // --- Тексты страниц ---
@@ -1851,7 +1994,7 @@ ${urls.join('\n')}
 }
 
 /** Собирает все страницы и sitemap из data/, ничего не записывая на диск. */
-export function buildSite({ dataDir }) {
+export function buildSite({ dataDir, shellAssets = null }) {
   const data = loadSiteData(dataDir)
   const pages = []
   for (const lang of LANGS) pages.push(buildGrammarListPage(data, lang))
@@ -1880,12 +2023,19 @@ export function buildSite({ dataDir }) {
   }
   const sitemapPages = WORDS_IN_SITEMAP ? pages : pages.filter((page) => page.kind !== 'word')
   const sitemap = renderSitemap(sitemapPages)
-  return { pages, sitemap, sitemapCount: sitemapPages.length + 1, data }
+  const resultPages = shellAssets
+    ? pages.map((page) => ({
+        ...page,
+        html: injectShellWarm(page.html, { urlPath: page.urlPath, shellAssets }),
+      }))
+    : pages
+  return { pages: resultPages, sitemap, sitemapCount: sitemapPages.length + 1, data }
 }
 
 /** Записывает страницы, sitemap.xml и общий seo.css в outDir. */
-export function generateSite({ dataDir, outDir }) {
-  const { pages, sitemap, sitemapCount } = buildSite({ dataDir })
+export function generateSite({ dataDir, outDir, shellAssets }) {
+  const assets = shellAssets ?? discoverShellAssets(outDir)
+  const { pages, sitemap, sitemapCount } = buildSite({ dataDir, shellAssets: assets })
   mkdirSync(outDir, { recursive: true })
   const files = []
   for (const page of pages) {
