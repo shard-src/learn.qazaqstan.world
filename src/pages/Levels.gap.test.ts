@@ -5,21 +5,22 @@ import { cleanupTestClients, mountClient, type TestClient } from '@/components/u
 import type { Course, LevelsData } from '@/lib/types'
 import { LevelsPage } from './Levels'
 
-// Страница уровней монтируется в DOM-шиммер test-dom с данными, где есть и темы, и правила
-// грамматики. Страж ищет оба списка по структуре (ближайший общий контейнер ссылок /dict/
-// и /grammar/), а не по имени тега, и проверяет список fail closed:
-// - вертикальный зазор >= 8 px по нормализованным токенам классов (вариантные префиксы,
-//   маркер важности, произвольные свойства разбираются);
-// - flex и flex-col без вариантных префиксов и без конфликтов направления/переноса;
-// - запрет произвольных CSS-переменных: Tailwind 4 выводит шкалу отступов из переменной --spacing,
-//   поэтому любой такой токен на контейнере или в его поддереве — нарушение;
-// - запрет опасных произвольных свойств; allowlist — только безвредные (цвет, прозрачность,
-//   оформление текста, анимации, переходы, указатель, маска);
-// - запрет инлайнового style вне того же безвредного allowlist (включая переменные и
-//   значения с var()/calc()/env()/min()/max()/clamp());
-// - запрет вертикальных margin и space-y на ссылках и пунктах списка;
-// - запрет произвольных селекторов в вариантах, несущих отступы, зазор или произвольное свойство.
-// Если список не найден, тест падает, а не проходит молча.
+// Страница уровней монтируется в DOM-шиммер test-dom с фикстурой (2 темы и 2 правила A1).
+// Страж работает на allowlist-контракте: всё, что не разрешено явно, — нарушение.
+// - Списки находятся по структуре (ближайший общий контейнер ссылок /dict/ и /grammar/);
+//   при отсутствии ссылок страж падает в beforeAll, а не проходит молча.
+// - Токены классов контейнера и всех элементов поддерева — только из TOKEN_ALLOWLIST,
+//   собранного с реальной страницы (таблица «элемент → токены» ниже); любой другой токен,
+//   в любом варианте и с маркером важности, — нарушение.
+// - Инлайновый style — только свойства из STYLE_ALLOWLIST (color, opacity, background-color,
+//   text-decoration, cursor), без CSS-переменных и значений var/calc/env/min/max/clamp.
+// - Атрибуты hidden, inert и aria-hidden=true запрещены на контейнере и элементах поддерева;
+//   исключение — декоративная svg-иконка, которой NamedIcon в реальной разметке ставит
+//   aria-hidden=true.
+// - Предки контейнера до корня документа: без произвольных CSS-переменных в токенах классов,
+//   без инлайнового style вне STYLE_ALLOWLIST и без атрибута hidden.
+// - Независимо сохраняются проверки вертикальности (flex и flex-col без вариантных префиксов)
+//   и зазора >= 8 px по нормализованному токену с обязательным базовым зазором >= 8 px.
 
 const course: Course = {
   version: 1,
@@ -86,6 +87,30 @@ vi.mock('@/app/store', async () => {
   }
 })
 
+/**
+ * Allowlist токенов классов, собранный с реальной отрендеренной страницы (фикстура — 2 темы
+ * с иконками book/compass и 2 правила A1). Таблица «элемент → токены»:
+ * - контейнер списка (тег не важен): flex, flex-col, gap-2;
+ * - li: классов нет;
+ * - ссылка темы (/dict/...): flex, items-start, gap-2, rounded-md, py-1, hover:text-primary;
+ * - ссылка правила (/grammar/...): flex, flex-col, rounded-md, py-1, hover:text-primary;
+ * - svg-иконка NamedIcon: lucide, lucide-book, lucide-compass, mt-1, size-4, shrink-0,
+ *   text-muted-foreground;
+ * - span: min-w-0, block, kk, text-caption, text-muted-foreground;
+ * - прочие элементы (дети svg, незнакомые теги): классов нет.
+ */
+const TOKEN_ALLOWLIST = {
+  container: ['flex', 'flex-col', 'gap-2'],
+  linkTopics: ['flex', 'items-start', 'gap-2', 'rounded-md', 'py-1', 'hover:text-primary'],
+  linkGrammar: ['flex', 'flex-col', 'rounded-md', 'py-1', 'hover:text-primary'],
+  icon: ['lucide', 'lucide-book', 'lucide-compass', 'mt-1', 'size-4', 'shrink-0', 'text-muted-foreground'],
+  span: ['min-w-0', 'block', 'kk', 'text-caption', 'text-muted-foreground'],
+  empty: [] as readonly string[],
+} as const
+
+/** Короткий allowlist свойств инлайнового style: только безвредные для раскладки. */
+const STYLE_ALLOWLIST = new Set(['color', 'opacity', 'background-color', 'text-decoration', 'cursor'])
+
 interface FakeStyleLike {
   cssText?: unknown
   [key: string]: unknown
@@ -103,6 +128,11 @@ interface FakeEl {
 const body = () => (globalThis as unknown as { document: { body: FakeEl } }).document.body
 const attr = (el: FakeEl, name: string) => (el.getAttribute ? el.getAttribute(name) : null)
 const isElement = (node: FakeEl) => typeof node.getAttribute === 'function'
+
+function describeElement(el: FakeEl): string {
+  const href = attr(el, 'href')
+  return '<' + String(el.nodeName).toLowerCase() + (href ? ' href="' + href + '"' : '') + '>'
+}
 
 function all(root: FakeEl, predicate: (el: FakeEl) => boolean): FakeEl[] {
   const found: FakeEl[] = []
@@ -203,33 +233,6 @@ function stripImportant(utility: string): string {
   return utility.replace(/^!+/, '').replace(/!+$/, '')
 }
 
-/** Делит строку вариантов на отдельные варианты по двоеточиям вне скобок. */
-function splitVariantList(variants: string): string[] {
-  const parts: string[] = []
-  let current = ''
-  let depth = 0
-  for (const ch of variants) {
-    if (ch === '[' || ch === '(') depth += 1
-    else if ((ch === ']' || ch === ')') && depth > 0) depth -= 1
-    if (ch === ':' && depth === 0) {
-      parts.push(current)
-      current = ''
-    } else {
-      current += ch
-    }
-  }
-  if (current) parts.push(current)
-  return parts
-}
-
-/** Вариант содержит произвольный селектор: звёздочка или амперсанд (например, обращение к детям). */
-function isSelectorVariant(variants: string): boolean {
-  return splitVariantList(variants).some((part) => {
-    const clean = part.replace(/^!+/, '').replace(/!+$/, '')
-    return clean === '*' || clean === '**' || clean.includes('&')
-  })
-}
-
 /** Базовые (без вариантных префиксов) утилиты класса. */
 function baseUtilities(className: string): string[] {
   const result: string[] = []
@@ -270,42 +273,6 @@ function hasDynamicValue(value: string): boolean {
   return /(?:var|calc|env|min|max|clamp)\s*\(/i.test(value)
 }
 
-/** Короткий allowlist свойств, которые не меняют зазор, перенос, направление и высоту. */
-const HARMLESS_PROPERTIES = new Set([
-  'mask-type',
-  'mask-image',
-  'color',
-  'background',
-  'background-color',
-  'background-image',
-  'opacity',
-  'text-decoration',
-  'text-decoration-color',
-  'text-decoration-line',
-  'text-decoration-style',
-  'text-decoration-thickness',
-  'text-underline-offset',
-  'cursor',
-  'pointer-events',
-  'animation',
-  'transition',
-])
-
-function isHarmlessProperty(name: string): boolean {
-  return (
-    HARMLESS_PROPERTIES.has(name) ||
-    name.startsWith('animation-') ||
-    name.startsWith('transition-') ||
-    name.startsWith('text-decoration-')
-  )
-}
-
-const ARBITRARY_PROPERTY = /^\[([A-Za-z-]+):([\s\S]+)\]$/
-const VERTICAL_MARGIN_UTILITY = /^-?(?:m|my|mt|mb|mbs|mbe)-/
-const VERTICAL_SPACE_UTILITY = /^-?space-y-/
-const SELECTOR_RISK_UTILITY = /^-?(?:m|mx|my|mt|mb|ml|mr|ms|me|mbs|mbe|space-[xy]|gap(?:-[xy])?)-/
-const DIRECTION_CONFLICT_UTILITY = /^flex-(?:row|row-reverse|wrap|wrap-reverse)$/
-
 interface VerticalSpacing {
   /** Вертикальный зазор в пикселях; null — токен задаёт зазор, но значение не разобрано (fail closed). */
   px: number | null
@@ -324,20 +291,14 @@ function verticalSpacingOf(clean: string, base: boolean): VerticalSpacing | null
   return null
 }
 
-type ClassKind = 'container' | 'link' | 'li' | 'descendant'
-
-interface ClassReport {
-  violations: string[]
-  baseGaps: number[]
-}
+const ARBITRARY_PROPERTY = /^\[([A-Za-z-]+):([\s\S]+)\]$/
 
 /**
- * Проверка класса элемента fail closed.
- * kind = container — контейнер списка (требует базовый вертикальный зазор и запрещает конфликт
- * направления/переноса); link и li — ссылки и пункты списка (запрещают вертикальные margin/space-y);
- * descendant — остальные элементы поддерева (только переменные, произвольные свойства и селекторы).
+ * Независимая проверка вертикального зазора (сохранена с прошлых раундов): нормализует варианты
+ * и маркер важности, переводит значение в px; любой вертикальный токен < 8 px, неразобранное
+ * значение или отсутствие базового зазора >= 8 px — нарушение.
  */
-function inspectClasses(className: string, kind: ClassKind): ClassReport {
+function verticalGapViolations(className: string): { violations: string[]; baseGaps: number[] } {
   const violations: string[] = []
   const baseGaps: number[] = []
   for (const token of splitClassTokens(className)) {
@@ -345,71 +306,53 @@ function inspectClasses(className: string, kind: ClassKind): ClassReport {
     const base = variants === ''
     const clean = stripImportant(utility)
     if (!clean) continue
-
-    // Произвольная CSS-переменная в классе: Tailwind 4 считает gap-* как calc(var(--spacing) * N).
-    if (clean.startsWith('[--')) {
-      violations.push(token + ': произвольная CSS-переменная меняет шкалу отступов')
-      continue
-    }
-
-    // Произвольный селектор в варианте: действует на детей списка и может съесть зазор.
-    if (isSelectorVariant(variants) && (SELECTOR_RISK_UTILITY.test(clean) || clean.startsWith('['))) {
-      violations.push(token + ': произвольный селектор в варианте с отступом/зазором/произвольным свойством')
-      continue
-    }
-
-    // Произвольное свойство: allowlist безвредных; row-gap/gap — по значению >= 8 px; остальные опасны.
     const property = ARBITRARY_PROPERTY.exec(clean)
     if (property) {
       const name = property[1].toLowerCase()
-      const value = property[2]
-      if (hasDynamicValue(value)) {
-        violations.push(token + ': значение с var()/calc()/env()/min()/max()/clamp() не проверяется')
-        continue
-      }
-      if (isHarmlessProperty(name)) continue
-      if (name === 'row-gap' || name === 'gap') {
-        const px = cssLengthPx(value)
-        if (px === null) {
-          violations.push(token + ': вертикальный зазор не определён (нужно >= 8 px)')
-          continue
-        }
-        if (px < 8) {
-          violations.push(token + ': вертикальный зазор ' + px + ' px < 8 px')
-          continue
-        }
-        if (kind === 'container' && base) baseGaps.push(px)
-        continue
-      }
-      violations.push(token + ': произвольное свойство ' + name + ' может влиять на зазор, перенос, направление или высоту')
+      if (name !== 'row-gap' && name !== 'gap') continue
+      const px = cssLengthPx(property[2])
+      if (px === null) violations.push(token + ': вертикальный зазор не определён (нужно >= 8 px)')
+      else if (px < 8) violations.push(token + ': вертикальный зазор ' + px + ' px < 8 px')
+      else if (base) baseGaps.push(px)
       continue
     }
-
-    if (kind === 'container') {
-      if (DIRECTION_CONFLICT_UTILITY.test(clean)) {
-        violations.push(token + ': конфликт направления/переноса (нужен flex-col без переноса)')
-        continue
-      }
-      const spacing = verticalSpacingOf(clean, base)
-      if (spacing) {
-        if (spacing.px === null) violations.push(token + ': вертикальный зазор не определён (нужно >= 8 px)')
-        else if (spacing.px < 8) violations.push(token + ': вертикальный зазор ' + spacing.px + ' px < 8 px')
-        else if (base) baseGaps.push(spacing.px)
-        continue
-      }
-    }
-
-    if (kind === 'link' || kind === 'li') {
-      if (VERTICAL_MARGIN_UTILITY.test(clean) || VERTICAL_SPACE_UTILITY.test(clean)) {
-        violations.push(token + ': вертикальный отступ на элементе списка меняет зазор')
-        continue
-      }
-    }
+    const spacing = verticalSpacingOf(clean, base)
+    if (!spacing) continue
+    if (spacing.px === null) violations.push(token + ': вертикальный зазор не определён (нужно >= 8 px)')
+    else if (spacing.px < 8) violations.push(token + ': вертикальный зазор ' + spacing.px + ' px < 8 px')
+    else if (base) baseGaps.push(spacing.px)
   }
-  if (kind === 'container' && baseGaps.length === 0) {
-    violations.push('нет базового (без брейкпоинт-префикса) вертикального зазора >= 8 px')
-  }
+  if (baseGaps.length === 0) violations.push('нет базового (без брейкпоинт-префикса) вертикального зазора >= 8 px')
   return { violations, baseGaps }
+}
+
+/** Разрешённые токены класса для элемента списка по его роли (см. таблицу TOKEN_ALLOWLIST). */
+function allowedTokensFor(el: FakeEl, list: FakeEl, path: string): readonly string[] {
+  if (el === list) return TOKEN_ALLOWLIST.container
+  if (el.nodeName === 'LI') return TOKEN_ALLOWLIST.empty
+  if (el.nodeName === 'A') {
+    const href = attr(el, 'href') ?? ''
+    if (href.includes(path)) return path === '/dict/' ? TOKEN_ALLOWLIST.linkTopics : TOKEN_ALLOWLIST.linkGrammar
+    return TOKEN_ALLOWLIST.empty
+  }
+  if (el.nodeName === 'SVG') return TOKEN_ALLOWLIST.icon
+  if (el.nodeName === 'SPAN') return TOKEN_ALLOWLIST.span
+  return TOKEN_ALLOWLIST.empty
+}
+
+/** Нарушения allowlist токенов: контейнер и все элементы поддерева. */
+function classNameViolations(list: FakeEl, path: string): string[] {
+  const violations: string[] = []
+  for (const el of subtreeElements(list)) {
+    const allowed = allowedTokensFor(el, list, path)
+    const cls = attr(el, 'class') ?? ''
+    for (const token of splitClassTokens(cls)) {
+      if (!allowed.includes(token)) {
+        violations.push(describeElement(el) + ': токен класса «' + token + '» вне allowlist')
+      }
+    }
+  }
+  return violations
 }
 
 interface StyleEntry {
@@ -439,7 +382,7 @@ function camelToKebab(name: string): string {
   return name.replace(/[A-Z]/g, (ch) => '-' + ch.toLowerCase()).toLowerCase()
 }
 
-/** Все объявления инлайнового style элемента: атрибут style, cssText и собственные свойства style. */
+/** Все объявления инлайнового style: атрибут style, cssText (включая setProperty) и собственные ключи style. */
 function styleEntriesOf(el: FakeEl): StyleEntry[] {
   const entries: StyleEntry[] = []
   const rawAttribute = attr(el, 'style')
@@ -461,21 +404,70 @@ function styleEntriesOf(el: FakeEl): StyleEntry[] {
   return entries
 }
 
-/** Нарушения инлайнового style: только безвредный allowlist, без переменных и динамических значений. */
+/**
+ * Нарушения allowlist инлайнового style: разрешены только свойства STYLE_ALLOWLIST; любая
+ * CSS-переменная, значение с var()/calc()/env()/min()/max()/clamp() и любое другое свойство —
+ * нарушение.
+ */
 function styleViolationsOf(el: FakeEl): string[] {
   const violations: string[] = []
-  const tag = '<' + String(el.nodeName).toLowerCase() + '>'
+  const tag = describeElement(el)
   for (const { property, value } of styleEntriesOf(el)) {
     if (property.startsWith('--')) {
-      violations.push(tag + ' style ' + property + ': инлайновая CSS-переменная меняет шкалу отступов')
+      violations.push(tag + ': инлайновая CSS-переменная ' + property + ' меняет наследуемые токены')
       continue
     }
     if (hasDynamicValue(value)) {
-      violations.push(tag + ' style ' + property + '=' + value + ': значение с var()/calc()/env()/min()/max()/clamp() не проверяется')
+      violations.push(tag + ': значение style у ' + property + ' содержит var()/calc()/env()/min()/max()/clamp()')
       continue
     }
-    if (isHarmlessProperty(property)) continue
-    violations.push(tag + ' style ' + property + '=' + value + ': может влиять на зазор, перенос, направление или высоту')
+    if (!STYLE_ALLOWLIST.has(property)) {
+      violations.push(tag + ': свойство style ' + property + ' вне allowlist')
+    }
+  }
+  return violations
+}
+
+/**
+ * Нарушения атрибутов: hidden и inert запрещены всем элементам поддерева; aria-hidden="true"
+ * запрещён всем, кроме декоративной svg-иконки (в реальной разметке NamedIcon ставит ей
+ * aria-hidden="true").
+ */
+function attributeViolationsOf(el: FakeEl): string[] {
+  const violations: string[] = []
+  const tag = describeElement(el)
+  if (attr(el, 'hidden') !== null) violations.push(tag + ': атрибут hidden скрывает элемент')
+  if (attr(el, 'inert') !== null) violations.push(tag + ': атрибут inert скрывает элемент из взаимодействия')
+  const ariaHidden = attr(el, 'aria-hidden')
+  if (ariaHidden !== null && ariaHidden.trim().toLowerCase() === 'true' && el.nodeName !== 'SVG') {
+    violations.push(tag + ': атрибут aria-hidden="true" скрывает элемент от вспомогательных технологий')
+  }
+  return violations
+}
+
+/**
+ * Предки контейнера: обход идёт до корня документа (пока есть parentNode) — включая секцию
+ * карточки, сетку, статью, корень страницы, контейнер монтирования, BODY и HTML. У каждого
+ * предка запрещены токены с произвольной CSS-переменной (в любом варианте и с маркером
+ * важности), инлайновый style вне STYLE_ALLOWLIST (включая переменные и динамические значения)
+ * и атрибут hidden.
+ */
+function ancestorViolationsOf(container: FakeEl): string[] {
+  const violations: string[] = []
+  let node: FakeEl | null | undefined = container.parentNode
+  while (node) {
+    if (isElement(node)) {
+      const tag = describeElement(node)
+      for (const token of splitClassTokens(attr(node, 'class') ?? '')) {
+        const clean = stripImportant(splitVariants(token).utility)
+        if (clean.startsWith('[--')) {
+          violations.push(tag + ': у предка токен с произвольной CSS-переменной «' + token + '»')
+        }
+      }
+      if (attr(node, 'hidden') !== null) violations.push(tag + ': у предка атрибут hidden')
+      for (const message of styleViolationsOf(node)) violations.push('предок ' + message)
+    }
+    node = node.parentNode
   }
   return violations
 }
@@ -485,7 +477,7 @@ const LISTS = [
   { key: 'grammar', label: 'правила грамматики', path: '/grammar/' },
 ] as const
 
-describe('уровни: список тем и правил грамматики — вертикальный зазор >= 8 px, стража fail closed', () => {
+describe('уровни: список тем и правил грамматики — зазор >= 8 px, allowlist-контракт', () => {
   let client: TestClient
   const lists: Record<string, FakeEl> = {}
 
@@ -508,44 +500,37 @@ describe('уровни: список тем и правил грамматики
         expect(links.length, 'Levels: в контейнере списка нет ссылок ' + target.path).toBeGreaterThan(0)
       })
 
-      it('список вертикальный: flex и flex-col без вариантных префиксов и без конфликтов направления/переноса', () => {
+      it('список вертикальный: flex и flex-col без вариантных префиксов; зазор >= 8 px с базовым зазором', () => {
         const cls = attr(lists[target.key], 'class') ?? ''
         const base = baseUtilities(cls)
         expect(base, 'Levels: список «' + target.label + '» не flex: ' + cls).toContain('flex')
         expect(base, 'Levels: список «' + target.label + '» не flex-col: ' + cls).toContain('flex-col')
-        const conflicts = splitClassTokens(cls).filter((token) =>
-          DIRECTION_CONFLICT_UTILITY.test(stripImportant(splitVariants(token).utility)),
-        )
-        expect(conflicts, 'Levels: список «' + target.label + '» содержит конфликт направления/переноса: ' + cls).toEqual([])
-      })
-
-      it('классы контейнера: зазор >= 8 px, без CSS-переменных, опасных свойств и произвольных селекторов', () => {
-        const cls = attr(lists[target.key], 'class') ?? ''
-        const { violations, baseGaps } = inspectClasses(cls, 'container')
-        expect(violations, 'Levels: классы списка «' + target.label + '» не проходят fail-closed проверку: ' + cls).toEqual([])
+        const { violations, baseGaps } = verticalGapViolations(cls)
+        expect(violations, 'Levels: список «' + target.label + '» может задать зазор < 8 px: ' + cls).toEqual([])
         expect(baseGaps.length, 'Levels: список «' + target.label + '» без базового зазора >= 8 px: ' + cls).toBeGreaterThan(0)
       })
 
-      it('классы элементов списка: без вертикальных margin/space, CSS-переменных и произвольных селекторов', () => {
-        const list = lists[target.key]
-        const violations: string[] = []
-        for (const el of subtreeElements(list)) {
-          if (el === list) continue
-          const cls = attr(el, 'class') ?? ''
-          if (!cls.trim()) continue
-          const kind: ClassKind = el.nodeName === 'A' ? 'link' : el.nodeName === 'LI' ? 'li' : 'descendant'
-          for (const message of inspectClasses(cls, kind).violations) {
-            violations.push(String(el.nodeName).toLowerCase() + ' ' + message)
-          }
-        }
-        expect(violations, 'Levels: элементы списка «' + target.label + '» нарушают правила отступа/переменных/селекторов').toEqual([])
+      it('allowlist классов: токены контейнера и всех элементов поддерева только из разрешённого списка', () => {
+        const violations = classNameViolations(lists[target.key], target.path)
+        const cls = attr(lists[target.key], 'class') ?? ''
+        expect(violations, 'Levels: в списке «' + target.label + '» есть токены классов вне allowlist (' + cls + ')').toEqual([])
       })
 
-      it('инлайновый style: только безвредный allowlist', () => {
-        const list = lists[target.key]
+      it('allowlist инлайнового style: только color, opacity, background-color, text-decoration, cursor', () => {
         const violations: string[] = []
-        for (const el of subtreeElements(list)) violations.push(...styleViolationsOf(el))
-        expect(violations, 'Levels: в списке «' + target.label + '» есть инлайновый style вне безвредного allowlist').toEqual([])
+        for (const el of subtreeElements(lists[target.key])) violations.push(...styleViolationsOf(el))
+        expect(violations, 'Levels: в списке «' + target.label + '» есть инлайновый style вне allowlist').toEqual([])
+      })
+
+      it('атрибуты: hidden, inert и aria-hidden="true" запрещены (кроме декоративной svg-иконки)', () => {
+        const violations: string[] = []
+        for (const el of subtreeElements(lists[target.key])) violations.push(...attributeViolationsOf(el))
+        expect(violations, 'Levels: в списке «' + target.label + '» есть скрывающие атрибуты').toEqual([])
+      })
+
+      it('предки до корня документа: без произвольных CSS-переменных, layout-стилей и hidden', () => {
+        const violations = ancestorViolationsOf(lists[target.key])
+        expect(violations, 'Levels: у предков списка «' + target.label + '» есть переменные, layout-стили или hidden').toEqual([])
       })
     })
   }
