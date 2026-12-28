@@ -47,8 +47,6 @@ vi.mock('@/app/store', async () => {
 
 const LG_PREFIX = 'lg:'
 const BASIS_UTIL = 'basis-'
-// Собирается из частей, чтобы сканер Tailwind не увидел отдельную утилиту в тексте теста.
-const FLEX_NOWRAP = 'flex' + '-nowrap'
 
 function render(lang: 'ru' | 'en'): string {
   return renderToStaticMarkup(h(I18nProvider, { lang, children: h(DictionaryPage) }))
@@ -104,14 +102,11 @@ describe('словарь: ряд фильтров переносится и сж
   it('ряд не отменяет перенос и не прокручивает или прячет переполнение', () => {
     expect(rows, 'нужен один ряд с grid и lg:flex lg:flex-wrap').toHaveLength(1)
     const row = rows[0]
-    for (const name of [FLEX_NOWRAP, 'whitespace-nowrap']) {
-      expect(
-        row.filter((c) => c === name || c.endsWith(':' + name)),
-        name + ' на ряду фильтров ломает перенос подписей',
-      ).toEqual([])
-    }
+    // Важен смысл, а не точное написание токена: запрещает любое nowrap (flex-nowrap, lg:flex-nowrap,
+    // important-суффикс, произвольное свойство) и любую форму overflow-x на самом ряду.
+    expect(row.filter((c) => c.includes('nowrap')), 'на ряду фильтров не должно быть nowrap').toEqual([])
     expect(
-      row.filter((c) => c.includes('overflow-x-')),
+      row.filter((c) => c.includes('overflow-x')),
       'ряд не должен прокручивать или обрезать содержимое по горизонтали',
     ).toEqual([])
   })
@@ -132,7 +127,14 @@ describe('словарь: ряд фильтров переносится и сж
       expect(markup).not.toMatch(/overflow-x-(?:auto|scroll)/)
       const labels = [...markup.matchAll(/<label\b[^>]*>/g)].map((m) => m[0])
       expect(labels, lang + ': в фильтрах должны быть подписи полей').toHaveLength(4)
-      for (const tag of labels) expect(tag).not.toContain('whitespace-nowrap')
+      for (const tag of labels) {
+        // Подпись не должна запрещать перенос ни в какой форме: whitespace-nowrap, важный суффикс, произвольное свойство.
+        const cls = /\bclass="([^"]*)"/.exec(tag)?.[1] ?? ''
+        expect(
+          cls.split(/\s+/).filter(Boolean).filter((c) => c.includes('nowrap')),
+          lang + ': подпись не должна содержать nowrap',
+        ).toEqual([])
+      }
     }
   })
 
