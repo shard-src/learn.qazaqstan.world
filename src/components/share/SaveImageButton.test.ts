@@ -180,6 +180,15 @@ function buttonMarkup(html: string): { attrs: string; inner: string } {
   return { attrs: match![1] ?? '', inner: match![2] ?? '' }
 }
 
+/** Открывающие теги вложенных элементов кнопки: проверяются их атрибуты, а не текст. */
+function nestedTags(inner: string): string[] {
+  const out: string[] = []
+  const re = /<([a-zA-Z][\w:-]*)\b([^>]*)>/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(inner))) out.push(match[0])
+  return out
+}
+
 /** Текстовые узлы внутри кнопки с классами всех охватывающих span'ов; SVG-иконки не текст. */
 function segmentsOf(inner: string): Segment[] {
   const clean = inner.replace(/<svg\b[\s\S]*?<\/svg>/g, '')
@@ -285,10 +294,16 @@ describe('SaveImageButton: доступное имя из содержимого
         const hint = normalize(labels.hint)
         const context = lang + '/' + state
 
-        // У кнопки нет отдельного доступного имени или подсказки, которые могли бы разойтись с содержимым.
+        // Ни у кнопки, ни у вложенных элементов нет отдельного доступного имени или подсказки,
+        // которые могли бы разойтись с содержимым: aria-label/title на вложенном span переопределяют его текст.
         expect(attrs, context + ': aria-label у кнопки').not.toMatch(/\saria-label\s*=/)
         expect(attrs, context + ': aria-labelledby у кнопки').not.toMatch(/\saria-labelledby\s*=/)
         expect(attrs, context + ': title у кнопки').not.toMatch(/\stitle\s*=/)
+        for (const tag of nestedTags(inner)) {
+          expect(tag, context + ': aria-label у вложенного элемента').not.toMatch(/\saria-label\s*=/)
+          expect(tag, context + ': aria-labelledby у вложенного элемента').not.toMatch(/\saria-labelledby\s*=/)
+          expect(tag, context + ': title у вложенного элемента').not.toMatch(/\stitle\s*=/)
+        }
 
         // Видимая подпись: «short» на узком экране и «long» на sm+ (в saved short === long).
         const narrow = visibleText(segments, 'narrow')
