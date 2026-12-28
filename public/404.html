@@ -10,18 +10,32 @@
       location.replace('/' + location.hash);
     </script>
     <style>
+      /* Значения ролей — из DESIGN.md / src/index.css (светлая и тёмная темы). */
+      :root {
+        color-scheme: light dark;
+        --background: oklch(0.975 0.004 240);
+        --foreground: oklch(0.225 0.02 245);
+        --primary: oklch(0.495 0.08 205);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: oklch(0.17 0.016 245);
+          --foreground: oklch(0.95 0.006 240);
+          --primary: oklch(0.7 0.11 205);
+        }
+      }
       body {
         margin: 0;
         min-height: 100vh;
         display: grid;
         place-items: center;
-        background: #f4f7f9;
-        color: #102a33;
+        background: var(--background);
+        color: var(--foreground);
         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
         text-align: center;
         padding: 24px;
       }
-      a { color: #0e8fa8; }
+      a { color: var(--primary); }
     </style>
   </head>
   <body>
