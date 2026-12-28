@@ -667,6 +667,36 @@ describe('шаблон service worker: кэш аудио', () => {
     expect(again.body).toBe('mp3-bytes')
   })
 
+  it('клип с content-type audio/mp3 (как отдаёт GitHub Pages) попадает в AUDIO_CACHE и играет офлайн, HTML — нет', async () => {
+    const sw = createSw({ precache: ['index.html'] })
+    await sw.install()
+    sw.setFetch((url) =>
+      new FakeResponse('mp3-mp3-bytes', {
+        status: 200,
+        contentType: url === clipUrl ? 'audio/mp3' : 'text/html; charset=utf-8',
+      }),
+    )
+    const online = await sw.fetchAsset(clipUrl)
+    expect(online.status).toBe(200)
+    expect(online.body).toBe('mp3-mp3-bytes')
+    expect(sw.cacheMap.get(AUDIO_CACHE)?.has(clipUrl)).toBe(true)
+
+    // Офлайн клип отдаётся из AUDIO_CACHE без обращения к сети.
+    sw.setFetch(() => {
+      throw new TypeError('offline')
+    })
+    const offline = await sw.fetchAsset(clipUrl)
+    expect(offline.status).toBe(200)
+    expect(offline.body).toBe('mp3-mp3-bytes')
+
+    // HTML вместо клипа (каптив-портал) в AUDIO_CACHE не попадает, даже если это ответ на .mp3.
+    const other = SCOPE + 'audio/animals/html-instead.mp3'
+    sw.setFetch(() => new FakeResponse('<html>captive</html>', { status: 200, contentType: 'text/html' }))
+    const captive = await sw.fetchAsset(other)
+    expect(captive.status).toBe(200)
+    expect(sw.cacheMap.get(AUDIO_CACHE)?.has(other) ?? false).toBe(false)
+  })
+
   it('404 и HTML вместо mp3 в кэш аудио не попадают', async () => {
     const sw = createSw({ precache: ['index.html'] })
     await sw.install()

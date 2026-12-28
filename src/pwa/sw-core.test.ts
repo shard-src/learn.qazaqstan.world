@@ -295,9 +295,12 @@ describe('shouldCacheResponse: чужие ответы не портят кэш'
     expect(shouldCacheResponse({ ok: false, type: 'basic', contentType: 'text/css' }, 'shell')).toBe(false)
   })
 
-  it('аудио — только успешный basic-ответ audio/mpeg, манифест — JSON', () => {
+  it('аудио — только успешный basic-ответ audio/mpeg или audio/mp3, манифест — JSON', () => {
     expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mpeg' }, 'audio')).toBe(true)
     expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mpeg; charset=binary' }, 'audio')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mp3' }, 'audio')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mp3; charset=binary' }, 'audio')).toBe(true)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mp3' }, 'manifest')).toBe(false)
     expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'audio/mpeg' }, 'manifest')).toBe(false)
     expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'application/json' }, 'audio')).toBe(false)
     expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: 'text/html' }, 'audio')).toBe(false)
