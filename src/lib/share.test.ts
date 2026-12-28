@@ -16,6 +16,7 @@ import {
   sessionCard,
   shareCardFileName,
   siteUrl,
+  topicShareUrl,
   type ShareText,
 } from './share'
 
@@ -35,6 +36,53 @@ describe('siteUrl', () => {
 
   it('сохраняет путь, если сайт открыт из подпапки', () => {
     expect(siteUrl('https://example.com/trainer/#/lesson/greetings/3')).toBe('https://example.com/trainer/')
+  })
+})
+
+describe('topicShareUrl', () => {
+  it('корень сайта: ru — /topics/<id>/, en — /en/topics/<id>/', () => {
+    expect(topicShareUrl(URL, 'greetings', 'ru')).toBe('https://learn.qazaqstan.world/topics/greetings/')
+    expect(topicShareUrl(URL, 'greetings', 'en')).toBe('https://learn.qazaqstan.world/en/topics/greetings/')
+  })
+
+  it('база без завершающего слэша склеивается так же', () => {
+    expect(topicShareUrl('https://learn.qazaqstan.world', 'greetings', 'ru')).toBe(
+      'https://learn.qazaqstan.world/topics/greetings/',
+    )
+    expect(topicShareUrl('https://learn.qazaqstan.world', 'greetings', 'en')).toBe(
+      'https://learn.qazaqstan.world/en/topics/greetings/',
+    )
+  })
+
+  it('сайт из подпапки: путь сохраняется, двойного слэша нет', () => {
+    expect(topicShareUrl('https://example.com/trainer/', 'family', 'ru')).toBe(
+      'https://example.com/trainer/topics/family/',
+    )
+    expect(topicShareUrl('https://example.com/trainer/', 'family', 'en')).toBe(
+      'https://example.com/trainer/en/topics/family/',
+    )
+    expect(topicShareUrl('https://example.com/trainer', 'family', 'ru')).toBe(
+      'https://example.com/trainer/topics/family/',
+    )
+    expect(topicShareUrl('https://example.com/trainer', 'family', 'en')).toBe(
+      'https://example.com/trainer/en/topics/family/',
+    )
+  })
+
+  it('«Все темы» и отсутствующая категория — базовый адрес в обоих языках', () => {
+    for (const lang of ['ru', 'en'] as const) {
+      expect(topicShareUrl(URL, 'all', lang)).toBe(URL)
+      expect(topicShareUrl(URL, undefined, lang)).toBe(URL)
+      expect(topicShareUrl(URL, null, lang)).toBe(URL)
+      expect(topicShareUrl(URL, '', lang)).toBe(URL)
+    }
+  })
+
+  it('неизвестная категория (category?.id не найден в курсе) — базовый адрес', () => {
+    const categories = [{ id: 'greetings' }, { id: 'family' }]
+    const category = categories.find((item) => item.id === 'missing')
+    expect(topicShareUrl(URL, category?.id, 'ru')).toBe(URL)
+    expect(topicShareUrl(URL, category?.id, 'en')).toBe(URL)
   })
 })
 

@@ -46,7 +46,7 @@ import {
 import { clearDraftFor, clearFinishedDraftFor, readDraftFor, saveDraftFor } from '@/lib/draft-routing'
 import { follow, useLoop } from '@/lib/living-ui'
 import { readSkipIntro } from '@/lib/prefs'
-import { lessonShare, practiceShare, sessionCard, siteUrl } from '@/lib/share'
+import { lessonShare, practiceShare, sessionCard, siteUrl, topicShareUrl } from '@/lib/share'
 import { completeLesson, currentStreak, gradeNoWord, gradeWord, nextLesson, todayCount } from '@/lib/store'
 import {
   estimateMinutes,
@@ -2113,16 +2113,19 @@ export function Summary({
   const category = course.categories.find((c) => c.id === spec.catId)
   const topic =
     spec.kind === 'lesson' || spec.catId !== 'all' ? (category?.name[lang] ?? '') : t('practice.allTopics')
+  // Ссылка ведёт на SEO-страницу темы; у «Всех тем» и неизвестной категории — на главную.
+  // Один и тот же адрес — в тексте, в ShareText.url и на PNG-карточке.
+  const shareUrl = topicShareUrl(siteUrl(window.location.href), category?.id, lang)
   const share =
     total === 0
       ? null
       : spec.kind === 'lesson'
-        ? lessonShare(lang, { number: spec.number, topic, pct: session.pct, url: siteUrl(window.location.href) })
+        ? lessonShare(lang, { number: spec.number, topic, pct: session.pct, url: shareUrl })
         : practiceShare(lang, {
             mode: t('practice.mode.' + (spec.mode ?? '')),
             topic,
             pct: session.pct,
-            url: siteUrl(window.location.href),
+            url: shareUrl,
           })
   // Карточка результата для PNG: тот же итог и адрес, что у текстового шеринга.
   const card =
@@ -2139,7 +2142,7 @@ export function Summary({
           total,
           xp,
           time,
-          url: siteUrl(window.location.href),
+          url: shareUrl,
         })
 
   // Пустой набор заданий: у «Слабых слов», «Тренировки дня» и повторения по due свои текст и действие, у остальных — общий;

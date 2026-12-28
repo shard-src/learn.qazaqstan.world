@@ -17,6 +17,18 @@ export function siteUrl(href: string): string {
   return cut === -1 ? href : href.slice(0, cut)
 }
 
+/**
+ * Адрес SEO-страницы темы: <база>topics/<id>/ для ru, <база>en/topics/<id>/ для en.
+ * База — siteUrl(window.location.href); слэш в конце добавляется, только если его нет,
+ * поэтому сайт из подпапки не ломается. Без темы (catId === 'all' или категория не найдена —
+ * catId не передан) возвращает базовый адрес.
+ */
+export function topicShareUrl(base: string, catId: string | null | undefined, lang: Lang): string {
+  if (!catId || catId === 'all') return base
+  const root = base.endsWith('/') ? base : base + '/'
+  return root + (lang === 'en' ? 'en/' : '') + 'topics/' + catId + '/'
+}
+
 /** Итог урока: «Казахский язык: урок 3 темы «Город» — 92 % верных ответов. Тренажёр: <адрес>». */
 export function lessonShare(
   lang: Lang,
