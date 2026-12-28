@@ -1,3 +1,4 @@
+import '@/i18n/dictionary'
 import { ChevronDown, FileDown, FileSpreadsheet, RotateCcw, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'

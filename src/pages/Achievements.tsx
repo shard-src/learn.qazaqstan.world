@@ -1,3 +1,4 @@
+import '@/i18n/progress'
 import {
   BookOpen,
   BookOpenCheck,

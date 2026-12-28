@@ -1,3 +1,4 @@
+import '@/i18n/lesson'
 import { describe, expect, it } from 'vitest'
 import { messages } from '@/i18n'
 import type { AnswerExplanation, AnswerIssueKind } from './answer-check'

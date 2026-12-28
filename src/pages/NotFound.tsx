@@ -1,3 +1,4 @@
+import '@/i18n/notFound'
 import { ArrowLeft, BookOpen } from 'lucide-react'
 import { useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'

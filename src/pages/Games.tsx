@@ -1,3 +1,4 @@
+import '@/i18n/games'
 import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
 import { useStore } from '@/app/store'

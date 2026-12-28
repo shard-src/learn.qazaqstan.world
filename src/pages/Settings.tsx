@@ -1,3 +1,5 @@
+import '@/i18n/settings'
+import '@/i18n/progress'
 import { CalendarPlus, CircleCheck, CircleX, Download, Info, RotateCcw, Trash, Upload } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react'
 import { useI18n, type I18n } from '@/app/i18n'

@@ -14,6 +14,7 @@ export const common = {
   'nav.levels': { ru: 'Уровни', en: 'Levels' },
   'nav.games': { ru: 'Игры', en: 'Games' },
   'nav.cheats': { ru: 'Шпаргалки', en: 'Cheat sheets' },
+  'nav.achievements': { ru: 'Достижения', en: 'Achievements' },
   'stats.goal': { ru: 'Цель дня: ответов за сегодня', en: 'Daily goal: answers today' },
   'stats.streak': { ru: 'Дней подряд', en: 'Day streak' },
   'stats.xp': { ru: 'Опыт', en: 'Experience' },
@@ -62,13 +63,7 @@ export const common = {
     ru: 'Не удалось сбросить прогресс — попробуйте перезагрузить страницу.',
     en: 'Could not reset progress — try reloading the page.',
   },
-  'common.back': { ru: 'Назад', en: 'Back' },
   'common.notFound.title': { ru: 'Страница не найдена', en: 'Page not found' },
-  'common.notFound.lead': {
-    ru: 'Такого адреса нет или он устарел. Откройте курс или вернитесь назад.',
-    en: 'This address does not exist or is out of date. Open the course or go back.',
-  },
-  'common.notFound.course': { ru: 'К курсу', en: 'Go to course' },
   'common.next': { ru: 'Дальше', en: 'Next' },
   'common.finish': { ru: 'Завершить', en: 'Finish' },
   'common.all': { ru: 'Все', en: 'All' },
@@ -105,27 +100,4 @@ export const common = {
     en: 'No Kazakh voice found on this device — audio is unavailable.',
   },
 
-  // Шаринг результата: кнопка, подтверждение и запасное поле для копирования.
-  'share.button': { ru: 'Поделиться', en: 'Share' },
-  'share.copied': { ru: 'Скопировано', en: 'Copied' },
-  'share.manualLabel': { ru: 'Текст для отправки', en: 'Text to share' },
-  'share.copyFailed': {
-    ru: 'Не удалось скопировать автоматически — текст выделен, скопируйте его вручную.',
-    en: 'Could not copy automatically — the text is selected, copy it manually.',
-  },
-
-  // Карточка результата картинкой: кнопка, подтверждение, ошибка и тексты на самой картинке.
-  'share.card.button': { ru: 'Сохранить картинку', en: 'Save image' },
-  'share.card.buttonShort': { ru: 'Картинка', en: 'Save image' },
-  'share.card.buttonHint': { ru: ' — сохранить картинку результата', en: ' — save the result card' },
-  'share.card.savedShort': { ru: 'Сохранено', en: 'Saved' },
-  'share.card.saved': { ru: 'Картинка сохранена', en: 'Image saved' },
-  'share.card.failed': {
-    ru: 'Не удалось создать картинку. Попробуйте ещё раз.',
-    en: 'Could not create the image. Please try again.',
-  },
-  'share.card.tagline': { ru: 'Тренажёр казахского языка', en: 'Kazakh language trainer' },
-  'share.card.lesson': { ru: 'Урок {n} · {topic}', en: 'Lesson {n} · {topic}' },
-  'share.card.practice': { ru: '{mode} · {topic}', en: '{mode} · {topic}' },
-  'share.card.pct': { ru: '{pct} %', en: '{pct}%' },
 } satisfies Record<string, Record<Lang, string>>

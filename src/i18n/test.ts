@@ -1,8 +1,8 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Страница «Тест уровня». */
 export const test = {
-  'test.title': { ru: 'Тест уровня', en: 'Level test' },
   'test.intro': {
     ru: 'Проверьте, готовы ли вы к уровню {level}. Вопросы и варианты перемешиваются, а при следующей попытке показываются новые.',
     en: 'Check whether you are ready for level {level}. Questions and options are shuffled, and the next attempt shows new ones.',
@@ -49,3 +49,5 @@ export const test = {
   'test.result.levels': { ru: 'К уровням', en: 'Back to levels' },
   'test.topic.text': { ru: 'Текст и речевые ситуации', en: 'Texts and real-life situations' },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(test)

@@ -1,8 +1,8 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Раздел «Игры». */
 export const games = {
-  'games.title': { ru: 'Игры', en: 'Games' },
   'games.lead': {
     ru: 'Семь коротких игр на слова, окончания и правописание. Выбирайте число раундов и продолжайте в бесконечном режиме — рекорды и опыт сохраняются.',
     en: 'Seven short games for vocabulary, endings and spelling. Pick the number of rounds and go on in endless mode — your records and XP are saved.',
@@ -59,37 +59,30 @@ export const games = {
   'games.unit.seconds.one': { ru: 'секунда', en: 'second' },
   'games.unit.seconds.few': { ru: 'секунды', en: 'seconds' },
   'games.unit.seconds.many': { ru: 'секунд', en: 'seconds' },
-  'games.name.pairs': { ru: 'Пары', en: 'Pairs' },
   'games.desc.pairs': {
     ru: 'Соедините казахские слова с переводом за как можно меньше ходов.',
     en: 'Match Kazakh words with their translations in as few moves as possible.',
   },
-  'games.name.speed': { ru: 'Скорость', en: 'Speed' },
   'games.desc.speed': {
     ru: 'Пока идёт время, выбирайте верный перевод и набирайте очки.',
     en: 'While the clock runs, pick the right translation and score points.',
   },
-  'games.name.assemble': { ru: 'Собери слово', en: 'Build the word' },
   'games.desc.assemble': {
     ru: 'Соберите казахское слово из букв по переводу.',
     en: 'Build the Kazakh word from its letters using the translation.',
   },
-  'games.name.endings': { ru: 'Окончания', en: 'Endings' },
   'games.desc.endings': {
     ru: 'Подберите нужное окончание к основе слова.',
     en: 'Choose the right ending for the word stem.',
   },
-  'games.name.sort': { ru: 'Сортировка', en: 'Sorting' },
   'games.desc.sort': {
     ru: 'Разложите слова по группам: гармония, уровень или тема.',
     en: 'Sort words into groups: harmony, level or topic.',
   },
-  'games.name.find': { ru: 'Найди слова', en: 'Word search' },
   'games.desc.find': {
     ru: 'Найдите казахские слова в сетке букв.',
     en: 'Find the Kazakh words in the letter grid.',
   },
-  'games.name.reveal': { ru: 'Открой слово', en: 'Reveal the word' },
   'games.desc.reveal': {
     ru: 'Отгадайте слово по буквам, зная перевод.',
     en: 'Guess the word letter by letter from its translation.',
@@ -137,13 +130,6 @@ export const games = {
   'games.reveal.won': { ru: 'Слово открыто', en: 'Word revealed' },
   'games.reveal.lost': { ru: 'Попытки кончились', en: 'Out of attempts' },
 
-  // Текст для шаринга итога игры: без адреса — для системного окна, адрес передаётся полем url.
-  'games.share.text': {
-    ru: 'Игра «{game}»: {score} {unit} (рекорд {best}).',
-    en: 'Game “{game}”: {score} {unit} (best {best}).',
-  },
-  'games.share.title': {
-    ru: 'Игра «{game}»',
-    en: 'Game “{game}”',
-  },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(games)

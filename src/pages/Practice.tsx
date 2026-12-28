@@ -1,3 +1,4 @@
+import '@/i18n/practice'
 import { ArrowRight, Blocks, Check, GraduationCap, Keyboard, Languages, Layers, ListChecks, Puzzle, Shuffle, Target, Zap, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useCourse } from '@/app/data'

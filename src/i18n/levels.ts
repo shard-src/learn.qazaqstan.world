@@ -1,20 +1,14 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Страница «Уровни». */
 export const levels = {
-  'levels.title': { ru: 'Уровни', en: 'Levels' },
-  'level.name.a1': { ru: 'Начальный', en: 'Beginner' },
-  'level.name.a2': { ru: 'Базовый', en: 'Elementary' },
-  'level.name.b1': { ru: 'Средний', en: 'Intermediate' },
-  'level.name.b2': { ru: 'Выше среднего', en: 'Upper-intermediate' },
-  'level.name.c1': { ru: 'Высокий', en: 'Advanced' },
   'levels.lead': {
     ru: 'Пять уровней КАЗТЕСТ и шкала CEFR: что умеет ученик на каждом уровне, сколько слов нужно и как к нему идти.',
     en: 'Five KAZTEST levels and the CEFR scale: what a learner can do at each level, how many words it takes and how to get there.',
   },
   'levels.list': { ru: 'Список уровней', en: 'Level list' },
   'levels.goCourse': { ru: 'Перейти к курсу', en: 'Go to course' },
-  'levels.current': { ru: 'Ваш уровень', en: 'Your level' },
   'levels.currentNone': {
     ru: 'Уровень пока не выбран — пройдите тест или выберите его сами.',
     en: 'No level chosen yet — take a test or pick one yourself.',
@@ -55,22 +49,6 @@ export const levels = {
   'levels.note': { ru: 'О разметке курса', en: 'About the course mapping' },
   'levels.sources': { ru: 'Источники', en: 'Sources' },
 
-  // Текст для шаринга итога теста уровня: без адреса — для системного окна,
-  // ссылка с подписью — отдельным ключом для буфера обмена и ручного поля.
-  'levels.share.text': {
-    ru: 'Мой уровень казахского по КАЗТЕСТ: {level} ({pct} %).',
-    en: 'My Kazakh level on KAZTEST: {level} ({pct}%).',
-  },
-  'levels.share.failed': {
-    ru: 'Казахский язык: тест КАЗТЕСТ {level} — {pct} %.',
-    en: 'Kazakh language: KAZTEST {level} test — {pct}%.',
-  },
-  'levels.share.link': {
-    ru: 'Проверь свой: {url}',
-    en: 'Check yours: {url}',
-  },
-  'levels.share.title': {
-    ru: 'Мой уровень казахского: {level}',
-    en: 'My Kazakh level: {level}',
-  },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(levels)

@@ -1,3 +1,7 @@
+import '@/i18n/test'
+import '@/i18n/lesson'
+import '@/i18n/levels'
+import '@/i18n/share'
 import { ArrowLeft, Check, Clock, Flame, Layers, ListChecks, Target, Trophy, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'

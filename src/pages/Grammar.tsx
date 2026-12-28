@@ -1,3 +1,4 @@
+import '@/i18n/grammar'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'

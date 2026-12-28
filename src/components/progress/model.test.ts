@@ -1,3 +1,4 @@
+import '@/i18n/progress'
 import { describe, expect, it } from 'vitest'
 import type { DayPoint } from '@/components/DayChart'
 import { blankState, completeLesson } from '@/lib/store'

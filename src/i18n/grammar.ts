@@ -1,4 +1,5 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Страница «Грамматика». */
 export const grammar = {
@@ -42,3 +43,5 @@ export const grammar = {
   'grammar.prevLabel': { ru: 'Предыдущий раздел', en: 'Previous section' },
   'grammar.nextLabel': { ru: 'Следующий раздел', en: 'Next section' },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(grammar)
