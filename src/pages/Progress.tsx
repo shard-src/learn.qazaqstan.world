@@ -1,12 +1,4 @@
-import {
-  ArrowRight,
-  BookOpen,
-  GraduationCap,
-  Layers,
-  Settings,
-  Snowflake,
-  type LucideIcon,
-} from 'lucide-react'
+import { ArrowRight, Settings, Snowflake } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -45,7 +37,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GAMES, gameRecord } from '@/lib/games'
 import { LEVEL_IDS } from '@/lib/levels'
-import { TEST_PASS, accuracy, currentStreak, freezeDaysLeft, nextLesson, todayCount, todayKey } from '@/lib/store'
+import { TEST_PASS, accuracy, currentStreak, freezeDaysLeft, todayCount, todayKey } from '@/lib/store'
 import type { Course, Lang } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -69,7 +61,6 @@ type DataSection = keyof ProgressSections
 /** Секции страницы для навигации в первом экране: id заголовка, ключ подписи и раздел с данными. */
 const SECTION_LINKS: readonly { id: string; labelKey: string; section?: DataSection }[] = [
   { id: 'progress-summary-title', labelKey: 'progress.summary.title' },
-  { id: 'progress-next-title', labelKey: 'progress.next.title' },
   { id: 'progress-activity-title', labelKey: 'progress.activity.title', section: 'activity' },
   { id: 'progress-words-title', labelKey: 'progress.words.title', section: 'words' },
   { id: 'progress-lessons-title', labelKey: 'progress.sections.lessons', section: 'lessons' },
@@ -77,40 +68,7 @@ const SECTION_LINKS: readonly { id: string; labelKey: string; section?: DataSect
   { id: 'progress-storage-title', labelKey: 'progress.data.section' },
 ]
 
-interface NextStepProps {
-  icon: LucideIcon
-  title: string
-  text: string
-  action?: { to: string; label: string }
-}
-
-/** Карточка «Следующий шаг»: короткий совет и одна кнопка. */
-function NextStep({ icon: Icon, title, text, action }: NextStepProps) {
-  return (
-    <article className="clay flex flex-col gap-2 p-4">
-      <div className="flex items-center gap-2.5">
-        <span
-          className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"
-          aria-hidden="true"
-        >
-          <Icon className="size-4" />
-        </span>
-        <h3 className="text-heading">{title}</h3>
-      </div>
-      <p className="text-caption text-muted-foreground">{text}</p>
-      {action ? (
-        <Button asChild size="sm" className="mt-auto self-start">
-          <Link to={action.to}>
-            {action.label}
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
-        </Button>
-      ) : null}
-    </article>
-  )
-}
-
-/** Страница «Прогресс»: сводка, следующий шаг, активность, слова, уроки, результаты. */
+/** Страница «Прогресс»: сводка, активность, слова, уроки, результаты. */
 export function ProgressPage() {
   const course = useCourse()
   const { state } = useStore()
@@ -147,7 +105,6 @@ export function ProgressPage() {
     const forecast = reviewForecast(state, course, lang, now)
     const freezeLeft = freezeDaysLeft(state, now)
     const freezeOk = freezeLeft === 0
-    const next = nextLesson(state, course)
     const calendar = activityCalendar(state, lang, now)
     return {
       words,
@@ -160,8 +117,6 @@ export function ProgressPage() {
       today: todayCount(state, now),
       freezeOk,
       freezeText: freezeOk ? t('stats.freeze.available') : plural(freezeLeft, 'stats.freeze.used'),
-      next,
-      nextCat: next ? course.categories.find((cat) => cat.id === next.catId) : undefined,
       calendar,
       calendarSummary: summarizeCalendar(calendar),
       levels: wordsByLevel(state, course),
@@ -187,8 +142,6 @@ export function ProgressPage() {
     today,
     freezeOk,
     freezeText,
-    next,
-    nextCat,
     calendar,
     calendarSummary,
     levels,
@@ -333,20 +286,13 @@ export function ProgressPage() {
     target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
   }
 
-  const reviewText =
-    words.due > 0
-      ? t('progress.next.review.due', { words: plural(words.due, 'common.words') })
-      : words.fresh > 0
-        ? t('progress.next.review.fresh', { words: plural(words.fresh, 'common.words') })
-        : t('progress.next.review.all')
-
   const levelText = state.level
-    ? t('progress.next.level.set', {
+    ? t('progress.level.set', {
         id: state.level.toUpperCase(),
         name: t('level.name.' + state.level),
-        how: state.tests[state.level]?.passed ? t('progress.next.level.passed') : t('progress.next.level.manual'),
+        how: state.tests[state.level]?.passed ? t('progress.level.passed') : t('progress.level.manual'),
       })
-    : t('progress.next.level.none')
+    : t('progress.level.none')
 
   return (
     <div className="flex flex-col gap-8">
@@ -403,62 +349,33 @@ export function ProgressPage() {
             {t('progress.summary.learnedHint')}
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile value={`${accuracy(state)}%`} label={t('progress.accuracy')} />
-          {/* Плитка серии: рядом статус заморозки (доступна или когда снова будет). */}
-          <div className="clay flex h-full min-w-0 flex-col gap-1 px-2.5 py-3 sm:px-4">
-            <span className="num flex min-w-0 items-center gap-2 whitespace-nowrap text-heading sm:text-title">{streak}</span>
-            <span className="text-caption text-muted-foreground">{t('stats.streak')}</span>
-            <span
-              className={cn('flex items-start gap-1.5 text-caption', freezeOk ? 'text-foreground' : 'text-muted-foreground')}
-              title={freezeText}
-            >
-              <Snowflake
-                className={cn('mt-0.5 size-3.5 shrink-0', freezeOk ? 'text-primary' : 'text-muted-foreground')}
-                aria-hidden="true"
-              />
-              <span>{freezeText}</span>
-            </span>
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatTile value={`${accuracy(state)}%`} label={t('progress.accuracy')} />
+            {/* Плитка серии: рядом статус заморозки (доступна или когда снова будет). */}
+            <div className="clay flex h-full min-w-0 flex-col gap-1 px-2.5 py-3 sm:px-4">
+              <span className="num flex min-w-0 items-center gap-2 whitespace-nowrap text-heading sm:text-title">{streak}</span>
+              <span className="text-caption text-muted-foreground">{t('stats.streak')}</span>
+              <span
+                className={cn('flex items-start gap-1.5 text-caption', freezeOk ? 'text-foreground' : 'text-muted-foreground')}
+                title={freezeText}
+              >
+                <Snowflake
+                  className={cn('mt-0.5 size-3.5 shrink-0', freezeOk ? 'text-primary' : 'text-muted-foreground')}
+                  aria-hidden="true"
+                />
+                <span>{freezeText}</span>
+              </span>
+            </div>
+            <StatTile value={state.xp} label={t('stats.xp')} />
+            <StatTile value={`${today} / ${state.goal}`} label={t('stats.goal')} />
           </div>
-          <StatTile value={state.xp} label={t('stats.xp')} />
-          <StatTile value={`${today} / ${state.goal}`} label={t('stats.goal')} />
-        </div>
-      </section>
-
-      {/* 2. Следующий шаг: повторение слов, следующий урок и уровень. */}
-      <section aria-labelledby="progress-next-title" className="scroll-mt-20">
-        <h2 id="progress-next-title" className="text-title">
-          {t('progress.next.title')}
-        </h2>
-        <p className="mt-1 text-muted-foreground">{t('progress.next.lead')}</p>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          <NextStep
-            icon={Layers}
-            title={t('progress.next.review.title')}
-            text={reviewText}
-            action={{
-              to: '/practice/cards/all',
-              label: words.due > 0 ? t('progress.next.review.go') : t('progress.next.review.learn'),
-            }}
-          />
-          <NextStep
-            icon={BookOpen}
-            title={t('progress.next.lesson.title')}
-            text={
-              next && nextCat
-                ? t('progress.next.lesson.text', { cat: nextCat.name[lang], n: next.lessonIndex + 1 })
-                : t('progress.next.lesson.done')
-            }
-            action={
-              next ? { to: `/lesson/${next.catId}/${next.lessonIndex + 1}`, label: t('progress.next.lesson.go') } : undefined
-            }
-          />
-          <NextStep
-            icon={GraduationCap}
-            title={t('progress.next.level.title')}
-            text={levelText}
-            action={{ to: '/levels', label: t('progress.next.level.go') }}
-          />
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
+            <span className="min-w-0">{state.level ? `${t('levels.current')}: ${levelText}` : levelText}</span>
+            <Link to="/levels" className="shrink-0 text-primary underline underline-offset-4">
+              {t('progress.level.go')}
+            </Link>
+          </p>
         </div>
       </section>
 

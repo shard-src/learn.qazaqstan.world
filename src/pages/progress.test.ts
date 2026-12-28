@@ -45,6 +45,36 @@ describe('прогресс: прогрессивная подача раздел
   })
 })
 
+describe('прогресс: секция «Следующий шаг» удалена, статус уровня перенесён в сводку', () => {
+  it('секции «Следующий шаг» и её чипа в оглавлении больше нет', () => {
+    expect(src).not.toContain('progress-next-title')
+    expect(src).not.toContain('NextStep')
+    expect(src).not.toMatch(/progress\.next\./)
+    expect(flatSrc).not.toContain('Следующий шаг')
+    const links = [...src.matchAll(/\{ id: '([\w-]+)', labelKey/g)].map((m) => m[1])
+    expect(links).not.toContain('progress-next-title')
+    expect(links).toContain('progress-summary-title')
+  })
+
+  it('статус уровня показан строкой в секции «Сводка» со ссылкой «К уровням»', () => {
+    const start = flatSrc.indexOf('aria-labelledby="progress-summary-title"')
+    const end = flatSrc.indexOf('</section>', start)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(end).toBeGreaterThan(start)
+    const summary = flatSrc.slice(start, end)
+    expect(summary).toContain('flex min-w-0 flex-col gap-3')
+    expect(summary).toContain("t('levels.current')")
+    expect(summary).toContain('levelText')
+    expect(summary).toContain("t('progress.level.go')")
+    expect(summary).toContain('<Link to="/levels" className="shrink-0 text-primary underline underline-offset-4">')
+    // Тексты статуса уровня считаются в levelText: проверяем, что используются перенесённые ключи.
+    expect(flatSrc).toContain("t('progress.level.set'")
+    expect(flatSrc).toContain("t('progress.level.passed')")
+    expect(flatSrc).toContain("t('progress.level.manual')")
+    expect(flatSrc).toContain("t('progress.level.none')")
+  })
+})
+
 describe('прогресс: «Настройки» в шапке и секция «Данные» не путаются', () => {
   it('кнопка в шапке ведёт в настройки и называется «Настройки»', () => {
     const header = flatSrc.slice(flatSrc.indexOf('<header'), flatSrc.indexOf('</header>'))

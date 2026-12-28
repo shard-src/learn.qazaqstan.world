@@ -3,8 +3,8 @@ import type { Lang } from '@/lib/types'
 /** Страница «Прогресс»: сводка, активность, слова, уроки, настройки и сохранение. */
 export const progress = {
   'progress.lead': {
-    ru: 'Статистика, следующий шаг и слабые места в одном месте.',
-    en: 'Statistics, next step and weak spots in one place.',
+    ru: 'Статистика и слабые места в одном месте.',
+    en: 'Statistics and weak spots in one place.',
   },
   'progress.sections.label': { ru: 'Разделы страницы', en: 'Page sections' },
   'progress.sections.lessons': { ru: 'Уроки', en: 'Lessons' },
@@ -19,36 +19,14 @@ export const progress = {
   },
   'progress.accuracy': { ru: 'Точность', en: 'Accuracy' },
 
-  'progress.next.title': { ru: 'Следующий шаг', en: 'Next step' },
-  'progress.next.lead': {
-    ru: 'Что сделать сейчас, чтобы не терять темп.',
-    en: 'What to do now to keep your pace.',
-  },
-  'progress.next.review.title': { ru: 'Слова', en: 'Words' },
-  'progress.next.review.due': { ru: 'Ждут повторения: {words}.', en: 'Due for review: {words}.' },
-  'progress.next.review.fresh': {
-    ru: 'Слов к повторению нет. Осталось выучить: {words}.',
-    en: 'Nothing is due. Left to learn: {words}.',
-  },
-  'progress.next.review.all': {
-    ru: 'Слов к повторению нет, новых не осталось.',
-    en: 'Nothing is due and no new words are left.',
-  },
-  'progress.next.review.go': { ru: 'Повторить', en: 'Review' },
-  'progress.next.review.learn': { ru: 'Учить новые', en: 'Learn new' },
-  'progress.next.lesson.title': { ru: 'Урок', en: 'Lesson' },
-  'progress.next.lesson.text': { ru: '{cat}: урок {n}.', en: '{cat}: lesson {n}.' },
-  'progress.next.lesson.go': { ru: 'Открыть', en: 'Open' },
-  'progress.next.lesson.done': { ru: 'Все уроки курса пройдены.', en: 'Every lesson in the course is complete.' },
-  'progress.next.level.title': { ru: 'Уровень', en: 'Level' },
-  'progress.next.level.none': {
+  'progress.level.none': {
     ru: 'Уровень не выбран: пройдите тест или выберите его сами.',
     en: 'No level chosen: take a test or pick one yourself.',
   },
-  'progress.next.level.set': { ru: '{id} · {name} · {how}', en: '{id} · {name} · {how}' },
-  'progress.next.level.passed': { ru: 'подтверждён тестом', en: 'confirmed by the test' },
-  'progress.next.level.manual': { ru: 'выбран вручную', en: 'chosen manually' },
-  'progress.next.level.go': { ru: 'К уровням', en: 'To levels' },
+  'progress.level.set': { ru: '{id} · {name} · {how}', en: '{id} · {name} · {how}' },
+  'progress.level.passed': { ru: 'подтверждён тестом', en: 'confirmed by the test' },
+  'progress.level.manual': { ru: 'выбран вручную', en: 'chosen manually' },
+  'progress.level.go': { ru: 'К уровням', en: 'To levels' },
 
   'progress.activity.title': { ru: 'Активность', en: 'Activity' },
   'progress.activity.lead': {
@@ -223,8 +201,8 @@ export const progress = {
   'progress.data.open': { ru: 'Открыть настройки', en: 'Open settings' },
   'progress.empty.title': { ru: 'Здесь появится ваш прогресс', en: 'Your progress will appear here' },
   'progress.empty.text': {
-    ru: 'Активность по дням, слова, уроки и результаты тестов и игр появятся здесь, как только вы начнёте заниматься. Выполните «Следующий шаг» выше — и разделы откроются сами.',
-    en: 'Daily activity, words, lessons and test and game results will appear here as soon as you start practising. Follow “Next step” above and the sections will open on their own.',
+    ru: 'Активность по дням, слова, уроки и результаты тестов и игр появятся здесь, как только вы начнёте заниматься.',
+    en: 'Daily activity, words, lessons and test and game results will appear here as soon as you start practising.',
   },
   'progress.data.title': { ru: 'Сохранение прогресса', en: 'Progress backup' },
   'progress.data.lead': {
