@@ -896,9 +896,22 @@ export const OG_TOPICS_DIR = 'og/topics'
 export const OG_TOPIC_WIDTH = 1200
 export const OG_TOPIC_HEIGHT = 630
 export const OG_TOPIC_MARGIN = 80
-/** Средняя ширина глифа относительно кегля с запасом: длинные названия не выходят за поля. */
-export const OG_TOPIC_TEXT_RATIO = 0.6
+/**
+ * Средняя ширина глифа относительно кегля с запасом: у DejaVu Sans Bold (WSL/Ubuntu) фактическая
+ * средняя ширина кириллицы и латиницы ~0.66–0.68 em, у Liberation Sans ~0.55 em. Коэффициент 0.75
+ * оставляет запас и для более широких шрифтов; реальный растр дополнительно проверяется после рендера.
+ */
+export const OG_TOPIC_TEXT_RATIO = 0.75
+/** Защитное поле по краям холста: там не должно быть ни текста, ни плашек, только фон. */
+export const OG_TOPIC_SAFE_BORDER = 24
+/** Минимум светлых пикселей вне логотипа: без найденного шрифта resvg молча рисует картинку без текста. */
+export const OG_TOPIC_MIN_TEXT_PIXELS = 400
+const OG_BORDER_DIFF_THRESHOLD = 24
+const OG_LOGO_BOX = { left: 64, top: 64, right: 200, bottom: 200 }
 const OG_TITLE_BASE_SIZE = 84
+const OG_TITLE_COMFORT_SIZE = 32
+const OG_SUBTITLE_SIZE = 44
+const OG_SUBTITLE_MIN_SIZE = 24
 const OG_FONT_FAMILY = 'Onest, Segoe UI, DejaVu Sans, sans-serif'
 const OG_CHIP_FONT_SIZE = 26
 
@@ -916,24 +929,47 @@ export function estimateOgTextWidth(text, fontSize) {
   return String(text).length * fontSize * OG_TOPIC_TEXT_RATIO
 }
 
-/** Заголовок темы в одну-две строки: перенос по словам, одно длинное слово — пополам. */
+/**
+ * Заголовок темы в одну-две строки: балансируем строки по словам; если в строке осталось
+ * слишком длинное слово без пробелов — делим текст по символам, чтобы кегль не ужимался до 14 px.
+ */
 export function wrapOgTitle(name) {
   const text = String(name).replace(/\s+/g, ' ').trim()
   if (!text) return ['']
   const maxWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
   if (estimateOgTextWidth(text, OG_TITLE_BASE_SIZE) <= maxWidth) return [text]
   const words = text.split(' ')
-  let best = null
+  let bestLines = null
+  let bestLongest = Infinity
   for (let i = 1; i < words.length; i++) {
     const first = words.slice(0, i).join(' ')
     const second = words.slice(i).join(' ')
-    if (estimateOgTextWidth(first, OG_TITLE_BASE_SIZE) > maxWidth) break
-    const diff = Math.abs(
-      estimateOgTextWidth(first, OG_TITLE_BASE_SIZE) - estimateOgTextWidth(second, OG_TITLE_BASE_SIZE),
-    )
-    if (!best || diff < best.diff) best = { lines: [first, second], diff }
+    const longest = Math.max(first.length, second.length)
+    if (longest < bestLongest) {
+      bestLines = [first, second]
+      bestLongest = longest
+    }
   }
-  if (best) return best.lines
+  const comfortableChars = Math.floor(maxWidth / (OG_TITLE_COMFORT_SIZE * OG_TOPIC_TEXT_RATIO))
+  const hasOverlongWord =
+    !bestLines || bestLines.some((line) => !line.includes(' ') && line.length > comfortableChars)
+  if (!hasOverlongWord) return bestLines
+  let charLines = null
+  let charScore = bestLines ? bestLongest : Infinity
+  for (let p = 1; p < text.length; p++) {
+    const first = text.slice(0, p).trim()
+    const second = text.slice(p).trim()
+    if (!first || !second) continue
+    const atSpace = text[p] === ' ' || text[p - 1] === ' '
+    const longest = Math.max(first.length, second.length)
+    const score = longest * (atSpace ? 1 : 1.05)
+    if (score < charScore) {
+      charLines = [first, second]
+      charScore = score
+    }
+  }
+  if (charLines) return charLines
+  if (bestLines) return bestLines
   const half = Math.ceil(text.length / 2)
   return [text.slice(0, half), text.slice(half)]
 }
@@ -944,6 +980,33 @@ export function ogTitleFontSize(lines) {
   const maxWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
   const fitted = Math.floor(maxWidth / (longest * OG_TOPIC_TEXT_RATIO))
   return Math.max(1, Math.min(OG_TITLE_BASE_SIZE, fitted))
+}
+
+/** Казахское название темы: 44 px, при длине больше строки — уменьшение до 24 px, дальше многоточие. */
+export function fitOgSubtitle(text) {
+  const value = String(text ?? '').trim()
+  if (!value) return { text: '', size: 0 }
+  const maxWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+  const fitted = Math.floor(maxWidth / (value.length * OG_TOPIC_TEXT_RATIO))
+  if (fitted >= OG_SUBTITLE_SIZE) return { text: value, size: OG_SUBTITLE_SIZE }
+  if (fitted >= OG_SUBTITLE_MIN_SIZE) return { text: value, size: fitted }
+  const maxChars = Math.max(1, Math.floor(maxWidth / (OG_SUBTITLE_MIN_SIZE * OG_TOPIC_TEXT_RATIO)))
+  const cut = value.length > maxChars ? value.slice(0, maxChars - 1).trimEnd() + '…' : value
+  return { text: cut, size: OG_SUBTITLE_MIN_SIZE }
+}
+
+/** Текст плашки в правом верхнем углу: «уровень · N слов» на языке картинки. */
+export function topicOgBadgeText(lang, level, wordCount) {
+  const t = TEXT[lang] ?? TEXT.ru
+  const parts = []
+  if (level) parts.push(String(level).toUpperCase())
+  if (wordCount > 0) parts.push(t.topicOgWords(wordCount))
+  return parts.join(' · ')
+}
+
+/** Общий og:image:alt для всех страниц, кроме страниц тем. */
+export function defaultOgImageAlt(lang) {
+  return (TEXT[lang] ?? TEXT.ru).ogImageAlt
 }
 
 /** До трёх самых коротких слов темы с переводом, которые устойчиво помещаются в строку чипов. */
@@ -985,15 +1048,39 @@ export function topicOgImageModel(data, category, lang) {
   }
 }
 
+function ogBackgroundMarkup() {
+  return `  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a6a80"/>
+      <stop offset="0.55" stop-color="#0e8fa8"/>
+      <stop offset="1" stop-color="#16a7c0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="${OG_TOPIC_WIDTH}" height="${OG_TOPIC_HEIGHT}" fill="url(#bg)"/>
+  <circle cx="1060" cy="70" r="300" fill="url(#glow)"/>
+  <circle cx="1140" cy="590" r="210" fill="#ffffff" fill-opacity="0.07"/>
+  <circle cx="120" cy="700" r="220" fill="#ffffff" fill-opacity="0.05"/>
+`
+}
+
+/** Эталонный фон превью (без логотипа, плашек и текста): сравнение защитного поля реального растра. */
+export function buildOgBackgroundSvg() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_TOPIC_WIDTH}" height="${OG_TOPIC_HEIGHT}" viewBox="0 0 ${OG_TOPIC_WIDTH} ${OG_TOPIC_HEIGHT}">
+${ogBackgroundMarkup()}</svg>
+`
+}
+
 /**
  * SVG-превью темы 1200×630 в фирменном стиле og.svg: тот же фон, логотип и цвета.
  * Название темы на языке страницы — крупно (кегль подбирается под длину строки),
  * казахское название, уровень с числом слов и до трёх примеров слов с переводом.
  */
 export function buildTopicOgSvg({ lang, name, kk = '', level = '', wordCount = 0, examples = [] }) {
-  const t = TEXT[lang] ?? TEXT.ru
   const maxX = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN
-  const maxWidth = maxX - OG_TOPIC_MARGIN
 
   const lines = wrapOgTitle(name)
   const titleSize = ogTitleFontSize(lines)
@@ -1002,15 +1089,8 @@ export function buildTopicOgSvg({ lang, name, kk = '', level = '', wordCount = 0
   const barY = twoLines ? titleY[1] + 34 : 360
   const kkY = twoLines ? barY + 84 : 442
 
-  const kkText = String(kk ?? '').trim()
-  const kkSize = kkText
-    ? Math.max(1, Math.min(44, Math.floor(maxWidth / (kkText.length * OG_TOPIC_TEXT_RATIO))))
-    : 0
-
-  const badgeParts = []
-  if (level) badgeParts.push(String(level).toUpperCase())
-  if (wordCount > 0) badgeParts.push(t.topicOgWords(wordCount))
-  const badgeText = badgeParts.join(' · ')
+  const subtitle = fitOgSubtitle(kk)
+  const badgeText = topicOgBadgeText(lang, level, wordCount)
   const badgeFontSize = 28
   const badgeWidth = Math.round(estimateOgTextWidth(badgeText, badgeFontSize) + 56)
   const badgeHeight = 56
@@ -1031,8 +1111,8 @@ export function buildTopicOgSvg({ lang, name, kk = '', level = '', wordCount = 0
     )
     .join('\n')
 
-  const kkHtml = kkText
-    ? `  <text x="${OG_TOPIC_MARGIN}" y="${kkY}" font-family="${OG_FONT_FAMILY}" font-weight="500" font-size="${kkSize}" fill="#e4f6fa">${escapeXml(kkText)}</text>\n`
+  const kkHtml = subtitle.text
+    ? `  <text x="${OG_TOPIC_MARGIN}" y="${kkY}" font-family="${OG_FONT_FAMILY}" font-weight="500" font-size="${subtitle.size}" fill="#e4f6fa">${escapeXml(subtitle.text)}</text>\n`
     : ''
 
   const chipHeight = 54
@@ -1058,22 +1138,7 @@ export function buildTopicOgSvg({ lang, name, kk = '', level = '', wordCount = 0
     : ''
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_TOPIC_WIDTH}" height="${OG_TOPIC_HEIGHT}" viewBox="0 0 ${OG_TOPIC_WIDTH} ${OG_TOPIC_HEIGHT}">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0a6a80"/>
-      <stop offset="0.55" stop-color="#0e8fa8"/>
-      <stop offset="1" stop-color="#16a7c0"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <rect width="1200" height="630" fill="url(#bg)"/>
-  <circle cx="1060" cy="70" r="300" fill="url(#glow)"/>
-  <circle cx="1140" cy="590" r="210" fill="#ffffff" fill-opacity="0.07"/>
-  <circle cx="120" cy="700" r="220" fill="#ffffff" fill-opacity="0.05"/>
-
+${ogBackgroundMarkup()}
   <!-- Логотип: тот же знак, что в favicon и общем og.svg -->
   <g transform="translate(80 78) scale(1.7)">
     <rect width="64" height="64" rx="16" fill="#ffffff"/>
@@ -1102,7 +1167,73 @@ export function topicOgImageFiles(data) {
   return files
 }
 
-/** Рендерит 54 PNG тем в outDir/og/topics/: тем же шрифтовым конфигом, что общий og-image.png. */
+/**
+ * Проверяет реальный растр OG-превью темы: в защитном поле по краям холста только фон
+ * (сравнение с эталонным фоном), а вне логотипа есть светлые пиксели текста — иначе resvg
+ * при отсутствии шрифта молча отрисовал бы картинку без текста.
+ */
+export function checkTopicOgImagePixels(
+  pixels,
+  background,
+  { width = OG_TOPIC_WIDTH, height = OG_TOPIC_HEIGHT, border = OG_TOPIC_SAFE_BORDER, minTextPixels = OG_TOPIC_MIN_TEXT_PIXELS } = {},
+) {
+  const problems = []
+  const expectedLength = width * height * 4
+  if (width !== OG_TOPIC_WIDTH || height !== OG_TOPIC_HEIGHT) {
+    problems.push(`неожиданный размер ${width}×${height}, ожидался ${OG_TOPIC_WIDTH}×${OG_TOPIC_HEIGHT}`)
+  }
+  if (!pixels || pixels.length !== expectedLength) {
+    problems.push(`буфер пикселей ${pixels?.length ?? 0} Б не соответствует размеру ${width}×${height}`)
+    return { ok: false, problems, textPixels: 0, borderPixels: 0, worstX: -1, worstY: -1 }
+  }
+  let borderPixels = 0
+  let worstX = -1
+  let worstY = -1
+  if (!background || background.length !== expectedLength) {
+    problems.push('не передана эталонная фоновая картинка для проверки защитного поля')
+  } else {
+    for (let y = 0; y < height; y++) {
+      const edgeRow = y < border || y >= height - border
+      for (let x = 0; x < width; x++) {
+        if (!edgeRow && x >= border && x < width - border) continue
+        const i = (y * width + x) * 4
+        const diff = Math.max(
+          Math.abs(pixels[i] - background[i]),
+          Math.abs(pixels[i + 1] - background[i + 1]),
+          Math.abs(pixels[i + 2] - background[i + 2]),
+          Math.abs(pixels[i + 3] - background[i + 3]),
+        )
+        if (diff > OG_BORDER_DIFF_THRESHOLD) {
+          borderPixels++
+          if (x > worstX) {
+            worstX = x
+            worstY = y
+          }
+        }
+      }
+    }
+    if (borderPixels > 0) {
+      problems.push(`содержимое в защитном поле ${border} px: ${borderPixels} пикселей, крайняя точка x=${worstX}, y=${worstY}`)
+    }
+  }
+  let textPixels = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (x >= OG_LOGO_BOX.left && x < OG_LOGO_BOX.right && y >= OG_LOGO_BOX.top && y < OG_LOGO_BOX.bottom) continue
+      const i = (y * width + x) * 4
+      if (pixels[i] >= 210 && pixels[i + 1] >= 220 && pixels[i + 2] >= 220) textPixels++
+    }
+  }
+  if (textPixels < minTextPixels) {
+    problems.push(`текст не найден: светлых пикселей ${textPixels} < ${minTextPixels} (рендерер не нашёл шрифт?)`)
+  }
+  return { ok: problems.length === 0, problems, textPixels, borderPixels, worstX, worstY }
+}
+
+/**
+ * Рендерит 54 PNG тем в outDir/og/topics/: тем же шрифтовым конфигом, что общий og-image.png.
+ * Каждая картинка проверяется по реальному растру; при нарушении бросает ошибку со списком файлов.
+ */
 export function renderTopicOgImages({ data, outDir, rootDir = path.resolve(fileURLToPath(new URL('..', import.meta.url))) }) {
   const fontDir = path.join(rootDir, 'node_modules', '@fontsource-variable', 'onest', 'files')
   const fontFiles = [
@@ -1112,16 +1243,33 @@ export function renderTopicOgImages({ data, outDir, rootDir = path.resolve(fileU
   ]
     .map((name) => path.join(fontDir, name))
     .filter((file) => existsSync(file))
-  const files = topicOgImageFiles(data)
-  mkdirSync(path.join(outDir, OG_TOPICS_DIR), { recursive: true })
-  for (const { file, svg } of files) {
-    const image = new Resvg(svg, {
+  const render = (svg) =>
+    new Resvg(svg, {
       fitTo: { mode: 'width', value: OG_TOPIC_WIDTH },
       font: { fontFiles, loadSystemFonts: true, defaultFontFamily: 'Onest' },
     }).render()
+  const backgroundImage = render(buildOgBackgroundSvg())
+  const background = backgroundImage.pixels
+  const files = topicOgImageFiles(data)
+  mkdirSync(path.join(outDir, OG_TOPICS_DIR), { recursive: true })
+  const failures = []
+  const written = []
+  for (const { file, svg } of files) {
+    const image = render(svg)
+    const check = checkTopicOgImagePixels(image.pixels, background, { width: image.width, height: image.height })
+    if (!check.ok) {
+      failures.push(`${file}: ${check.problems.join('; ')}`)
+      continue
+    }
     writeFileSync(path.join(outDir, file), image.asPng())
+    written.push(file)
   }
-  return files.map((item) => item.file)
+  if (failures.length) {
+    throw new Error(
+      `build-seo: OG-превью тем не прошли проверку (${failures.length} из ${files.length}):\n  ${failures.join('\n  ')}`,
+    )
+  }
+  return written
 }
 
 export function loadSiteData(dataDir) {
@@ -1215,7 +1363,7 @@ function breadcrumbLd(crumbs) {
   }
 }
 
-function renderPage({ lang, urlPath, switchPath, title, description, canonical, alternates, ogType, crumbs, jsonLd, main, navNew = false, ogImage = OG_IMAGE, ogImageAlt = TEXT[lang].ogImageAlt }) {
+function renderPage({ lang, urlPath, switchPath, title, description, canonical, alternates, ogType, crumbs, jsonLd, main, navNew = false, ogImage = OG_IMAGE, ogImageAlt = defaultOgImageAlt(lang) }) {
   const t = TEXT[lang]
   const prefix = rootPrefix(urlPath)
   const otherLang = lang === 'ru' ? 'en' : 'ru'
