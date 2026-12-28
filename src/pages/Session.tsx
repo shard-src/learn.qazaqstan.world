@@ -2267,7 +2267,7 @@ export function Summary({
         </Button>
         {session.mistakes.length > 0 ? (
           <Button variant="outline" className="w-full" onClick={onRetryMistakes}>
-            {t('lesson.summary.retryCount', { n: counts.total })}
+            {t('lesson.summary.retryCount', { n: counts.total > 0 ? counts.total : session.mistakes.length })}
           </Button>
         ) : null}
         <div className="flex flex-wrap items-center justify-center gap-2">

@@ -59,6 +59,18 @@ const choice = (key: string, w: Word): Task => ({
   correct: 0,
 })
 
+const quiz = (key: string, n: number): Task => ({
+  key,
+  stage: 'grammar',
+  kind: 'quiz',
+  item: {
+    options: { kk: ['сәлем', 'рақмет', 'сау бол'] },
+    correct: 0,
+    ru: { q: 'Вопрос ' + n, why: 'Почему ' + n },
+    en: { q: 'Question ' + n, why: 'Why ' + n },
+  },
+})
+
 const spec: Spec = { kind: 'lesson', catId: 'greetings', lessonIndex: 0, mode: null, number: 1 }
 
 function render(mistakes: Task[], tasks: Task[], lang: Lang): string {
@@ -145,6 +157,25 @@ describe('итог занятия: «Слова для повторения» б
     expect(text).toContain(translate('ru', 'lesson.summary.more', { n: 2 }))
     // Показанные строки уникальны: первое слово не повторяется в списке.
     expect(text.match(/сөз0 — перевод 1/g) ?? []).toHaveLength(1)
+  })
+
+  it.each(['ru', 'en'] as const)('ошибки только в quiz: кнопка считает ошибочные задания, секции «Слова для повторения» нет (%s)', (lang) => {
+    const tasks = [quiz('q1', 1), quiz('q2', 2)]
+    const html = render(tasks, tasks, lang)
+    const text = plain(html)
+    expect(reviewLines(tasks, lang)).toEqual([])
+    expect(html).not.toContain(translate(lang, 'lesson.summary.review'))
+    expect(text).toContain(translate(lang, 'lesson.summary.retryCount', { n: 2 }))
+    expect(text).not.toContain(translate(lang, 'lesson.summary.retryCount', { n: 0 }))
+  })
+
+  it('смешанные ошибки (quiz и задания со строками): в кнопке число уникальных строк, а не ошибочных заданий', () => {
+    const w = word('сәлем', 1)
+    const tasks = [quiz('q1', 1), card('c1', w), choice('c2', w)]
+    const html = render(tasks, tasks, 'ru')
+    const text = plain(html)
+    expect(shownKk(html)).toEqual(['сәлем'])
+    expect(text).toContain(translate('ru', 'lesson.summary.retryCount', { n: 1 }))
   })
 
   it.each(['ru', 'en'] as const)('английский и русский итог: порядок по первому появлению ошибки (%s)', (lang) => {
