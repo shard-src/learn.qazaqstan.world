@@ -14,6 +14,17 @@ async function rendered(text: string): Promise<string> {
   return renderMarkdown(text)
 }
 
+/** Атрибуты обёртки таблицы: сравнение не зависит от порядка атрибутов в HTML-строке. */
+function tableWrapAttrs(html: string): Record<string, string> {
+  const tag = [...html.matchAll(/<div\b[^>]*>/g)]
+    .map((match) => match[0])
+    .find((candidate) => /class="[^"]*\btable-wrap\b[^"]*"/.test(candidate))
+  expect(tag, 'в выводе нет обёртки таблицы').toBeTruthy()
+  const attrs: Record<string, string> = {}
+  for (const attr of tag!.matchAll(/([a-z-]+)="([^"]*)"/g)) attrs[attr[1]] = attr[2]
+  return attrs
+}
+
 describe('разбиение текста на казахские фрагменты', () => {
   it('оборачивает слова с буквами ә і ң ғ ү ұ қ ө һ и сохраняет текст без потерь', () => {
     const text = 'Әке мен әже, жол — көл.'
@@ -52,7 +63,12 @@ describe('markdown: lang="kk" у казахских слов в тексте с�
     expect(html).not.toContain('<span lang="kk">father</span>')
     expect(html).toContain('<td><span lang="kk">көл</span></td>')
     expect(html).toContain('<td>озеро</td>')
-    expect(html).toContain('<div class="table-wrap" tabindex="0" role="group" aria-label="Слово, Перевод"><table>')
+    expect(tableWrapAttrs(html)).toEqual({
+      class: 'table-wrap',
+      tabindex: '0',
+      role: 'group',
+      'aria-label': 'Слово, Перевод',
+    })
   })
 
   it('код не размечается, сырой HTML экранируется, сущности не кодируются повторно', async () => {

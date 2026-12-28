@@ -56,9 +56,11 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
         </SheetHeader>
         {/* Viewport Radix ScrollArea не фокусируется штатно (ui/* — зона владельца), поэтому
             внутри прокручиваемой области — фокусируемая обёртка: Tab попадает в неё, а стрелки
-            и PageDown прокручивают ближайший прокручиваемый предок. Отступы Root уменьшены на
-            4 px и компенсированы отступами обёртки: контент и зазор для кольца фокуса на месте. */}
-        <ScrollArea className="min-h-0 flex-1 px-3 pb-5">
+            и PageDown прокручивают ближайший прокручиваемый предок. Горизонталь и низ скомпенсированы
+            (px-3 + mx-1 = px-4, pb-5 + my-1 = pb-6), а верх — сдвигом Root на 4 px вверх (-mt-1):
+            контент остаётся на прежних координатах, а 4 px над ним (my-1) вмещают кольцо фокуса
+            (2 px offset + 2 px ширина) у самой кромки viewport. */}
+        <ScrollArea className="-mt-1 min-h-0 flex-1 px-3 pb-5">
           <div
             role="region"
             tabIndex={0}
