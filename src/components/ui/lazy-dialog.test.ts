@@ -299,6 +299,15 @@ describe('статический страж: Radix Dialog вне главног�
       /\bkey=\{/,
     )
   })
+
+  it('граница ошибок шторки пересоздаётся при новой попытке (key у LazyBoundary)', () => {
+    const src = sourceOf(path.join(ROOT, 'src/components/ui/lazy-grammar-sheet.tsx'))
+    const boundary = /<LazyBoundary\b[^>]*>/.exec(src)
+    expect(boundary, 'LazyBoundary в разметке шторки').not.toBeNull()
+    expect(boundary?.[0] ?? '', 'LazyBoundary шторки должен иметь key, чтобы после сбоя монтировалась новая граница').toMatch(
+      /\bkey=\{/,
+    )
+  })
 })
 
 function renderAll(element: ReactElement): Promise<string> {
@@ -351,11 +360,16 @@ async function freshLazyDialog(options: { failNext?: boolean } = {}) {
 }
 
 /** Свежий экземпляр шторки с подменённым тяжёлым чанком GrammarSheet; считать вызовы загрузчика. */
-async function freshLazyGrammarSheet() {
+async function freshLazyGrammarSheet(options: { failNext?: boolean } = {}) {
   vi.resetModules()
   let calls = 0
+  let failNext = options.failNext ?? false
   vi.doMock('@/components/GrammarSheet', async () => {
     calls += 1
+    if (failNext) {
+      failNext = false
+      throw new Error('сбой загрузки чанка шторки')
+    }
     const React = await import('react')
     return {
       GrammarSheet: ({ grammarId }: { grammarId: string | null }) =>
@@ -510,5 +524,82 @@ describe('поведение в DOM: закрытый диалог и шторк
     })
     expect(client.hasTestId('grammar-sheet'), 'шторка размонтирована после 320 мс').toBe(false)
     expect(client.text()).toBe('')
+  })
+
+  it('сбой загрузки чанка шторки вызывает onClose, ничего не рендерит, не повторяет загрузку и не даёт unhandled rejection', async () => {
+    const { LazyGrammarSheet, calls } = await freshLazyGrammarSheet({ failNext: true })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const rejections: unknown[] = []
+    const onRejection = (reason: unknown) => {
+      rejections.push(reason)
+    }
+    process.on('unhandledRejection', onRejection)
+    try {
+      const client = await mountClient()
+      const create = client.React.createElement
+      let closeCalls = 0
+      const onClose = () => {
+        closeCalls += 1
+      }
+
+      await client.render(create(LazyGrammarSheet, { grammarId: 'a1', onClose }))
+      expect(await client.waitFor(() => closeCalls > 0)).toBe(true)
+      await client.settle(30)
+
+      // Сбой закрывает шторку через onClose; failed-гард не даёт ей остаться смонтированной
+      // и не запускает повторную загрузку, пока шторку не закроют.
+      expect(closeCalls).toBe(1)
+      expect(calls()).toBe(1)
+      expect(client.hasTestId('grammar-sheet')).toBe(false)
+      expect(client.text()).toBe('')
+      expect(rejections).toEqual([])
+      expect(consoleError).toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', onRejection)
+    }
+  })
+
+  it('после сбоя загрузки и закрытия следующее открытие шторки снова грузит чанк и открывает её', async () => {
+    const { LazyGrammarSheet, calls } = await freshLazyGrammarSheet({ failNext: true })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const client = await mountClient()
+    const React = client.React
+    const create = React.createElement
+    let closeCalls = 0
+
+    // Как Session: onClose переводит grammarId в null, а кнопка открывает шторку заново.
+    function Harness() {
+      const [grammarId, setGrammarId] = React.useState<string | null>('a1')
+      return create(
+        'div',
+        null,
+        create(LazyGrammarSheet, {
+          grammarId,
+          onClose: () => {
+            closeCalls += 1
+            setGrammarId(null)
+          },
+        }),
+        grammarId === null
+          ? create('button', { type: 'button', onClick: () => setGrammarId('a1') }, 'открыть')
+          : null,
+      )
+    }
+
+    await client.render(create(Harness))
+    expect(await client.waitFor(() => closeCalls > 0)).toBe(true)
+    await client.settle(20)
+    expect(closeCalls).toBe(1)
+    expect(calls()).toBe(1)
+    expect(client.hasTestId('grammar-sheet')).toBe(false)
+    expect(client.hasButton('открыть')).toBe(true)
+
+    // Закрытие сбрасывает failed; повторное открытие снова идёт за чанком и открывает шторку.
+    await client.clickButton('открыть')
+    expect(await client.waitFor(() => client.hasTestId('grammar-sheet'))).toBe(true)
+    expect(calls()).toBeGreaterThanOrEqual(2)
+    expect(client.text()).toContain('a1')
+    expect(closeCalls).toBe(1)
+    expect(consoleError).toHaveBeenCalled()
   })
 })
