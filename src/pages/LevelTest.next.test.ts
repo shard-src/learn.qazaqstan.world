@@ -26,6 +26,12 @@ describe('тест уровня: кнопка «Дальше» видна пос
     expect(effect).toContain("button.scrollIntoView({ block: 'nearest', inline: 'nearest' })")
   })
 
+  it('прокрутка к «Дальше» только если кнопка вне окна: иначе слот тоста цели дня уезжает под шапку', () => {
+    expect(effect).toContain('const rect = button.getBoundingClientRect()')
+    expect(effect).toContain('if (rect.top < 0 || rect.bottom > window.innerHeight)')
+    expect(effect).toContain("button.scrollIntoView({ block: 'nearest', inline: 'nearest' })")
+  })
+
   it('фокус без прокрутки (кнопка под сгибом после длинного вопроса) не возвращается', () => {
     expect(flatSrc).not.toContain('nextRef.current?.focus({ preventScroll: true })')
   })
