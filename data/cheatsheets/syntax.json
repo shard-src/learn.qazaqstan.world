@@ -334,9 +334,9 @@
         [
           "Сызықша",
           {
-            "kk": "Бастауыш пен баяндауыштың арасына қойылады",
-            "ru": "Ставится между подлежащим и сказуемым",
-            "en": "Placed between the subject and the predicate"
+            "kk": "Бастауыш пен баяндауыштың екеуі де зат есімнен болғанда қойылады",
+            "ru": "Ставится между подлежащим и сказуемым, если оба выражены существительным",
+            "en": "Placed between the subject and the predicate when both are nouns"
           },
           {
             "kk": "Менің әкем — дәрігер.",
@@ -352,7 +352,7 @@
             "en": "Used with direct speech, quotations and titles"
           },
           {
-            "kk": "Ол «бүгін келемін» деді.",
+            "kk": "Ол: «Бүгін келемін», — деді.",
             "ru": "Он сказал: «Сегодня я приду».",
             "en": "He said: “I will come today.”"
           }
@@ -375,8 +375,8 @@
     {
       "type": "note",
       "text": {
-        "ru": "Сокращения пишутся с точками: қ., ауд., т.б., Т.А.Ә. Обобщающие слова «бәрі, әркім, ешкім» помогают избежать повторов и согласуются со сказуемым.",
-        "en": "Abbreviations are written with full stops: қ., ауд., т.б., Т.А.Ә. Generalising words бәрі, әркім and ешкім help avoid repetition and agree with the predicate."
+        "ru": "Сокращения пишутся с точками: қ., ауд., т.б., Т.А.Ә. Буквенные сокращения (БҰҰ, ЖОО, ҚР) пишутся без точек и принимают окончание через дефис: БҰҰ-да. Обобщающие слова «бәрі, әркім, ешкім» помогают избежать повторов и согласуются со сказуемым.",
+        "en": "Abbreviations are written with full stops: қ., ауд., т.б., Т.А.Ә. Letter abbreviations (БҰҰ, ЖОО, ҚР) are written without full stops and take endings after a hyphen: БҰҰ-да. Generalising words бәрі, әркім and ешкім help avoid repetition and agree with the predicate."
       }
     }
   ],

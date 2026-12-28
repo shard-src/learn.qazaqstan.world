@@ -3,7 +3,7 @@ id: ablative
 kk: Шығыс септігі
 ---
 
-It answers the questions **қайдан?** (from where?), **кімнен?** (from whom?), **неден?** (from what?). Endings: **-дан/-ден** after vowels and voiced consonants, **-тан/-тен** after voiceless consonants, **-нан/-нен** after **н**, **ң**, and 1st and 2nd person possessive endings.
+It answers the questions **қайдан?** (from where?), **кімнен?** (from whom?), **неден?** (from what?). Endings: **-дан/-ден** after vowels and voiced consonants (except **м**, **н**, **ң**), **-тан/-тен** after voiceless consonants, **-нан/-нен** after **м**, **н**, **ң** and 3rd person possessive endings: адамнан, кітабымнан, кітабыңнан, үйінен.
 
 | Word | From where? | Example |
 | --- | --- | --- |

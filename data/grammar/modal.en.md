@@ -31,6 +31,6 @@ Negation and past tense:
 | шығар | probably, I suppose | Ол бүгін келмейтін шығар. — He probably will not come today. |
 | екен | it turns out | Бұл кітап өте қызықты екен. — It turns out this book is very interesting. |
 
-The particles **ғой** and **қой** add certainty or a reminder: Бүгін ауа райы жылы ғой. — The weather is warm today, isn’t it. Ол әлі бала қой. — He is still a child, after all.
+The particles **ғой** and **қой** add certainty or a reminder: after vowels and voiced consonants — **ғой**, after voiceless consonants — **қой**. Бүгін ауа райы жылы ғой. — The weather is warm today, isn’t it. Ол әлі бала ғой. — He is still a child, after all.
 
-> With **керек**, **қажет**, **тиіс** the person stands in the dative case: Бізге керек, Сізге қажет. With **мүмкін емес** the verb is in the infinitive: сену мүмкін емес.
+> With **керек** and **қажет** the person stands in the dative case: Бізге керек, Сізге қажет. With **тиіс** the subject stands in the nominative case, and the verbal noun takes a possessive ending: Сіз дәрігерге көрінуіңіз тиіс. With **мүмкін емес** the verb is in the infinitive: сену мүмкін емес.

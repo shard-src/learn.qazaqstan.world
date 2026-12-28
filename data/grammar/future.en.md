@@ -3,7 +3,7 @@ id: future
 kk: Келер шақ
 ---
 
-The future tense is formed with the endings **-ар/-ер/-р** plus personal endings. After vowels — **-р**: бару → барармын, ішу → ішермін.
+The future tense is formed with the endings **-ар/-ер/-р** plus personal endings. After vowels — **-р**: оқу → оқырмын, сөйлеу → сөйлермін; after consonants — **-ар/-ер**: бару → барармын, ішу → ішермін.
 
 | Person | оқу (to read) | бару (to go) | келу (to come) |
 | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ The future tense is formed with the endings **-ар/-ер/-р** plus personal en
 | біз | оқырмыз | барармыз | келерміз |
 | сіздер | оқырсыздар | барарсыздар | келерсіздер |
 
-A second way is the endings **-атын/-етін**: **оқитынмын**, **оқитынсың**, **оқитынсыз**, **оқитын**, **оқитынмыз**, **оқитынсыздар**, **оқитын**. This is the “planned” future: **Мен ертең мектепке баратынмын.** — I will go to school tomorrow.
+The forms with **-атын/-етін** plus personal endings — **оқитынмын**, **оқитынсың**, **оқитынсыз**, **оқитын**, **оқитынмыз**, **оқитынсыздар**, **оқитын** — express a habitual action in the past: **Мен мектепке баратынмын.** — I used to go to school. They do not form the future tense.
 
 Intention: **-мақшы/-мекші** with a personal ending: **Мен кітап оқымақшымын.** — I am going to read a book. **Ол үйленбекші.** — He is going to get married. Wish: **-ғы/-гі** with the verb **келеді**: **Менің барғым келеді.** — I want to go. **Оның көргісі келеді.** — He wants to see.
 

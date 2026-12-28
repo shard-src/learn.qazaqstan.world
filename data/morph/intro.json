@@ -8,6 +8,6 @@
     {"blocks": ["Сен", "қайда", "тұр", "-асың"], "wrong": ["-сың", "неге"], "ru": {"prompt": "Где ты живёшь?", "hint": "тұр + 2-е лицо"}, "en": {"prompt": "Where do you live?", "hint": "тұр + 2nd person"}},
     {"blocks": ["Қалың", "қалай"], "wrong": ["жақсы", "не"], "ru": {"prompt": "Как дела?", "hint": "қалың — состояние"}, "en": {"prompt": "How are you?", "hint": "қалың — state"}},
     {"blocks": ["Сен", "студент", "емессің"], "wrong": ["емес", "студентсіз"], "ru": {"prompt": "Ты не студент.", "hint": "емес + личное окончание"}, "en": {"prompt": "You are not a student.", "hint": "емес + personal ending"}},
-    {"blocks": ["Біз", "студент", "-тер"], "wrong": ["-лар", "-дар"], "ru": {"prompt": "Мы студенты.", "hint": "студент + множественное число"}, "en": {"prompt": "We are students.", "hint": "студент + plural"}}
+    {"blocks": ["Біз", "студент", "-тер", "-міз"], "wrong": ["-лар", "-дар"], "ru": {"prompt": "Мы студенты.", "hint": "студент + множественное число + 1-е лицо мн. ч."}, "en": {"prompt": "We are students.", "hint": "студент + plural + 1st person plural ending"}}
   ]
 }

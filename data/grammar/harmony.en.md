@@ -12,7 +12,7 @@ In Kazakh, vowels are divided into **back (hard) vowels** and **front (soft) vow
 | ұ | ү | ұл — үй |
 | ы | і | қыз — тіл |
 
-The letters **е** and **и** always make a word soft (ел, тіл, интернет), while **у** does not affect backness: су → суда, оқу → оқуда.
+The letters **е** and **и** are front (soft) vowels: ел, ит, интернет; but backness is set by the last vowel of the stem, so **телефон** (last vowel о) is a back word: телефонда, телефоны. The letter **у** does not set backness — the preceding vowel does: тау → тауда, оқу → оқуда, үйрену → үйренуге; if **у** is the only vowel, the word is back: су → суда.
 
 | Case | Back variant | Front variant |
 | --- | --- | --- |

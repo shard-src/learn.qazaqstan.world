@@ -329,8 +329,8 @@
       },
       "correct": 1,
       "why": {
-        "ru": "Со словами бар и жоқ местоимение стоит в местном падеже: сенде — у тебя.",
-        "en": "With бар and жоқ the pronoun takes the locative case: сенде — at you, i.e. you have."
+        "ru": "С бар и жоқ возможны две конструкции: местный падеж (сенде кітап бар) или родительный падеж с притяжательным окончанием (сенің кітабың бар); смешение «сенің кітап бар» неверно.",
+        "en": "With бар and жоқ there are two correct patterns: the locative (сенде кітап бар) or the genitive with a possessive ending (сенің кітабың бар); mixing them as «сенің кітап бар» is wrong."
       }
     },
     {

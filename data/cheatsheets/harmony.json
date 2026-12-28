@@ -211,7 +211,7 @@
           }
         ],
         [
-          "дауысты және ұяң",
+          "дауысты, ұяң және р, й, у",
           "-да/-де",
           {
             "kk": "базарда",
@@ -229,7 +229,7 @@
           }
         ],
         [
-          "дауысты және ұяң",
+          "дауысты, ұяң және р, й, у",
           "-ға/-ге",
           {
             "kk": "базарға",
@@ -251,8 +251,8 @@
     {
       "type": "note",
       "text": {
-        "ru": "Буквы е и и всегда делают слово мягким, поэтому после них выбираем мягкие окончания: елде, тілде. Буква у на гармонию не влияет: су → суда, оқу → оқуда.",
-        "en": "The letters E and I always make a word soft, so we choose front endings after them. The letter U does not affect harmony."
+        "ru": "Буквы е и и — мягкие гласные, но вид окончания определяет последняя гласная основы: елде, тілде, но телефонда (последняя гласная — о). Буква у на гармонию не влияет: су → суда, оқу → оқуда.",
+        "en": "The letters E and I are front vowels, but the last vowel of the stem decides the ending: елде, тілде, but телефонда (the last vowel is о). The letter U does not affect harmony."
       }
     },
     {

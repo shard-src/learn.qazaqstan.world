@@ -63,7 +63,7 @@
             "ru": "Будущее",
             "en": "Future"
           },
-          "-ар/-ер, -мақ/-мек",
+          "-ар/-ер/-р, -мақ/-мек",
           {
             "kk": "барар",
             "ru": "пойдет",
@@ -246,7 +246,7 @@
       "rows": [
         [
           {
-            "kk": "-ма/-ме",
+            "kk": "-ма/-ме, -ба/-бе, -па/-пе",
             "ru": "Отрицательный суффикс глагола",
             "en": "Negative verb suffix"
           },
@@ -258,7 +258,7 @@
         ],
         [
           {
-            "kk": "-ма/-ме, -й",
+            "kk": "-ма/-ме, -ба/-бе, -па/-пе, -й",
             "ru": "Отрицание настоящего времени",
             "en": "Present tense negation"
           },
@@ -353,7 +353,7 @@
       "type": "note",
       "text": {
         "ru": "Сказуемое обычно стоит в конце предложения: Мен мектепке барамын. Слово жоқ показывает отсутствие, а емес отрицает именное сказуемое.",
-        "en": "The predicate usually comes at the end of the sentence. The word for “no” shows absence, while the particle for nominal predicates means “is not”."
+        "en": "The predicate usually comes at the end of the sentence: Мен мектепке барамын. The word жоқ shows absence, while емес negates a nominal predicate."
       }
     }
   ],

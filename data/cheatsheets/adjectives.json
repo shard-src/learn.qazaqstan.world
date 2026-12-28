@@ -340,14 +340,14 @@
       "type": "note",
       "text": {
         "ru": "Относительные прилагательные не имеют степеней сравнения: нельзя сказать «более деревянный». Сравнительная степень образуется только от качественных прилагательных.",
-        "en": "Relative adjectives have no degrees of comparison. Only qualitative adjectives can take the comparative suffix."
+        "en": "Relative adjectives have no degrees of comparison: you cannot say “more wooden”. Only qualitative adjectives can take the comparative suffix."
       }
     },
     {
       "type": "note",
       "text": {
         "ru": "После глухих согласных -дай/-дей переходит в -тай/-тей: құстай, достай. В обороте с қарағанда слово перед ним стоит в дательном падеже: кешеге қарағанда.",
-        "en": "After voiceless consonants the suffix changes its first letter to t. In a comparison with “compared to”, the preceding noun takes the dative case."
+        "en": "After voiceless consonants -дай/-дей becomes -тай/-тей: құстай, достай. In a comparison with қарағанда, the preceding noun takes the dative case: кешеге қарағанда."
       }
     }
   ],

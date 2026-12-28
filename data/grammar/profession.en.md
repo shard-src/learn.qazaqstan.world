@@ -3,7 +3,7 @@ id: profession
 kk: Мамандық жұрнақтары
 ---
 
-Names of professions are often formed from nouns with the suffixes **-шы/-ші** and **-кер/-гер**.
+Names of professions are often formed from nouns with the suffixes **-шы/-ші**, **-кер/-гер** and **-паз**.
 
 | Source word | Suffix | Profession |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Names of professions are often formed from nouns with the suffixes **-шы/-ші
 | сауда (trade) | -гер | саудагер — trader |
 | ас (food) | -паз | аспаз — cook |
 
-Many professions are independent words: **дәрігер** (doctor), **мұғалім** (teacher), **инженер**, **заңгер** (lawyer), **жүргізуші** (driver), **ұшқыш** (pilot), **аудармашы** (translator), **бағдарламашы** (programmer), **тігінші** (seamstress), **етікші** (shoemaker).
+Other profession names to memorise: **дәрігер** (doctor), **мұғалім** (teacher), **инженер**, **заңгер** (lawyer), **жүргізуші** (driver), **ұшқыш** (pilot), **аудармашы** (translator), **бағдарламашы** (programmer), **тігінші** (seamstress), **етікші** (shoemaker).
 
 The suffixes **-лы/-лі, -ды/-ді, -ты/-ті** mean “having”: күш → **күшті** (strong), білім → **білімді** (educated), тәжірибе → **тәжірибелі** (experienced). The suffixes **-сыз/-сіз** mean “without”: тәжірибесіз (without experience), кәсіпсіз (without a profession).
 

@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "visual-check": "node scripts/visual-check.mjs"
+    "visual-check": "node scripts/visual-check.mjs",
+    "audit": "node scripts/content-audit.mjs --quiet"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^6.0.0",

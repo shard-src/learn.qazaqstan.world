@@ -1,7 +1,7 @@
 {
   "id": "harmony",
   "items": [
-    {"blocks": ["Мен", "мектеп", "-ке", "барамын"], "wrong": ["-ге", "-ға"], "ru": {"prompt": "Я иду в школу.", "hint": "мектеп + барыс: после глухого к — -ке"}, "en": {"prompt": "I am going to school.", "hint": "мектеп + dative: after voiceless к — -ке"}},
+    {"blocks": ["Мен", "мектеп", "-ке", "барамын"], "wrong": ["-ге", "-ға"], "ru": {"prompt": "Я иду в школу.", "hint": "мектеп + барыс: после глухого п — -ке"}, "en": {"prompt": "I am going to school.", "hint": "мектеп + dative: after voiceless п — -ке"}},
     {"blocks": ["Бұл", "менің", "жаңа", "кітап", "-ым"], "wrong": ["-ім", "-ың"], "ru": {"prompt": "Это моя новая книга.", "hint": "кітап + -ым → кітабым: п переходит в б"}, "en": {"prompt": "This is my new book.", "hint": "кітап + -ым → кітабым: п becomes б"}},
     {"blocks": ["Сен", "хат", "жаз", "-асың"], "wrong": ["-есің", "-сың"], "ru": {"prompt": "Ты пишешь письмо.", "hint": "жаз + -асың: твёрдая основа, 2-е лицо"}, "en": {"prompt": "You are writing a letter.", "hint": "жаз + -асың: hard stem, 2nd person"}},
     {"blocks": ["Біз", "қала", "-да", "тұр", "-амыз"], "wrong": ["-де", "-быз"], "ru": {"prompt": "Мы живём в городе.", "hint": "қала + жатыс -да; тұр + -амыз (1-е лицо мн. ч.)"}, "en": {"prompt": "We live in the city.", "hint": "қала + locative -да; тұр + -амыз (1st person plural)"}},

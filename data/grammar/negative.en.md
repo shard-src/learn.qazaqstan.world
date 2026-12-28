@@ -3,7 +3,7 @@ id: negative
 kk: Болымсыздық
 ---
 
-For a verb, negation is formed with the suffixes **-ма/-ме**, after voiceless consonants **-па/-пе**.
+For a verb, negation is formed with the suffixes **-ма/-ме** (after vowels and **р, л, й, у**), **-ба/-бе** (after the other voiced consonants: ж, з, м, н, ң, б, в, г, ғ, д) and **-па/-пе** (after voiceless consonants).
 
 | Tense | Affirmative | Negative |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ For a verb, negation is formed with the suffixes **-ма/-ме**, after voiceles
 | present | Ол келеді. | Ол келмейді. — He does not come. |
 | past | Мен келдім. | Мен келмедім. — I did not come. |
 | past | Сен жаздың. | Сен жазбадың. — You did not write. |
-| future | Мен барармын. | Мен бармаймын. — I will not go. |
+| future | Мен барармын. | Мен бармаспын. — I will not go. |
 | imperative | Бар! — Go! | Барма! — Do not go! |
 | imperative (polite) | Келіңіз! — Come! | Келмеңіз! — Do not come! |
 

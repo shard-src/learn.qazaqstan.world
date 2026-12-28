@@ -3,7 +3,7 @@ id: dative
 kk: Барыс септігі
 ---
 
-It answers the questions **қайда?** (where to?), **кімге?** (to whom?), **неге?** (to what? why?). Endings: **-ға/-ге** after vowels and voiced consonants, **-қа/-ке** after voiceless consonants, **-на/-не** after 1st and 2nd person possessive endings.
+It answers the questions **қайда?** (where to?), **кімге?** (to whom?), **неге?** (to what? why?). Endings: **-ға/-ге** after vowels and voiced consonants, **-қа/-ке** after voiceless consonants; after 1st and 2nd person singular possessive endings — **-а/-е** (кітабыма, кітабыңа), after 3rd person possessive endings — **-на/-не** (кітабына, үйіне).
 
 | Word | Where to? To whom? | Example |
 | --- | --- | --- |

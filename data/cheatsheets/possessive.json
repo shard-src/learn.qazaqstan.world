@@ -109,7 +109,7 @@
             "ru": "ваш (мн.)",
             "en": "your (plural)"
           },
-          "-ларыңыз/-леріңіз",
+          "-ларыңыз/-леріңіз, -дарыңыз/-деріңіз, -тарыңыз/-теріңіз",
           "-ларыңыз/-леріңіз",
           {
             "kk": "кітаптарыңыз",
@@ -123,7 +123,7 @@
             "ru": "их",
             "en": "their"
           },
-          "-лары/-лері",
+          "-лары/-лері, -дары/-дері, -тары/-тері",
           "-лары/-лері",
           {
             "kk": "кітаптары",
@@ -136,8 +136,8 @@
     {
       "type": "table",
       "caption": {
-        "ru": "Чередование согласных: п → б, к → г, қ → ғ",
-        "en": "Consonant alternation: p → b, k → g, q → gh"
+        "ru": "Чередование согласных: п → б, к → г, қ → ғ; после гласной — без чередования",
+        "en": "Consonant alternation: p → b, k → g, q → gh; no alternation after a vowel"
       },
       "head": {
         "ru": [
@@ -385,14 +385,14 @@
       "type": "note",
       "text": {
         "ru": "Если основа оканчивается на глухие п, к, қ, перед окончанием с ы или і они озвончаются: кітап → кітабым, жүрек → жүрегім, аяқ → аяғым. После гласной окончания 1-го и 2-го лица теряют ы/і: ана → анам, анаң, а в 3-м лице добавляется -сы/-сі: анасы, әкесі.",
-        "en": "If a stem ends in the voiceless p, k or q, the consonant becomes voiced before an ending with y or i: kitap → kitabym, zhurek → zhuregim, ayaq → ayaghym. After a vowel the 1st and 2nd person endings lose their vowel: ana → anam, anan, and the 3rd person adds -sy/-si: anasy, akesi."
+        "en": "If a stem ends in the voiceless consonants п, к or қ, they become voiced before an ending with ы or і: кітап → кітабым, жүрек → жүрегім, аяқ → аяғым. After a vowel the 1st and 2nd person endings lose their vowel: ана → анам, анаң, and the 3rd person adds -сы/-сі: анасы, әкесі."
       }
     },
     {
       "type": "note",
       "text": {
-        "ru": "«У меня есть…» по-казахски — «Менің … бар»: Менің кітабым бар. Слова бар (есть) и жоқ (нет) ставятся после притяжательной формы: Оның кітабы жоқ.",
-        "en": "To say “I have…”, use the possessive pronoun and the word for “there is” after it. The words for “there is” and “there is not” always come after the possessive form."
+        "ru": "«У меня есть…» можно сказать двумя способами: «Менің … бар» — Менің кітабым бар (родительный падеж + притяжательное окончание) или «Менде … бар» — Менде кітап бар (местный падеж). Слова бар (есть) и жоқ (нет) ставятся после существительного: Оның кітабы жоқ. Смешивать конструкции нельзя: «Менің кітап бар» — неверно.",
+        "en": "There are two ways to say “I have…”: “Менің … бар” — Менің кітабым бар (genitive + possessive ending) or “Менде … бар” — Менде кітап бар (locative case). The words бар (there is) and жоқ (there is not) come after the noun: Оның кітабы жоқ. The two constructions must not be mixed: “Менің кітап бар” is wrong."
       }
     }
   ],

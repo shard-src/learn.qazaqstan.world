@@ -7,7 +7,7 @@ The usual word order is **subject — object — adverbial — predicate**. The 
 
 An adverbial of time is often placed at the beginning: **Кеше мен үйде болдым.** — Yesterday I was at home. **Ертең біз қонаққа барамыз.** — Tomorrow we will visit friends.
 
-A question is formed with the particle **ма/ме/ба/бе/па/пе**, which is placed after the word the question refers to. After voiceless consonants — **па/пе**, after voiced consonants — **ба/бе**, after vowels and sonorants — **ма/ме**.
+A question is formed with the particle **ма/ме/ба/бе/па/пе**, which is placed after the word the question refers to. After vowels and **р, л, й, у** — **ма/ме**, after **м, н, ң, ж, з** — **ба/бе**, after voiceless consonants — **па/пе**.
 
 | Question | Translation |
 | --- | --- |

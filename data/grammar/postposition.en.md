@@ -10,7 +10,7 @@ Postpositions are placed after the word and require a specific case. They replac
 | үшін | for, for the sake of | no ending | сен үшін — for you; отбасы үшін — for the sake of the family |
 | туралы, жайлы | about | no ending | кітап туралы — about the book; мен туралы — about me |
 | бойынша | according to, by | no ending | жоспар бойынша — according to the plan |
-| арқылы | through, by means of | no ending | жол арқылы — across the road; интернет арқылы — via the internet |
+| арқылы | through, by means of | no ending | жол арқылы — by road; интернет арқылы — via the internet |
 | сияқты, тәрізді | like, as | no ending | бала сияқты — like a child |
 | сайын | every | no ending | дүйсенбі сайын — every Monday |
 | кейін | after | ablative | сабақтан кейін — after the lesson |
@@ -22,12 +22,12 @@ Postpositions are placed after the word and require a specific case. They replac
 | қарсы | against, toward | dative | желге қарсы — against the wind |
 | қарамастан | despite | dative | жаңбырға қарамастан — despite the rain |
 
-### Spatial postpositions (with the genitive case)
+### Spatial postpositions (with the genitive case or without an ending)
 
 | Postposition | Meaning | Example |
 | --- | --- | --- |
 | қасында, жанында | next to | үйдің қасында — next to the house |
-| алдында | in front of | мектептің алдында — in front of the school |
+| алдында | in front of | мектептің алдында, мектеп алдында — in front of the school |
 | артында | behind | үйдің артында — behind the house |
 | үстінде | on | үстелдің үстінде — on the table |
 | астында | under | үстелдің астында — under the table |
