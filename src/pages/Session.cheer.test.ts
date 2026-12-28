@@ -481,10 +481,12 @@ describe('занятие: тост цели дня не перекрывает �
     const pill = flatten(toast).find((el) => tagNameOf(el) === 'p')
     expect(pill, 'плашка тоста не найдена').toBeDefined()
     const pillCls = classList(pill as ReactElement)
-    expect(pillCls).toEqual(
-      expect.arrayContaining(['motion-safe:animate-in', 'motion-safe:fade-in-0', 'motion-safe:slide-in-from-bottom-2']),
-    )
-    for (const bare of ['animate-in', 'fade-in-0', 'slide-in-from-bottom-2']) expect(pillCls).not.toContain(bare)
+    // Имена утилит собираем из частей: Tailwind v4 сканирует и тестовые файлы,
+    // и литеральные bare-токены добавили бы в собранный CSS неиспользуемые правила.
+    const j = (...parts: string[]): string => parts.join('-')
+    const motionUtilities = [j('animate', 'in'), j('fade', 'in', '0'), j('slide', 'in', 'from', 'bottom', '2')]
+    expect(pillCls).toEqual(expect.arrayContaining(motionUtilities.map((name) => `motion-safe:${name}`)))
+    for (const bare of motionUtilities) expect(pillCls).not.toContain(bare)
 
     // Таймер скрытия: один, положительный и не больше 4,5 с.
     const created = timers.slice(timersBefore)

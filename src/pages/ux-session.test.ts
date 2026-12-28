@@ -189,7 +189,8 @@ describe('тренажёр: читаемый выбор режима', () => {
     expect(checks, 'галочка выбранного режима не найдена').toHaveLength(1)
     expect(hasAll(classTokens(checks[0].tag), ['size-4', 'shrink-0', 'text-primary'])).toBe(true)
     expect(checks[0].tag).toContain('aria-hidden="true"')
-    expect(buttonBody).toMatch(new RegExp('\\{\\s*' + pressedVar + '\\s*\\?\\s*<Check\\b'))
+    // Допускаем скобки вокруг JSX-элемента и переносы строк (стиль Prettier).
+    expect(buttonBody).toMatch(new RegExp('\\{\\s*' + pressedVar + '\\s*\\?\\s*\\(?\\s*<Check\\b'))
 
     // Галочка и имя в одной строке с переносом: название не обрезается на 360 px.
     const nameRows = tagsOf(practiceSrc, 'span').filter((tag) =>

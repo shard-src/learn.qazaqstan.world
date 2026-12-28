@@ -947,22 +947,31 @@ describe('главная: подключение предзагрузки без
     const before = body.slice(0, returnAt)
     const keyDeps = deps.filter((dep) => dep !== 'course' && /^[A-Za-z_$][\w$]*$/.test(dep))
     expect(keyDeps.length, 'в зависимостях эффекта нет ключа предзагрузки: ' + deps.join(', ')).toBeGreaterThan(0)
-    // Возможные имена цели: аргумент scheduleHomePreload, его алиасы и ref.current.
-    const targets = new Set<string>([target, 'preloadTargetRef.current'])
-    for (const m of before.matchAll(/const\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]+)/g)) {
-      const init = m[2].trim()
-      if (targets.has(init) || init === 'preloadTargetRef.current' || init.endsWith('Ref.current')) targets.add(m[1])
+    // Алиасы цели из ref: preloadTargetRef.current и локальные переменные, получившие его значение.
+    const targetAliases = new Set<string>(['preloadTargetRef.current'])
+    let grew = true
+    while (grew) {
+      grew = false
+      for (const m of before.matchAll(/const\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]+)/g)) {
+        const init = m[2].trim()
+        if (!targetAliases.has(m[1]) && targetAliases.has(init)) {
+          targetAliases.add(m[1])
+          grew = true
+        }
+      }
     }
     const guards = guardConditions(before)
-    const ok = guards.some(
-      (cond) =>
-        guardIsDisjunctionOfNegations(cond) &&
-        keyDeps.every((dep) => negatesName(cond, dep)) &&
-        [...targets].some((name) => negatesName(cond, name)),
-    )
+    // Аргумент scheduleHomePreload(course, …) обязан быть именем, которое охраняется
+    // ранним выходом (или его алиасом), а не любым другим объектом.
+    expect(targetAliases.has(target), 'scheduleHomePreload вызывается не с целью из ref: ' + target).toBe(true)
+    const ok = guards.some((cond) => {
+      if (!guardIsDisjunctionOfNegations(cond)) return false
+      if (!keyDeps.every((dep) => negatesName(cond, dep))) return false
+      return [...targetAliases].some((name) => negatesName(cond, name))
+    })
     expect(
       ok,
-      'нет раннего выхода из эффекта, когда нет ключа или цели (условия: ' + JSON.stringify(guards) + '; ключ: ' + keyDeps.join(',') + '; цель: ' + [...targets].join(',') + ')',
+      'нет раннего выхода из эффекта, когда нет ключа или цели (условия: ' + JSON.stringify(guards) + '; ключ: ' + keyDeps.join(',') + '; цель: ' + [...targetAliases].join(',') + ')',
     ).toBe(true)
   })
 
