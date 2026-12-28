@@ -569,6 +569,30 @@ function baseCss(css) {
   return start === -1 ? css : css.slice(0, start)
 }
 
+// --- Обёртки прокручиваемых таблиц ---
+
+/** Атрибуты открывающих тегов обёрток таблиц: проверка не зависит от порядка атрибутов. */
+function tableWrapAttrs(html) {
+  return [...String(html).matchAll(/<div\b[^>]*>/g)]
+    .map((match) => match[0])
+    .filter((tag) => /class="[^"]*\btable-wrap\b[^"]*"/.test(tag))
+    .map((tag) => {
+      const attrs = {}
+      for (const attr of tag.matchAll(/([a-z-]+)="([^"]*)"/g)) attrs[attr[1]] = attr[2]
+      return attrs
+    })
+}
+
+/** Декодирует сущности атрибута, закодированные escapeHtml (для сверки с исходным текстом). */
+function decodeAttr(value) {
+  return String(value)
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+}
+
 // --- Тесты ---
 
 describe('вспомогательные функции', () => {
@@ -591,7 +615,9 @@ describe('вспомогательные функции', () => {
     const html = renderMarkdown(
       'Абзац с **жирным**.\n\n| Слово | Перевод |\n| --- | --- |\n| нан | хлеб |\n\n- один\n- два\n\n> цитата\n\n### Подзаголовок\n',
     )
-    expect(html).toContain('<div class="table-wrap"><table>')
+    expect(tableWrapAttrs(html)).toEqual([
+      { class: 'table-wrap', tabindex: '0', role: 'group', 'aria-label': 'Таблица: Слово, Перевод' },
+    ])
     expect(html).toContain('<thead>')
     expect(html).toContain('<th>Слово</th>')
     expect(html).toContain('<td>нан</td>')
@@ -600,6 +626,114 @@ describe('вспомогательные функции', () => {
     expect(html).toContain('<blockquote>')
     expect(html).toContain('<h3>Подзаголовок</h3>')
     expect(html).not.toContain('| --- |')
+  })
+
+  it('каждая markdown-таблица получает фокусируемую обёртку с ролью и непустым именем на языке страницы', () => {
+    const md =
+      '| Слово | Перевод |\n| --- | --- |\n| нан | хлеб |\n\n| Слово | Пример |\n| --- | --- |\n| су | Мен су ішемін. |\n'
+    const ru = renderMarkdown(md, 'ru')
+    expect(tableWrapAttrs(ru)).toEqual([
+      { class: 'table-wrap', tabindex: '0', role: 'group', 'aria-label': 'Таблица: Слово, Перевод' },
+      { class: 'table-wrap', tabindex: '0', role: 'group', 'aria-label': 'Таблица: Слово, Пример' },
+    ])
+    for (const wrap of tableWrapAttrs(ru)) expect(wrap['aria-label']).not.toBe('')
+    const en = renderMarkdown('| Word | "Meaning" & more |\n| --- | --- |\n| nan | bread |\n', 'en')
+    expect(tableWrapAttrs(en)).toEqual([
+      {
+        class: 'table-wrap',
+        tabindex: '0',
+        role: 'group',
+        'aria-label': 'Table: Word, &quot;Meaning&quot; &amp; more',
+      },
+    ])
+  })
+
+  it('таблица шпаргалки: обёртка фокусируется и названа подписью на языке страницы, без подписи — шапкой', () => {
+    const block = {
+      type: 'table',
+      caption: { ru: 'Семь падежей', en: 'Seven cases' },
+      head: { ru: ['Падеж', 'Вопрос'], en: ['Case', 'Question'] },
+      rows: [['Атау', 'кім?']],
+    }
+    expect(tableWrapAttrs(renderCheatBlock(block, 'ru'))).toEqual([
+      { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Семь падежей' },
+    ])
+    expect(tableWrapAttrs(renderCheatBlock(block, 'en'))).toEqual([
+      { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Seven cases' },
+    ])
+    const noCaption = { ...block, caption: undefined }
+    expect(tableWrapAttrs(renderCheatBlock(noCaption, 'ru'))).toEqual([
+      { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Таблица: Падеж, Вопрос' },
+    ])
+    expect(tableWrapAttrs(renderCheatBlock(noCaption, 'en'))).toEqual([
+      { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Table: Case, Question' },
+    ])
+    expect(renderCheatBlock({ type: 'note', text: { ru: 'Заметка', en: 'Note' } }, 'ru')).not.toContain('tabindex')
+  })
+
+  it('таблица шпаргалки: спецсимволы подписи и шапки экранируются в aria-label, инъекции нет', () => {
+    const caption = '"><img src=x onerror=alert(1)> & \'кавычки\''
+    const attackHead = ['" onmouseover="alert(1)', 'A & B < C']
+    const block = {
+      type: 'table',
+      caption: { ru: caption, en: caption },
+      head: { ru: attackHead, en: attackHead },
+      rows: [['Атау', 'кім?']],
+    }
+    const html = renderCheatBlock(block, 'ru')
+    // Сырой HTML из подписи и шапки не попадает в разметку.
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<b>')
+    // Открывающий тег обёртки разбирается целиком и содержит ровно 4 атрибута: кавычки,
+    // угловые скобки и амперсанд внутри имени экранированы (иначе тег оборвался бы или
+    // в нём появились бы лишние атрибуты вроде onmouseover).
+    expect(tableWrapAttrs(html)).toEqual([
+      {
+        class: 'table-wrap',
+        tabindex: '0',
+        role: 'region',
+        'aria-label': '&quot;&gt;&lt;img src=x onerror=alert(1)&gt; &amp; &#39;кавычки&#39;',
+      },
+    ])
+    const [wrap] = tableWrapAttrs(html)
+    expect(wrap['aria-label']).not.toMatch(/[<>"]/)
+    expect(decodeAttr(wrap['aria-label'])).toBe(caption)
+    // Без подписи имя собирается из шапки: её спецсимволы тоже экранируются.
+    const noCaption = renderCheatBlock({ ...block, caption: undefined }, 'en')
+    expect(noCaption).not.toContain('<img')
+    const [headWrap] = tableWrapAttrs(noCaption)
+    expect(headWrap).toEqual({
+      class: 'table-wrap',
+      tabindex: '0',
+      role: 'region',
+      'aria-label': 'Table: &quot; onmouseover=&quot;alert(1), A &amp; B &lt; C',
+    })
+    expect(headWrap['aria-label']).not.toMatch(/[<>"]/)
+    expect(decodeAttr(headWrap['aria-label'])).toBe('Table: " onmouseover="alert(1), A & B < C')
+  })
+
+  it('страницы грамматики: имена markdown-обёрток на языке страницы (en — «Table: …» без русского)', () => {
+    const grammarPages = site.pages.filter((page) => page.kind === 'grammar')
+    expect(grammarPages.length).toBeGreaterThan(0)
+    expect(new Set(grammarPages.map((page) => page.lang))).toEqual(new Set(LANGS))
+    for (const page of grammarPages) {
+      const wraps = tableWrapAttrs(page.html)
+      expect(wraps.length, page.urlPath + ': нет обёрток таблиц').toBeGreaterThan(0)
+      const prefix = page.lang === 'en' ? 'Table: ' : 'Таблица: '
+      for (const wrap of wraps) {
+        expect(wrap.role, page.urlPath).toBe('group')
+        expect(wrap.tabindex, page.urlPath).toBe('0')
+        expect(wrap['aria-label'].startsWith(prefix), page.urlPath + ': ' + wrap['aria-label']).toBe(true)
+        // На английской странице не должно быть русского шаблона (регресс: lang не передан в renderMarkdown);
+        // казахские слова в заголовках столбцов (оқу, келу) при этом допустимы.
+        if (page.lang === 'en') expect(wrap['aria-label'], page.urlPath).not.toContain('Таблица')
+      }
+    }
+    const enAccusative = pagesByPath.get('/en/grammar/accusative/')
+    expect(enAccusative, 'нет /en/grammar/accusative/').toBeTruthy()
+    expect(tableWrapAttrs(enAccusative.html).map((wrap) => wrap['aria-label'])).toContain(
+      'Table: Word, Whom? What?, Example',
+    )
   })
 
   it('экранирует сырой HTML из markdown, включая таблицы и скрипты', () => {

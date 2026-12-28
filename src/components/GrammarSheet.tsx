@@ -33,6 +33,8 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
     returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
   }
   wasOpenRef.current = isOpen
+  // Имя прокручиваемой области шторки: раздел грамматики на языке страницы.
+  const scrollLabel = section?.title[lang]?.trim() || t('lesson.grammarTitle')
 
   return (
     <Sheet open={!!grammarId} onOpenChange={(open) => !open && onClose()}>
@@ -52,20 +54,33 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
           <SheetTitle>{section ? section.title[lang] : t('lesson.grammarTitle')}</SheetTitle>
           {section ? <SheetDescription className="kk" lang="kk">{section.kk}</SheetDescription> : null}
         </SheetHeader>
-        <ScrollArea className="min-h-0 flex-1 px-4 pb-6">
-          {loading ? (
-            <div role="status">
-              <span className="sr-only">{t('common.loading')}</span>
-              <Skeleton className="h-40 w-full" aria-hidden="true" />
-            </div>
-          ) : error ? (
-            <div className="flex flex-col items-start gap-3">
-              <p className="text-muted-foreground">{t('common.error')}</p>
-              <Button onClick={retry}>{t('common.retry')}</Button>
-            </div>
-          ) : data ? (
-            <Markdown text={data} />
-          ) : null}
+        {/* Viewport Radix ScrollArea не фокусируется штатно (ui/* — зона владельца), поэтому
+            внутри прокручиваемой области — фокусируемая обёртка: Tab попадает в неё, а стрелки
+            и PageDown прокручивают ближайший прокручиваемый предок. Горизонталь и низ скомпенсированы
+            (px-3 + mx-1 = px-4, pb-5 + my-1 = pb-6), а верх — сдвигом Root на 4 px вверх (-mt-1):
+            контент остаётся на прежних координатах, а 4 px над ним (my-1) вмещают кольцо фокуса
+            (2 px offset + 2 px ширина) у самой кромки viewport. */}
+        <ScrollArea className="-mt-1 min-h-0 flex-1 px-3 pb-5">
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label={scrollLabel}
+            className="mx-1 my-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {loading ? (
+              <div role="status">
+                <span className="sr-only">{t('common.loading')}</span>
+                <Skeleton className="h-40 w-full" aria-hidden="true" />
+              </div>
+            ) : error ? (
+              <div className="flex flex-col items-start gap-3">
+                <p className="text-muted-foreground">{t('common.error')}</p>
+                <Button onClick={retry}>{t('common.retry')}</Button>
+              </div>
+            ) : data ? (
+              <Markdown text={data} />
+            ) : null}
+          </div>
         </ScrollArea>
       </SheetContent>
     </Sheet>

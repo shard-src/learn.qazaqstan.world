@@ -228,6 +228,7 @@ export function CheatsheetPage({ id }: { id: string }) {
           hide={hide}
           shown={shown}
           onReveal={reveal}
+          fallbackLabel={sheet.title[lang]}
         />
       ))}
 
@@ -330,6 +331,7 @@ function BlockView({
   hide,
   shown,
   onReveal,
+  fallbackLabel,
 }: {
   block: CheatBlock
   prefix: string
@@ -337,6 +339,8 @@ function BlockView({
   hide: boolean
   shown: ReadonlySet<string>
   onReveal: (id: string) => void
+  /** Название шпаргалки: запасное имя таблицы, если у блока нет подписи. */
+  fallbackLabel: string
 }) {
   if (block.type === 'note') {
     return (
@@ -358,6 +362,10 @@ function BlockView({
     )
   }
 
+  // Таблица шире экрана прокручивается по горизонтали: обёртка доступна с клавиатуры
+  // (tabindex=0) и названа подписью блока на языке страницы (или названием шпаргалки).
+  const tableLabel = block.caption?.[lang]?.trim() || fallbackLabel.trim()
+
   return (
     <section className="flex flex-col gap-2">
       {block.caption ? (
@@ -365,7 +373,12 @@ function BlockView({
           <KazakhText text={block.caption[lang]} />
         </h2>
       ) : null}
-      <div className="overflow-x-auto rounded-lg border">
+      <div
+        role="region"
+        tabIndex={0}
+        aria-label={tableLabel}
+        className="overflow-x-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="border-b bg-muted">
