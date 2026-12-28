@@ -5,8 +5,11 @@ import {
   isShareCancel,
   lessonShare,
   levelTestShare,
+  pickCardDelivery,
   pickShareMethod,
   practiceShare,
+  sessionCard,
+  shareCardFileName,
   siteUrl,
   type ShareText,
 } from './share'
@@ -256,5 +259,141 @@ describe('isShareCancel', () => {
     expect(isShareCancel({ name: 'NotAllowedError' })).toBe(false)
     expect(isShareCancel(null)).toBe(false)
     expect(isShareCancel(undefined)).toBe(false)
+  })
+})
+
+describe('sessionCard', () => {
+  const base = { pct: 92, ok: 23, total: 25, xp: 280, time: '12:34' }
+
+  it('урок: бренд, занятие, точность, плитки и адрес', () => {
+    const ru = sessionCard('ru', {
+      kind: 'lesson',
+      number: 3,
+      topic: 'Город',
+      ...base,
+      url: 'https://learn.qazaqstan.world/?utm=1#/lesson/city/3',
+    })
+    expect(ru).toEqual({
+      brand: 'Қазақ тілі',
+      tagline: 'Тренажёр казахского языка',
+      title: 'Урок 3 · Город',
+      accuracyLabel: 'Точность',
+      accuracy: '92 %',
+      stats: [
+        { value: '23 / 25', label: 'Верных ответов' },
+        { value: '+280', label: 'Получено опыта' },
+        { value: '12:34', label: 'Время' },
+      ],
+      url: URL,
+      fileName: 'qazaq-tili-lesson-3-92.png',
+    })
+    const en = sessionCard('en', {
+      kind: 'lesson',
+      number: 3,
+      topic: 'City',
+      ...base,
+      url: URL,
+    })
+    expect(en).toEqual({
+      brand: 'Қазақ тілі',
+      tagline: 'Kazakh language trainer',
+      title: 'Lesson 3 · City',
+      accuracyLabel: 'Accuracy',
+      accuracy: '92%',
+      stats: [
+        { value: '23 / 25', label: 'Correct answers' },
+        { value: '+280', label: 'XP earned' },
+        { value: '12:34', label: 'Time' },
+      ],
+      url: URL,
+      fileName: 'qazaq-tili-lesson-3-92.png',
+    })
+  })
+
+  it('тренировка: режим и тема в заголовке, имя файла по коду режима', () => {
+    const ru = sessionCard('ru', {
+      kind: 'practice',
+      mode: 'Карточки',
+      modeId: 'cards',
+      topic: 'Все темы',
+      pct: 100,
+      ok: 20,
+      total: 20,
+      xp: 200,
+      time: '7:05',
+      url: URL,
+    })
+    expect(ru.title).toBe('Карточки · Все темы')
+    expect(ru.accuracy).toBe('100 %')
+    expect(ru.stats[0]).toEqual({ value: '20 / 20', label: 'Верных ответов' })
+    expect(ru.fileName).toBe('qazaq-tili-practice-cards-100.png')
+
+    const en = sessionCard('en', {
+      kind: 'practice',
+      mode: 'Flashcards',
+      modeId: 'cards',
+      topic: 'All topics',
+      pct: 100,
+      ok: 20,
+      total: 20,
+      xp: 200,
+      time: '7:05',
+      url: URL,
+    })
+    expect(en.title).toBe('Flashcards · All topics')
+    expect(en.accuracy).toBe('100%')
+    expect(en.stats[1].label).toBe('XP earned')
+  })
+
+  it('длинная тема сохраняется целиком — перенос делает отрисовка', () => {
+    const topic = 'Чувства, характер и качества, оттенки эмоций и оценки'
+    const card = sessionCard('ru', { kind: 'lesson', number: 4, topic, ...base, url: URL })
+    expect(card.title).toBe('Урок 4 · ' + topic)
+  })
+
+  it('адрес без хеша и query, пустой режим не ломает имя файла', () => {
+    const card = sessionCard('ru', {
+      kind: 'practice',
+      mode: '',
+      topic: 'Все темы',
+      ...base,
+      url: 'https://learn.qazaqstan.world/#/practice/quick/all?x=1',
+    })
+    expect(card.url).toBe(URL)
+    expect(card.fileName).toBe('qazaq-tili-practice-practice-92.png')
+    expect(shareCardFileName({ kind: 'practice', modeId: 'weak', pct: 70.4 })).toBe('qazaq-tili-practice-weak-70.png')
+    expect(shareCardFileName({ kind: 'practice', mode: 'Слабые слова', pct: 70 })).toBe('qazaq-tili-practice-practice-70.png')
+    expect(shareCardFileName({ kind: 'lesson', number: 12, pct: 100 })).toBe('qazaq-tili-lesson-12-100.png')
+  })
+})
+
+describe('pickCardDelivery', () => {
+  const file = new File([new Uint8Array([137, 80, 78, 71])], 'card.png', { type: 'image/png' })
+  const share = async () => {}
+
+  it('системное окно с файлом, если canShare принимает файлы', () => {
+    let passed: File[] = []
+    const canShare = (data?: { files?: File[] }) => {
+      passed = data?.files ?? []
+      return true
+    }
+    expect(pickCardDelivery({ share, canShare }, file)).toBe('share')
+    expect(passed).toEqual([file])
+  })
+
+  it('canShare возражает или недоступен — скачивание', () => {
+    expect(pickCardDelivery({ share, canShare: () => false }, file)).toBe('download')
+    expect(pickCardDelivery({ share }, file)).toBe('download')
+    expect(pickCardDelivery({ canShare: () => true }, file)).toBe('download')
+    expect(pickCardDelivery({}, file)).toBe('download')
+    expect(pickCardDelivery(undefined, file)).toBe('download')
+    expect(pickCardDelivery(null, file)).toBe('download')
+  })
+
+  it('ошибка canShare не роняет выбор — скачивание', () => {
+    const canShare = () => {
+      throw new Error('boom')
+    }
+    expect(pickCardDelivery({ share, canShare }, file)).toBe('download')
   })
 })

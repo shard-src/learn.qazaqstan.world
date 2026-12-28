@@ -130,3 +130,114 @@ export function pickShareMethod(nav: ShareNavigatorLike, data?: ShareDataLike): 
 export function isShareCancel(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
 }
+
+/** Плитка показателя на карточке результата: значение и подпись. */
+export interface ShareCardStat {
+  value: string
+  label: string
+}
+
+/** Готовые данные карточки результата для отрисовки на Canvas. */
+export interface ShareCardData {
+  /** Бренд: «Қазақ тілі» (как в OG-картинке). */
+  brand: string
+  /** Подпись бренда: «Тренажёр казахского языка». */
+  tagline: string
+  /** Занятие: «Урок 3 · Город» или «Карточки · Все темы». */
+  title: string
+  /** Подпись над точностью: «Точность». */
+  accuracyLabel: string
+  /** Точность крупно: «92 %» / «92%». */
+  accuracy: string
+  /** Плитки итога: верные ответы, опыт за занятие, время. */
+  stats: ShareCardStat[]
+  /** Адрес сайта без хеша и query. */
+  url: string
+  /** Имя файла PNG: латиницей, без пробелов и спецсимволов. */
+  fileName: string
+}
+
+/** Итог занятия, из которого собирается карточка. */
+export interface ShareCardInput {
+  kind: 'lesson' | 'practice'
+  /** Номер урока в теме, с единицы (для урока). */
+  number?: number
+  /** Отображаемое имя режима тренировки: «Карточки». */
+  mode?: string
+  /** Машинный код режима для имени файла: cards, quick… */
+  modeId?: string
+  topic: string
+  pct: number
+  ok: number
+  total: number
+  xp: number
+  /** Время занятия мм:сс. */
+  time: string
+  url: string
+}
+
+/** Безопасная часть имени файла: только строчная латиница, цифры и дефис. */
+function fileSlug(value: string): string {
+  const slug = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return slug || 'practice'
+}
+
+/** Имя файла карточки: qazaq-tili-lesson-3-92.png или qazaq-tili-practice-quick-92.png. */
+export function shareCardFileName(input: {
+  kind: 'lesson' | 'practice'
+  number?: number
+  modeId?: string
+  mode?: string
+  pct: number
+}): string {
+  const pct = Math.round(input.pct)
+  if (input.kind === 'lesson') return `qazaq-tili-lesson-${input.number ?? 1}-${pct}.png`
+  return `qazaq-tili-practice-${fileSlug(input.modeId ?? input.mode ?? '')}-${pct}.png`
+}
+
+/** Карточка итога занятия: бренд, занятие, точность, плитки и адрес сайта на языке интерфейса. */
+export function sessionCard(lang: Lang, input: ShareCardInput): ShareCardData {
+  const title =
+    input.kind === 'lesson'
+      ? translate(lang, 'share.card.lesson', { n: input.number ?? 1, topic: input.topic })
+      : translate(lang, 'share.card.practice', { mode: input.mode ?? '', topic: input.topic })
+  return {
+    brand: translate(lang, 'app.name'),
+    tagline: translate(lang, 'share.card.tagline'),
+    title,
+    accuracyLabel: translate(lang, 'lesson.summary.accuracy'),
+    accuracy: translate(lang, 'share.card.pct', { pct: input.pct }),
+    stats: [
+      { value: `${input.ok} / ${input.total}`, label: translate(lang, 'lesson.summary.correct') },
+      { value: `+${input.xp}`, label: translate(lang, 'lesson.summary.xp') },
+      { value: input.time, label: translate(lang, 'lesson.summary.time') },
+    ],
+    url: siteUrl(input.url),
+    fileName: shareCardFileName(input),
+  }
+}
+
+/** Как отдать готовую картинку: системным окном с файлом или скачиванием. */
+export type CardDelivery = 'share' | 'download'
+
+/** Минимум полей navigator для выбора способа отдачи картинки. */
+export interface ShareFileNavigatorLike {
+  share?: (data: { files: File[] }) => Promise<void>
+  canShare?: (data: { files: File[] }) => boolean
+}
+
+/**
+ * Выбор способа отдачи: системное окно шаринга с файлом, если share и canShare
+ * поддерживают файлы; иначе скачивание через <a download>. Ошибка canShare — скачивание.
+ */
+export function pickCardDelivery(nav: ShareFileNavigatorLike | null | undefined, file: File): CardDelivery {
+  if (!nav || typeof nav.share !== 'function' || typeof nav.canShare !== 'function') return 'download'
+  try {
+    return nav.canShare({ files: [file] }) ? 'share' : 'download'
+  } catch {
+    return 'download'
+  }
+}
