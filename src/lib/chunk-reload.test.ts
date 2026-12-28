@@ -104,6 +104,24 @@ describe('handleChunkLoadError: окно 30 секунд без цикла', () 
     expect(storage.map.get(CHUNK_RELOAD_KEY)).toBe(String(later))
   })
 
+  it('величина окна закреплена литералом 30 000 мс: 15 000 и 29 999 мс — запрет, 30 000 мс — разрешено', () => {
+    for (const delta of [15_000, 29_999]) {
+      const storage = memoryStorage({ [CHUNK_RELOAD_KEY]: String(NOW) })
+      const reload = vi.fn()
+      const env: ChunkReloadEnv = { storage, online: true, now: NOW + delta, reload }
+      expect(handleChunkLoadError(env), String(delta)).toBe(false)
+      expect(reload, String(delta)).not.toHaveBeenCalled()
+      expect(storage.map.get(CHUNK_RELOAD_KEY), String(delta)).toBe(String(NOW))
+    }
+
+    const storage = memoryStorage({ [CHUNK_RELOAD_KEY]: String(NOW) })
+    const reload = vi.fn()
+    const env: ChunkReloadEnv = { storage, online: true, now: NOW + 30_000, reload }
+    expect(handleChunkLoadError(env)).toBe(true)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(storage.map.get(CHUNK_RELOAD_KEY)).toBe(String(NOW + 30_000))
+  })
+
   it('метка в будущем (часы переведены назад) блокирует перезагрузку, а не зацикливает', () => {
     const storage = memoryStorage({ [CHUNK_RELOAD_KEY]: String(NOW + 60_000) })
     const reload = vi.fn()
