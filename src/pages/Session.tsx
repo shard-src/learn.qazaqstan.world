@@ -4,6 +4,7 @@ import { ACHIEVEMENTS, collectNewAchievements, type AchievementId } from '@/lib/
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
 import { hasAudioClips, waitForAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
+import { dataKindsFor, dataTopicIdsFor } from '@/lib/data'
 import { createExplainer } from '@/lib/explain.js'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -195,7 +196,16 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const { data, loading, error, retry } = useAsync(async (signal) => {
     if (!spec) return null
     const dicts = dataClient.explainDictionaries(signal)
-    const content = spec.catId === 'all' ? dataClient.allCategories(signal) : dataClient.category(spec.catId, signal)
+    // Виды данных и темы — по режиму: словарным режимам morph и quiz не нужны,
+    // а «Тренировке дня» хватает тем уровня ученика (см. dataKindsFor, dataTopicIdsFor).
+    const kinds = dataKindsFor(spec.mode)
+    const topicIds = spec.catId === 'all' ? dataTopicIdsFor(course, spec.mode, state.level) : null
+    const content =
+      spec.catId !== 'all'
+        ? dataClient.category(spec.catId, signal, kinds)
+        : topicIds
+          ? dataClient.categories(topicIds, signal, kinds)
+          : dataClient.allCategories(signal, kinds)
     // Манифест озвучки ждём ограниченно (не дольше AUDIO_MANIFEST_WAIT_MS): медленная или
     // зависшая сеть не задерживает старт занятия. Не успел — занятие начнётся без заданий
     // «на слух», а загрузка продолжится и кнопки озвучки появятся, когда манифест придёт.

@@ -18,12 +18,59 @@ import type {
   Word,
   WordEntry,
 } from './types'
+import { CATEGORY_LEVELS, DEFAULT_LEVEL, type PracticeMode } from './tasks'
+import { levelIndex } from './levels'
+
+/** Вид данных темы: слова, морфемы или вопросы викторины. */
+export type DataKind = 'words' | 'morph' | 'quiz'
+
+/** Все виды данных темы — их берут урок, «Микс» и загрузка без указания видов. */
+export const ALL_DATA_KINDS: readonly DataKind[] = ['words', 'morph', 'quiz']
+
+/**
+ * Какие виды данных нужны занятию — единственное место правила «режим → данные».
+ * Урок (mode === null) берёт всё, как и раньше. В практике «Микс» — слова, морфемы и вопросы;
+ * «Морфемы» и «Викторина» — только свой вид (задания строятся из одного пула);
+ * остальные режимы (quick, cards, choice, type, sentence, context, weak) — только слова.
+ */
+export function dataKindsFor(mode: PracticeMode | null): readonly DataKind[] {
+  if (mode === 'morph') return ['morph']
+  if (mode === 'quiz') return ['quiz']
+  if (mode === 'mix' || mode === null) return ALL_DATA_KINDS
+  return ['words']
+}
+
+/**
+ * Темы, которые нужно загрузить практике по всем темам (catId === 'all').
+ * null — все темы, как раньше: «Микс», остальные режимы и уроки.
+ * «Тренировка дня» (quick) в tasks.ts берёт слова только уровня ученика и ниже
+ * (byLevelPool → wordsForLevel), поэтому грузим лишь темы этих уровней: пул и задания те же,
+ * а файлов меньше. Уровни тем — те же CATEGORY_LEVELS, что и в byLevelPool; если среди тем
+ * курса есть неизвестная по уровню, как и byLevelPool, отбор не применяем.
+ */
+export function dataTopicIdsFor(
+  course: Course,
+  mode: PracticeMode | null,
+  level: LevelId | null | undefined,
+): readonly string[] | null {
+  if (mode !== 'quick') return null
+  if (!course.categories.every((c) => c.id in CATEGORY_LEVELS)) return null
+  const target = levelIndex(level ?? DEFAULT_LEVEL)
+  if (target < 0) return []
+  const ids = course.categories
+    .filter((c) => levelIndex(CATEGORY_LEVELS[c.id]) <= target)
+    .map((c) => c.id)
+  // Все темы уровня — это полная загрузка, отдаём null, чтобы делиться кэшем allCategories.
+  return ids.length === course.categories.length ? null : ids
+}
 
 export interface DataClient {
   course(signal?: AbortSignal): Promise<Course>
-  category(id: string, signal?: AbortSignal): Promise<CategoryData>
-  allCategories(signal?: AbortSignal): Promise<CategoryData[]>
-  categories(ids: readonly string[], signal?: AbortSignal): Promise<CategoryData[]>
+  /** Данные темы; kinds — какие виды грузить (по умолчанию все три), не загруженные приходят пустыми массивами. */
+  category(id: string, signal?: AbortSignal, kinds?: readonly DataKind[]): Promise<CategoryData>
+  /** Все темы; kinds — как у category(). */
+  allCategories(signal?: AbortSignal, kinds?: readonly DataKind[]): Promise<CategoryData[]>
+  categories(ids: readonly string[], signal?: AbortSignal, kinds?: readonly DataKind[]): Promise<CategoryData[]>
   /** Только слова тем, без морфем и викторин. */
   words(ids: readonly string[], signal?: AbortSignal): Promise<Word[]>
   /** Markdown раздела грамматики без шапки --- … ---. */
@@ -237,20 +284,57 @@ export function createDataClient(opts: DataClientOptions = {}): DataClient {
     return cached('course', (s) => getJson<Course>('course.json', s), signal)
   }
 
-  function category(id: string, signal?: AbortSignal): Promise<CategoryData> {
+  /** Канонический ключ набора видов: порядок не важен, повторы схлопываются. */
+  function kindsKey(kinds: ReadonlySet<DataKind>): string {
+    return ALL_DATA_KINDS.filter((kind) => kinds.has(kind)).join('+')
+  }
+
+  /** Морфемы грамматической темы; кэш общий для всех категорий с той же темой. */
+  function morphOf(topic: string, signal?: AbortSignal): Promise<MorphItem[]> {
     return cached(
-      'category:' + id,
+      'morph:' + topic,
+      async (s) => {
+        const file = await getJson<MorphFile>('morph/' + topic + '.json', s)
+        return file.items
+      },
+      signal,
+    )
+  }
+
+  /** Вопросы викторины грамматической темы; кэш общий для всех категорий с той же темой. */
+  function quizOf(topic: string, signal?: AbortSignal): Promise<QuizItem[]> {
+    return cached(
+      'quiz:' + topic,
+      async (s) => {
+        const file = await getJson<QuizFile>('quiz/' + topic + '.json', s)
+        return file.items
+      },
+      signal,
+    )
+  }
+
+  function category(
+    id: string,
+    signal?: AbortSignal,
+    kinds: readonly DataKind[] = ALL_DATA_KINDS,
+  ): Promise<CategoryData> {
+    const wanted = new Set(kinds)
+    return cached(
+      'category:' + id + ':' + kindsKey(wanted),
       async (s) => {
         // Файлы morph и quiz лежат по грамматической теме категории, а не по её id.
         const data = await course(s)
         const cat = data.categories.find((c) => c.id === id)
         const topic = cat ? cat.grammar : id
-        const [words, morphFile, quizFile] = await Promise.all([
-          wordsOf(id, s),
-          getJson<MorphFile>('morph/' + topic + '.json', s),
-          getJson<QuizFile>('quiz/' + topic + '.json', s),
+        // Ненужные режиму виды не запрашиваются, а их части формы — пустые массивы,
+        // чтобы пул, «Микс» и задания работали без правок. Запрошенные виды берутся из
+        // общих покомпонентных кэшей: догрузка недостающего не качает уже загруженное.
+        const [words, morph, quiz] = await Promise.all([
+          wanted.has('words') ? wordsOf(id, s) : Promise.resolve([] as Word[]),
+          wanted.has('morph') ? morphOf(topic, s) : Promise.resolve([] as MorphItem[]),
+          wanted.has('quiz') ? quizOf(topic, s) : Promise.resolve([] as QuizItem[]),
         ])
-        return { id, words, morph: morphFile.items, quiz: quizFile.items }
+        return { id, words, morph, quiz }
       },
       signal,
     )
@@ -281,25 +365,36 @@ export function createDataClient(opts: DataClientOptions = {}): DataClient {
     )
   }
 
-  function allCategories(signal?: AbortSignal): Promise<CategoryData[]> {
+  function allCategories(
+    signal?: AbortSignal,
+    kinds: readonly DataKind[] = ALL_DATA_KINDS,
+  ): Promise<CategoryData[]> {
+    const wanted = new Set(kinds)
+    const list = ALL_DATA_KINDS.filter((kind) => wanted.has(kind))
     return cached(
-      'all-categories',
+      'all-categories:' + kindsKey(wanted),
       async (s) => {
         const data = await course(s)
-        return Promise.all(data.categories.map((c) => category(c.id, s)))
+        return Promise.all(data.categories.map((c) => category(c.id, s, list)))
       },
       signal,
     )
   }
 
   /** Темы из списка id; неизвестные id пропускаются. */
-  function categories(ids: readonly string[], signal?: AbortSignal): Promise<CategoryData[]> {
+  function categories(
+    ids: readonly string[],
+    signal?: AbortSignal,
+    kinds: readonly DataKind[] = ALL_DATA_KINDS,
+  ): Promise<CategoryData[]> {
+    const wanted = new Set(kinds)
+    const list = ALL_DATA_KINDS.filter((kind) => wanted.has(kind))
     return cached(
-      'categories:' + ids.join('\u0000'),
+      'categories:' + ids.join('\u0000') + ':' + kindsKey(wanted),
       async (s) => {
         const data = await course(s)
         const known = ids.filter((id) => data.categories.some((c) => c.id === id))
-        return Promise.all(known.map((id) => category(id, s)))
+        return Promise.all(known.map((id) => category(id, s, list)))
       },
       signal,
     )
