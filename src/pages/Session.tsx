@@ -60,7 +60,7 @@ import {
   type PracticeMode,
   type Task,
 } from '@/lib/tasks'
-import type { CategoryData, Course, Endings, GrammarRef, Lang, Pool, Word } from '@/lib/types'
+import type { CategoryData, Course, Endings, GrammarRef, Pool, Word } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
 import { REPEAT_ATTEMPTS, addSeenTasks, draftForSave, freshTasks, orderByStages, restoreSeenInto } from './session/repeat'
@@ -70,7 +70,7 @@ import { hashQuery, specFromRoute, type Spec } from './session/spec'
 
 export { specFromRoute } from './session/spec'
 export type { Spec } from './session/spec'
-import { summaryActions } from './session-summary'
+import { reviewCounts, reviewLines, summaryActions } from './session-summary'
 
 type Explainer = ReturnType<typeof createExplainer>
 type EndingsDict = Pick<Endings, 'groups'>
@@ -589,7 +589,21 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         onGrammar={setGrammarId}
       />
 
-      <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 outline-hidden sm:px-6">
+      {/* Постоянный слот под тост цели дня: тост живёт в потоке под шапкой и не перекрывает
+          варианты, «Дальше» и текст задания. Слот зарезервирован всегда (h-12), поэтому
+          появление и исчезновение тоста не меняет высоту страницы и не сдвигает содержимое. */}
+      <div className="pointer-events-none mx-auto flex h-12 w-full max-w-3xl shrink-0 items-center justify-center px-4 sm:px-6">
+        {cheer ? (
+          <div role="status" aria-live="polite" className="flex justify-center">
+            <p className="clay flex items-center gap-2 rounded-full px-4 py-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+              <Flame className="size-4 text-gold" aria-hidden="true" />
+              {t('lesson.daily.cheer')}
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-6 outline-hidden sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('lesson.loadError')}</h1>
@@ -641,19 +655,6 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
           />
         )}
       </main>
-
-      {cheer ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4"
-        >
-          <p className="clay flex items-center gap-2 rounded-full px-4 py-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
-            <Flame className="size-4 text-gold" aria-hidden="true" />
-            {t('lesson.daily.cheer')}
-          </p>
-        </div>
-      ) : null}
 
       <Dialog open={confirmRestart} onOpenChange={(open) => { if (!open) setConfirmRestart(false) }}>
         <DialogContent
@@ -2046,27 +2047,6 @@ const REVIEW_LIMIT = 8
 /** Сколько новых достижений показываем в карточке итога: остальные сворачиваются в «и ещё N». */
 const SUMMARY_ACHIEVEMENTS_LIMIT = 3
 
-/** Что показывать в итоге по ошибочному заданию: казахский текст и перевод. */
-function mistakeLine(task: Task, lang: Lang): { kk: string; text: string } | null {
-  switch (task.kind) {
-    case 'card':
-    case 'choice':
-    case 'type':
-    case 'cloze':
-    case 'translate':
-    case 'listen':
-      return { kk: task.word.kk, text: task.word[lang].w }
-    case 'sentence':
-      return { kk: task.word.ex, text: task.word[lang].ex }
-    case 'morph':
-      return { kk: task.item.blocks.join(' '), text: task.item[lang].prompt }
-    case 'match':
-      return { kk: task.words.map((w) => w.kk).join(', '), text: task.words.map((w) => w[lang].w).join(', ') }
-    case 'quiz':
-      return null
-  }
-}
-
 export function Summary({
   session,
   baseline,
@@ -2125,8 +2105,10 @@ export function Summary({
     const good = list.filter((task) => session.results[task.key] === true).length
     return { stage: item.stage, total: list.length, ok: good }
   })
-  const review = session.mistakes.map((task) => mistakeLine(task, lang)).filter((line) => line !== null)
-  const shownReview = review.slice(0, REVIEW_LIMIT)
+  // «Слова для повторения» без дублей: одно слово из разных заданий — одна строка.
+  const review = reviewLines(session.mistakes, lang)
+  const counts = reviewCounts(review, REVIEW_LIMIT)
+  const shownReview = review.slice(0, counts.shown)
   // Текст для шаринга: у урока — номер и тема, у тренировки — режим и тема.
   const category = course.categories.find((c) => c.id === spec.catId)
   const topic =
@@ -2285,7 +2267,7 @@ export function Summary({
         </Button>
         {session.mistakes.length > 0 ? (
           <Button variant="outline" className="w-full" onClick={onRetryMistakes}>
-            {t('lesson.summary.retryCount', { n: session.mistakes.length })}
+            {t('lesson.summary.retryCount', { n: counts.total > 0 ? counts.total : session.mistakes.length })}
           </Button>
         ) : null}
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -2375,9 +2357,9 @@ export function Summary({
               </li>
             ))}
           </ul>
-          {review.length > shownReview.length ? (
+          {counts.hidden > 0 ? (
             <p className="mt-1 text-caption text-muted-foreground">
-              {t('lesson.summary.more', { n: review.length - shownReview.length })}
+              {t('lesson.summary.more', { n: counts.hidden })}
             </p>
           ) : null}
         </div>

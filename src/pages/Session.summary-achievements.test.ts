@@ -2,7 +2,7 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SUMMARY_OPEN_EVENT } from '@/components/AchievementsToast'
 import { ACHIEVEMENTS_KEY, collectNewAchievements, unlockedAchievements } from '@/lib/achievements'
-import { blankState } from '@/lib/store'
+import { blankState, gradeWord } from '@/lib/store'
 import type { AppState, Course, Lang, Word } from '@/lib/types'
 
 // Курс, состояние и данные подменяются целиком: страница занятия проверяется без загрузки данных
@@ -709,5 +709,53 @@ describe('итог занятия: снимок достижений на ста
     const summary = summaryOf(page)
     const baseline = (summary.props as { baseline: ReadonlySet<string> }).baseline
     expect(Array.from(baseline)).toEqual(Array.from(unlockedAchievements(initial)))
+  })
+})
+
+describe('занятие: тост цели дня', () => {
+  const CHEER = 'Цель дня выполнена! Так держать.'
+
+  it('показывается один раз при достижении цели, гаснет через 4,5 с и не повторяется на следующий ответ', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      // Цель дня — 1 ответ, сегодня ещё ни одного.
+      const { page } = setupSession(blankState({ goal: 1 }), [])
+      expect(textOf(page.tree)).not.toContain(CHEER)
+
+      // Первый ответ дня: цель 0 → 1 достигнута — тост один.
+      page.act(() => {
+        mocks.update((s) => gradeWord(s, 'a:w0', true))
+      })
+      expect(textOf(page.tree)).toContain(CHEER)
+      const toasts = flatten(page.tree).filter((el) => {
+        const props = el.props as Record<string, unknown> | null
+        return el.type === 'div' && !!props && props['role'] === 'status' && props['aria-live'] === 'polite' && textOf(el).includes(CHEER)
+      })
+      expect(toasts).toHaveLength(1)
+
+      // 4,5 с прошло — тост скрыт.
+      page.act(() => {
+        vi.advanceTimersByTime(4500)
+      })
+      expect(textOf(page.tree)).not.toContain(CHEER)
+
+      // Следующий ответ (цель уже выполнена) тост не возвращает.
+      page.act(() => {
+        mocks.update((s) => gradeWord(s, 'a:w1', true))
+      })
+      expect(textOf(page.tree)).not.toContain(CHEER)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('если цель дня выполнена ещё до занятия, тост не показывается', () => {
+    const metAlready = gradeWord(blankState({ goal: 1 }), 'a:w0', true)
+    const { page } = setupSession(metAlready, [])
+    expect(textOf(page.tree)).not.toContain(CHEER)
+    page.act(() => {
+      mocks.update((s) => gradeWord(s, 'a:w1', true))
+    })
+    expect(textOf(page.tree)).not.toContain(CHEER)
   })
 })

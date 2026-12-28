@@ -116,7 +116,8 @@ describe('урок: карточка задания занимает место 
   })
 
   it('колонка на десктопе ограничена max-w-3xl и не шире --content-max (72rem)', () => {
-    expect(flatSrc).toContain('className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 outline-hidden sm:px-6"')
+    // Над main — постоянный слот тоста цели дня (h-12), поэтому у main нет верхнего отступа.
+    expect(flatSrc).toContain('className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-6 outline-hidden sm:px-6"')
     // 3xl = 48rem < 72rem (--content-max)
     expect(flatSrc).not.toContain('max-w-content')
   })
