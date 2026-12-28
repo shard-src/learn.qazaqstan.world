@@ -333,12 +333,16 @@ export function renderShellWarmScript({ urlPath, shellAssets }) {
   }
   function warm() {
     if (done || blocked()) return;
-    done = true;
+    var root;
+    var head;
+    var added = [];
     try {
-      var root = document.documentElement;
-      if (root.getAttribute('${SHELL_WARM_ATTR}') === '1') return;
-      root.setAttribute('${SHELL_WARM_ATTR}', '1');
-      var head = document.head || root;
+      root = document.documentElement;
+      if (root.getAttribute('${SHELL_WARM_ATTR}') === '1') {
+        done = true;
+        return;
+      }
+      head = document.head || root;
       var items = [
         [a.doc, 'document', false],
         [a.js, 'script', true],
@@ -352,8 +356,21 @@ export function renderShellWarmScript({ urlPath, shellAssets }) {
         if (items[i][2]) link.setAttribute('crossorigin', 'anonymous');
         link.setAttribute('${SHELL_WARM_ATTR}', '');
         head.appendChild(link);
+        added.push(link);
       }
-    } catch (e) {}
+      if (!added.length) return;
+      root.setAttribute('${SHELL_WARM_ATTR}', '1');
+      done = true;
+    } catch (e) {
+      for (var j = 0; j < added.length; j++) {
+        try {
+          head.removeChild(added[j]);
+        } catch (e2) {}
+      }
+      try {
+        root.removeAttribute('${SHELL_WARM_ATTR}');
+      } catch (e3) {}
+    }
   }
   function intent(e) {
     if (done) return;

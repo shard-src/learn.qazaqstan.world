@@ -198,6 +198,7 @@ function makeWarmHarness(
   const rootAttrs = {}
   const documentListeners = []
   const windowListeners = []
+  let appendCalls = 0
   const root = {
     nodeType: 1,
     tagName: 'HTML',
@@ -207,12 +208,24 @@ function makeWarmHarness(
     setAttribute(name, value) {
       rootAttrs[name] = String(value)
     },
+    removeAttribute(name) {
+      delete rootAttrs[name]
+    },
     appendChild() {},
   }
   const head = {
     appendChild(node) {
-      if (appendChildThrows) throw new Error('appendChild failed')
+      appendCalls += 1
+      const fail =
+        appendChildThrows === true ||
+        (typeof appendChildThrows === 'number' && appendCalls <= appendChildThrows) ||
+        (Array.isArray(appendChildThrows) && appendChildThrows.includes(appendCalls))
+      if (fail) throw new Error('appendChild failed')
       links.push(node)
+    },
+    removeChild(node) {
+      const index = links.indexOf(node)
+      if (index !== -1) links.splice(index, 1)
     },
   }
   const document = {
@@ -2088,6 +2101,7 @@ describe('прогрев оболочки приложения с SEO-стран
     expect(() => appendFail.fireDocument('pointerenter', { target: appLink() })).not.toThrow()
     expect(() => appendFail.fireDocument('focusin', { target: appLink() })).not.toThrow()
     expect(appendFail.links.length).toBe(0)
+    expect(appendFail.rootAttrs[SHELL_WARM_ATTR]).not.toBe('1')
     expect(appendFail.documentListeners.map((listener) => listener.type)).toEqual(['pointerenter', 'focusin'])
 
     // matchMedia бросает: скрипт загружается целиком, прогрев по намерению работает.
@@ -2103,6 +2117,39 @@ describe('прогрев оболочки приложения с SEO-стран
     const connectionFail = makeWarmHarness(html, { connectionThrows: true })
     connectionFail.fireDocument('pointerenter', { target: appLink() })
     expect(connectionFail.links.length).toBe(3)
+  })
+
+  it('после исключения прогрев не оставляет data-shell-warm="1", повторное намерение греет заново', () => {
+    const html = pageOf('/topics/greetings/').html
+    const appLink = () => makeAnchor('../../#/lesson/greetings/1')
+
+    // Первая попытка падает на первом же appendChild: ссылок 0, флаг не выставлен, прогрев не завершён.
+    const once = makeWarmHarness(html, { appendChildThrows: 1 })
+    expect(() => once.fireDocument('pointerenter', { target: appLink() })).not.toThrow()
+    expect(once.links.length).toBe(0)
+    expect(once.rootAttrs[SHELL_WARM_ATTR]).not.toBe('1')
+    // Повторное намерение срабатывает и доводит прогрев до трёх ссылок; дальше — идемпотентно.
+    once.fireDocument('pointerenter', { target: appLink() })
+    expect(once.links.length).toBe(3)
+    expect(once.rootAttrs[SHELL_WARM_ATTR]).toBe('1')
+    once.fireDocument('focusin', { target: appLink() })
+    expect(once.links.length).toBe(3)
+
+    // Частичное состояние: первый prefetch добавлен, второй бросает — добавленная ссылка убрана, флаг снят.
+    const partial = makeWarmHarness(html, { appendChildThrows: [2] })
+    expect(() => partial.fireDocument('focusin', { target: appLink() })).not.toThrow()
+    expect(partial.links.length).toBe(0)
+    expect(partial.rootAttrs[SHELL_WARM_ATTR]).not.toBe('1')
+    partial.fireDocument('focusin', { target: appLink() })
+    expect(partial.links.length).toBe(3)
+    expect(partial.rootAttrs[SHELL_WARM_ATTR]).toBe('1')
+
+    // Если прогрев уже отмечен флагом, повторное намерение ничего не добавляет.
+    const already = makeWarmHarness(html)
+    already.rootAttrs[SHELL_WARM_ATTR] = '1'
+    already.fireDocument('pointerenter', { target: appLink() })
+    expect(already.links.length).toBe(0)
+    expect(already.rootAttrs[SHELL_WARM_ATTR]).toBe('1')
   })
 
   it('опасные имена ассетов (</script>, <!--, U+2028, U+2029) не ломают инлайн-скрипт прогрева', () => {
