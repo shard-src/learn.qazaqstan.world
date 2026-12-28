@@ -16,7 +16,8 @@ import { useStore } from '@/app/store'
 import { SUMMARY_OPEN_EVENT } from '@/components/AchievementsToast'
 import { Blocks, type BlockItem } from '@/components/Blocks'
 import { AnswerHint, ExplainPanel, FeedbackPanel, explainPanelSummary, type Explanation } from '@/components/ExplainPanel'
-import { LazyGrammarSheet } from '@/components/ui/lazy-grammar-sheet'
+import { intentWarm } from '@/components/ui/intent-warm'
+import { LazyGrammarSheet, preloadGrammarSheet } from '@/components/ui/lazy-grammar-sheet'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
@@ -34,6 +35,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  preloadDialog,
 } from '@/components/ui/lazy-dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -585,6 +587,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         goal={goal}
         streak={streak}
         onExit={requestExit}
+        exitConfirms={needsExitConfirm}
         grammar={grammarSections}
         onGrammar={setGrammarId}
       />
@@ -639,6 +642,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             onStart={requestRestart}
             onResume={closeIntro}
             onExit={requestExit}
+            startConfirms={!!session && session.ok + session.bad > 0}
+            exitConfirms={needsExitConfirm}
           />
         ) : (
           <Stage
@@ -739,6 +744,7 @@ function SessionHeader({
   goal,
   streak,
   onExit,
+  exitConfirms,
   grammar,
   onGrammar,
 }: {
@@ -751,6 +757,8 @@ function SessionHeader({
   goal: number
   streak: number
   onExit: () => void
+  /** Клик по выходу откроет диалог подтверждения (есть что терять): греем чанк по намерению. */
+  exitConfirms: boolean
   /** Разделы грамматики темы; у тренировки их нет. */
   grammar: readonly GrammarRef[]
   onGrammar: (id: string) => void
@@ -800,6 +808,7 @@ function SessionHeader({
           onClick={onExit}
           aria-label={t('lesson.exit')}
           title={t('lesson.exit')}
+          {...intentWarm(exitConfirms, preloadDialog)}
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>
@@ -841,6 +850,7 @@ function SessionHeader({
             onClick={() => onGrammar(only.id)}
             aria-label={t('lesson.grammar')}
             title={t('lesson.grammar')}
+            {...intentWarm(true, preloadGrammarSheet)}
           >
             <BookOpen className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">{t('lesson.grammar')}</span>
@@ -1027,7 +1037,13 @@ function Stage({
           <div className="flex flex-wrap items-center gap-2">
             {/* «Вступление» — вторичная кнопка урока: видимая рамка outline и тач-цель 44 px. */}
             {onIntro ? (
-              <Button variant="outline" size="sm" className="min-h-11" onClick={onIntro}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                onClick={onIntro}
+                {...intentWarm(session.ok + session.bad > 0, preloadDialog)}
+              >
                 <ListOrdered className="size-4" aria-hidden="true" />
                 {t('lesson.intro.open')}
               </Button>

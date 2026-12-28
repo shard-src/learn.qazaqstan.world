@@ -22,7 +22,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  preloadDialog,
 } from '@/components/ui/lazy-dialog'
+import { intentWarm } from '@/components/ui/intent-warm'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   TEST_DRAFT_VERSION,
@@ -244,6 +246,7 @@ export function LevelTestPage() {
         goal={goal}
         streak={streak}
         onExit={requestExit}
+        exitConfirms={phase === 'run'}
         heading={!error && phase !== 'intro' && !(phase === 'done' && result)}
       />
 
@@ -329,6 +332,7 @@ function TestHeader({
   goal,
   streak,
   onExit,
+  exitConfirms,
   heading,
 }: {
   title: string
@@ -338,6 +342,8 @@ function TestHeader({
   goal: number
   streak: number
   onExit: () => void
+  /** Клик по выходу откроет диалог подтверждения (идёт тест): греем чанк по намерению. */
+  exitConfirms: boolean
   /**
    * Заголовок активного теста (фаза run) — h1. В интро, ошибке и на итоге h1 рисует тело
    * экрана, а во время загрузки (Skeleton) заголовков h1 на экране нет вовсе.
@@ -373,6 +379,7 @@ function TestHeader({
           onClick={onExit}
           aria-label={t('test.exit')}
           title={t('test.exit')}
+          {...intentWarm(exitConfirms, preloadDialog)}
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>

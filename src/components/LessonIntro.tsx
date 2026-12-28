@@ -10,6 +10,8 @@ import { Ring } from '@/components/Ring'
 import { SpeakButton } from '@/components/SpeakButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { intentWarm } from '@/components/ui/intent-warm'
+import { preloadDialog } from '@/components/ui/lazy-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { draftPosition } from '@/lib/draft'
 import { readSkipIntro, saveSkipIntro } from '@/lib/prefs'
@@ -35,10 +37,25 @@ interface LessonIntroProps {
   /** Продолжить с сохранённого черновика. */
   onResume?: () => void
   onExit: () => void
+  /** onStart попросит подтверждение (есть ответы): намерение на кнопке греет чанк диалога. */
+  startConfirms?: boolean
+  /** onExit попросит подтверждение: намерение на кнопке греет чанк диалога. */
+  exitConfirms?: boolean
 }
 
 /** Вступление к уроку: план по этапам, слова с примерами и теория по теме. */
-export function LessonIntro({ category, number, words, tasks, draft = null, onStart, onResume, onExit }: LessonIntroProps) {
+export function LessonIntro({
+  category,
+  number,
+  words,
+  tasks,
+  draft = null,
+  onStart,
+  onResume,
+  onExit,
+  startConfirms = false,
+  exitConfirms = false,
+}: LessonIntroProps) {
   const { lang, t, plural } = useI18n()
   const course = useCourse()
   const { state } = useStore()
@@ -204,19 +221,36 @@ export function LessonIntro({ category, number, words, tasks, draft = null, onSt
             <Button size="lg" onClick={onResume}>
               {t('lesson.draft.continue')}
             </Button>
-            <Button variant="outline" size="lg" onClick={onStart}>
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={onStart}
+              {...intentWarm(startConfirms, preloadDialog)}
+            >
               {t('lesson.draft.restart')}
             </Button>
-            <Button variant="ghost" onClick={onExit}>
+            <Button
+              variant="ghost"
+              onClick={onExit}
+              {...intentWarm(exitConfirms, preloadDialog)}
+            >
               {t('lesson.summary.toCourse')}
             </Button>
           </>
         ) : (
           <>
-            <Button size="lg" onClick={onStart}>
+            <Button
+              size="lg"
+              onClick={onStart}
+              {...intentWarm(startConfirms, preloadDialog)}
+            >
               {t('lesson.intro.start')}
             </Button>
-            <Button variant="ghost" onClick={onExit}>
+            <Button
+              variant="ghost"
+              onClick={onExit}
+              {...intentWarm(exitConfirms, preloadDialog)}
+            >
               {t('lesson.summary.toCourse')}
             </Button>
           </>

@@ -11,6 +11,7 @@ interface SimulatedEvent {
   target: FakeElement
   srcElement: FakeElement
   currentTarget: FakeElement
+  relatedTarget: FakeNode | null
   bubbles: boolean
   cancelable: boolean
   defaultPrevented: boolean
@@ -83,6 +84,8 @@ class FakeNode {
       if (index < 0) this.childNodes.push(child)
       else this.childNodes.splice(index, 0, child)
     }
+    // Журнал вставок: тесты проверяют, что индикатор роли status не появлялся даже на кадр.
+    if (this.ownerDocument && this.ownerDocument.onInsert) this.ownerDocument.onInsert(child)
     return child
   }
   removeChild(child: FakeNode): FakeNode {
@@ -214,6 +217,8 @@ class FakeDocument extends FakeNode {
   activeElement: FakeElement
   defaultView: Record<string, unknown> | null = null
   readyState = 'complete'
+  /** Уведомление о вставке узла в дерево документа (тесты ловят мимолётные вставки). */
+  onInsert: ((node: FakeNode) => void) | null = null
 
   constructor() {
     super(9, '#document', null)
@@ -254,6 +259,7 @@ function findElement(root: FakeNode, predicate: (element: FakeElement) => boolea
 
 let installed = false
 let activeDocument: FakeDocument | null = null
+const insertWatchers = new Set<(node: FakeNode) => void>()
 
 /** Устанавливает глобальные window/document и классы узлов; повторный вызов ничего не меняет. */
 export function installTestDom(): void {
@@ -286,6 +292,9 @@ export function installTestDom(): void {
     Comment: FakeComment,
   }
   doc.defaultView = win
+  doc.onInsert = (node) => {
+    for (const watcher of [...insertWatchers]) watcher(node)
+  }
   const scope = globalThis as unknown as Record<string, unknown>
   scope.window = win
   scope.document = doc
@@ -305,6 +314,16 @@ export interface TestClient {
   act<T>(callback: () => T | Promise<T>): Promise<T>
   render(element: ReactNode): Promise<void>
   clickButton(label: string): Promise<void>
+  /** Наведение указателя на кнопку: pointerover → onPointerEnter. */
+  pointerEnter(label: string): Promise<void>
+  /** Фокус на кнопке: focusin → onFocus (без реального focus-события). */
+  focus(label: string): Promise<void>
+  /** Касание кнопки: touchstart → onTouchStart. */
+  touchStart(label: string): Promise<void>
+  /** Метка журнала вставок узлов: роли, вставленные после неё, — ролиInsertedSince. */
+  insertMark(): number
+  /** Роли элементов, вставленных в DOM после метки (включая мимолётные за один коммит). */
+  rolesInsertedSince(mark: number): string[]
   hasButton(label: string): boolean
   hasTestId(testId: string): boolean
   hasRole(role: string): boolean
@@ -342,16 +361,17 @@ export async function mountClient(): Promise<TestClient> {
   const root = createRoot(container as unknown as Element)
   const act = React.act as <T>(callback: () => T | Promise<T>) => Promise<T>
 
-  function dispatchClick(target: FakeElement): void {
-    const listeners = container._listeners.get('click:false')
+  function dispatch(target: FakeElement, type: string, extra: Record<string, unknown> = {}): void {
+    const listeners = container._listeners.get(type + ':false')
     if (!listeners || listeners.size === 0) {
-      throw new Error('test-dom: у корня нет слушателей click — React не смонтировался')
+      throw new Error('test-dom: у корня нет слушателей ' + type + ' — React не смонтировался')
     }
     const event: SimulatedEvent = {
-      type: 'click',
+      type,
       target,
       srcElement: target,
       currentTarget: container,
+      relatedTarget: null,
       bubbles: true,
       cancelable: true,
       defaultPrevented: false,
@@ -364,8 +384,15 @@ export async function mountClient(): Promise<TestClient> {
       stopPropagation() {},
       stopImmediatePropagation() {},
       persist() {},
+      ...extra,
     }
     for (const listener of [...listeners]) listener(event)
+  }
+
+  function requireButton(label: string): FakeElement {
+    const target = findButton(container, label)
+    if (!target) throw new Error('test-dom: кнопка «' + label + '» не найдена; текст: ' + container.textContent)
+    return target
   }
 
   async function render(element: ReactNode): Promise<void> {
@@ -375,10 +402,32 @@ export async function mountClient(): Promise<TestClient> {
   }
 
   async function clickButton(label: string): Promise<void> {
-    const target = findButton(container, label)
-    if (!target) throw new Error('test-dom: кнопка «' + label + '» не найдена; текст: ' + container.textContent)
+    const target = requireButton(label)
     await act(async () => {
-      dispatchClick(target)
+      dispatch(target, 'click')
+    })
+  }
+
+  async function pointerEnter(label: string): Promise<void> {
+    const target = requireButton(label)
+    await act(async () => {
+      // React синтезирует onPointerEnter из pointerover с пустым relatedTarget.
+      dispatch(target, 'pointerover', { relatedTarget: null })
+    })
+  }
+
+  async function focus(label: string): Promise<void> {
+    const target = requireButton(label)
+    await act(async () => {
+      target.focus()
+      dispatch(target, 'focusin', { relatedTarget: null })
+    })
+  }
+
+  async function touchStart(label: string): Promise<void> {
+    const target = requireButton(label)
+    await act(async () => {
+      dispatch(target, 'touchstart', { touches: [], changedTouches: [] })
     })
   }
 
@@ -397,11 +446,21 @@ export async function mountClient(): Promise<TestClient> {
     }
   }
 
+  // Журнал вставок: роли элементов, попавших в DOM (ловит индикатор, мелькнувший на один коммит).
+  const insertedRoles: string[] = []
+  const watcher = (node: FakeNode): void => {
+    if (!(node instanceof FakeElement)) return
+    const role = node.getAttribute('role')
+    if (role) insertedRoles.push(role)
+  }
+  insertWatchers.add(watcher)
+
   let unmounted = false
   async function unmount(): Promise<void> {
     if (unmounted) return
     unmounted = true
     clients.delete(client)
+    insertWatchers.delete(watcher)
     await act(async () => {
       root.unmount()
     })
@@ -413,6 +472,11 @@ export async function mountClient(): Promise<TestClient> {
     act,
     render,
     clickButton,
+    pointerEnter,
+    focus,
+    touchStart,
+    insertMark: () => insertedRoles.length,
+    rolesInsertedSince: (mark) => insertedRoles.slice(mark),
     hasButton: (label) => findButton(container, label) !== null,
     hasTestId: (testId) => findElement(container, (element) => element.getAttribute('data-testid') === testId) !== null,
     hasRole: (role) => findElement(container, (element) => element.getAttribute('role') === role) !== null,
