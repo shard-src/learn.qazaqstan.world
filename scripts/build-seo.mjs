@@ -1014,6 +1014,11 @@ export function buildGrammarPage(data, ref, lang) {
         .join('')}</ul>`
     : `<p class="muted">${escapeHtml(t.noTopics)}</p>`
 
+  const primaryTopic = topics[0] ?? null
+  const actionsHtml = primaryTopic
+    ? `<p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/lesson/' + primaryTopic.id + '/1'))}">${escapeHtml(t.topicOpenLesson(1))}</a><a class="button button-secondary" href="${escapeHtml(appHref(urlPath, '/grammar/' + ref.id))}">${escapeHtml(t.openGrammar)}</a></p>`
+    : `<p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/grammar/' + ref.id))}">${escapeHtml(t.openGrammar)}</a></p>`
+
   const prev = index > 0 ? data.grammar[index - 1] : null
   const next = index + 1 < data.grammar.length ? data.grammar[index + 1] : null
   const pagerHtml = renderPager({
@@ -1060,11 +1065,11 @@ export function buildGrammarPage(data, ref, lang) {
         <p class="badges"><span class="badge badge-level">${ref.level.toUpperCase()}</span><span class="badge">${escapeHtml(t.grammar)}</span></p>
         <h1>${escapeHtml(ref.title[lang])}</h1>
         <p class="kk" lang="kk">${escapeHtml(ref.kk)}</p>
+        ${actionsHtml}
       </header>
       <div class="prose">
 ${renderMarkdown(ref.body[lang])}
       </div>
-      <p class="cta"><a class="button" href="${escapeHtml(appHref(urlPath, '/grammar/' + ref.id))}">${escapeHtml(t.openGrammar)}</a></p>
     </article>
     <section class="topics" aria-labelledby="topics-title">
       <h2 id="topics-title">${escapeHtml(t.topicsTitle)}</h2>
@@ -1163,11 +1168,11 @@ export function buildCheatPage(data, sheet, lang) {
         <h1>${escapeHtml(sheet.title[lang])}</h1>
         <p class="kk" lang="kk">${escapeHtml(sheet.kk)}</p>
         <p class="summary">${escapeHtml(description)}</p>
+        <p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/cheats/' + sheet.id))}">${escapeHtml(t.openCheat)}</a></p>
       </header>
       <div class="cheat-blocks">
 ${blocksHtml}
       </div>
-      <p class="cta"><a class="button" href="${escapeHtml(appHref(urlPath, '/cheats/' + sheet.id))}">${escapeHtml(t.openCheat)}</a></p>
     </article>
     ${pagerHtml}`
 
@@ -1916,6 +1921,7 @@ export function buildWordPage(data, category, entries, index, lang) {
         <p class="badges"><span class="badge badge-level">${escapeHtml(level)}</span><span class="badge">${escapeHtml(t.wordBadge)}</span></p>
         <h1><span lang="kk">${escapeHtml(word.kk)}</span> — ${escapeHtml(tr.w)}</h1>
         <p class="summary">${escapeHtml(t.wordInTopic(category.name[lang]))} · ${escapeHtml(t.wordLessonInfo(lesson, s.lessonsPerTopic))}</p>
+        <p class="actions"><a class="button" href="${escapeHtml(lessonHref)}">${escapeHtml(t.topicOpenLesson(lesson))}</a><a class="button button-secondary" href="${escapeHtml(dictHref)}">${escapeHtml(t.wordDictCta)}</a></p>
       </header>
       <section class="section">
         <h2>${escapeHtml(t.wordTranslationsH2)}</h2>
@@ -1932,7 +1938,6 @@ export function buildWordPage(data, category, entries, index, lang) {
       <section class="section">
         <h2>${escapeHtml(t.wordTopicH2)}</h2>
         <p class="list-links"><a href="${escapeHtml(topicHref)}">${escapeHtml(category.name[lang])}</a><span class="muted">${escapeHtml(t.wordLevel(level))} · ${escapeHtml(t.wordLessonInfo(lesson, s.lessonsPerTopic))}</span></p>
-        <p class="actions"><a class="button" href="${escapeHtml(lessonHref)}">${escapeHtml(t.topicOpenLesson(lesson))}</a><a class="button button-secondary" href="${escapeHtml(dictHref)}">${escapeHtml(t.wordDictCta)}</a></p>
         <p class="list-links"><a href="${escapeHtml(topicHref)}">${escapeHtml(t.wordTopicLink(category.name[lang]))}</a><a href="${escapeHtml(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topicAllTopics)}</a><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a></p>
       </section>
     </article>
