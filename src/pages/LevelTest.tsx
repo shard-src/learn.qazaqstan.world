@@ -26,7 +26,7 @@ import {
   readTestDraft,
   saveTestDraft,
 } from '@/lib/draft'
-import { ACHIEVEMENTS, collectNewAchievements, type AchievementId } from '@/lib/achievements'
+import { ACHIEVEMENTS, collectNewAchievements, unlockedAchievements, type AchievementId } from '@/lib/achievements'
 import { isLevelId, nextLevel } from '@/lib/levels'
 import { buildLevelTest, questionOptions, scoreByTopic, testPercent, type TestQuestion } from '@/lib/leveltest'
 import { follow, useLoop } from '@/lib/living-ui'
@@ -53,6 +53,8 @@ export function LevelTestPage() {
   const course = useCourse()
   const { state, update } = useStore()
   const { t } = useI18n()
+  /** Достижения, открытые к началу попытки теста: итог показывает только открытые за неё. */
+  const attemptStartRef = useRef<Set<AchievementId>>(unlockedAchievements(state))
 
   const raw = route.segments[1] ?? ''
   const level: LevelId | null = isLevelId(raw) ? raw : null
@@ -129,6 +131,8 @@ export function LevelTestPage() {
   const start = useCallback(() => {
     if (!data || !level) return
     const seen = state.tests[level]?.seen ?? []
+    // Новая попытка теста (в том числе «Пройти ещё раз»): снимок — состояние на её старте.
+    attemptStartRef.current = unlockedAchievements(state)
     setQuestions(buildLevelTest(data.bank, data.words, seen))
     setIndex(0)
     setAnswers([])
@@ -253,7 +257,7 @@ export function LevelTestPage() {
         ) : phase === 'intro' ? (
           <Intro level={level} size={data.bank.size} pass={data.bank.pass} onStart={start} onExit={exit} />
         ) : phase === 'done' && result ? (
-          <ResultView level={level} result={result} onAgain={start} onExit={exit} />
+          <ResultView level={level} result={result} baseline={attemptStartRef.current} onAgain={start} onExit={exit} />
         ) : (
           <Question
             key={index}
@@ -575,11 +579,14 @@ const SUMMARY_ACHIEVEMENTS_LIMIT = 3
 export function ResultView({
   level,
   result,
+  baseline,
   onAgain,
   onExit,
 }: {
   level: LevelId
   result: Result
+  /** Достижения, открытые к началу попытки: в итог попадает только разница с этим снимком. */
+  baseline: ReadonlySet<AchievementId>
   onAgain: () => void
   onExit: () => void
 }) {
@@ -619,11 +626,18 @@ export function ResultView({
   // гасим, а достижения забираем из журнала объявленных, чтобы они не всплыли на другом экране.
   useEffect(() => {
     window.dispatchEvent(new Event(SUMMARY_OPEN_EVENT))
+    // collectNewAchievements помечает новые id объявленными, чтобы плашка не повторила их позже.
+    // Достижение, открытое последним ответом, плашка могла уже объявить в фазе вопроса —
+    // тогда collect вернёт [], поэтому добавляем всё, что открылось в состоянии за попытку.
     const fresh = collectNewAchievements(state)
-    if (fresh.length > 0) setFreshAchievements(fresh)
-  }, [state])
+    const merged = new Set<AchievementId>(fresh)
+    for (const id of unlockedAchievements(state)) if (!baseline.has(id)) merged.add(id)
+    const order = (id: AchievementId): number => ACHIEVEMENTS.findIndex((item) => item.id === id)
+    const nextIds = Array.from(merged).sort((a, b) => order(a) - order(b))
+    if (nextIds.length > 0) setFreshAchievements(nextIds)
+  }, [state, baseline])
 
-  const freshItems = ACHIEVEMENTS.filter((item) => freshAchievements.includes(item.id))
+  const freshItems = freshAchievements.flatMap((id) => ACHIEVEMENTS.filter((item) => item.id === id))
   const shownAchievements = freshItems.slice(0, SUMMARY_ACHIEVEMENTS_LIMIT)
   const hasAchievements = shownAchievements.length > 0
 

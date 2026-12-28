@@ -1,6 +1,6 @@
 import { ArrowLeft, Bell, BookOpen, Check, ChevronDown, Flame, ListOrdered, Trophy, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
-import { ACHIEVEMENTS, collectNewAchievements, type AchievementId } from '@/lib/achievements'
+import { ACHIEVEMENTS, collectNewAchievements, unlockedAchievements, type AchievementId } from '@/lib/achievements'
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
 import { hasAudioClips, waitForAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
@@ -174,6 +174,11 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
    * после «Работы над ошибками» в session.tasks только ошибки.
    */
   const fullSizeRef = useRef(0)
+  /**
+   * Достижения, открытые к началу попытки: итог показывает только открытые за неё,
+   * в том числе те, что плашка уже объявила в фазе вопроса.
+   */
+  const attemptStartRef = useRef<Set<AchievementId>>(unlockedAchievements(state))
 
   const today = todayCount(state)
   const goal = state.goal
@@ -322,6 +327,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const start = useCallback(() => {
     if (!data || !spec) return
     const { state: now, title: currentTitle } = latest.current
+    // Новая попытка (в том числе восстановленная из черновика): снимок — состояние на её старте.
+    attemptStartRef.current = unlockedAchievements(now)
     const draftSpec = toDraftSpec(spec)
     // Явный ?intro=1 — просьба показать вступление: открываем его даже при незавершённом занятии.
     const intent = spec.kind === 'lesson' ? startIntent() : null
@@ -369,6 +376,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   // Чужой черновик не трогаем: он сохранится до первого ответа в новом занятии.
   const restart = useCallback(() => {
     if (!spec) return
+    attemptStartRef.current = unlockedAchievements(latest.current.state)
     const draftSpec = toDraftSpec(spec)
     const saved = readDraftFor(draftSpec)
     if (!saved || sameSpec(saved.spec, draftSpec)) clearDraftFor(draftSpec)
@@ -519,6 +527,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
 
   const retryMistakes = () => {
     if (!session) return
+    attemptStartRef.current = unlockedAchievements(latest.current.state)
     // Ошибки тоже пройдены в этом сеансе: «Пройти ещё раз» после них не вернёт задания первого занятия.
     seenTasksRef.current = addSeenTasks(seenTasksRef.current, session.mistakes)
     setSession({
@@ -554,6 +563,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       setRepeatEmpty(true)
       return
     }
+    // Повтор — новая попытка: достижения прошлой в её итог уже не попадут.
+    attemptStartRef.current = unlockedAchievements(latest.current.state)
     const tasks = spec.kind === 'lesson' ? orderByStages(fresh) : fresh
     seenTasksRef.current = addSeenTasks(seen, tasks)
     fullSizeRef.current = tasks.length
@@ -632,6 +643,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         ) : session.finished ? (
           <Summary
             session={session}
+            baseline={attemptStartRef.current}
             course={course}
             spec={spec}
             onRetryMistakes={retryMistakes}
@@ -2095,8 +2107,9 @@ function mistakeLine(task: Task, lang: Lang): { kk: string; text: string } | nul
   }
 }
 
-function Summary({
+export function Summary({
   session,
+  baseline,
   course,
   spec,
   onRetryMistakes,
@@ -2105,6 +2118,8 @@ function Summary({
   onExit,
 }: {
   session: Session
+  /** Достижения, открытые к началу попытки: в итог попадает только разница с этим снимком. */
+  baseline: ReadonlySet<AchievementId>
   course: Course
   spec: Spec
   onRetryMistakes: () => void
@@ -2121,9 +2136,16 @@ function Summary({
   const [freshAchievements, setFreshAchievements] = useState<AchievementId[]>([])
   useEffect(() => {
     window.dispatchEvent(new Event(SUMMARY_OPEN_EVENT))
+    // collectNewAchievements помечает новые id объявленными, чтобы плашка не повторила их позже.
+    // Достижение, открытое последним ответом, плашка могла уже объявить в фазе вопроса —
+    // тогда collect вернёт [], поэтому добавляем всё, что открылось в состоянии за попытку.
     const fresh = collectNewAchievements(state)
-    if (fresh.length > 0) setFreshAchievements(fresh)
-  }, [state])
+    const merged = new Set<AchievementId>(fresh)
+    for (const id of unlockedAchievements(state)) if (!baseline.has(id)) merged.add(id)
+    const order = (id: AchievementId): number => ACHIEVEMENTS.findIndex((item) => item.id === id)
+    const nextIds = Array.from(merged).sort((a, b) => order(a) - order(b))
+    if (nextIds.length > 0) setFreshAchievements(nextIds)
+  }, [state, baseline])
   const total = session.tasks.length
   // XP итога — только этот сеанс: ответы по стоимости store.ts плюс бонус за первое прохождение урока.
   // Правки XP из другой вкладки (общий state.xp) на итог больше не влияют.
@@ -2219,7 +2241,7 @@ function Summary({
   // Главный шаг итога: следующий урок или тема, ещё один заход тренировки либо возврат.
   const actions = summaryActions(spec, course, { noNewTasks })
   const primary = actions.primary
-  const freshItems = ACHIEVEMENTS.filter((item) => freshAchievements.includes(item.id))
+  const freshItems = freshAchievements.flatMap((id) => ACHIEVEMENTS.filter((item) => item.id === id))
   const shownAchievements = freshItems.slice(0, SUMMARY_ACHIEVEMENTS_LIMIT)
 
   return (
