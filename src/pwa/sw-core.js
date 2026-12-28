@@ -146,7 +146,7 @@ export function dataResponseKind(url) {
 }
 
 /**
- * Ожидаемый тип ответа для audio/**: клипы — mp3 (audio/mpeg), манифест — JSON.
+ * Ожидаемый тип ответа для audio/**: клипы — mp3 (audio/mpeg или audio/mp3), манифест — JSON.
  * @param {string} url
  * @returns {'audio' | 'manifest'}
  */
@@ -163,7 +163,7 @@ export function audioResponseKind(url) {
  * и подходящего типа. Каптив-порталы отвечают 200 HTML на любой адрес — такой ответ
  * отдаём пользователю, но кэш им не портим.
  * kind: 'data' — JSON, 'markdown' — Markdown (грамматика), 'page' — HTML,
- * 'shell' — статика (не HTML), 'audio' — клип озвучки (audio/mpeg), 'manifest' — JSON.
+ * 'shell' — статика (не HTML), 'audio' — клип озвучки (audio/mpeg или audio/mp3), 'manifest' — JSON.
  * @param {{ ok?: boolean, type?: string, contentType?: string | null } | null | undefined} meta
  * @param {'data' | 'markdown' | 'page' | 'shell' | 'audio' | 'manifest'} kind
  * @returns {boolean}
@@ -180,7 +180,7 @@ export function shouldCacheResponse(meta, kind) {
   if (kind === 'markdown') return mime === 'text/markdown' || mime === 'text/x-markdown' || mime === 'text/plain'
   if (kind === 'page') return mime === 'text/html' || mime === 'application/xhtml+xml'
   if (kind === 'shell') return mime !== 'text/html' && mime !== 'application/xhtml+xml'
-  if (kind === 'audio') return mime === 'audio/mpeg'
+  if (kind === 'audio') return mime === 'audio/mpeg' || mime === 'audio/mp3'
   return false
 }
 
