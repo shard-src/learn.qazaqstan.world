@@ -92,6 +92,8 @@ describe('i18n: все ключи, используемые в изменённ�
       'practice.weak.emptyHint',
       'practice.quick.empty',
       'practice.quick.emptyHint',
+      'practice.due.empty',
+      'practice.due.emptyHint',
       'course.today.quick',
       'course.lessonTime',
       'lesson.intro.time',
