@@ -577,6 +577,27 @@ describe('practiceTasks', () => {
     expect(practiceTasks('cards', poolA, future, mulberry32(3), { due: true, now: 1000 })).toEqual([])
   })
 
+  it('cards с признаком «только к повторению»: слова без ответов (n = 0) не берёт, даже если due в прошлом', () => {
+    const NOW = 3_000_000
+    const zeroOnly = blankState({
+      words: {
+        [wordsA[0].id]: { l: 0, n: 0, c: 0, w: 0, due: NOW - 5000, t: 1 },
+        [wordsA[1].id]: { l: 3, n: 0, c: 0, w: 0, due: NOW - 1000, t: 1 },
+      },
+    })
+    expect(practiceTasks('cards', poolA, zeroOnly, mulberry32(4), { due: true, now: NOW })).toEqual([])
+    const mixed = blankState({
+      words: {
+        [wordsA[0].id]: { l: 0, n: 0, c: 0, w: 0, due: NOW - 5000, t: 1 },
+        [wordsA[2].id]: { l: 1, n: 2, c: 1, w: 1, due: NOW - 1000, t: 1 },
+      },
+    })
+    const tasks = practiceTasks('cards', poolA, mixed, mulberry32(4), { due: true, now: NOW })
+    expect(tasks).toHaveLength(1)
+    expect(tasks[0]?.kind).toBe('card')
+    expect(tasks[0]?.kind === 'card' ? tasks[0].word.id : '').toBe(wordsA[2].id)
+  })
+
   it('обычный режим «Карточки» без признака не изменился: 20 заданий с добором новых', () => {
     const NOW = 1_000_000
     const state = blankState({

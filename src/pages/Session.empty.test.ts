@@ -288,7 +288,25 @@ describe('занятие: возврат к черновику сразу с з�
     // черновик проверяется раньше, чем пул собирает новые задания
     expect(start.indexOf('readDraftFor(draftSpec)')).toBeLessThan(start.indexOf('buildPoolTasks(Math.random)'))
     expect(flatSrc).toContain('? lessonTasks(course, content as CategoryData, spec.lessonIndex, rng, { listen })')
-    expect(flatSrc).toContain('practiceTasks(spec.mode as PracticeMode, pool, now, rng, { listen, nextLessonWords })')
+    // Вызов practiceTasks ровно один; в его опциях есть признак «Повторить» с главной (due),
+    // иначе сессия повторения возьмёт обычные «Карточки» с добором новых слов.
+    const practiceCalls = callsOf(codeSrc, 'practiceTasks')
+    expect(practiceCalls).toHaveLength(1)
+    const practiceArgs = topArgs(practiceCalls[0].args)
+    expect(practiceArgs).toHaveLength(5)
+    expect(practiceArgs[0]).toBe('spec.mode as PracticeMode')
+    expect(practiceArgs[1]).toBe('pool')
+    expect(practiceArgs[2]).toBe('now')
+    expect(practiceArgs[3]).toBe('rng')
+    const options = practiceArgs[4]
+    expect(options).toMatch(/^\{.*\}$/)
+    expect(options).toContain('listen')
+    expect(options).toContain('nextLessonWords')
+    expect(options).toMatch(/\bdue\s*:\s*spec\.due\s*===\s*true\b/)
+    // Вызов находится в теле buildPoolTasks (ближайший блок — ветка сборки пула занятия).
+    const buildBlock = blockAround(codeSrc, practiceCalls[0].start)
+    expect(buildBlock).toContain('return spec.kind === \'lesson\' ? lessonTasks(')
+    expect(buildBlock).toContain('const { state: now, listen } = latest.current')
   })
 
   it('незавершённое занятие восстанавливается сразу на задании, а явный ?intro=1 открывает вступление', () => {
