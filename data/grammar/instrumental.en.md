@@ -3,7 +3,7 @@ id: instrumental
 kk: Көмектес септігі
 ---
 
-It answers the questions **кіммен?** (with whom?), **немен?** (with what?). Endings: **-мен** after vowels and sonorants (м, н, ң, л, р, й, у), **-бен** after voiced consonants, **-пен** after voiceless consonants.
+It answers the questions **кіммен?** (with whom?), **немен?** (with what?). Endings: **-мен** after vowels and sonorants (м, н, ң, л, р, й, у), **-бен** after ж and з, **-пен** after voiceless consonants.
 
 | Word | With whom? With what? | Example |
 | --- | --- | --- |
@@ -19,4 +19,4 @@ Pronouns: **менімен** (with me), **сенімен** (with you), **сіз�
 
 Transport: **автобуспен** (by bus), **пойызбен** (by train), **көлікпен** (by car), **жаяу** (on foot). “Together” — **бірге**: **Мен досыммен бірге келдім.** — I came together with my friend.
 
-> The conjunction **мен** (and) is a separate word, not a case ending: ана **мен** әке (mother and father), кітап **пен** дәптер (a book and a notebook), нан **бен** сүт (bread and milk).
+> The conjunction **мен** (and) is a separate word, not a case ending: ана **мен** әке (mother and father), кітап **пен** дәптер (a book and a notebook), нан **мен** сүт (bread and milk).
