@@ -19,4 +19,4 @@ Pronouns: **менің** (my), **сенің** (your), **сіздің** (your), *
 
 The thing that is owned must take a possessive ending that agrees with the owner: **менің кітабым**, **сенің кітабың**, **оның кітабы**; **қаланың орталығы** (the center of the city), **мектептің мұғалімі** (the teacher of the school).
 
-> “I have…” — **Менің ақшам бар.** “I don't have…” — **Менің ақшам жоқ.** The word **жоқ** comes after the possessive form.
+> “I have…” — **Менің ақшам бар.** “I don't have…” — **Менің ақшам жоқ.** The word **жоқ** comes after the possessive form. An equivalent alternative uses the locative case: **Менде ақша бар.**

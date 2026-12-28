@@ -3,7 +3,7 @@
   "items": [
     {"blocks": ["тауар", "-дың", "бағасы"], "wrong": ["-ның", "-тің"], "ru": {"prompt": "Цена товара.", "hint": "тауар + ілік"}, "en": {"prompt": "The price of the goods.", "hint": "тауар + genitive"}},
     {"blocks": ["дүкен", "-нің", "есігі"], "wrong": ["-ның", "-дың"], "ru": {"prompt": "Дверь магазина.", "hint": "дүкен + ілік"}, "en": {"prompt": "The door of the store.", "hint": "дүкен + genitive"}},
-    {"blocks": ["касса", "-ның", "чегі"], "wrong": ["-дың", "-нің"], "ru": {"prompt": "Чек кассы.", "hint": "касса + ілік"}, "en": {"prompt": "The checkout receipt.", "hint": "касса + genitive"}},
+    {"blocks": ["касса", "-ның", "чегі"], "wrong": ["-дың", "-нің"], "ru": {"prompt": "Чек из кассы.", "hint": "касса + ілік"}, "en": {"prompt": "The checkout receipt.", "hint": "касса + genitive"}},
     {"blocks": ["сатып алушы", "-ның", "ақшасы"], "wrong": ["-дың", "-нің"], "ru": {"prompt": "Деньги покупателя.", "hint": "сатып алушы + ілік"}, "en": {"prompt": "The buyer's money.", "hint": "сатып алушы + genitive"}},
     {"blocks": ["банк", "-тің", "атауы"], "wrong": ["-ның", "-дың"], "ru": {"prompt": "Название банка.", "hint": "банк + ілік"}, "en": {"prompt": "The name of the bank.", "hint": "банк + genitive"}},
     {"blocks": ["өнім", "-нің", "сапасы"], "wrong": ["-ның", "-дың"], "ru": {"prompt": "Качество продукта.", "hint": "өнім + ілік"}, "en": {"prompt": "The quality of the product.", "hint": "өнім + genitive"}},

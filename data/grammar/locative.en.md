@@ -16,8 +16,8 @@ Answers the questions **қайда?** (where?), **кімде?** (at whose place?
 | көше (street) | көшеде | Ол көшеде. — He is on the street. |
 | Алматы | Алматыда | Мен Алматыда тұрамын. — I live in Almaty. |
 
-After the 1st and 2nd person possessive endings, **н** is added: кітабым → кітабымда (in my book), үйің → үйіңде (in your house), мектебіңіз → мектебіңізде.
+After the 3rd person possessive endings (-ы/-і, -сы/-сі), the locative form takes **н**: кітабы → кітабында (in his book), үйі → үйінде (in his house). With 1st and 2nd person possessives, the locative ending is added directly, without **н**: кітабым → кітабымда (in my book), үйің → үйіңде (in your house), мектебіңіз → мектебіңізде (in your school).
 
-The words **бар** (there is) and **жоқ** (there is no) require the locative case: **Менде кітап бар.** — I have a book. **Сенде уақыт бар ма?** — Do you have time? **Менде ақша жоқ.** — I have no money.
+The words **бар** (there is) and **жоқ** (there is no) are used in two constructions. In the first, the possessor is in the locative case: **Менде кітап бар.** — I have a book. **Сенде уақыт бар ма?** — Do you have time? **Менде ақша жоқ.** — I have no money. In the second, the possessor is in the genitive case and the possessed noun takes a possessive ending: **Менің кітабым бар.** — I have a book. Both constructions are correct; they must not be mixed (not *Менің кітап бар).
 
 > To say “I am at home” or “we are in the city,” a personal ending is added to the case form: үйде + -мін → **үйдемін**; қалада + -мыз → **қаладамыз**.
