@@ -77,13 +77,17 @@ describe('плашка PWA', () => {
     const updateTokens = classTokens(render({ content: { update: true, install: false } }))
     expect(updateTokens).toContain('py-1')
     expect(updateTokens).not.toContain('py-2')
+    expect(updateTokens).toContain('sm:py-2.5')
 
     const installTokens = classTokens(render({ content: { update: false, install: true } }))
     expect(installTokens).toContain('py-2')
     expect(installTokens).not.toContain('py-1')
+    expect(installTokens).toContain('sm:py-2.5')
 
     const bothTokens = classTokens(render({ content: { update: true, install: true } }))
     expect(bothTokens).toContain('py-1')
+    expect(bothTokens).not.toContain('py-2')
+    expect(bothTokens).toContain('sm:py-2.5')
   })
 
   it('показывает нужные строки по содержимому: установка, обновление или оба сразу', () => {

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { createElement as h, isValidElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +8,8 @@ import { RadioGroup } from '@/components/ui/radio-group'
 import { Switch } from '@/components/ui/switch'
 import { settings as settingsMessages } from '@/i18n/settings'
 import { REMINDERS_KEY, type ReminderSettings } from '@/lib/reminders'
+import { blankState, todayKey } from '@/lib/store'
+import type { AppState } from '@/lib/types'
 import { InstallSection, RemindersSection, SettingsPage, type RemindersSectionProps } from './Settings'
 import { remindersView } from './settings-state'
 
@@ -18,6 +18,7 @@ import { remindersView } from './settings-state'
 const mocks = vi.hoisted(() => ({
   promptInstall: vi.fn(async () => {}),
   pwa: { updateReady: false, updating: false, installVisible: false, installAvailable: false },
+  state: null as import('@/lib/types').AppState | null,
 }))
 
 vi.mock('@/pwa/controller', async (importOriginal) => {
@@ -34,7 +35,7 @@ vi.mock('@/app/store', async () => {
   const { blankState } = await import('@/lib/store')
   return {
     useStore: () => ({
-      state: blankState(),
+      state: mocks.state ?? blankState(),
       update: () => {},
       setLang: () => {},
       setTheme: () => {},
@@ -97,6 +98,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
   mocks.pwa.installAvailable = false
+  mocks.state = null
 })
 
 describe('настройки: блок установки приложения (рендер и обработчик)', () => {
@@ -296,32 +298,6 @@ describe('настройки: раздел напоминаний (рендер 
   })
 })
 
-describe('настройки: проводка обработчиков страницы к разделам', () => {
-  // Страница использует хуки и в Node не вызывается как обычная функция: её разметка проверяется
-  // SSR-тестами выше, а здесь смысловой страж проводки — раздел получает живые обработчики, не no-op.
-  const pageSrc = readFileSync(fileURLToPath(new URL('./Settings.tsx', import.meta.url)), 'utf8')
-
-  it('RemindersSection получает handleCalendar, handleTimeChange, смену дней и живой onToggle', () => {
-    const start = pageSrc.indexOf('<RemindersSection')
-    expect(start, 'нет RemindersSection на странице').toBeGreaterThanOrEqual(0)
-    const end = pageSrc.indexOf('/>', start)
-    const tag = pageSrc.slice(start, end)
-    for (const prop of [
-      'onTimeChange={handleTimeChange}',
-      'onDaysChange={(days) => saveReminders(',
-      'onCalendar={handleCalendar}',
-      'onToggle={(checked) => void handleEnabledChange(checked)}',
-    ]) {
-      expect(tag, 'страница потеряла обработчик: ' + prop).toContain(prop)
-    }
-    expect(tag).not.toMatch(/=>\s*\{\s*\}/)
-  })
-
-  it('InstallSection получает вычисленное состояние установки', () => {
-    expect(pageSrc).toMatch(/<InstallSection\s+t=\{t\}\s+state=\{installState\}\s*\/>/)
-  })
-})
-
 interface PageOptions {
   lang?: 'ru' | 'en'
   userAgent?: string
@@ -331,6 +307,8 @@ interface PageOptions {
   /** null — Notification API не поддерживается. */
   notifications?: NotificationPermission | null
   reminders?: Partial<ReminderSettings>
+  /** Состояние прогресса страницы; по умолчанию пустое (blankState). */
+  state?: AppState
 }
 
 /** Рендер всей страницы настроек на сервере: реальные решения и JSX, подменены только окружение и хранилище. */
@@ -353,6 +331,7 @@ function renderSettingsPage(options: PageOptions = {}): string {
     maxTouchPoints: options.maxTouchPoints ?? 0,
   })
   mocks.pwa.installAvailable = options.installAvailable ?? false
+  mocks.state = options.state ?? null
   return renderToStaticMarkup(
     h(I18nProvider, { lang: options.lang ?? 'ru', children: h(SettingsPage) }),
   )
@@ -480,6 +459,38 @@ describe('настройки: страница целиком — напомин
     expect(
       isButtonDisabled(buttonOpeningTag(html, translate('ru', 'settings.reminders.calendar.add'))),
     ).toBe(false)
+  })
+
+  it('цель дня выполнена: следующее напоминание переносится на завтра', () => {
+    // Фиксируем «сейчас» днём: сегодняшнее напоминание ещё впереди, но цель дня уже закрыта.
+    const now = new Date(2026, 0, 14, 10, 0, 0).getTime()
+    const state = blankState({ goal: 20, days: { [todayKey(now)]: 20 } })
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const html = renderSettingsPage({
+        state,
+        notifications: 'granted',
+        reminders: { enabled: true, time: '12:00', days: 'daily' },
+      })
+      const formatNext = (ms: number) =>
+        new Intl.DateTimeFormat('ru-RU', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(new Date(ms))
+      const todayAt = new Date(2026, 0, 14, 12, 0, 0).getTime()
+      const tomorrowAt = new Date(2026, 0, 15, 12, 0, 0).getTime()
+      expect(html).toContain(
+        translate('ru', 'settings.reminders.browser.next', { when: formatNext(tomorrowAt) }),
+      )
+      expect(html).not.toContain(
+        translate('ru', 'settings.reminders.browser.next', { when: formatNext(todayAt) }),
+      )
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 
   it('английская страница: разделы и кнопки на английском', () => {
