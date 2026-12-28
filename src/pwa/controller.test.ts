@@ -388,6 +388,149 @@ describe('определение iOS Safari и standalone', () => {
       ua: '',
       expected: false,
     },
+    // Контрактные (синтетические) UA: Version/… и Safari/… в конце на месте, а сторонний
+    // браузер или webview исключает только его собственный токен в середине строки.
+    // Удаление любого токена из IOS_NON_SAFARI_RE обязано ронять эти кейсы.
+    {
+      label: 'контрактный UA: токен CriOS — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 CriOS/130.0.0.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен FxiOS — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 FxiOS/130.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен EdgiOS — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/130.0.2849.62 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен OPiOS — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 OPiOS/4.0.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен OPT/ — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 OPT/4.2.1 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен YaBrowser — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 YaBrowser/24.4.0.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен GSA/ — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 GSA/350.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен DuckDuckGo — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 DuckDuckGo/7 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен Vivaldi — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Vivaldi/6.7 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен Brave — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Brave/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен AlohaBrowser — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 AlohaBrowser/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен Puffin — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Puffin/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен UCBrowser — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 UCBrowser/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен MQQBrowser — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 MQQBrowser/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен FBAN — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 FBAN/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен FBAV — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 FBAV/460.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен FBIOS — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 FBIOS/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен Instagram — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Instagram/321.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен MicroMessenger — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 MicroMessenger/8.0.47 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен Telegram — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Telegram/10.14 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен Line/ — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Line/14.6.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен Twitter — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Twitter/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен LinkedInApp — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 LinkedInApp/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен Snapchat — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Snapchat/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен TikTok — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 TikTok/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен musical_ly — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 musical_ly_34.5.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен WebView — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 WebView/1.0 Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
+    {
+      label: 'контрактный UA: токен wv — единственное, что исключает Safari',
+      ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 wv Mobile/15E148 Safari/604.1',
+      expected: false,
+    },
   ]
 
   it('iPhone/iPad/iPod Safari и iPadOS с десктопным UA и касаниями — iOS Safari', () => {

@@ -475,6 +475,21 @@ describe('шаблон service worker: офлайн-заглушка для не
     expect(index.body).toBe('ok')
   })
 
+  it('без заглушек офлайн-корень, index.html и корень с query отдаются из SHELL_CACHE без редиректа (страховка от петли)', async () => {
+    const sw = createSw({
+      precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN],
+      failOn: [SCOPE + OFFLINE_STUB_RU, SCOPE + OFFLINE_STUB_EN],
+    })
+    await sw.install()
+    sw.setFetch(offline)
+    for (const url of [SCOPE, SCOPE + 'index.html', SCOPE + '?q=1']) {
+      const response = await sw.navigate(url)
+      expect(response.status, url).toBe(200)
+      expect(response.location, url).toBeNull()
+      expect(response.body, url).toBe('ok')
+    }
+  })
+
   it('онлайн-переход на файл заглушки не кэмит его как посещённую страницу', async () => {
     const sw = createSw({ precache: ['index.html', OFFLINE_STUB_RU, OFFLINE_STUB_EN] })
     await sw.install()
@@ -531,7 +546,14 @@ describe('шаблон service worker: офлайн-заглушка для не
     // Сырой <script> и неэкранированные кавычки/& в атрибут не попадают.
     expect(response.body).not.toContain('<script>')
     expect(response.body).not.toContain('&"><')
-    expect(new URL('./', base!).origin).toBe('https://learn.example')
+    // Значение атрибута, каким его увидит HTML-парсер (сущности декодируются обратно).
+    const decoded = (base ?? '')
+      .replace(/&quot;/g, '"')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+    expect(decoded).toBe(badScope)
+    expect(new URL('./', decoded).origin).toBe('https://learn.example')
   })
 
   it('прямой офлайн-переход на файл заглушки отдаёт её же с <base> области действия', async () => {

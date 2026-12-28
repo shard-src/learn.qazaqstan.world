@@ -113,7 +113,7 @@ export function PwaBannerView({
 export function PwaBanner() {
   const { t } = useI18n()
   const route = useRoute()
-  const state = useSyncExternalStore(subscribePwaState, getPwaState)
+  const state = useSyncExternalStore(subscribePwaState, getPwaState, getPwaState)
   const content = bannerContent(state, route)
   return (
     <PwaBannerView
