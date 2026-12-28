@@ -10,7 +10,10 @@ import { describe, expect, it } from 'vitest'
 const APP = fileURLToPath(new URL('./App.tsx', import.meta.url))
 const WRAPPER_MODULE = '@/lib/chunk-reload'
 const WRAPPER_EXPORT = 'keepPendingOnReload'
-/** Сейчас в App.tsx 15 ленивых маршрутов (14 страниц и ReminderWatcher); новые только добавляются. */
+/**
+ * Замок намеренный: константа равна текущему числу ленивых маршрутов App.tsx (14 страниц
+ * и ReminderWatcher). При добавлении или удалении маршрута константу нужно обновить в том же PR.
+ */
 const MIN_LAZY_ROUTES = 15
 
 /**
@@ -422,8 +425,25 @@ describe('App.tsx: каждый ленивый маршрут обёрнут в 
   const source = readFileSync(APP, 'utf8')
   const result = guardAppSource(source)
 
-  it('App.tsx импортирует keepPendingOnReload из @/lib/chunk-reload', () => {
-    expect(result.wrapperLocal).toBe('keepPendingOnReload')
+  it('App.tsx импортирует keepPendingOnReload из @/lib/chunk-reload (локальное имя может быть алиасом)', () => {
+    // Локальное имя binding-а — не контракт: важен сам импорт из @/lib/chunk-reload,
+    // и что все lazy() обёрнуты именно этим именем (проверяется ниже).
+    expect(result.wrapperLocal).not.toBeNull()
+    expect(result.wrapperLocal).toMatch(/^[A-Za-z_$][\w$]*$/)
+  })
+
+  it('алиас импорта обёртки (keepPendingOnReload as keepReload) на реальном App.tsx — чисто', () => {
+    const aliased = source
+      .replace(
+        "import { keepPendingOnReload } from '@/lib/chunk-reload'",
+        "import { keepPendingOnReload as keepReload } from '@/lib/chunk-reload'",
+      )
+      .replace(/\bkeepPendingOnReload\(/g, 'keepReload(')
+    expect(aliased).toContain('keepPendingOnReload as keepReload')
+    const aliasedResult = guardAppSource(aliased)
+    expect(aliasedResult.wrapperLocal).toBe('keepReload')
+    expect(aliasedResult.violations).toEqual([])
+    expect(aliasedResult.wrapped).toBe(aliasedResult.lazyCalls)
   })
 
   it('все вызовы lazy() обёрнуты keepPendingOnReload и содержат динамический import()', () => {

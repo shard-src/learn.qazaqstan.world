@@ -67,17 +67,20 @@ function utilityPart(token: string): string {
   return token.slice(cut).replace(/^!+/, '').replace(/!+$/, '')
 }
 
-/** CSS-число равно нулю: 0, 00, .0, 0.0, 0.00%, +0, -0. */
+/** CSS-число равно нулю: 0, 00, .0, 0.0, 0.00%, +0, -0; также экспонента (0e0, 0e+0) и calc(0). */
 function isZeroCssNumber(raw: string): boolean {
   const value = raw.trim()
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)%?$/.test(value)) return false
+  const fn = /^calc\(([\s\S]+)\)$/i.exec(value)
+  if (fn) return isZeroCssNumber(fn[1])
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(value)) return false
   return Number(value.replace(/%$/, '')) === 0
 }
 
-/** Произвольное значение opacity-[…] с нулём: opacity-[0], opacity-[0%], opacity-[.0], opacity-[0.0]. */
+/** Произвольное значение opacity-[…] с нулём: opacity-[0], opacity-[0%], opacity-[.0], opacity-[0.0]. Подчёркивания — как пробелы. */
 function isZeroArbitraryOpacity(utility: string): boolean {
   const match = /^opacity-\[([\s\S]+)\]$/.exec(utility)
-  return match !== null && isZeroCssNumber(match[1])
+  // В произвольных значениях Tailwind 4 подчёркивание означает пробел.
+  return match !== null && isZeroCssNumber(match[1].replace(/_/g, ' '))
 }
 
 /** Произвольное свойство, скрывающее элемент: [display:none], [visibility:hidden], [opacity:0.0] — с !important, пробелами и любым регистром. */
@@ -257,5 +260,40 @@ describe('тренажёр: список режимов на мобильном'
     expect(checkIcons(cards)).toHaveLength(1)
     expect(attr(mixAfter, 'aria-pressed')).toBe('false')
     expect(checkIcons(mixAfter)).toHaveLength(0)
+  })
+})
+
+describe('стража скрывающих классов: экзотические записи нулевого opacity', () => {
+  // Классы собираются из частей: Tailwind 4 сканирует и тестовые файлы, а готовая строка
+  // с arbitrary-классом добавила бы неиспользуемые утилиты в собранный index.css.
+  const join = (...parts: string[]) => parts.join('')
+  const hidingTokens = [
+    join('opacity-[', '_0', ']'),
+    join('opacity-[', '0_', ']'),
+    join('opacity-[0', 'e0', ']'),
+    join('opacity-[0', 'e+0', ']'),
+    join('opacity-[', 'calc(', '0)]'),
+    join('[opacity:', 'calc(', '0)]'),
+    join('[opacity:0', 'e0', ']'),
+  ]
+  const visibleTokens = [
+    join('opacity-', '50'),
+    join('opacity-[', '0.5', ']'),
+    join('opacity-', '100'),
+    join('opacity-[', '1', ']'),
+  ]
+
+  it('нулевой opacity в экзотической записи считается скрывающим, в том числе с вариантом и !important', () => {
+    for (const token of hidingTokens) {
+      expect(isHidingToken(token), token + ' должен считаться скрывающим').toBe(true)
+      expect(isHidingToken('sm:' + token), 'sm:' + token).toBe(true)
+      expect(isHidingToken('!' + token), '!' + token).toBe(true)
+    }
+  })
+
+  it('видимые значения opacity не считаются скрывающими', () => {
+    for (const token of visibleTokens) {
+      expect(isHidingToken(token), token + ' не должен считаться скрывающим').toBe(false)
+    }
   })
 })
