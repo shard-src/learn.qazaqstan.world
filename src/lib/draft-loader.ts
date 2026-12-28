@@ -22,6 +22,9 @@ export function preloadDraftModules(): Promise<void> {
   if (!loaded && !pending) {
     pending = Promise.all([import('./draft'), import('./draft-routing')])
       .then(([draft, routing]) => {
+        // Сбой чанка мог быть погашен автоперезагрузкой (chunk-reload): тогда импорт
+        // возвращает undefined — пустые модули не сохраняем, черновиков просто нет.
+        if (!draft || !routing) return
         loaded = { draft, routing }
       })
       .catch(() => {

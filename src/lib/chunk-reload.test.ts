@@ -228,7 +228,7 @@ async function loadPage(storage: ChunkReloadStorage, online = true) {
     for (const fn of win.listeners[CHUNK_RELOAD_EVENT] ?? []) fn(event)
     return event
   }
-  return { win, dispatch }
+  return { win, dispatch, mod }
 }
 
 describe('startChunkReload: перехват vite:preloadError в браузере', () => {
@@ -315,6 +315,106 @@ describe('startChunkReload: перехват vite:preloadError в браузер
     }).not.toThrow()
     expect(reload).not.toHaveBeenCalled()
     expect(event.defaultPrevented).toBe(false)
+  })
+})
+
+describe('keepPendingOnReload: при автоперезагрузке ленивый чанк остаётся в загрузке', () => {
+  const chunkError = () => new TypeError("Cannot read properties of undefined (reading 'default')")
+
+  it('до любого сбоя ошибка чанка уходит в границу как раньше', async () => {
+    const { mod } = await loadPage(memoryStorage())
+    expect(mod.isChunkReloading()).toBe(false)
+    const error = chunkError()
+    await expect(mod.keepPendingOnReload(() => Promise.reject(error))).rejects.toBe(error)
+  })
+
+  it('после запуска автоперезагрузки промис остаётся в ожидании (Suspense показывает загрузку)', async () => {
+    const storage = memoryStorage()
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    const { dispatch, mod } = await loadPage(storage)
+    expect(dispatch().defaultPrevented).toBe(true)
+    expect(mod.isChunkReloading()).toBe(true)
+
+    let settled: 'resolved' | 'rejected' | null = null
+    const pending = mod.keepPendingOnReload(() => Promise.reject(chunkError()))
+    pending.then(
+      () => {
+        settled = 'resolved'
+      },
+      () => {
+        settled = 'rejected'
+      },
+    )
+    for (let i = 0; i < 10; i += 1) await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(settled).toBeNull()
+  })
+
+  it('импорт, резолвленный в undefined после preventDefault, тоже остаётся в ожидании', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    const { dispatch, mod } = await loadPage(memoryStorage())
+    expect(dispatch().defaultPrevented).toBe(true)
+    expect(mod.isChunkReloading()).toBe(true)
+
+    let settled: 'resolved' | 'rejected' | null = null
+    const pending = mod.keepPendingOnReload(() => Promise.resolve(undefined))
+    pending.then(
+      () => {
+        settled = 'resolved'
+      },
+      () => {
+        settled = 'rejected'
+      },
+    )
+    for (let i = 0; i < 10; i += 1) await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(settled).toBeNull()
+  })
+
+  it('успешный чанк при идущей перезагрузке резолвится как обычно', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    const { dispatch, mod } = await loadPage(memoryStorage())
+    dispatch()
+    expect(mod.isChunkReloading()).toBe(true)
+    await expect(mod.keepPendingOnReload(() => Promise.resolve(42))).resolves.toBe(42)
+  })
+
+  it('офлайн: перезагрузки нет — ошибка чанка идёт в границу как раньше', async () => {
+    const { dispatch, mod } = await loadPage(memoryStorage(), false)
+    expect(dispatch().defaultPrevented).toBe(false)
+    expect(mod.isChunkReloading()).toBe(false)
+    const error = chunkError()
+    await expect(mod.keepPendingOnReload(() => Promise.reject(error))).rejects.toBe(error)
+  })
+
+  it('повторный сбой в окне 30 с: перезагрузки нет — ошибка чанка идёт в границу как раньше', async () => {
+    const storage = memoryStorage({ [CHUNK_RELOAD_KEY]: String(NOW) })
+    vi.spyOn(Date, 'now').mockReturnValue(NOW + 5_000)
+    const { dispatch, mod } = await loadPage(storage)
+    expect(dispatch().defaultPrevented).toBe(false)
+    expect(mod.isChunkReloading()).toBe(false)
+    const error = chunkError()
+    await expect(mod.keepPendingOnReload(() => Promise.reject(error))).rejects.toBe(error)
+  })
+
+  it('повторные события в одном документе после перезагрузки: флаг reloading гасит их, промис чанка ждёт выгрузки', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    const { win, dispatch, mod } = await loadPage(memoryStorage())
+    expect(dispatch().defaultPrevented).toBe(true)
+    expect(dispatch().defaultPrevented).toBe(true)
+    expect(win.location.reload).toHaveBeenCalledTimes(1)
+    const pending = mod.keepPendingOnReload(() => Promise.reject(chunkError()))
+    let settled = false
+    pending.then(
+      () => {
+        settled = true
+      },
+      () => {
+        settled = true
+      },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(settled).toBe(false)
   })
 })
 

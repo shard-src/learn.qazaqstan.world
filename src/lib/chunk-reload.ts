@@ -9,6 +9,10 @@
  * в React.lazy и штатная граница (ErrorBoundary / LazyBoundary) не срабатывает — страница
  * перезагружается. Если перезагрузка не разрешена (офлайн, окно 30 с, недоступный
  * sessionStorage), событие не гасим: работает прежнее поведение.
+ *
+ * После preventDefault() динамический импорт резолвится undefined; ленивые страницы
+ * (App.tsx) обёрнуты в keepPendingOnReload, поэтому на время перезагрузки Suspense
+ * показывает скелетон загрузки, а не экран ошибки.
  */
 
 /** Ключ метки последней авто-перезагрузки в sessionStorage. */
@@ -102,6 +106,34 @@ function browserEnv(): ChunkReloadEnv {
     now: Date.now(),
     reload: () => window.location.reload(),
   }
+}
+
+/** Идёт ли автоперезагрузка из-за сбоя ленивого чанка в этом документе. */
+export function isChunkReloading(): boolean {
+  return reloading
+}
+
+/**
+ * Оборачивает загрузку ленивого чанка для React.lazy: если сбой уже запустил
+ * автоперезагрузку страницы, промис остаётся в ожидании — Suspense продолжает
+ * показывать загрузку, пока документ не выгрузится, и экран ошибки не мелькает.
+ * Когда перезагрузки нет (офлайн, окно 30 с, недоступный sessionStorage), ошибка
+ * пробрасывается в ErrorBoundary/LazyBoundary как раньше.
+ */
+export function keepPendingOnReload<T>(load: () => Promise<T>): Promise<T> {
+  return load().then(
+    (value) => {
+      // После preventDefault() Vite резолвит динамический импорт в undefined: пока идёт
+      // перезагрузка, не отдаём undefined в React.lazy (он упал бы на чтении .default),
+      // а держим Suspense в загрузке до выгрузки документа.
+      if (reloading && (value === undefined || value === null)) return new Promise<T>(() => {})
+      return value
+    },
+    (error: unknown) => {
+      if (reloading) return new Promise<T>(() => {})
+      throw error
+    },
+  )
 }
 
 /**

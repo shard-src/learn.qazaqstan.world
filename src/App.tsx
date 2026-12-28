@@ -7,27 +7,60 @@ import { LazyBoundary } from '@/components/LazyBoundary'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isGameId } from '@/lib/games'
 import { removeBootSplash } from '@/lib/boot-splash'
+import { keepPendingOnReload } from '@/lib/chunk-reload'
 import { CoursePage } from '@/pages/Course'
 import { SessionPrefetch } from '@/pages/session/SessionPrefetch'
 
 // Главная остаётся в основном чанке, остальные страницы грузятся по требованию.
-const SessionPage = lazy(() => import('@/pages/Session').then((m) => ({ default: m.SessionPage })))
-const LevelTestPage = lazy(() => import('@/pages/LevelTest').then((m) => ({ default: m.LevelTestPage })))
-const GamePlayPage = lazy(() => import('@/pages/GamePlay').then((m) => ({ default: m.GamePlayPage })))
-const GamesPage = lazy(() => import('@/pages/Games').then((m) => ({ default: m.GamesPage })))
-const PracticePage = lazy(() => import('@/pages/Practice').then((m) => ({ default: m.PracticePage })))
-const LevelsPage = lazy(() => import('@/pages/Levels').then((m) => ({ default: m.LevelsPage })))
-const CheatsheetsPage = lazy(() => import('@/pages/Cheatsheets').then((m) => ({ default: m.CheatsheetsPage })))
-const CheatsheetPage = lazy(() => import('@/pages/Cheatsheets').then((m) => ({ default: m.CheatsheetPage })))
-const DictionaryPage = lazy(() => import('@/pages/Dictionary').then((m) => ({ default: m.DictionaryPage })))
-const GrammarPage = lazy(() => import('@/pages/Grammar').then((m) => ({ default: m.GrammarPage })))
-const ProgressPage = lazy(() => import('@/pages/Progress').then((m) => ({ default: m.ProgressPage })))
-const SettingsPage = lazy(() => import('@/pages/Settings').then((m) => ({ default: m.SettingsPage })))
-const AchievementsPage = lazy(() => import('@/pages/Achievements').then((m) => ({ default: m.AchievementsPage })))
-const NotFoundPage = lazy(() => import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage })))
+// keepPendingOnReload: сбой чанка, запустивший автоперезагрузку, остаётся загрузкой
+// (скелетон Suspense), а не мелькает экраном ошибки; офлайн-сбой идёт в границу как раньше.
+const SessionPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Session').then((m) => ({ default: m.SessionPage }))),
+)
+const LevelTestPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/LevelTest').then((m) => ({ default: m.LevelTestPage }))),
+)
+const GamePlayPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/GamePlay').then((m) => ({ default: m.GamePlayPage }))),
+)
+const GamesPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Games').then((m) => ({ default: m.GamesPage }))),
+)
+const PracticePage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Practice').then((m) => ({ default: m.PracticePage }))),
+)
+const LevelsPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Levels').then((m) => ({ default: m.LevelsPage }))),
+)
+const CheatsheetsPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Cheatsheets').then((m) => ({ default: m.CheatsheetsPage }))),
+)
+const CheatsheetPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Cheatsheets').then((m) => ({ default: m.CheatsheetPage }))),
+)
+const DictionaryPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Dictionary').then((m) => ({ default: m.DictionaryPage }))),
+)
+const GrammarPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Grammar').then((m) => ({ default: m.GrammarPage }))),
+)
+const ProgressPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Progress').then((m) => ({ default: m.ProgressPage }))),
+)
+const SettingsPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Settings').then((m) => ({ default: m.SettingsPage }))),
+)
+const AchievementsPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/Achievements').then((m) => ({ default: m.AchievementsPage }))),
+)
+const NotFoundPage = lazy(() =>
+  keepPendingOnReload(() => import('@/pages/NotFound').then((m) => ({ default: m.NotFoundPage }))),
+)
 // Напоминание о занятии не нужно первому экрану: watcher, reminders и notify-sw грузятся отдельным чанком.
 const ReminderWatcher = lazy(() =>
-  import('@/components/ReminderWatcher').then((m) => ({ default: m.ReminderWatcher })),
+  keepPendingOnReload(() =>
+    import('@/components/ReminderWatcher').then((m) => ({ default: m.ReminderWatcher })),
+  ),
 )
 
 /** Скелетон на время загрузки чанка страницы. */

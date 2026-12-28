@@ -19,9 +19,13 @@ export function SessionPrefetch({ kind }: { kind: 'lesson' | 'practice' }) {
     [kind, route.segments, course],
   )
   const level = state.level
+  // Уровень намеренно не в зависимостях эффекта: загрузчик Session тоже не перезапускается
+  // при смене уровня, поэтому занятие, открытое в этой вкладке, продолжает работать с тем
+  // уровнем, с которым началось, а смена уровня в другой вкладке не запускает фоновую
+  // подгрузку слов нового уровня. При смене маршрута эффект пересоздаётся с текущим уровнем.
   useEffect(() => {
     const preload = startSessionPreload(course, spec, level)
     return () => preload.release()
-  }, [course, spec, level])
+  }, [course, spec])
   return null
 }
