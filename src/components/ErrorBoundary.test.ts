@@ -6,6 +6,9 @@ import { cleanupTestClients, mountClient } from './ui/test-dom'
 const { removeBootSplash } = vi.hoisted(() => ({ removeBootSplash: vi.fn() }))
 vi.mock('@/lib/boot-splash', () => ({ removeBootSplash }))
 
+const chunkReload = vi.hoisted(() => ({ reloading: false }))
+vi.mock('@/lib/chunk-reload', () => ({ isChunkReloading: () => chunkReload.reloading }))
+
 import { ErrorBoundary, ResetInlineConfirm } from './ErrorBoundary'
 
 describe('ErrorBoundary: ошибка рендера снимает заставку', () => {
@@ -45,6 +48,47 @@ describe('ErrorBoundary: подтверждение сброса без Radix п
     expect(html).toContain('Прогресс вернётся к началу.')
     expect(html).toContain('Отмена')
     expect((html.match(/<button/g) ?? []).length).toBe(2)
+  })
+})
+
+describe('ErrorBoundary: идущая автоперезагрузка выглядит как загрузка, а не ошибка', () => {
+  afterEach(async () => {
+    chunkReload.reloading = false
+    await cleanupTestClients()
+    vi.restoreAllMocks()
+  })
+
+  it('при reloading=true показывает статус загрузки без текста ошибки и не пишет ошибку рендера в консоль', async () => {
+    chunkReload.reloading = true
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const client = await mountClient()
+    const create = client.React.createElement
+    function Crash(): never {
+      throw new Error('сбой ленивого чанка')
+    }
+
+    await client.render(create(ErrorBoundary, null, create(Crash)))
+    expect(client.hasRole('status')).toBe(true)
+    expect(client.hasAttribute('aria-busy', 'true')).toBe(true)
+    expect(client.text()).not.toContain('Что-то пошло не так')
+    expect(client.hasButton('Перезагрузить')).toBe(false)
+    expect(consoleError.mock.calls.some((call) => call[0] === 'Ошибка рендера приложения:')).toBe(false)
+  })
+
+  it('без перезагрузки та же граница показывает честный экран ошибки и пишет ошибку рендера', async () => {
+    chunkReload.reloading = false
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const client = await mountClient()
+    const create = client.React.createElement
+    function Crash(): never {
+      throw new Error('сбой рендера')
+    }
+
+    await client.render(create(ErrorBoundary, null, create(Crash)))
+    expect(client.hasRole('alert')).toBe(true)
+    expect(client.text()).toContain('Что-то пошло не так')
+    expect(client.hasButton('Перезагрузить')).toBe(true)
+    expect(consoleError.mock.calls.some((call) => call[0] === 'Ошибка рендера приложения:')).toBe(true)
   })
 })
 

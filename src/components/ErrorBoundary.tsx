@@ -2,6 +2,7 @@ import { Component, useRef, useState, type ErrorInfo, type ReactNode } from 'rea
 import { translate } from '@/app/i18n'
 import { downloadText, exportFileName } from '@/components/download'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   Dialog,
   DialogClose,
@@ -12,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/lazy-dialog'
 import { removeBootSplash } from '@/lib/boot-splash'
+import { isChunkReloading } from '@/lib/chunk-reload'
 import { exportState, loadState, readRawState, resetStoredProgress } from '@/lib/store'
 import type { Lang } from '@/lib/types'
 
@@ -60,6 +62,29 @@ export function ResetInlineConfirm({
         <Button variant="destructive" onClick={onConfirm}>
           {confirmLabel}
         </Button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Экран на время автоперезагрузки после сбоя ленивого чанка: та же марка и скелетон,
+ * что при обычной загрузке страницы, без текста ошибки и кнопок.
+ */
+function ReloadingFallback() {
+  const lang: Lang = loadState().lang
+  return (
+    <div role="status" aria-busy="true" className="grid min-h-dvh place-items-center px-4">
+      <span className="sr-only">{translate(lang, 'common.loading')}</span>
+      <div className="flex max-w-md flex-col items-center gap-4" aria-hidden="true">
+        <span
+          className="grid size-12 place-items-center rounded-xl bg-primary text-2xl font-semibold text-primary-foreground"
+          lang="kk"
+        >
+          Қ
+        </span>
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-4 w-2/3" />
       </div>
     </div>
   )
@@ -190,10 +215,14 @@ export class ErrorBoundary extends Component<Props, State> {
     // (z-index: 100) навсегда перекрыла бы ErrorFallback, а 12-секундный таймер после старта
     // бандла молчит — пользователь не увидел бы кнопки восстановления.
     removeBootSplash()
+    // Идёт автоперезагрузка из-за сбоя ленивого чанка: это ожидание новой сборки,
+    // а не ошибка приложения — не пишем её в консоль.
+    if (isChunkReloading()) return
     console.error('Ошибка рендера приложения:', error, info)
   }
 
   render(): ReactNode {
-    return this.state.failed ? <ErrorFallback /> : this.props.children
+    if (!this.state.failed) return this.props.children
+    return isChunkReloading() ? <ReloadingFallback /> : <ErrorFallback />
   }
 }

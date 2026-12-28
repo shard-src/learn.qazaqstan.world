@@ -4,6 +4,7 @@ import { useI18n } from '@/app/i18n'
 import { splitKazakh } from '@/components/grammar/kazakh'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { isChunkReloading } from '@/lib/chunk-reload'
 import { cn } from '@/lib/utils'
 
 function escapeHtml(text: string): string {
@@ -40,6 +41,8 @@ function loadParser(): Promise<Marked> {
   if (!loading) {
     loading = import('marked')
       .then((mod) => {
+        // Сбой чанка, погашенный автоперезагрузкой, отдаёт undefined: ждём выгрузки.
+        if (isChunkReloading() && !mod) return new Promise<Marked>(() => {})
         parser = new mod.Marked({
           gfm: true,
           breaks: false,
@@ -61,6 +64,9 @@ function loadParser(): Promise<Marked> {
       })
       .catch((err: unknown) => {
         loading = null
+        // Сбой чанка запустил автоперезагрузку: остаёмся в состоянии загрузки,
+        // пока документ не выгрузится, без вспышки «Ошибка» с «Повторить».
+        if (isChunkReloading()) return new Promise<Marked>(() => {})
         throw err
       })
   }
