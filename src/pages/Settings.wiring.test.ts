@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement } from 'react'
+import { isValidElement, type ChangeEvent, type ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ICS_FILE_NAME } from '@/lib/ics'
 import { REMINDERS_CHANGED_EVENT, REMINDERS_KEY } from '@/lib/reminders'
@@ -118,6 +118,10 @@ interface TreeOptions {
   reminders?: Partial<typeof DEFAULT_REMINDERS>
   pwa?: Partial<typeof mocks.pwa>
   state?: AppState
+  /** Разрешение уведомлений на момент открытия страницы (по умолчанию granted). */
+  notificationPermission?: NotificationPermission
+  /** Ответ браузера на запрос разрешения (по умолчанию granted). */
+  requestPermission?: () => Promise<NotificationPermission>
 }
 
 /** Дерево элементов SettingsPage в подменённом окружении браузера. */
@@ -125,7 +129,11 @@ function renderPageTree(options: TreeOptions = {}) {
   const reminders = { ...DEFAULT_REMINDERS, ...(options.reminders ?? {}) }
   const storage = memoryStorage({ [REMINDERS_KEY]: JSON.stringify(reminders) })
   const dispatchEvent = vi.fn()
-  const notification = { permission: 'granted', requestPermission: vi.fn(async () => 'granted') }
+  const requestPermission = vi.fn(options.requestPermission ?? (async () => 'granted'))
+  const notification = {
+    permission: options.notificationPermission ?? 'granted',
+    requestPermission,
+  }
   vi.stubGlobal('window', {
     localStorage: storage,
     Notification: notification,
@@ -150,6 +158,7 @@ function renderPageTree(options: TreeOptions = {}) {
   return {
     storage,
     dispatchEvent,
+    requestPermission,
     remindersSection: elements.find((el) => el.type === RemindersSection),
     installSection: elements.find((el) => el.type === InstallSection),
   }
@@ -180,6 +189,22 @@ describe('настройки: проводка обработчиков стра
     )
   })
 
+  it('RemindersSection получает живой обработчик времени: новое время напоминания сохраняется и шлёт событие', () => {
+    const { remindersSection, storage, dispatchEvent } = renderPageTree()
+    const props = remindersSection!.props as RemindersSectionProps
+    expect(typeof props.onTimeChange).toBe('function')
+
+    props.onTimeChange({ target: { value: '08:30' } } as ChangeEvent<HTMLInputElement>)
+
+    expect(JSON.parse(storage.getItem(REMINDERS_KEY) ?? 'null')).toEqual({
+      ...DEFAULT_REMINDERS,
+      time: '08:30',
+    })
+    expect(dispatchEvent.mock.calls.some(([event]) => (event as Event).type === REMINDERS_CHANGED_EVENT)).toBe(
+      true,
+    )
+  })
+
   it('RemindersSection получает живой обработчик календаря: файл .ics собирается и скачивается', () => {
     const { remindersSection } = renderPageTree()
     const props = remindersSection!.props as RemindersSectionProps
@@ -195,8 +220,8 @@ describe('настройки: проводка обработчиков стра
     expect(mime).toBe('text/calendar;charset=utf-8')
   })
 
-  it('RemindersSection получает живой переключатель: включение спрашивает разрешение и сохраняет напоминание', async () => {
-    const { remindersSection, storage } = renderPageTree()
+  it('RemindersSection: при уже выданном разрешении включает напоминание без запроса и сохраняет его', async () => {
+    const { remindersSection, storage, dispatchEvent, requestPermission } = renderPageTree()
     const props = remindersSection!.props as RemindersSectionProps
     expect(typeof props.onToggle).toBe('function')
 
@@ -208,6 +233,30 @@ describe('настройки: проводка обработчиков стра
         enabled: true,
       })
     })
+    expect(requestPermission).not.toHaveBeenCalled()
+    expect(dispatchEvent.mock.calls.some(([event]) => (event as Event).type === REMINDERS_CHANGED_EVENT)).toBe(
+      true,
+    )
+  })
+
+  it('RemindersSection: при разрешении default запрашивает его и сохраняет напоминание по результату запроса', async () => {
+    const { remindersSection, storage, dispatchEvent, requestPermission } = renderPageTree({
+      notificationPermission: 'default',
+    })
+    const props = remindersSection!.props as RemindersSectionProps
+
+    props.onToggle(true)
+
+    await vi.waitFor(() => {
+      expect(JSON.parse(storage.getItem(REMINDERS_KEY) ?? 'null')).toEqual({
+        ...DEFAULT_REMINDERS,
+        enabled: true,
+      })
+    })
+    expect(requestPermission).toHaveBeenCalledTimes(1)
+    expect(dispatchEvent.mock.calls.some(([event]) => (event as Event).type === REMINDERS_CHANGED_EVENT)).toBe(
+      true,
+    )
   })
 
   it('InstallSection получает вычисленное состояние установки: кнопка при предложении браузера, скрыт без него', () => {
