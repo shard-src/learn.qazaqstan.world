@@ -348,19 +348,12 @@ function fakeServiceWorker(controller: unknown = null) {
   }
 }
 
-describe('audio: загрузчик занятия не ждёт манифест дольше порога (фейковые таймеры)', () => {
+describe('audio: манифест грузится фоном и обновляет состояние, когда приходит', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('порог ожидания — именованная константа не больше 2000 мс', async () => {
-    const { AUDIO_MANIFEST_WAIT_MS } = await freshAudio()
-    expect(AUDIO_MANIFEST_WAIT_MS).toBeGreaterThan(0)
-    expect(AUDIO_MANIFEST_WAIT_MS).toBeLessThanOrEqual(2000)
-  })
-
-  it('задержка дольше порога: загрузчик завершается без манифеста, синглтон резолвится позже и клипы появляются', async () => {
-    vi.useFakeTimers()
+  it('манифест приходит позже: пока в пути — клипов нет, после ответа — клипы и состояние готовы', async () => {
     const audio = await freshAudio()
     let resolveFetch: (value: unknown) => void = () => {}
     const fetchMock = stubFetch(
@@ -369,24 +362,16 @@ describe('audio: загрузчик занятия не ждёт манифес�
           resolveFetch = resolve
         }),
     )
-    let waited: unknown = 'pending'
-    const waiting = audio.waitForAudioManifest().then((value) => {
-      waited = value
-      return value
-    })
-    await vi.advanceTimersByTimeAsync(audio.AUDIO_MANIFEST_WAIT_MS - 1)
-    expect(waited).toBe('pending')
-    await vi.advanceTimersByTimeAsync(1)
-    expect(await waiting).toBeNull()
-    // Таймаут — не ошибка: состояние не «settled», клипов пока нет, «на слух» не появится.
+    const loading = audio.loadAudioManifest()
+    // Вызов не блокирует: управление возвращается сразу, таймеров ожидания нет.
     expect(audio.getAudioManifestState()).toEqual({ manifest: null, settled: false })
     expect(audio.hasAudioClips(audio.getAudioManifestState().manifest)).toBe(false)
     expect(audio.clipUrl('animals:акула', 'w')).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
-    // Запрос не отменён: манифест приходит позже, синглтон не запомнил null из-за таймаута.
+    // Манифест пришёл позже: синглтон не запомнил null, клипы и состояние обновились.
     resolveFetch({ ok: true, status: 200, json: async () => VALID })
-    const manifest = await audio.loadAudioManifest()
+    const manifest = await loading
     expect(manifest?.version).toBe(1)
     expect(audio.getAudioManifestState().settled).toBe(true)
     expect(audio.hasAudioClips(audio.getAudioManifestState().manifest)).toBe(true)
@@ -394,34 +379,34 @@ describe('audio: загрузчик занятия не ждёт манифес�
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('зависший манифест: загрузчик завершается по порогу, запрос остаётся один', async () => {
+  it('зависший манифест: вызов не ждёт таймер, состояние остаётся не settled', async () => {
     vi.useFakeTimers()
     const audio = await freshAudio()
     const fetchMock = stubFetch(() => new Promise(() => {}))
-    const waiting = audio.waitForAudioManifest()
-    await vi.advanceTimersByTimeAsync(audio.AUDIO_MANIFEST_WAIT_MS)
-    expect(await waiting).toBeNull()
-    // Повторное ожидание использует тот же зависший запрос, второй не создаётся.
-    const again = audio.waitForAudioManifest()
-    await vi.advanceTimersByTimeAsync(audio.AUDIO_MANIFEST_WAIT_MS)
-    expect(await again).toBeNull()
+    void audio.loadAudioManifest()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(audio.getAudioManifestState()).toEqual({ manifest: null, settled: false })
+    expect(audio.clipUrl('animals:акула', 'w')).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('манифест пришёл раньше порога: ожидание возвращает его сразу', async () => {
-    vi.useFakeTimers()
-    const { waitForAudioManifest } = await freshAudio()
-    stubFetch(async () => ({ ok: true, status: 200, json: async () => VALID }))
-    const manifest = await waitForAudioManifest()
-    expect(manifest?.version).toBe(1)
+  it('манифест не пришёл (сеть недоступна): состояние settled, клипов нет, без исключений', async () => {
+    const audio = await freshAudio()
+    const fetchMock = stubFetch(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    expect(await audio.loadAudioManifest()).toBeNull()
+    expect(audio.getAudioManifestState()).toEqual({ manifest: null, settled: true })
+    expect(audio.hasAudioClips(audio.getAudioManifestState().manifest)).toBe(false)
+    expect(audio.clipUrl('animals:акула', 'w')).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('звук выключен: манифест не запрашивается ни ожиданием, ни синглтоном; после включения — загружается', async () => {
+  it('звук выключен: манифест не запрашивается; после включения — загружается', async () => {
     const storage = memoryStorage({ [SOUND_KEY]: '0' })
     vi.stubGlobal('localStorage', storage)
     const audio = await freshAudio()
     const fetchMock = stubFetch(async () => ({ ok: true, status: 200, json: async () => VALID }))
-    expect(await audio.waitForAudioManifest()).toBeNull()
     expect(await audio.loadAudioManifest()).toBeNull()
     expect(audio.getAudioManifestState()).toEqual({ manifest: null, settled: false })
     expect(fetchMock).not.toHaveBeenCalled()

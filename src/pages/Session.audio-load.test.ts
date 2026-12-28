@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => ({
     allCategories: vi.fn(),
     categories: vi.fn(),
   },
-  waitForAudioManifest: vi.fn(),
   loadAudioManifest: vi.fn(),
   state: {
     segments: [] as string[],
@@ -61,14 +60,12 @@ vi.mock('@/lib/audio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/audio')>()
   return {
     ...actual,
-    waitForAudioManifest: (...args: unknown[]) => mocks.waitForAudioManifest(...args),
     loadAudioManifest: (...args: unknown[]) => mocks.loadAudioManifest(...args),
     useAudioManifest: () => ({ manifest: null, settled: true }),
     hasAudioClips: () => false,
   }
 })
 
-import { AUDIO_MANIFEST_WAIT_MS } from '@/lib/audio'
 import { SessionPage } from './Session'
 
 const DICTS = { endings: { groups: [] } as unknown as Endings, stems: {} as unknown as Stems }
@@ -118,9 +115,7 @@ function resetMocks() {
   mocks.dataClient.category.mockReset().mockResolvedValue(CATEGORY)
   mocks.dataClient.categories.mockReset().mockResolvedValue(CATEGORIES)
   mocks.dataClient.allCategories.mockReset().mockResolvedValue(ALL_CATEGORIES)
-  mocks.waitForAudioManifest.mockReset().mockResolvedValue(null)
-  // Безграничное ожидание манифеста при зависшей сети не резолвится никогда.
-  mocks.loadAudioManifest.mockReset().mockImplementation(() => new Promise(() => {}))
+  mocks.loadAudioManifest.mockReset().mockResolvedValue(null)
 }
 
 beforeEach(() => {
@@ -238,7 +233,7 @@ describe('загрузчик занятия: запросы данных по sp
   })
 })
 
-describe('загрузчик занятия: границы, параллельность и ограниченное ожидание манифеста', () => {
+describe('загрузчик занятия: границы, параллельность и манифест не блокирует старт', () => {
   it('spec === null: возвращает null и не делает запросов', async () => {
     const load = captureLoader('practice', ['practice', 'unknown-mode', 'greetings'])
     const result = await load(new AbortController().signal)
@@ -248,7 +243,6 @@ describe('загрузчик занятия: границы, параллель�
     expect(mocks.dataClient.category).not.toHaveBeenCalled()
     expect(mocks.dataClient.categories).not.toHaveBeenCalled()
     expect(mocks.dataClient.allCategories).not.toHaveBeenCalled()
-    expect(mocks.waitForAudioManifest).not.toHaveBeenCalled()
     expect(mocks.loadAudioManifest).not.toHaveBeenCalled()
   })
 
@@ -256,47 +250,24 @@ describe('загрузчик занятия: границы, параллель�
     const dicts = deferred<typeof DICTS>()
     const manifest = deferred<unknown>()
     mocks.dataClient.explainDictionaries.mockReturnValue(dicts.promise)
-    mocks.waitForAudioManifest.mockReturnValue(manifest.promise)
+    mocks.loadAudioManifest.mockReturnValue(manifest.promise)
     const load = captureLoader('practice', ['practice', 'cards', 'all'])
     const loading = load(new AbortController().signal)
     await flush()
 
     expect(mocks.dataClient.explainDictionaries).toHaveBeenCalledTimes(1)
     expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
+    expect(mocks.loadAudioManifest).toHaveBeenCalledTimes(1)
+    expect(mocks.loadAudioManifest.mock.calls[0], 'манифест запускается фоном без аргументов').toEqual([])
 
     dicts.resolve(DICTS)
     manifest.resolve(null)
     await expect(loading).resolves.toEqual({ ...DICTS, content: ALL_CATEGORIES })
   })
 
-  it('данные и манифест стартуют параллельно: при висящем манифесте данные уже запрошены', async () => {
-    const manifest = deferred<unknown>()
-    mocks.waitForAudioManifest.mockReturnValue(manifest.promise)
-    const load = captureLoader('practice', ['practice', 'cards', 'all'])
-    const loading = load(new AbortController().signal)
-    await flush()
-
-    expect(mocks.dataClient.explainDictionaries).toHaveBeenCalledTimes(1)
-    expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
-    expect(mocks.dataClient.category).not.toHaveBeenCalled()
-    expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
-
-    manifest.resolve(null)
-    await expect(loading).resolves.toEqual({ ...DICTS, content: ALL_CATEGORIES })
-  })
-
-  it('висящий манифест: загрузка завершается через ~AUDIO_MANIFEST_WAIT_MS с данными и без манифеста', async () => {
+  it('манифест не блокирует старт: загрузчик отдаёт данные, пока манифест ещё в пути', async () => {
     vi.useFakeTimers()
-    // Ограниченное ожидание ведёт себя как waitForAudioManifest: по таймеру AUDIO_MANIFEST_WAIT_MS → null.
-    mocks.waitForAudioManifest.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          setTimeout(() => resolve(null), AUDIO_MANIFEST_WAIT_MS)
-        }),
-    )
+    mocks.loadAudioManifest.mockReturnValue(new Promise(() => {}))
     const load = captureLoader('practice', ['practice', 'cards', 'all'])
     let settled = false
     const loading = load(new AbortController().signal).then((value) => {
@@ -304,26 +275,51 @@ describe('загрузчик занятия: границы, параллель�
       return value
     })
     await flush()
+    await flush()
 
     expect(mocks.dataClient.explainDictionaries).toHaveBeenCalledTimes(1)
     expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
-    expect(mocks.loadAudioManifest).not.toHaveBeenCalled()
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(AUDIO_MANIFEST_WAIT_MS - 1)
-    await flush()
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(1)
-    await flush()
-    expect(settled).toBe(true)
+    expect(mocks.loadAudioManifest).toHaveBeenCalledTimes(1)
+    expect(mocks.loadAudioManifest.mock.calls[0], 'манифест запускается фоном без аргументов').toEqual([])
+    expect(settled, 'загрузчик не ждёт таймер манифеста').toBe(true)
 
     const result = (await loading) as Record<string, unknown>
     // Манифест не входит в результат и не блокирует данные: только словари и content.
     expect(result).toEqual({ ...DICTS, content: ALL_CATEGORIES })
     expect(Object.keys(result).sort()).toEqual(['content', 'endings', 'stems'])
+  })
+
+  it('отклонение фонового манифеста не ломает старт и не даёт unhandled rejection', async () => {
+    let rejectManifest: (reason: unknown) => void = () => {}
+    const manifest = new Promise<unknown>((_resolve, reject) => {
+      rejectManifest = reject
+    })
+    mocks.loadAudioManifest.mockReturnValue(manifest)
+    const load = captureLoader('practice', ['practice', 'cards', 'all'])
+    const result = (await load(new AbortController().signal)) as Record<string, unknown>
+    expect(result).toEqual({ ...DICTS, content: ALL_CATEGORIES })
+    expect(mocks.loadAudioManifest).toHaveBeenCalledTimes(1)
+
+    let unhandled: unknown = null
+    const onUnhandled = (reason: unknown) => {
+      unhandled = reason
+    }
+    process.once('unhandledRejection', onUnhandled)
+    rejectManifest(new Error('network'))
+    await flush()
+    await flush()
+    process.removeListener('unhandledRejection', onUnhandled)
+    expect(unhandled).toBeNull()
+  })
+
+  it('манифест приходит позже: результат загрузчика уже отдан, повторного запроса нет', async () => {
+    const manifest = deferred<unknown>()
+    mocks.loadAudioManifest.mockReturnValue(manifest.promise)
+    const load = captureLoader('practice', ['practice', 'cards', 'all'])
+    await expect(load(new AbortController().signal)).resolves.toEqual({ ...DICTS, content: ALL_CATEGORIES })
+    manifest.resolve(null)
+    await flush()
+    expect(mocks.loadAudioManifest).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -14,9 +14,10 @@ import { topicLabel, topicName } from '@/components/home/topic'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useSoundPrefs } from '@/lib/audio'
 import { preloadDraftModules, readCourseDrafts, type CourseDrafts } from '@/lib/draft-loader'
 import { LEVEL_IDS } from '@/lib/levels'
-import { homePreloadTarget, scheduleHomePreload } from '@/pages/session/home-preload'
+import { homePreloadTarget, scheduleAudioManifestPrefetch, scheduleHomePreload } from '@/pages/session/home-preload'
 import { estimateMinutes, QUICK_MAX_TASKS, REVIEW_MAX_TASKS } from '@/lib/tasks'
 import { accuracy, currentStreak, DAY, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount, todayKey } from '@/lib/store'
 import type { AppState, Category, Course, Lang } from '@/lib/types'
@@ -260,6 +261,16 @@ export function CoursePage() {
       alive = false
     }
   }, [draftsReady])
+  // Ранняя загрузка манифеста озвучки: CoursePage рендерится уже после загрузки данных курса
+  // (DataProvider), эффект — после первого кадра; в простое после загрузки страницы запускаем
+  // загрузку манифеста, чтобы к первому заданию были готовы задания «на слух» и кнопки
+  // озвучки. Выключенная озвучка запрос не делает; StrictMode и возврат на главную дублей
+  // не дают (отмена ожидания + singleton loadAudioManifest).
+  const soundEnabled = useSoundPrefs().enabled
+  useEffect(() => {
+    if (!soundEnabled) return
+    return scheduleAudioManifestPrefetch()
+  }, [soundEnabled])
   const draft = drafts?.draft ?? null
   // Черновик «Тренировки дня» лежит в своём ключе: тренировка не вытесняет черновик урока,
   // а кнопка «Тренировка дня» показывает, на каком задании она продолжится.
