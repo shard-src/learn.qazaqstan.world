@@ -11,13 +11,15 @@ Kazakh has three tenses. The verb changes by person with personal endings.
 
 | Person | Ending | оқу (to read) | келу (to come) |
 | --- | --- | --- | --- |
-| мен | -мын/-мін, -пын/-пін | оқимын | келемін |
+| мен | -мын/-мін | оқимын | келемін |
 | сен | -сың/-сің | оқисың | келесің |
 | сіз | -сыз/-сіз | оқисыз | келесіз |
 | ол | -ды/-ді | оқиды | келеді |
-| біз | -мыз/-міз, -пыз/-піз | оқимыз | келеміз |
+| біз | -мыз/-міз | оқимыз | келеміз |
 | сіздер | -сыздар/-сіздер | оқисыздар | келесіздер |
 | олар | -ды/-ді | оқиды | келеді |
+
+With verbs, the stem before the personal ending always ends in a vowel, so the 1st person present takes only **-мын/-мін**, **-мыз/-міз**. The variants **-пын/-пін**, **-пыз/-піз** occur in nominal predicates: **Мен студентпін.** — I am a student.
 
 | Infinitive | Present (ол) | Infinitive | Present (ол) |
 | --- | --- | --- | --- |

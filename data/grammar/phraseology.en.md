@@ -33,4 +33,4 @@ Proverbs and sayings (мақал-мәтелдер) are folk sayings with a moral
 | Кітап — білім бұлағы, білім — өмір шырағы. | A book is a spring of knowledge, knowledge is the lamp of life. |
 | Ырыс алды — ынтымақ. | The foundation of prosperity is harmony. |
 
-> In idioms the last word takes the ending: тіл табыс**ты**, тіл табыс**пады**.
+> In idioms every inflected word takes its ending: төбес**і** көкке жет**ті**, тіл табыс**ты**, тіл табыс**пады**.

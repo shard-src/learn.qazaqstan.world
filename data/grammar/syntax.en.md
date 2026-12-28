@@ -17,7 +17,7 @@ Parenthetical words (кіріспе сөздер) are set off by commas: **әр�
 
 > Шынында, бұл шешім дұрыс болды. — Indeed, this decision was right.
 
-Generalizing words **бәрі, барлығы, әркім, ешкім** are used with homogeneous members. If the generalizing word comes after them, a dash is placed: Дүкенде нан, сүт, жеміс — бәрі бар.
+Generalizing words **бәрі, барлығы, барлық** are used with homogeneous members. If the generalizing word comes after them, a dash is placed: Дүкенде нан, сүт, жеміс — бәрі бар.
 
 A comma is needed between homogeneous members, before the conjunctions **бірақ, алайда, дегенмен**, after parenthetical words and in direct address: Сәлем, Айгүл! Мен шақырдым, бірақ ол келмеді.
 
