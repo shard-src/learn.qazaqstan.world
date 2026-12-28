@@ -22,6 +22,7 @@ import {
   appHref,
   buildSite,
   buildWordEntries,
+  compareKazakhWords,
   coursePath,
   discoverShellAssets,
   parseShellAssets,
@@ -49,6 +50,7 @@ import {
   wordPath,
   wordSlug,
   wordTitleText,
+  wordsHubPath,
 } from './build-seo.mjs'
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url))
@@ -337,6 +339,14 @@ function linkProblems(page) {
   if (anchors.length <= 5) problems.push('мало ссылок на странице: ' + anchors.length + ' (' + page.urlPath + ')')
   for (const anchor of anchors) {
     const href = anchor.href
+    if (href.startsWith('#')) {
+      // Якорь на этой же странице (навигация по буквам хаба): цель должна существовать в разметке.
+      const id = decodeURIComponent(href.slice(1))
+      if (!id || !page.html.includes('id="' + id + '"')) {
+        problems.push('якорь ведёт в никуда: ' + href + ' (' + page.urlPath + ')')
+      }
+      continue
+    }
     if (href.startsWith('/')) {
       problems.push('ссылка не должна быть от корня или протокол-относительной: ' + href + ' (' + page.urlPath + ')')
       continue
@@ -628,8 +638,8 @@ describe('данные', () => {
 })
 
 describe('страницы', () => {
-  it('собирает 5558 страниц: старые разделы, лендинг, 54 страницы тем и 5400 страниц слов', () => {
-    expect(site.pages.length).toBe(5558)
+  it('собирает 5560 страниц: старые разделы, лендинг, 54 страницы тем, хаб «Все слова» и 5400 страниц слов', () => {
+    expect(site.pages.length).toBe(5560)
     expect(oldPages.length).toBe(100)
     expect(siteStats(site.data).levelsText).toBe('A1–C1')
     const counts = site.pages.reduce((acc, page) => {
@@ -643,11 +653,12 @@ describe('страницы', () => {
       cheat: 40,
       course: 2,
       'topic-list': 2,
+      'words-hub': 2,
       topic: 54,
       word: 5400,
     })
-    expect(new Set(site.pages.map((page) => page.filePath)).size).toBe(5558)
-    expect(new Set(site.pages.map((page) => page.urlPath)).size).toBe(5558)
+    expect(new Set(site.pages.map((page) => page.filePath)).size).toBe(5560)
+    expect(new Set(site.pages.map((page) => page.urlPath)).size).toBe(5560)
 
     for (const ref of course.grammar) {
       for (const lang of LANGS) {
@@ -677,6 +688,7 @@ describe('страницы', () => {
     for (const lang of LANGS) {
       expect(pagesByPath.has(coursePath(lang)), 'нет лендинга ' + coursePath(lang)).toBe(true)
       expect(pagesByPath.has(topicsListPath(lang)), 'нет списка тем ' + topicsListPath(lang)).toBe(true)
+      expect(pagesByPath.has(wordsHubPath(lang)), 'нет хаба ' + wordsHubPath(lang)).toBe(true)
     }
     for (const category of course.categories) {
       for (const lang of LANGS) {
@@ -1550,6 +1562,321 @@ describe('слаги и страницы слов /words/<тема>/<слаг>/'
   }, 60_000)
 })
 
+describe('хаб «Все слова» /words/ и /en/words/ (W10-11)', () => {
+  // Независимая от генератора копия казахского алфавита и сортировки: тест ловит перестановку букв и порядка слов.
+  const ALPHABET = 'аәбвгғдеёжзийкқлмнңоөпрстуұүфхһцчшщъыіьэюя'
+  const rankOf = (ch) => {
+    const index = ALPHABET.indexOf(ch)
+    return index === -1 ? ALPHABET.length + ch.codePointAt(0) : index
+  }
+  const sortKk = (a, b) => {
+    const x = a.toLowerCase()
+    const y = b.toLowerCase()
+    const length = Math.min(x.length, y.length)
+    for (let i = 0; i < length; i++) {
+      const diff = rankOf(x[i]) - rankOf(y[i])
+      if (diff !== 0) return diff
+    }
+    return x.length - y.length || (a < b ? -1 : a > b ? 1 : 0)
+  }
+
+  // Все слова языка в том порядке, в каком их ожидает указатель: по первой букве, затем по слову.
+  const expectedEntries = new Map(
+    LANGS.map((lang) => {
+      const list = []
+      for (const category of course.categories) {
+        for (const entry of buildWordEntries(wordsByTopic.get(category.id), course.lessonSize)) {
+          list.push({ categoryId: category.id, slug: entry.slug, word: entry.word })
+        }
+      }
+      list.sort((a, b) => sortKk(a.word.kk, b.word.kk))
+      return [lang, list]
+    }),
+  )
+
+  const wordRowPattern = /<li><a href="([^"]+)" lang="kk">([^<]*)<\/a> ([^<]*)<\/li>/g
+  const rowsOf = (html) => [...html.matchAll(wordRowPattern)].map((match) => ({ href: match[1], kk: match[2], tr: match[3] }))
+  const sectionsOf = (html) =>
+    [
+      ...html.matchAll(
+        /<section class="letter-group" aria-labelledby="([^"]+)">\s*<h2 id="([^"]+)">([^<]+)<\/h2>\s*<ul class="word-index">([\s\S]*?)<\/ul>\s*<\/section>/g,
+      ),
+    ].map((match) => ({ labelledby: match[1], id: match[2], title: match[3], rows: rowsOf(match[4]) }))
+  const crumbListOf = (html) => {
+    const list = /<nav class="breadcrumbs"[^>]*><ol>([\s\S]*?)<\/ol><\/nav>/.exec(html)?.[1] ?? ''
+    return [...list.matchAll(/<li(?: aria-current="page")?>(?:<a href="([^"]*)">)?([^<]*)(?:<\/a>)?<\/li>/g)].map((match) => ({
+      href: match[1] ?? null,
+      name: match[2],
+    }))
+  }
+
+  it('есть для обеих локалей: /words/ и /en/words/, canonical, alternates, крошки, CTA и JSON-LD', () => {
+    expect(wordsHubPath('ru')).toBe('/words/')
+    expect(wordsHubPath('en')).toBe('/en/words/')
+    const alternates = {
+      ru: SITE_ORIGIN + '/words/',
+      en: SITE_ORIGIN + '/en/words/',
+      'x-default': SITE_ORIGIN + '/words/',
+    }
+    for (const lang of LANGS) {
+      const urlPath = wordsHubPath(lang)
+      const page = pagesByPath.get(urlPath)
+      expect(page, 'нет ' + urlPath).toBeTruthy()
+      expect(page.kind).toBe('words-hub')
+      expect(page.lang).toBe(lang)
+      expect(page.filePath).toBe(urlPath.slice(1) + 'index.html')
+      expect(page.canonical).toBe(SITE_ORIGIN + urlPath)
+      expect(page.alternates).toEqual(alternates)
+
+      const html = page.html
+      expect(findLink(html, 'canonical')).toBe(page.canonical)
+      expect(findLink(html, 'alternate', 'ru')).toBe(alternates.ru)
+      expect(findLink(html, 'alternate', 'en')).toBe(alternates.en)
+      expect(findLink(html, 'alternate', 'x-default')).toBe(alternates['x-default'])
+      expect(meta(html, 'og:type')).toBe('website')
+      expect(html).not.toContain('noindex')
+      expect(html).toContain('<h1>' + (lang === 'ru' ? 'Все слова' : 'All words') + '</h1>')
+      expect((html.match(/<h1[\s>]/g) || []).length).toBe(1)
+
+      // Крошки: главная → «Все слова».
+      const crumbs = crumbListOf(html)
+      expect(crumbs.length).toBe(2)
+      expect(crumbs[0].name).toBe(lang === 'ru' ? 'Главная' : 'Home')
+      expect(resolveHref(urlPath, crumbs[0].href).pathname).toBe('/')
+      expect(crumbs[1]).toEqual({ href: null, name: lang === 'ru' ? 'Все слова' : 'All words' })
+
+      // Переключатель языка ведёт на хаб другой локали.
+      const other = lang === 'ru' ? 'en' : 'ru'
+      const switchTag = new RegExp('<a href="([^"]*)" hreflang="' + other + '"').exec(html)
+      expect(switchTag, 'нет переключателя языка на ' + urlPath).toBeTruthy()
+      expect(resolveHref(urlPath, switchTag[1]).pathname).toBe(wordsHubPath(other))
+
+      // JSON-LD: BreadcrumbList и CollectionPage, без выдуманных полей.
+      const blocks = extractJsonLd(html)
+      expect(blocks.length).toBe(2)
+      const breadcrumb = blocks.find((block) => block['@type'] === 'BreadcrumbList')
+      expect(breadcrumb.itemListElement.map((item) => item.position)).toEqual([1, 2])
+      expect(breadcrumb.itemListElement[0].item).toBe(SITE_ORIGIN + '/')
+      expect(breadcrumb.itemListElement.at(-1).item).toBe(page.canonical)
+      const collection = blocks.find((block) => block['@type'] === 'CollectionPage')
+      expect(collection.name).toBe(lang === 'ru' ? 'Все слова' : 'All words')
+      expect(collection.description).toBe(page.description)
+      expect(collection.inLanguage).toBe(lang)
+      expect(collection.url).toBe(page.canonical)
+      expect(collection.isPartOf).toEqual({ '@type': 'WebSite', name: 'Қазақ тілі', url: SITE_ORIGIN + '/' })
+      expect(Object.keys(collection).sort()).toEqual(['@context', '@type', 'description', 'inLanguage', 'isPartOf', 'name', 'url'])
+
+      // CTA в словарь тренажёра — первая кнопка в шапке страницы, рядом ссылка на список тем.
+      const header = /<header class="page-head">([\s\S]*?)<\/header>/.exec(html)?.[1] ?? ''
+      const cta = /<a class="button" href="([^"]*)">([^<]*)<\/a>/.exec(header)
+      expect(cta, 'нет CTA в шапке хаба ' + urlPath).toBeTruthy()
+      const ctaUrl = resolveHref(urlPath, cta[1])
+      expect(ctaUrl.pathname).toBe('/')
+      expect(ctaUrl.search).toBe(lang === 'en' ? '?lang=en' : '')
+      expect(ctaUrl.hash).toBe('#/dict/all/all/')
+      expect(cta[2]).toBe(lang === 'ru' ? 'Открыть словарь в тренажёре' : 'Open the dictionary in the trainer')
+      const firstButton = /<a class="[^"]*\bbutton\b[^"]*" href="([^"]*)"/.exec(html)?.[1]
+      expect(firstButton).toBe(cta[1])
+      const topicsLink = /<a class="button button-secondary" href="([^"]*)">([^<]*)<\/a>/.exec(header)
+      expect(topicsLink, 'нет ссылки на список тем на ' + urlPath).toBeTruthy()
+      expect(resolveHref(urlPath, topicsLink[1]).pathname).toBe(topicsListPath(lang))
+    }
+  })
+
+  it('указатель: все слова языка со словом и переводом, каждая ссылка ведёт на существующую статью', () => {
+    for (const lang of LANGS) {
+      const page = pagesByPath.get(wordsHubPath(lang))
+      const rows = rowsOf(page.html)
+      const expected = expectedEntries.get(lang)
+      // Число слов — из data/, а не из константы: сколько слов языка, столько и ссылок указателя.
+      expect(rows.length, 'строк указателя на ' + page.urlPath).toBe(expected.length)
+      expect(rows.length).toBe(totalWords)
+      expect(rows.length).toBe(pagesOfKind('word').filter((item) => item.lang === lang).length)
+      expect(rows.length).toBeGreaterThan(0)
+      const seen = new Set()
+      rows.forEach((row, index) => {
+        const entry = expected[index]
+        expect(row.kk).toBe(escapeHtml(entry.word.kk))
+        expect(row.tr).toBe(escapeHtml(entry.word[lang].w))
+        const url = resolveHref(page.urlPath, row.href)
+        expect(url.pathname, 'ссылка ' + row.href + ' на ' + page.urlPath).toBe(wordPath(lang, entry.categoryId, entry.slug))
+        expect(url.hash + url.search).toBe('')
+        expect(pagePaths.has(url.pathname), 'ссылка на несуществующую статью: ' + row.href).toBe(true)
+        expect(pagesByPath.get(url.pathname)?.kind, 'ссылка не на статью слова: ' + row.href).toBe('word')
+        seen.add(url.pathname)
+      })
+      // Все статьи слов языка охвачены ровно один раз.
+      expect(seen.size).toBe(expected.length)
+      for (const category of course.categories) {
+        for (const entry of buildWordEntries(wordsByTopic.get(category.id), course.lessonSize)) {
+          expect(seen.has(wordPath(lang, category.id, entry.slug)), 'нет ссылки на слово ' + entry.word.kk + ' на ' + page.urlPath).toBe(true)
+        }
+      }
+    }
+  }, 60_000)
+
+  it('порядок алфавитный: буквы по казахскому алфавиту, слова внутри буквы — по алфавиту, пустых секций нет', () => {
+    // қ раньше л и ң раньше о по казахскому алфавиту (по кодовым точкам — наоборот).
+    expect(compareKazakhWords('қала', 'лақ')).toBeLessThan(0)
+    expect(compareKazakhWords('ң', 'о')).toBeLessThan(0)
+    expect(compareKazakhWords('әке', 'ана')).toBeGreaterThan(0)
+    expect(compareKazakhWords('бала', 'бал')).toBeGreaterThan(0)
+
+    for (const lang of LANGS) {
+      const page = pagesByPath.get(wordsHubPath(lang))
+      const html = page.html
+      const sections = sectionsOf(html)
+      const expected = expectedEntries.get(lang)
+      const letters = [...new Set(expected.map((entry) => entry.word.kk.trim().charAt(0).toLowerCase()))]
+      letters.sort((a, b) => rankOf(a) - rankOf(b) || (a < b ? -1 : a > b ? 1 : 0))
+      expect(sections.length, 'секций букв на ' + page.urlPath).toBe(letters.length)
+      expect(sections.map((section) => section.title), 'порядок букв на ' + page.urlPath).toEqual(letters.map((letter) => letter.toUpperCase()))
+
+      let offset = 0
+      for (const [index, section] of sections.entries()) {
+        const letter = letters[index]
+        expect(section.labelledby, 'aria-labelledby секции ' + letter).toBe(section.id)
+        expect(section.id, 'id секции ' + letter).toMatch(/^letter-[a-z]+(?:-\d+)?$/)
+        expect(section.rows.length, 'пустая секция ' + letter).toBeGreaterThan(0)
+        const slice = expected.slice(offset, offset + section.rows.length)
+        expect(slice.length).toBe(section.rows.length)
+        offset += section.rows.length
+        for (const [rowIndex, row] of section.rows.entries()) {
+          expect(row.kk.trim().charAt(0).toLowerCase(), 'слово не в своей секции: ' + row.kk).toBe(letter)
+          expect(row.tr).toBe(escapeHtml(slice[rowIndex].word[lang].w))
+          if (rowIndex > 0) {
+            expect(
+              sortKk(slice[rowIndex - 1].word.kk, row.kk),
+              'нарушен алфавитный порядок: ' + slice[rowIndex - 1].word.kk + ' → ' + row.kk,
+            ).toBeLessThanOrEqual(0)
+          }
+        }
+      }
+      expect(offset, 'секции охватывают все слова').toBe(expected.length)
+      expect(new Set(sections.map((section) => section.id)).size, 'id секций уникальны').toBe(sections.length)
+
+      // Навигация по буквам: те же буквы в том же порядке, якоря ведут на секции.
+      const nav = /<nav class="alpha-nav"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+      const navAnchors = extractAnchors(nav)
+      expect(navAnchors.map((anchor) => anchor.text)).toEqual(sections.map((section) => section.title))
+      expect(navAnchors.map((anchor) => anchor.href)).toEqual(sections.map((section) => '#' + section.id))
+      for (const anchor of navAnchors) expect(html, 'якорь без цели ' + anchor.href).toContain('id="' + anchor.href.slice(1) + '"')
+    }
+  })
+
+  it('title ≤ 65 (и ≤ 60 с брендом), description 70–160, уникальны относительно остальных страниц', () => {
+    for (const lang of LANGS) {
+      const page = pagesByPath.get(wordsHubPath(lang))
+      expect(page.title.length, page.title).toBeLessThanOrEqual(TITLE_PAGE_MAX)
+      expect(page.title.length, page.title).toBeLessThanOrEqual(TITLE_MAX)
+      expect(page.title.endsWith(' — Қазақ тілі')).toBe(true)
+      expect(page.title).toContain(lang === 'ru' ? 'словарь' : 'dictionary')
+      expect(page.title).toContain(String(totalWords))
+      expect(page.description.length, page.description).toBeGreaterThanOrEqual(DESCRIPTION_MIN)
+      expect(page.description.length, page.description).toBeLessThanOrEqual(DESCRIPTION_MAX)
+      const others = site.pages.filter((item) => item !== page)
+      expect(others.some((item) => item.title === page.title), 'дубль title ' + page.title).toBe(false)
+      expect(others.some((item) => item.description === page.description), 'дубль description').toBe(false)
+      expect(others.some((item) => item.canonical === page.canonical), 'дубль canonical').toBe(false)
+    }
+    expect(new Set(site.pages.map((page) => page.title)).size).toBe(site.pages.length)
+    expect(new Set(site.pages.map((page) => page.description)).size).toBe(site.pages.length)
+    expect(new Set(site.pages.map((page) => page.canonical)).size).toBe(site.pages.length)
+  })
+
+  it('sitemap: +2 адреса хаба, и хаб остаётся в карте при выключенных словах', () => {
+    expect(WORDS_IN_SITEMAP).toBe(true)
+    const locs = [...site.sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1])
+    expect(locs.length).toBe(site.pages.length + 1)
+    for (const lang of LANGS) {
+      expect(locs, 'нет хаба в sitemap: ' + wordsHubPath(lang)).toContain(SITE_ORIGIN + wordsHubPath(lang))
+    }
+    // Хаб — не статья слова: в подсчёте словарных адресов он не участвует.
+    const wordLocCount = locs.filter((loc) => /^https:\/\/learn\.qazaqstan\.world\/(?:en\/)?words\/.+/.test(loc)).length
+    expect(wordLocCount).toBe(totalWords * LANGS.length)
+
+    // WORDS_IN_SITEMAP = false (через параметр buildSite): слова из карты уходят, хаб обеих локалей остаётся.
+    const withoutWords = buildSite({ dataDir, shellAssets: SHELL_ASSETS, wordsInSitemap: false })
+    const nonWordPages = site.pages.filter((page) => page.kind !== 'word')
+    expect(withoutWords.pages.length).toBe(site.pages.length)
+    expect(withoutWords.sitemapCount).toBe(nonWordPages.length + 1)
+    expect((withoutWords.sitemap.match(/<loc>/g) || []).length).toBe(nonWordPages.length + 1)
+    expect(withoutWords.sitemap).toContain('<loc>' + SITE_ORIGIN + '/words/</loc>')
+    expect(withoutWords.sitemap).toContain('<loc>' + SITE_ORIGIN + '/en/words/</loc>')
+    expect(withoutWords.sitemap).not.toContain('<loc>' + SITE_ORIGIN + '/words/family/adam/</loc>')
+    expect(withoutWords.sitemap).not.toContain('<loc>' + SITE_ORIGIN + '/en/words/family/adam/</loc>')
+    expect(() => assertWellFormedXml(withoutWords.sitemap)).not.toThrow()
+  }, 60_000)
+
+  it('футер всех страниц содержит ссылку на хаб своей локали; на /topics/ и страницах тем — одна контекстная ссылка', () => {
+    for (const page of site.pages) {
+      const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(page.html)?.[1] ?? ''
+      const footerAnchors = extractAnchors(footer)
+      const footerPaths = footerAnchors.map((anchor) => resolveHref(page.urlPath, anchor.href).pathname)
+      const hubPath = wordsHubPath(page.lang)
+      const otherHubPath = wordsHubPath(page.lang === 'ru' ? 'en' : 'ru')
+      expect(footerPaths.filter((item) => item === hubPath).length, 'нет ссылки на хаб в футере ' + page.urlPath).toBe(1)
+      expect(footerPaths.includes(otherHubPath), 'ссылка на хаб чужой локали в футере ' + page.urlPath).toBe(false)
+      const label = page.lang === 'ru' ? 'Все слова' : 'All words'
+      expect(footerAnchors.filter((anchor) => anchor.text === label).length, 'подпись ссылки на хаб в футере ' + page.urlPath).toBe(1)
+    }
+
+    const contextual = site.pages.filter((page) => page.kind === 'topic-list' || page.kind === 'topic')
+    expect(contextual.length).toBe(LANGS.length + course.categories.length * LANGS.length)
+    for (const page of contextual) {
+      const main = /<main class="wrap">([\s\S]*)<\/main>/.exec(page.html)?.[1] ?? ''
+      // Крошки не считаем: контекстная ссылка — в содержимом страницы, ровно одна.
+      const body = main.replace(/<nav class="breadcrumbs"[\s\S]*?<\/nav>/, '')
+      const hubLinks = extractAnchors(body).filter(
+        (anchor) => resolveHref(page.urlPath, anchor.href).pathname === wordsHubPath(page.lang),
+      )
+      expect(hubLinks.length, 'контекстных ссылок на хаб на ' + page.urlPath).toBe(1)
+      expect(hubLinks[0].text).toBe(page.lang === 'ru' ? 'Все слова' : 'All words')
+    }
+    // На остальных страницах (кроме самого хаба) контекстной ссылки в содержимом нет — только футер.
+    for (const page of site.pages) {
+      if (page.kind === 'words-hub' || page.kind === 'topic-list' || page.kind === 'topic') continue
+      const main = /<main class="wrap">([\s\S]*)<\/main>/.exec(page.html)?.[1] ?? ''
+      const body = main.replace(/<nav class="breadcrumbs"[\s\S]*?<\/nav>/, '')
+      const hubLinks = extractAnchors(body).filter(
+        (anchor) => resolveHref(page.urlPath, anchor.href).pathname === wordsHubPath(page.lang),
+      )
+      expect(hubLinks.length, 'лишняя ссылка на хаб в содержимом ' + page.urlPath).toBe(0)
+    }
+  }, 60_000)
+
+  it('хаб — указатель, а не дубль страниц тем: слово и перевод, без примеров и таблиц', () => {
+    for (const lang of LANGS) {
+      const page = pagesByPath.get(wordsHubPath(lang))
+      expect(page.html).not.toContain('<table')
+      expect(page.html).not.toContain('class="ex-tr"')
+      expect(page.html).not.toContain('word-ex-kk')
+      expect(page.html).toContain('<nav class="alpha-nav"')
+      const resolved = extractAnchors(page.html).map((anchor) => resolveHref(page.urlPath, anchor.href))
+      expect(resolved.some((url) => url.pathname === topicsListPath(lang))).toBe(true)
+      expect(resolved.some((url) => url.pathname === '/' && url.hash === '#/dict/all/all/')).toBe(true)
+    }
+  })
+
+  it('CSS хаба: буквы и слова — тач-цели 44×44, список в несколько колонок, на печати навигация скрыта', () => {
+    const base = baseCss(SEO_CSS)
+    for (const selector of ['.alpha-nav a', '.word-index a']) {
+      const declarations = declarationsOf(base, [selector])
+      expect(declarations.display, selector).toBe('inline-flex')
+      expect(declarations['align-items'], selector).toBe('center')
+      expect(declarations['min-height'], selector).toBe('44px')
+      expect(declarations['min-width'], selector).toBe('44px')
+    }
+    expect(declarationsOf(base, ['.alpha-nav a'])['justify-content']).toBe('center')
+    expect(declarationsOf(base, ['.alpha-nav'])['flex-wrap']).toBe('wrap')
+    expect(declarationsOf(base, ['.word-index']).display).toBe('grid')
+    expect(declarationsOf(base, ['.word-index'])['grid-template-columns']).toBe('repeat(auto-fill, minmax(210px, 1fr))')
+    expect(declarationsOf(base, ['.word-index li'])['min-width']).toBe('0')
+    expect(declarationsOf(base, ['.word-index li'])['overflow-wrap']).toBe('anywhere')
+    expect(cssBlock(SEO_CSS, '@media print')).toContain('.alpha-nav { display: none; }')
+  })
+})
+
 describe('новые страницы: общие требования', () => {
   it('title и description уникальны на всём сайте; у новых страниц title ≤ 60 и description ≤ 160 с учётом бренда', () => {
     const titles = site.pages.map((page) => page.title)
@@ -1578,7 +1905,7 @@ describe('новые страницы: общие требования', () => {
   }, 60_000)
 
   it('с каждой новой страницы есть переход в тренажёр', () => {
-    expect(newPages.length).toBe(5458)
+    expect(newPages.length).toBe(5460)
     for (const page of newPages) {
       const hashes = extractAnchors(page.html)
         .map((anchor) => resolveHref(page.urlPath, anchor.href))
@@ -1590,7 +1917,7 @@ describe('новые страницы: общие требования', () => {
 })
 
 describe('sitemap.xml', () => {
-  it('является валидным XML и содержит главную, старые страницы, лендинг, темы и слова', () => {
+  it('является валидным XML и содержит главную, старые страницы, лендинг, темы, хаб «Все слова» и слова', () => {
     expect(() => assertWellFormedXml(site.sitemap)).not.toThrow()
     expect(site.sitemap.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
     expect(site.sitemap).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
@@ -1598,12 +1925,14 @@ describe('sitemap.xml', () => {
 
     const urlBlocks = [...site.sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1])
     const locs = urlBlocks.map((block) => /<loc>([^<]+)<\/loc>/.exec(block)?.[1] ?? '')
-    // Слова в sitemap: WORDS_IN_SITEMAP = true; в карте главная, лендинг, темы, старые страницы и 5400 страниц слов.
+    // Слова в sitemap: WORDS_IN_SITEMAP = true; в карте главная, лендинг, темы, старые страницы, 2 хаба «Все слова» и 5400 страниц слов.
     expect(WORDS_IN_SITEMAP).toBe(true)
     const wordLocPattern = new RegExp('^' + SITE_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(?:en/)?words/.+')
-    expect(locs.length).toBe(5559)
-    expect(new Set(locs).size).toBe(5559)
+    expect(locs.length).toBe(5561)
+    expect(new Set(locs).size).toBe(5561)
     expect(locs.filter((loc) => wordLocPattern.test(loc)).length).toBe(5400)
+    expect(locs).toContain(SITE_ORIGIN + '/words/')
+    expect(locs).toContain(SITE_ORIGIN + '/en/words/')
     expect(locs).toContain(SITE_ORIGIN + '/topics/words/')
     expect(locs).toContain(SITE_ORIGIN + '/course/')
     expect(locs).toContain(SITE_ORIGIN + '/en/course/')
@@ -1622,7 +1951,7 @@ describe('sitemap.xml', () => {
     const sitemapPages = site.pages.filter((page) => WORDS_IN_SITEMAP || page.kind !== 'word')
     const expected = new Set([SITE_ORIGIN + '/', ...sitemapPages.map((page) => page.canonical)])
     expect(new Set(locs)).toEqual(expected)
-    expect(sitemapPages.length).toBe(5558)
+    expect(sitemapPages.length).toBe(5560)
 
     // Никакого lastmod: дата сборки не является датой изменения страницы.
     expect(site.sitemap).not.toContain('<lastmod')
@@ -1641,10 +1970,12 @@ describe('sitemap.xml', () => {
     }
   })
 
-  it('карта сайта — это полная отрисовка всех страниц: 5559 адресов, включая слова', () => {
+  it('карта сайта — это полная отрисовка всех страниц: 5561 адрес, включая хаб и слова', () => {
     const withWords = renderSitemap(site.pages)
     expect(withWords).toBe(site.sitemap)
-    expect((withWords.match(/<loc>/g) || []).length).toBe(5559)
+    expect((withWords.match(/<loc>/g) || []).length).toBe(5561)
+    expect(withWords).toContain('<loc>' + SITE_ORIGIN + '/words/</loc>')
+    expect(withWords).toContain('<loc>' + SITE_ORIGIN + '/en/words/</loc>')
     expect(withWords).toContain('<loc>' + SITE_ORIGIN + '/words/family/adam/</loc>')
     expect(withWords).toContain('<loc>' + SITE_ORIGIN + '/en/words/family/adam/</loc>')
     expect(() => assertWellFormedXml(withWords)).not.toThrow()
@@ -1673,21 +2004,24 @@ describe('generateSite', () => {
     rmSync(outDir, { recursive: true, force: true })
   })
 
-  it('пишет 5558 index.html, seo.css и sitemap.xml', () => {
+  it('пишет 5560 index.html, seo.css и sitemap.xml', () => {
     const files = walkFiles(outDir)
-    expect(files.filter((file) => file.endsWith('/index.html')).length).toBe(5558)
+    expect(files.filter((file) => file.endsWith('/index.html')).length).toBe(5560)
     expect(files.sort()).toEqual(['seo.css', 'sitemap.xml', ...site.pages.map((page) => page.filePath)].sort())
-    expect(result.pages.length).toBe(5558)
-    expect(result.files.length).toBe(5560)
-    expect(result.sitemapCount).toBe(5559)
+    expect(result.pages.length).toBe(5560)
+    expect(result.files.length).toBe(5562)
+    expect(result.sitemapCount).toBe(5561)
   })
 
-  it('каждая страница не больше 60 КБ', () => {
+  it('каждая страница не больше 60 КБ, хаб «Все слова» — не больше 250 КБ', () => {
     for (const page of site.pages) {
       const file = path.join(outDir, page.filePath)
       expect(existsSync(file), page.filePath).toBe(true)
       const size = statSync(file).size
-      expect(size, 'слишком большой файл ' + page.filePath + ': ' + size).toBeLessThanOrEqual(60 * 1024)
+      // Хаб — один алфавитный указатель всех 2700 слов языка (слово + перевод), без дробления по буквам:
+      // его предел 250 КБ зафиксирован в задаче W10-11, остальные страницы по-прежнему не больше 60 КБ.
+      const limit = page.kind === 'words-hub' ? 250 * 1024 : 60 * 1024
+      expect(size, 'слишком большой файл ' + page.filePath + ': ' + size).toBeLessThanOrEqual(limit)
       expect(size).toBeGreaterThan(2000)
       expect(readFileSync(file, 'utf8')).toBe(page.html)
     }
@@ -1852,7 +2186,7 @@ describe('generateSite', () => {
     const xml = readFileSync(path.join(outDir, 'sitemap.xml'), 'utf8')
     expect(xml).toBe(site.sitemap)
     expect(() => assertWellFormedXml(xml)).not.toThrow()
-    expect((xml.match(/<loc>/g) || []).length).toBe(5559)
+    expect((xml.match(/<loc>/g) || []).length).toBe(5561)
   })
 })
 
@@ -1934,6 +2268,7 @@ describe('SEO-стражи волны W10-07', () => {
       }
       if (page.kind === 'grammar-list') expect(page.title).toContain(page.lang === 'ru' ? 'Грамматика' : 'grammar')
       if (page.kind === 'cheat-list') expect(page.title).toContain(page.lang === 'ru' ? 'Шпаргалки' : 'cheat sheets')
+      if (page.kind === 'words-hub') expect(page.title).toContain(page.lang === 'ru' ? 'словарь' : 'dictionary')
     }
     // Длинное название раздела обрезается по границе слова, суффикс и бренд остаются.
     const longTitle = pageTitleText('Сложные предложения: причина, условие, уступка', 'грамматика')
@@ -2188,10 +2523,12 @@ describe('прогрев оболочки приложения с SEO-стран
   it('пути относительные и верные для разной глубины: темы, слова, грамматика, шпаргалки и en-страницы', () => {
     const checks = [
       '/topics/greetings/',
+      '/words/',
       '/words/greetings/salem/',
       '/grammar/harmony/',
       cheatPath('ru', cheatIndex.items[0].id),
       '/en/topics/greetings/',
+      '/en/words/',
       '/en/words/greetings/salem/',
       '/en/grammar/harmony/',
     ]

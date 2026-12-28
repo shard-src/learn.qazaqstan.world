@@ -220,6 +220,10 @@ export function topicPath(lang, id) {
   return (lang === 'en' ? '/en' : '') + '/topics/' + id + '/'
 }
 
+export function wordsHubPath(lang) {
+  return (lang === 'en' ? '/en' : '') + '/words/'
+}
+
 export function wordPath(lang, topicId, slug) {
   return (lang === 'en' ? '/en' : '') + '/words/' + topicId + '/' + slug + '/'
 }
@@ -602,6 +606,16 @@ const TEXT = {
     topicPrev: 'Предыдущая тема',
     topicNext: 'Следующая тема',
     pagerTopics: 'Соседние темы',
+    wordsHub: 'Все слова',
+    wordsHubH1: 'Все слова',
+    wordsHubTitle: (n) =>
+      `Казахский словарь: все ${n} ${pluralRu(n, 'слово', 'слова', 'слов')} с переводом — ${SITE_NAME}`,
+    wordsHubDescription: (n) =>
+      `Все ${n} ${pluralRu(n, 'слово', 'слова', 'слов')} курса казахского языка с переводом на русский: алфавитный указатель от А до Я со ссылками на словарные статьи.`,
+    wordsHubLead: (n) =>
+      `Алфавитный указатель всех ${n} ${pluralRu(n, 'слово', 'слова', 'слов')} курса: казахское слово, перевод на русский и ссылка на словарную статью с примером. Выберите букву, чтобы перейти к нужным словам, или откройте словарь в тренажёре.`,
+    wordsHubAlphaNav: 'Навигация по буквам',
+    wordsHubOpenDict: 'Открыть словарь в тренажёре',
     wordBadge: 'Слово',
     wordDescription: (kk, tr, ex, exTr) => `${kk} — «${tr}». Пример: ${ex} — ${exTr}`,
     wordDescriptionTail: (topic, lesson, total) => `Тема «${topic}», урок ${lesson} из ${total}.`,
@@ -798,6 +812,15 @@ const TEXT = {
     topicPrev: 'Previous topic',
     topicNext: 'Next topic',
     pagerTopics: 'Neighbouring topics',
+    wordsHub: 'All words',
+    wordsHubH1: 'All words',
+    wordsHubTitle: (n) => `Kazakh dictionary: all ${n} words — ${SITE_NAME}`,
+    wordsHubDescription: (n) =>
+      `All ${n} Kazakh course words with English translations: an A–Z dictionary index with links to every word page, its example and topic.`,
+    wordsHubLead: (n) =>
+      `An A–Z index of all ${n} words in the course: the Kazakh word, its English translation and a link to the word page with an example. Pick a letter to jump to a section, or open the dictionary in the trainer.`,
+    wordsHubAlphaNav: 'Jump to letter',
+    wordsHubOpenDict: 'Open the dictionary in the trainer',
     wordBadge: 'Word',
     wordDescription: (kk, tr, ex, exTr) => `${kk} — “${tr}”. Example: ${ex} — ${exTr}`,
     wordDescriptionTail: (topic, lesson, total) => `Topic “${topic}”, lesson ${lesson} of ${total}.`,
@@ -1007,15 +1030,7 @@ ${navNew ? `        <a href="${escapeAttr(relativeUrl(urlPath, coursePath(lang))
   <footer class="site-footer">
     <div class="wrap">
       <p class="footer-note">${escapeHtml(t.footerNote)}</p>
-      <nav class="footer-nav" aria-label="${escapeAttr(t.footerNav)}">
-        <a href="${escapeAttr(prefix)}">${escapeHtml(t.home)}</a>
-        <a href="${escapeAttr(appHref(urlPath, '/'))}">${escapeHtml(t.trainer)}</a>
-        <a href="${escapeAttr(appHref(urlPath, '/grammar'))}">${escapeHtml(t.grammar)}</a>
-        <a href="${escapeAttr(appHref(urlPath, '/cheats'))}">${escapeHtml(t.cheats)}</a>
-        <a href="${escapeAttr(appHref(urlPath, '/levels'))}">${escapeHtml(t.levels)}</a>
-        <a href="${escapeAttr(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.course)}</a>
-        <a href="${escapeAttr(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topics)}</a>
-      </nav>
+      <nav class="footer-nav" aria-label="${escapeAttr(t.footerNav)}"><a href="${escapeAttr(prefix)}">${escapeHtml(t.home)}</a><a href="${escapeAttr(appHref(urlPath, '/'))}">${escapeHtml(t.trainer)}</a><a href="${escapeAttr(appHref(urlPath, '/grammar'))}">${escapeHtml(t.grammar)}</a><a href="${escapeAttr(appHref(urlPath, '/cheats'))}">${escapeHtml(t.cheats)}</a><a href="${escapeAttr(appHref(urlPath, '/levels'))}">${escapeHtml(t.levels)}</a><a href="${escapeAttr(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.course)}</a><a href="${escapeAttr(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topics)}</a><a href="${escapeAttr(relativeUrl(urlPath, wordsHubPath(lang)))}">${escapeHtml(t.wordsHub)}</a></nav>
     </div>
   </footer>
 </body>
@@ -1719,7 +1734,7 @@ export function buildTopicsListPage(data, lang) {
         <h1>${escapeHtml(t.topicsH1)}</h1>
         <p class="lead">${escapeHtml(t.topicsLead(count, s.words, s.lessonsPerTopic, s.wordsPerLesson))}</p>
         <p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/lesson/' + firstCategory.id + '/1'))}">${escapeHtml(t.courseCtaStart)}</a><a class="button button-secondary" href="${escapeHtml(appHref(urlPath, '/dict'))}">${escapeHtml(t.topicsOpenApp)}</a></p>
-        <p class="list-links"><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a><a href="${escapeHtml(relativeUrl(urlPath, grammarListPath(lang)))}">${escapeHtml(t.grammar)}</a><a href="${escapeHtml(relativeUrl(urlPath, cheatListPath(lang)))}">${escapeHtml(t.cheats)}</a></p>
+        <p class="list-links"><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a><a href="${escapeHtml(relativeUrl(urlPath, grammarListPath(lang)))}">${escapeHtml(t.grammar)}</a><a href="${escapeHtml(relativeUrl(urlPath, cheatListPath(lang)))}">${escapeHtml(t.cheats)}</a><a href="${escapeHtml(relativeUrl(urlPath, wordsHubPath(lang)))}">${escapeHtml(t.wordsHub)}</a></p>
       </header>
       ${groupsHtml}`
 
@@ -1869,7 +1884,7 @@ export function buildTopicPage(data, category, lang) {
       <h2>${escapeHtml(t.topicCheatsH2(level))}</h2>
       <ul class="topic-list">${cheatsHtml}</ul>
     </section>
-    <p class="list-links"><a href="${escapeHtml(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topicAllTopics)}</a><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a></p>
+    <p class="list-links"><a href="${escapeHtml(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topicAllTopics)}</a><a href="${escapeHtml(relativeUrl(urlPath, wordsHubPath(lang)))}">${escapeHtml(t.wordsHub)}</a><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a></p>
     ${pagerHtml}`
 
   const html = renderPage({
@@ -2020,6 +2035,156 @@ export function buildWordPage(data, category, entries, index, lang) {
   }
 }
 
+// --- Хаб «Все слова»: алфавитный указатель словарных статей (W10-11) ---
+
+/** Алфавит казахского языка: порядок букв для группировки и сортировки указателя. */
+const KAZAKH_ALPHABET = 'аәбвгғдеёжзийкқлмнңоөпрстуұүфхһцчшщъыіьэюя'
+
+/** Ранг символа в казахском алфавите; прочие символы (пробел, дефис и т. п.) — после букв. */
+function kazakhCharRank(ch) {
+  const index = KAZAKH_ALPHABET.indexOf(ch)
+  return index === -1 ? KAZAKH_ALPHABET.length + ch.codePointAt(0) : index
+}
+
+/**
+ * Сравнение казахских слов по алфавиту: регистронезависимо, при равенстве — по коду символов.
+ * Собственная таблица букв, а не localeCompare: порядок не зависит от версии ICU и не «прыгает» между сборками.
+ */
+export function compareKazakhWords(a, b) {
+  const left = String(a).toLowerCase()
+  const right = String(b).toLowerCase()
+  const length = Math.min(left.length, right.length)
+  for (let i = 0; i < length; i++) {
+    const diff = kazakhCharRank(left[i]) - kazakhCharRank(right[i])
+    if (diff !== 0) return diff
+  }
+  if (left.length !== right.length) return left.length - right.length
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+/**
+ * Группы слов для алфавитного указателя: по первой букве казахского слова (в порядке алфавита),
+ * внутри буквы — по казахскому слову. id секции — ASCII-слаг буквы с суффиксом при совпадении слогов (а/ә).
+ */
+export function wordsHubGroups(data) {
+  const buckets = new Map()
+  for (const category of data.course.categories) {
+    const entries = buildWordEntries(data.words[category.id], data.course.lessonSize)
+    for (const entry of entries) {
+      const letter = entry.word.kk.trim().charAt(0).toLowerCase()
+      if (!buckets.has(letter)) buckets.set(letter, [])
+      buckets.get(letter).push({ categoryId: category.id, slug: entry.slug, word: entry.word })
+    }
+  }
+  const usedIds = new Set()
+  return [...buckets.keys()]
+    .sort((a, b) => kazakhCharRank(a) - kazakhCharRank(b) || (a < b ? -1 : a > b ? 1 : 0))
+    .map((letter) => {
+      const base = 'letter-' + (wordSlug(letter) || 'x')
+      let id = base
+      let suffix = 2
+      while (usedIds.has(id)) {
+        id = base + '-' + suffix
+        suffix += 1
+      }
+      usedIds.add(id)
+      const entries = buckets.get(letter).sort((a, b) => compareKazakhWords(a.word.kk, b.word.kk))
+      return { letter, title: letter.toUpperCase(), id, entries }
+    })
+}
+
+/** Страница-указатель всех словарных статей языка: буквы, слово — перевод, ссылки на статьи. */
+export function buildWordsHubPage(data, lang) {
+  const t = TEXT[lang]
+  const s = siteStats(data)
+  const urlPath = wordsHubPath(lang)
+  const canonical = absoluteUrl(urlPath)
+  const alternates = makeAlternates(wordsHubPath('ru'), wordsHubPath('en'))
+  const title = t.wordsHubTitle(s.words)
+  const description = t.wordsHubDescription(s.words)
+  const prefix = rootPrefix(urlPath)
+  const groups = wordsHubGroups(data)
+  const topicsHref = relativeUrl(urlPath, topicsListPath(lang))
+
+  const alphaNavHtml = groups.map((group) => `<a href="#${group.id}">${escapeHtml(group.title)}</a>`).join('\n        ')
+
+  const groupsHtml = groups
+    .map((group) => {
+      const rowsHtml = group.entries
+        .map(({ categoryId, slug, word }) => {
+          // Хаб лежит прямо над папками тем (/words/ и /en/words/), поэтому ссылка относительная от него:
+          // это короче на «../words/» у каждого из 2700 слов и не ломает обход по относительным ссылкам.
+          const href = categoryId + '/' + slug + '/'
+          return `<li><a href="${escapeHtml(href)}" lang="kk">${escapeHtml(word.kk)}</a> ${escapeHtml(word[lang].w)}</li>`
+        })
+        .join('\n')
+      return `<section class="letter-group" aria-labelledby="${group.id}">
+        <h2 id="${group.id}">${escapeHtml(group.title)}</h2>
+        <ul class="word-index">
+${rowsHtml}
+        </ul>
+      </section>`
+    })
+    .join('\n      ')
+
+  const crumbs = [
+    { name: t.home, href: prefix, path: '/' },
+    { name: t.wordsHub, href: urlPath, path: urlPath },
+  ]
+
+  const jsonLd = [
+    breadcrumbLd(crumbs),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: t.wordsHubH1,
+      description,
+      inLanguage: lang,
+      url: canonical,
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
+    },
+  ]
+
+  const main = `<header class="page-head">
+        <h1>${escapeHtml(t.wordsHubH1)}</h1>
+        <p class="lead">${escapeHtml(t.wordsHubLead(s.words))}</p>
+        <p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/dict/all/all/'))}">${escapeHtml(t.wordsHubOpenDict)}</a><a class="button button-secondary" href="${escapeHtml(topicsHref)}">${escapeHtml(t.topicAllTopics)}</a></p>
+      </header>
+      <nav class="alpha-nav" aria-label="${escapeHtml(t.wordsHubAlphaNav)}">
+        ${alphaNavHtml}
+      </nav>
+      ${groupsHtml}
+      <p class="list-links"><a href="${escapeHtml(topicsHref)}">${escapeHtml(t.topicAllTopics)}</a><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a></p>`
+
+  const html = renderPage({
+    lang,
+    urlPath,
+    switchPath: wordsHubPath(otherLangOf(lang)),
+    title,
+    description,
+    canonical,
+    alternates,
+    ogType: 'website',
+    crumbs,
+    jsonLd,
+    main,
+    navNew: true,
+  })
+
+  return {
+    kind: 'words-hub',
+    lang,
+    id: null,
+    urlPath,
+    filePath: filePathFor(urlPath),
+    canonical,
+    alternates,
+    title,
+    description,
+    html,
+  }
+}
+
 // --- Sitemap и сборка ---
 
 /** Карта сайта: главная и индексируемые страницы. lastmod не ставим: дата сборки — не дата изменения. */
@@ -2044,8 +2209,12 @@ ${urls.join('\n')}
 `
 }
 
-/** Собирает все страницы и sitemap из data/, ничего не записывая на диск. */
-export function buildSite({ dataDir, shellAssets = null }) {
+/**
+ * Собирает все страницы и sitemap из data/, ничего не записывая на диск.
+ * wordsInSitemap переопределяет WORDS_IN_SITEMAP для тестов: хаб «Все слова» — не статья слова
+ * и остаётся в карте при любом значении.
+ */
+export function buildSite({ dataDir, shellAssets = null, wordsInSitemap = WORDS_IN_SITEMAP }) {
   const data = loadSiteData(dataDir)
   const pages = []
   for (const lang of LANGS) pages.push(buildGrammarListPage(data, lang))
@@ -2061,6 +2230,7 @@ export function buildSite({ dataDir, shellAssets = null }) {
   }
   for (const lang of LANGS) pages.push(buildCoursePage(data, lang))
   for (const lang of LANGS) pages.push(buildTopicsListPage(data, lang))
+  for (const lang of LANGS) pages.push(buildWordsHubPage(data, lang))
   for (const category of data.course.categories) {
     for (const lang of LANGS) pages.push(buildTopicPage(data, category, lang))
   }
@@ -2072,7 +2242,7 @@ export function buildSite({ dataDir, shellAssets = null }) {
       }
     }
   }
-  const sitemapPages = WORDS_IN_SITEMAP ? pages : pages.filter((page) => page.kind !== 'word')
+  const sitemapPages = wordsInSitemap ? pages : pages.filter((page) => page.kind !== 'word')
   const sitemap = renderSitemap(sitemapPages)
   const resultPages = shellAssets
     ? pages.map((page) => ({
@@ -2213,6 +2383,15 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 .item-desc { margin: 6px 0 0; color: var(--muted); font-size: 0.92rem; }
 .list-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0 0; font-size: 0.95rem; }
 .list-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.alpha-nav { display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 0 0 10px; }
+.alpha-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--primary); font-weight: 600; text-decoration: none; }
+.alpha-nav a:hover { background: var(--accent); color: var(--accent-fg); }
+.letter-group { margin-top: 22px; }
+.letter-group h2 { margin-top: 0; }
+.word-index { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 16px; margin: 0; padding: 0; }
+.word-index li { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.word-index a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--fg); font-weight: 600; text-decoration: none; }
+.word-index a:hover { color: var(--primary); text-decoration: underline; }
 .site-footer { border-top: 1px solid var(--border); padding: 18px 0 28px; color: var(--muted); font-size: 0.9rem; }
 .footer-note { margin: 0; }
 .footer-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
@@ -2269,6 +2448,7 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
   .card { border: 0; border-radius: 0; padding: 0; background: #fff; }
   a { color: #000; }
   .table-wrap { overflow: visible; border: 1px solid #999; }
+  .alpha-nav { display: none; }
   table { font-size: 9.5pt; }
   tr, blockquote, .note { break-inside: avoid; }
   h1, h2, h3 { break-after: avoid; }
