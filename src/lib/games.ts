@@ -1,7 +1,8 @@
 // Чистые функции игр: гармония, сборка слова, сетка для поиска и раунд сортировки.
 
 import { GAME_ROUNDS } from './game-config'
-import { shuffle } from './tasks'
+import { isLevelId } from './levels'
+import { DEFAULT_LEVEL, shuffle } from './tasks'
 import type { Category, Course, GameState, LevelId, Word } from './types'
 
 export { pickWords } from './tasks'
@@ -73,6 +74,19 @@ export function gameRecord(game: GameMeta, record: GameState | undefined): numbe
 /** id тем уровня или всех тем курса. */
 export function categoryIds(course: Course, level: LevelId | 'all'): string[] {
   return course.categories.filter((c) => level === 'all' || c.level === level).map((c) => c.id)
+}
+
+/**
+ * Уровень слов для игры. «Сортировка» сравнивает уровни и всегда берёт все темы; явный уровень
+ * или «all» в адресе (`/games/pairs/b1`, `/games/pairs/all`) применяется как есть у любого
+ * пользователя; без адреса — выбранный уровень, а у новичка без выбора — DEFAULT_LEVEL (A1),
+ * как в практике и уроках. Неизвестный сегмент адреса считается отсутствием уровня.
+ */
+export function gameScope(gameId: string, rawLevel: string, selected: LevelId | null): LevelId | 'all' {
+  if (gameId === 'sort') return 'all'
+  if (isLevelId(rawLevel)) return rawLevel
+  if (rawLevel === 'all') return 'all'
+  return selected ?? DEFAULT_LEVEL
 }
 
 export type Harmony = 'hard' | 'soft'

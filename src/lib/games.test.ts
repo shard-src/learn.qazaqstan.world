@@ -6,6 +6,7 @@ import {
   categoryIds,
   gameMeta,
   gameRecord,
+  gameScope,
   harmonyOf,
   isAssemblable,
   isGameId,
@@ -71,6 +72,37 @@ describe('метаданные игр', () => {
     expect(categoryIds(COURSE, 'a1')).toEqual(['a'])
     expect(categoryIds(COURSE, 'b1')).toEqual(['c'])
     expect(categoryIds(COURSE, 'c1')).toEqual([])
+  })
+})
+
+describe('gameScope: уровень слов игры', () => {
+  it('«Сортировка» всегда берёт все темы', () => {
+    expect(gameScope('sort', '', null)).toBe('all')
+    expect(gameScope('sort', '', 'b1')).toBe('all')
+    expect(gameScope('sort', 'a2', 'b1')).toBe('all')
+  })
+
+  it('явный уровень в адресе применяется как есть у любого пользователя', () => {
+    expect(gameScope('pairs', 'b1', null)).toBe('b1')
+    expect(gameScope('pairs', 'a2', 'b1')).toBe('a2')
+    expect(gameScope('pairs', 'c1', 'a1')).toBe('c1')
+  })
+
+  it('явный «all» в адресе включает все уровни у любого пользователя', () => {
+    expect(gameScope('pairs', 'all', 'b1')).toBe('all')
+    expect(gameScope('pairs', 'all', null)).toBe('all')
+  })
+
+  it('без адреса — выбранный уровень, а у новичка без выбора — A1', () => {
+    expect(gameScope('pairs', '', 'b1')).toBe('b1')
+    expect(gameScope('pairs', '', null)).toBe('a1')
+    expect(gameScope('pairs', '', 'a1')).toBe('a1')
+    expect(gameScope('pairs', '', 'c1')).toBe('c1')
+  })
+
+  it('неизвестный сегмент в адресе — как без адреса', () => {
+    expect(gameScope('pairs', 'xyz', 'b1')).toBe('b1')
+    expect(gameScope('pairs', 'xyz', null)).toBe('a1')
   })
 })
 

@@ -30,8 +30,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { resolveRounds } from '@/lib/game-config'
-import { categoryIds, gameMeta, isGameId } from '@/lib/games'
-import { isLevelId, LEVEL_IDS } from '@/lib/levels'
+import { categoryIds, gameMeta, gameScope, isGameId } from '@/lib/games'
+import { LEVEL_IDS } from '@/lib/levels'
 import { gameShare, siteUrl } from '@/lib/share'
 import { currentStreak, finishGame, gameBest, saveEndless, setGameRounds, todayCount } from '@/lib/store'
 import type { LevelId } from '@/lib/types'
@@ -59,8 +59,9 @@ export function GamePlayPage() {
   const rawId = route.segments[1] ?? ''
   const meta = isGameId(rawId) ? gameMeta(rawId) : undefined
   const rawLevel = route.segments[2] ?? ''
-  // Сортировка сравнивает уровни, поэтому всегда берёт все темы.
-  const scope: LevelId | 'all' = rawId === 'sort' ? 'all' : isLevelId(rawLevel) ? rawLevel : (state.level ?? 'all')
+  // Сортировка всегда берёт все темы; явный уровень или «all» из адреса — как есть;
+  // без адреса — выбранный уровень, а без выбора — A1, как в практике и уроках.
+  const scope: LevelId | 'all' = gameScope(rawId, rawLevel, state.level)
   const selectable = !!meta?.words && rawId !== 'sort'
   const rounds = meta ? resolveRounds(meta.id, state.gameRounds[meta.id]) : 0
 
