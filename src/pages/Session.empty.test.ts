@@ -37,7 +37,196 @@ function tagsOf(text: string, name: string): string[] {
   return tags
 }
 
+/** Начала вызовов name(...) в нормализованном исходнике, с учётом вложенных скобок. */
+function callsOf(text: string, name: string): { start: number; args: string }[] {
+  const calls: { start: number; args: string }[] = []
+  const re = new RegExp('\\b' + name + '\\(', 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    let depth = 0
+    let i = m.index + m[0].length - 1
+    for (; i < text.length; i++) {
+      const ch = text[i]
+      if (ch === '(') depth += 1
+      else if (ch === ')' && --depth === 0) break
+    }
+    calls.push({ start: m.index, args: text.slice(m.index + m[0].length, i) })
+  }
+  return calls
+}
+
+/** Аргументы каждого вызова name(...) в нормализованном исходнике. */
+function callArgs(text: string, name: string): string[] {
+  return callsOf(text, name).map((call) => call.args)
+}
+
+/** Аргументы верхнего уровня строки вызова: запятые внутри скобок, объектов и строк не считаются. */
+function topArgs(inner: string): string[] {
+  const args: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch
+      i += 1
+      while (i < inner.length) {
+        if (inner[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (inner[i] === quote) break
+        i += 1
+      }
+      continue
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1
+    else if (ch === ',' && depth === 0) {
+      args.push(inner.slice(start, i))
+      start = i + 1
+    }
+  }
+  args.push(inner.slice(start))
+  // висячая запятая перед ) не создаёт аргумент
+  return args.map((arg) => arg.trim()).filter((arg) => arg.length > 0)
+}
+
+/** Исходник без комментариев: строки и шаблонные литералы сохраняются как есть. */
+function stripComments(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]
+    const next = text[i + 1]
+    if (ch === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i += 1
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1
+      i += 2
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch
+      out += ch
+      i += 1
+      while (i < text.length) {
+        const c = text[i]
+        out += c
+        i += 1
+        if (c === '\\' && i < text.length) {
+          out += text[i]
+          i += 1
+          continue
+        }
+        if (c === quote) break
+      }
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
+/** Ближайший охватывающий блок { … } для позиции в нормализованном исходнике без комментариев. */
+function blockAround(text: string, pos: number): string {
+  const skipString = (from: number): number => {
+    const quote = text[from]
+    let j = from + 1
+    while (j < text.length) {
+      if (text[j] === '\\') {
+        j += 2
+        continue
+      }
+      if (text[j] === quote) return j + 1
+      j += 1
+    }
+    return j
+  }
+  const stack: number[] = []
+  let i = 0
+  while (i < pos) {
+    const ch = text[i]
+    if (ch === "'" || ch === '"' || ch === '`') {
+      i = skipString(i)
+      continue
+    }
+    if (ch === '{') stack.push(i)
+    else if (ch === '}' && stack.length > 0) stack.pop()
+    i += 1
+  }
+  const open = stack[stack.length - 1]
+  if (open === undefined) return ''
+  let depth = 0
+  i = open
+  while (i < text.length) {
+    const ch = text[i]
+    if (ch === "'" || ch === '"' || ch === '`') {
+      i = skipString(i)
+      continue
+    }
+    if (ch === '{') depth += 1
+    else if (ch === '}' && --depth === 0) return text.slice(open + 1, i)
+    i += 1
+  }
+  return text.slice(open + 1)
+}
+
+/** Имена констант блока, в которые вынесен текущий seen (seenTasksRef.current или new Set(...)). */
+function seenAliasesOf(block: string): Set<string> {
+  const names = new Set<string>()
+  const patterns = [
+    /\bconst\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=;]+)?=\s*seenTasksRef\.current(?![\w$.])/g,
+    /\bconst\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=;]+)?=\s*new\s+Set(?:<[^>]*>)?\(\s*seenTasksRef\.current\s*\)/g,
+  ]
+  for (const re of patterns) {
+    let m: RegExpExecArray | null
+    while ((m = re.exec(block))) names.add(m[1])
+  }
+  return names
+}
+
+/** Аргумент — текущий seenTasksRef.current, его new Set(...) или константа того же блока. */
+function isSeenArg(arg: string, block: string): boolean {
+  if (/^seenTasksRef\.current$/.test(arg)) return true
+  if (/^new\s+Set(?:<[^>]*>)?\(\s*seenTasksRef\.current\s*\)$/.test(arg)) return true
+  return seenAliasesOf(block).has(arg)
+}
+
+/** Имя параметра черновика у restore(): второй аргумент restoreSeenInto — это он или его алиас. */
+function savedParamOf(restore: string): string {
+  const m = /const restore = useCallback\(\s*\(\s*([A-Za-z_$][\w$]*)/.exec(restore)
+  return m ? m[1] : 'saved'
+}
+
+/** Аргумент — весь черновик (параметр restore или const <имя> = <параметр>), а не saved.tasks и не объект. */
+function isDraftArg(arg: string, param: string, block: string): boolean {
+  if (arg === param) return true
+  if (!/^[A-Za-z_$][\w$]*$/.test(arg)) return false
+  const re = /\bconst\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=;]+)?=\s*([A-Za-z_$][\w$]*)(?![\w$.])/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(block))) {
+    if (m[1] === arg && m[2] === param) return true
+  }
+  return false
+}
+
+/** Имена ссылки на ref seenTasksRef: сам ref или const <имя> = seenTasksRef в том же блоке. */
+function refAliasesOf(block: string): Set<string> {
+  const names = new Set<string>(['seenTasksRef'])
+  const re = /\bconst\s+([A-Za-z_$][\w$]*)\s*(?::\s*[^=;]+)?=\s*seenTasksRef(?![\w$.])/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(block))) names.add(m[1])
+  return names
+}
+
 const flatSrc = flat(src)
+/** Нормализованный исходник без комментариев: для проверок вызовов в коде. */
+const codeSrc = flat(stripComments(src))
 
 describe('занятие: пустое состояние итога', () => {
   const start = flatSrc.indexOf('if (total === 0) {')
@@ -110,16 +299,31 @@ describe('занятие: возврат к черновику сразу с з�
   })
 
   it('черновик пишется и очищается в ключе своего занятия', () => {
-    expect(flatSrc).toContain('if (!saved || sameSpec(saved.spec, draftSpec)) clearDraftFor(draftSpec)')
-    expect(flatSrc).toContain('mayReplaceDraft(readDraftFor(currentSpec), currentSpec')
-    expect(flatSrc).toMatch(/saveDraftFor\(\s*\{ v: DRAFT_VERSION/)
-    expect(flatSrc).toMatch(/saveDraftFor\(\s*draftAfterAnswer\(/)
-    expect(flatSrc).toContain('clearFinishedDraftFor(toDraftSpec(spec))')
+    expect(codeSrc).toContain('if (!saved || sameSpec(saved.spec, draftSpec)) clearDraftFor(draftSpec)')
+    expect(codeSrc).toContain('mayReplaceDraft(readDraftFor(currentSpec), currentSpec')
+    // Оба сохранения (между заданиями и сразу после ответа) собирают черновик общей функцией
+    // draftForSave и передают ей текущий seenTasksRef.current — напрямую, в new Set(...) или
+    // через константу того же блока. Поведение сборщика — в repeat.test.ts.
+    const saves = callsOf(codeSrc, 'saveDraftFor')
+    expect(saves).toHaveLength(2)
+    for (const save of saves) {
+      const outer = topArgs(save.args)
+      expect(outer, 'saveDraftFor: ' + save.args.slice(0, 140)).toHaveLength(1)
+      expect(outer[0]).toMatch(/^draftForSave\(/)
+      const draft = callArgs(outer[0], 'draftForSave')[0] ?? ''
+      const block = blockAround(codeSrc, save.start)
+      const args = topArgs(draft)
+      expect(
+        args.some((arg) => isSeenArg(arg, block)),
+        'draftForSave без seenTasksRef.current: ' + outer[0].slice(0, 160),
+      ).toBe(true)
+    }
+    expect(codeSrc).toContain('clearFinishedDraftFor(toDraftSpec(spec))')
     // Мимо маршрутизации занятие общий ключ не читает и не чистит.
-    expect(flatSrc).not.toMatch(/\breadDraft\(\)/)
-    expect(flatSrc).not.toMatch(/\bsaveDraft\(/)
-    expect(flatSrc).not.toMatch(/\bclearDraft\(\)/)
-    expect(flatSrc).not.toMatch(/\bclearDraftForSpec\(/)
+    expect(codeSrc).not.toMatch(/\breadDraft\(\)/)
+    expect(codeSrc).not.toMatch(/\bsaveDraft\(/)
+    expect(codeSrc).not.toMatch(/\bclearDraft\(\)/)
+    expect(codeSrc).not.toMatch(/\bclearDraftForSpec\(/)
   })
 
   it('отдельного экрана черновика больше нет, а вступление открывается кнопкой посреди урока', () => {
@@ -250,7 +454,12 @@ describe('занятие: компактная шапка', () => {
   })
 
   it('«Пройти ещё раз» собирает новые задания и показывает сообщение, если новых нет', () => {
-    expect(flatSrc).toContain("import { REPEAT_ATTEMPTS, addSeenTasks, freshTasks, orderByStages } from './session/repeat'")
+    const repeatImport = flatSrc.match(/import \{([^}]*)\} from '\.\/session\/repeat'/)
+    expect(repeatImport, 'нет импорта из ./session/repeat').not.toBeNull()
+    const imported = (repeatImport as RegExpMatchArray)[1] ?? ''
+    for (const name of ['REPEAT_ATTEMPTS', 'addSeenTasks', 'draftForSave', 'freshTasks', 'orderByStages', 'restoreSeenInto']) {
+      expect(imported, 'нет импорта ' + name).toMatch(new RegExp('\\b' + name + '\\b'))
+    }
     expect(flatSrc).toContain('freshTasks(() => buildPoolTasks(Math.random), seen, REPEAT_ATTEMPTS, limit)')
     expect(flatSrc).toContain("t('lesson.summary.noNewTasks')")
     expect(flatSrc).toContain('noNewTasks={repeatEmpty}')
@@ -285,14 +494,26 @@ describe('занятие: лимит повтора — длина полног�
 
 describe('занятие: «Пройти ещё раз» помнит задания всего сеанса страницы', () => {
   const start = between(flatSrc, 'const start = useCallback(() => {', 'useEffect(() => { start() }, [start])')
-  const restore = between(flatSrc, 'const restore = useCallback(', 'const start = useCallback(() => {')
+  const restore = between(codeSrc, 'const restore = useCallback(', 'const start = useCallback(() => {')
   const retry = between(flatSrc, 'const retryMistakes = () => {', 'const again = useCallback')
   const again = between(flatSrc, 'const again = useCallback(() => {', 'if (!spec) {')
 
   it('старт, восстановление из черновика и повтор ошибок пополняют seenTasksRef, а не сбрасывают его', () => {
     expect(start).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, tasks)')
     expect(start).not.toContain('seenTasksRef.current = new Set()')
-    expect(restore).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, saved.tasks)')
+    // Восстановление из черновика отдано restoreSeenInto: она сама присваивает набор в ref,
+    // поэтому «вызвал, но не присвоил» невозможно; поведение — в repeat.test.ts.
+    const calls = callArgs(restore, 'restoreSeenInto')
+    expect(calls).toHaveLength(1)
+    const callArgsList = topArgs(calls[0])
+    expect(callArgsList).toHaveLength(2)
+    const [refArg, draftArg] = callArgsList
+    const draftParam = savedParamOf(restore)
+    // Второй аргумент — весь черновик (saved или его алиас), а не saved.tasks и не объект.
+    expect(isDraftArg(draftArg, draftParam, restore), 'черновик restoreSeenInto: ' + draftArg).toBe(true)
+    // Первый аргумент — seenTasksRef или его алиас в том же блоке.
+    expect(refAliasesOf(restore).has(refArg), 'ref restoreSeenInto: ' + refArg).toBe(true)
+    expect(restore).not.toContain('seenTasksRef.current = new Set()')
     // Повтор ошибок подменяет session.tasks ошибками — их подписи тоже остаются в seen.
     expect(retry).toContain('seenTasksRef.current = addSeenTasks(seenTasksRef.current, session.mistakes)')
     expect(again).toContain('const seen = addSeenTasks(seenTasksRef.current, session.tasks)')

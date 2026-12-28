@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
+import { DRAFT_VERSION, normalizeDraft, type SessionDraft } from '@/lib/draft'
 import { lessonTasks, type Task } from '@/lib/tasks'
 import type { CategoryData, Course, MorphItem, QuizItem, Word } from '@/lib/types'
-import { addSeenTasks, freshTasks, orderByStages, taskSignature, taskSignatures } from './repeat'
+import {
+  REPEAT_ATTEMPTS,
+  addSeenTasks,
+  draftForSave,
+  freshTasks,
+  orderByStages,
+  restoreSeen,
+  restoreSeenInto,
+  taskSignature,
+  taskSignatures,
+} from './repeat'
 
 function word(n: number): Word {
   const kk = 'сөз' + n
@@ -181,5 +192,185 @@ describe('повтор занятия: пройденные задания ко�
       expect(seen.has(taskSignature(task))).toBe(false)
       expect(taskSignatures(lesson).has(taskSignature(task))).toBe(false)
     }
+  })
+})
+
+describe('повтор занятия: восстановление seen из черновика после перезагрузки', () => {
+  it('restoreSeen восстанавливает подписи из seen черновика и его заданий и не меняет исходный набор', () => {
+    const taskA: Task = { key: 'card-1', kind: 'card', stage: 'words', word: word(1) }
+    const taskB: Task = { key: 'type-2', kind: 'type', stage: 'check', word: word(2) }
+    const prior = new Set(['old:sig'])
+    const restored = restoreSeen(prior, { seen: ['card:saved-extra', taskSignature(taskA)], tasks: [taskB] })
+    expect(prior.size).toBe(1)
+    expect(restored.has('old:sig')).toBe(true)
+    expect(restored.has('card:saved-extra')).toBe(true)
+    expect(restored.has(taskSignature(taskA))).toBe(true)
+    expect(restored.has(taskSignature(taskB))).toBe(true)
+    expect(restored.size).toBe(4)
+  })
+
+  it('старый черновик без seen восстанавливает seen только из своих заданий', () => {
+    const taskA: Task = { key: 'card-1', kind: 'card', stage: 'words', word: word(1) }
+    const restored = restoreSeen(new Set(), { tasks: [taskA] })
+    expect(restored).toEqual(new Set([taskSignature(taskA)]))
+  })
+
+  it('перезагрузка посреди «Работы над ошибками»: «Пройти ещё раз» не возвращает задания первого занятия (регрессия)', () => {
+    const lesson = lessonTasks(COURSE, data(), 0, seeded(1))
+    const mistakes = lesson.filter((task) => task.kind === 'card').slice(0, 4)
+    expect(mistakes.length).toBeGreaterThan(0)
+    const lessonSignatures = taskSignatures(lesson)
+    const mistakeSignatures = taskSignatures(mistakes)
+    // Как было до исправления: после перезагрузки seen восстанавливался только из задач черновика
+    // повтора ошибок — задания первого занятия забывались.
+    const forgotten = restoreSeen(new Set(), { tasks: mistakes })
+    const oldRepeat = freshTasks((attempt) => lessonTasks(COURSE, data(), 0, seeded(attempt + 2)), forgotten)
+    expect(oldRepeat.some((task) => lessonSignatures.has(taskSignature(task)))).toBe(true)
+    // Как стало: черновик повтора хранит seen сеанса (задания урока и ошибки), restoreSeen их возвращает.
+    const draftSeen = Array.from(addSeenTasks(addSeenTasks(new Set<string>(), lesson), mistakes))
+    for (const signature of lessonSignatures) expect(draftSeen).toContain(signature)
+    const restored = restoreSeen(new Set(), { seen: draftSeen, tasks: mistakes })
+    const fresh = freshTasks((attempt) => lessonTasks(COURSE, data(), 0, seeded(attempt + 2)), restored, REPEAT_ATTEMPTS, lesson.length)
+    expect(fresh.length).toBeGreaterThan(0)
+    for (const task of fresh) {
+      const signature = taskSignature(task)
+      expect(restored.has(signature)).toBe(false)
+      expect(lessonSignatures.has(signature)).toBe(false)
+      expect(mistakeSignatures.has(signature)).toBe(false)
+    }
+    // лимит повтора прежний — длина полного занятия, а не черновика повтора ошибок
+    expect(fresh.length).toBeLessThanOrEqual(lesson.length)
+  })
+})
+
+describe('повтор занятия: снимок черновика для сохранения (draftForSave)', () => {
+  const SPEC = { kind: 'lesson' as const, catId: 'greetings', lessonIndex: 0, mode: null }
+  const task1: Task = { key: 'card-1', kind: 'card', stage: 'words', word: word(1) }
+  const task2: Task = { key: 'type-2', kind: 'type', stage: 'check', word: word(2) }
+  const extra = 'quiz:другой вопрос'
+  const seen = new Set([extra, taskSignature(task1)])
+  const source = {
+    spec: SPEC,
+    tasks: [task1, task2],
+    index: 1,
+    ok: 1,
+    bad: 0,
+    mistakes: [],
+    results: { 'card-1': true },
+    startedAt: 1_000,
+    xp0: 10,
+    retry: true,
+  }
+
+  it('между заданиями сохраняет занятие и seen сеанса в черновик, который читается схемой', () => {
+    const draft = draftForSave(source, seen, 2_000)
+    expect(draft.v).toBe(DRAFT_VERSION)
+    expect(draft.spec).toEqual(SPEC)
+    expect(draft.tasks).toEqual([task1, task2])
+    expect(draft.index).toBe(1)
+    expect(draft.ok).toBe(1)
+    expect(draft.bad).toBe(0)
+    expect(draft.mistakes).toEqual([])
+    expect(draft.results).toEqual({ 'card-1': true })
+    expect(draft.startedAt).toBe(1_000)
+    expect(draft.xp0).toBe(10)
+    expect(draft.retry).toBe(true)
+    expect(draft.savedAt).toBe(2_000)
+    expect(draft.seen).toEqual([extra, taskSignature(task1)])
+    expect(normalizeDraft(JSON.parse(JSON.stringify(draft)), 2_000 + 10)).toEqual(draft)
+  })
+
+  it('сразу после ответа сдвигает позицию и сохраняет seen, не теряя его и не мутируя набор', () => {
+    const before = new Set(seen)
+    const draft = draftForSave(source, seen, 2_500, { taskKey: 'type-2', good: false })
+    expect(draft.index).toBe(2)
+    expect(draft.ok).toBe(1)
+    expect(draft.bad).toBe(1)
+    expect(draft.mistakes).toEqual(['type-2'])
+    expect(draft.results).toEqual({ 'card-1': true, 'type-2': false })
+    expect(draft.seen).toEqual([extra, taskSignature(task1)])
+    expect(seen).toEqual(before)
+    expect(normalizeDraft(JSON.parse(JSON.stringify(draft)), 2_500 + 10)).toEqual(draft)
+  })
+
+  it('снимок повтора ошибок после перезагрузки не даёт повторить задания урока (регрессия)', () => {
+    const lesson = lessonTasks(COURSE, data(), 0, seeded(1))
+    const mistakes = lesson.filter((task) => task.kind === 'card').slice(0, 2)
+    const sessionSeen = addSeenTasks(addSeenTasks(new Set<string>(), lesson), mistakes)
+    const snapshot = draftForSave(
+      { spec: SPEC, tasks: mistakes, index: 0, ok: 0, bad: 0, mistakes: [], results: {}, startedAt: 1_000, xp0: 10, retry: true },
+      sessionSeen,
+      2_000,
+    )
+    const reloaded = normalizeDraft(JSON.parse(JSON.stringify(snapshot)), 2_000 + 10)
+    expect(reloaded).not.toBeNull()
+    const restored = restoreSeen(new Set(), reloaded!)
+    const fresh = freshTasks(
+      (attempt) => lessonTasks(COURSE, data(), 0, seeded(attempt + 2)),
+      restored,
+      REPEAT_ATTEMPTS,
+      lesson.length,
+    )
+    expect(fresh.length).toBeGreaterThan(0)
+    for (const task of fresh) {
+      expect(taskSignatures(lesson).has(taskSignature(task))).toBe(false)
+      expect(taskSignatures(mistakes).has(taskSignature(task))).toBe(false)
+    }
+  })
+})
+
+
+describe('повтор занятия: восстановление seen прямо в ref (restoreSeenInto)', () => {
+  const SPEC = { kind: 'lesson' as const, catId: 'greetings', lessonIndex: 0, mode: null }
+  const taskA: Task = { key: 'card-1', kind: 'card', stage: 'words', word: word(1) }
+  const taskB: Task = { key: 'type-2', kind: 'type', stage: 'check', word: word(2) }
+
+  function draft(patch: Partial<SessionDraft> = {}): SessionDraft {
+    return {
+      v: DRAFT_VERSION,
+      spec: SPEC,
+      savedAt: 2_000,
+      tasks: [taskA, taskB],
+      index: 0,
+      ok: 0,
+      bad: 0,
+      mistakes: [],
+      results: {},
+      startedAt: 1_000,
+      xp0: 0,
+      retry: false,
+      ...patch,
+    }
+  }
+
+  it('заменяет ref.current новым набором из prior, seen черновика и его заданий', () => {
+    const prior = new Set(['old:sig'])
+    const ref = { current: prior }
+    restoreSeenInto(ref, draft({ seen: ['card:saved-extra', taskSignature(taskA)] }))
+    // входной набор не мутирован, а ref получил новый объект
+    expect(prior.size).toBe(1)
+    expect(ref.current).not.toBe(prior)
+    expect(ref.current.has('old:sig')).toBe(true)
+    expect(ref.current.has('card:saved-extra')).toBe(true)
+    expect(ref.current.has(taskSignature(taskA))).toBe(true)
+    expect(ref.current.has(taskSignature(taskB))).toBe(true)
+    expect(ref.current.size).toBe(4)
+  })
+
+  it('старый черновик без seen восстанавливает подписи только из своих заданий', () => {
+    const ref = { current: new Set<string>(['old:sig']) }
+    restoreSeenInto(ref, draft({ seen: undefined, tasks: [taskA] }))
+    expect(ref.current).toEqual(new Set(['old:sig', taskSignature(taskA)]))
+  })
+
+  it('повторный вызов копит подписи, а не теряет уже восстановленные', () => {
+    const ref = { current: new Set<string>() }
+    restoreSeenInto(ref, draft({ seen: ['a'], tasks: [taskA] }))
+    restoreSeenInto(ref, draft({ seen: ['b'], tasks: [taskB] }))
+    expect(ref.current.has('a')).toBe(true)
+    expect(ref.current.has('b')).toBe(true)
+    expect(ref.current.has(taskSignature(taskA))).toBe(true)
+    expect(ref.current.has(taskSignature(taskB))).toBe(true)
+    expect(ref.current.size).toBe(4)
   })
 })
