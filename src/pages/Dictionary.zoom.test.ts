@@ -45,6 +45,11 @@ vi.mock('@/app/store', async () => {
   return { useStore: () => ({ state: blankState() }) }
 })
 
+const LG_PREFIX = 'lg:'
+const BASIS_UTIL = 'basis-'
+// Собирается из частей, чтобы сканер Tailwind не увидел отдельную утилиту в тексте теста.
+const FLEX_NOWRAP = 'flex' + '-nowrap'
+
 function render(lang: 'ru' | 'en'): string {
   return renderToStaticMarkup(h(I18nProvider, { lang, children: h(DictionaryPage) }))
 }
@@ -57,6 +62,30 @@ function divClasses(html: string): string[][] {
   })
 }
 
+function rem(n: number): string {
+  return Number(n.toFixed(4)) + 'rem'
+}
+
+/**
+ * Значение flex-basis из токена колонки в rem: шкала Tailwind (шаг 0.25rem)
+ * и эквивалентная произвольная запись в квадратных скобках (rem или px при корне 16px).
+ * Неизвестная форма — null: стража не принимает неверные значения.
+ */
+function basisRem(token: string): string | null {
+  const prefix = LG_PREFIX + BASIS_UTIL
+  if (!token.startsWith(prefix)) return null
+  const raw = token.slice(prefix.length)
+  if (/^\d+$/.test(raw)) return rem(Number(raw) * 0.25)
+  if (raw.length > 2 && raw.startsWith('[') && raw.endsWith(']')) {
+    const inner = raw.slice(1, -1).trim()
+    const inRem = /^(\d*\.?\d+)rem$/.exec(inner)
+    if (inRem) return rem(Number(inRem[1]))
+    const inPx = /^(\d*\.?\d+)px$/.exec(inner)
+    if (inPx) return rem(Number(inPx[1]) / 16)
+  }
+  return null
+}
+
 describe('словарь: ряд фильтров переносится и сжимается вместо горизонтальной прокрутки', () => {
   const html = render('ru')
   const divs = divClasses(html)
@@ -67,19 +96,33 @@ describe('словарь: ряд фильтров переносится и сж
     expect(rows, 'нужен один ряд с grid и lg:flex lg:flex-wrap').toHaveLength(1)
     const row = rows[0]
     expect(row).toEqual(expect.arrayContaining(['grid', 'grid-cols-2', 'md:grid-cols-2', 'gap-x-3', 'gap-y-2']))
-    // Возврат к жёсткой сетке lg:grid-cols-[…11rem…] снова даст переполнение на 200%.
+    // Возврат к жёсткой сетке с фиксированными rem-колонками снова даст переполнение на 200%.
     expect(row.filter((c) => /^lg:grid-cols/.test(c))).toEqual([])
     expect(row.filter((c) => /\d+rem/.test(c))).toEqual([])
   })
 
+  it('ряд не отменяет перенос и не прокручивает или прячет переполнение', () => {
+    expect(rows, 'нужен один ряд с grid и lg:flex lg:flex-wrap').toHaveLength(1)
+    const row = rows[0]
+    for (const name of [FLEX_NOWRAP, 'whitespace-nowrap']) {
+      expect(
+        row.filter((c) => c === name || c.endsWith(':' + name)),
+        name + ' на ряду фильтров ломает перенос подписей',
+      ).toEqual([])
+    }
+    expect(
+      row.filter((c) => c.includes('overflow-x-')),
+      'ряд не должен прокручивать или обрезать содержимое по горизонтали',
+    ).toEqual([])
+  })
+
   it('все четыре колонки фильтров с min-w-0 и lg-базисом; поиск растягивается на свободное место', () => {
     expect(columns, 'поиск, уровень, тема и статус — четыре колонки с min-w-0').toHaveLength(4)
-    expect(columns.map((t) => t.find((c) => /^lg:basis-\d+$/.test(c)))).toEqual([
-      'lg:basis-48',
-      'lg:basis-44',
-      'lg:basis-60',
-      'lg:basis-52',
-    ])
+    const basisTokens = columns.map((t) => t.filter((c) => c.startsWith(LG_PREFIX) && c.startsWith(BASIS_UTIL, LG_PREFIX.length)))
+    for (const tokens of basisTokens) {
+      expect(tokens, 'у каждой колонки ровно один lg-базис').toHaveLength(1)
+    }
+    expect(basisTokens.map((tokens) => basisRem(tokens[0]))).toEqual(['12rem', '11rem', '15rem', '13rem'])
     expect(columns[0]).toContain('lg:grow')
   })
 
