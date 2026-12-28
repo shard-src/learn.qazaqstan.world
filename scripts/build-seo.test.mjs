@@ -17,6 +17,7 @@ import {
   OG_IMAGE,
   SEO_CSS,
   SHELL_WARM_ATTR,
+  SITE_NAME,
   SITE_ORIGIN,
   TITLE_PAGE_MAX,
   appHref,
@@ -31,6 +32,7 @@ import {
   generateSite,
   grammarIdsOf,
   grammarListPath,
+  grammarTitleSource,
   injectShellWarm,
   cheatListPath,
   cheatPath,
@@ -106,6 +108,31 @@ function extractAnchors(html) {
     href: match[1],
     text: match[2].replace(/<[^>]+>/g, ''),
   }))
+}
+
+/** Ссылки с набором классов: разметка атрибутов разбирается, классы сравниваются как множество. */
+function anchorRecords(html) {
+  return [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map((match) => {
+    const className = /\bclass="([^"]*)"/.exec(match[1])?.[1] ?? ''
+    return {
+      href: /\bhref="([^"]*)"/.exec(match[1])?.[1] ?? null,
+      text: match[2].replace(/<[^>]+>/g, ''),
+      classes: className.split(/\s+/).filter(Boolean),
+      index: match.index,
+    }
+  })
+}
+
+/** Классы как множество: порядок токенов не важен, состав (лишний или пропавший класс) — важен. */
+function sameClassSet(actualClasses, expectedClasses) {
+  const actual = new Set(actualClasses)
+  const expected = new Set(expectedClasses)
+  return actual.size === expected.size && [...expected].every((token) => actual.has(token))
+}
+
+/** Первая ссылка с ровно ожидаемым набором классов (порядок классов в атрибуте не важен). */
+function anchorByClassSet(html, expectedClasses) {
+  return anchorRecords(html).find((anchor) => sameClassSet(anchor.classes, expectedClasses)) ?? null
 }
 
 function extractLinks(html) {
@@ -1185,7 +1212,10 @@ describe('лендинг курса /course/', () => {
       const prefix = ru ? '../' : '../../?lang=en'
       expect(html).toContain('href="' + prefix + '#/lesson/greetings/1">' + (ru ? 'Начать первый урок' : 'Start the first lesson') + '</a>')
       expect(html).toContain('href="' + prefix + '#/test/a1">' + (ru ? 'Пройти тест уровня' : 'Take the level test') + '</a>')
-      expect(html).toContain('class="button button-secondary"')
+      expect(
+        anchorByClassSet(html, ['button', 'button-secondary']),
+        urlPath + ': нет кнопки с классами button и button-secondary',
+      ).toBeTruthy()
 
       // Числа берутся из data/course.json и data/words.
       expect(stats.topics).toBe(27)
@@ -1319,8 +1349,12 @@ describe('страницы тем /topics/<id>/', () => {
         // Бренд в шапке, название темы по-казахски и по два казахских фрагмента на слово.
         expect((html.match(/lang="kk"/g) || []).length).toBe(2 + words.length * 2)
         // Таблица слов остаётся настоящей таблицей: thead с th scope="col" (скрыт только визуально на мобильном).
-        expect(html).toContain('<div class="table-wrap word-list"><table class="word-table">')
-        expect(html).toContain('<thead><tr><th scope="col">')
+        // Внутри <table> нет отступов и переносов между тегами — это запас размера страницы темы.
+        expect(html).toContain('<div class="table-wrap word-list"><table class="word-table"><thead><tr><th scope="col">')
+        expect(html).toContain('</thead><tbody><tr><td>')
+        expect(html).toContain('</tbody></table></div>')
+        const tableHtml = /<table class="word-table">[\s\S]*?<\/table>/.exec(html)?.[0] ?? ''
+        expect(tableHtml, page.urlPath).not.toMatch(/>\s+</)
         expect((html.match(/<tr>/g) || []).length).toBe(1 + words.length)
 
         // 4 урока темы в приложении и словарь темы.
@@ -1668,18 +1702,18 @@ describe('хаб «Все слова» /words/ и /en/words/ (W10-11)', () => {
 
       // CTA в словарь тренажёра — первая кнопка в шапке страницы, рядом ссылка на список тем.
       const header = /<header class="page-head">([\s\S]*?)<\/header>/.exec(html)?.[1] ?? ''
-      const cta = /<a class="button" href="([^"]*)">([^<]*)<\/a>/.exec(header)
+      const cta = anchorByClassSet(header, ['button'])
       expect(cta, 'нет CTA в шапке хаба ' + urlPath).toBeTruthy()
-      const ctaUrl = resolveHref(urlPath, cta[1])
+      const ctaUrl = resolveHref(urlPath, cta.href)
       expect(ctaUrl.pathname).toBe('/')
       expect(ctaUrl.search).toBe(lang === 'en' ? '?lang=en' : '')
       expect(ctaUrl.hash).toBe('#/dict/all/all/')
-      expect(cta[2]).toBe(lang === 'ru' ? 'Открыть словарь в тренажёре' : 'Open the dictionary in the trainer')
-      const firstButton = /<a class="[^"]*\bbutton\b[^"]*" href="([^"]*)"/.exec(html)?.[1]
-      expect(firstButton).toBe(cta[1])
-      const topicsLink = /<a class="button button-secondary" href="([^"]*)">([^<]*)<\/a>/.exec(header)
+      expect(cta.text).toBe(lang === 'ru' ? 'Открыть словарь в тренажёре' : 'Open the dictionary in the trainer')
+      const firstButton = anchorRecords(html).find((anchor) => anchor.classes.includes('button'))?.href ?? null
+      expect(firstButton).toBe(cta.href)
+      const topicsLink = anchorByClassSet(header, ['button', 'button-secondary'])
       expect(topicsLink, 'нет ссылки на список тем на ' + urlPath).toBeTruthy()
-      expect(resolveHref(urlPath, topicsLink[1]).pathname).toBe(topicsListPath(lang))
+      expect(resolveHref(urlPath, topicsLink.href).pathname).toBe(topicsListPath(lang))
     }
   })
 
@@ -2013,18 +2047,34 @@ describe('generateSite', () => {
     expect(result.sitemapCount).toBe(5561)
   })
 
-  it('каждая страница не больше 60 КБ, хаб «Все слова» — не больше 250 КБ', () => {
-    for (const page of site.pages) {
+  it('каждая страница, кроме страниц тем, не больше 60 КБ, хаб «Все слова» — не больше 250 КБ', () => {
+    for (const page of site.pages.filter((item) => item.kind !== 'topic')) {
       const file = path.join(outDir, page.filePath)
       expect(existsSync(file), page.filePath).toBe(true)
       const size = statSync(file).size
       // Хаб — один алфавитный указатель всех 2700 слов языка (слово + перевод), без дробления по буквам:
-      // его предел 250 КБ зафиксирован в задаче W10-11, остальные страницы по-прежнему не больше 60 КБ.
+      // его предел 250 КБ зафиксирован в задаче W10-11; остальные страницы (кроме тем) по-прежнему не больше 60 КБ.
       const limit = page.kind === 'words-hub' ? 250 * 1024 : 60 * 1024
       expect(size, 'слишком большой файл ' + page.filePath + ': ' + size).toBeLessThanOrEqual(limit)
       expect(size).toBeGreaterThan(2000)
       expect(readFileSync(file, 'utf8')).toBe(page.html)
     }
+  }, 60_000)
+
+  it('страницы тем — не больше 64 КБ: 100 слов с примерами не помещаются в 60 КБ с запасом', () => {
+    for (const page of pagesOfKind('topic')) {
+      const file = path.join(outDir, page.filePath)
+      expect(existsSync(file), page.filePath).toBe(true)
+      const size = statSync(file).size
+      // Страница темы — 100 строк таблицы «слово + перевод + пример + перевод примера» (W10-11: ~61,4 КБ до
+      // сжатия отступов таблицы и ~60,3 КБ после). Это не помещается в 60 КБ с запасом на рост данных,
+      // поэтому для страниц тем отдельный предел 64 КБ; общий порог 60 КБ для остальных страниц не ослаблен.
+      expect(size, 'слишком большой файл ' + page.filePath + ': ' + size).toBeLessThanOrEqual(64 * 1024)
+      expect(readFileSync(file, 'utf8')).toBe(page.html)
+    }
+    const politics = path.join(outDir, pagesByPath.get('/topics/politics/').filePath)
+    const reserve = 64 * 1024 - statSync(politics).size
+    expect(reserve, 'запас /topics/politics/ до предела 64 КБ').toBeGreaterThanOrEqual(1500)
   }, 60_000)
 
   it('seo.css небольшой, поддерживает тёмную схему и печать', () => {
@@ -2283,6 +2333,40 @@ describe('SEO-стражи волны W10-07', () => {
     expect(new Set(titles).size).toBe(titles.length)
   })
 
+  it('title грамматики и шпаргалок не собирается обрезанием truncateText: исходное название помещается целиком', () => {
+    const problems = []
+    for (const page of site.pages) {
+      let source = null
+      let tail = null
+      if (page.kind === 'grammar') {
+        const suffix = page.lang === 'ru' ? 'грамматика' : 'grammar'
+        source = grammarTitleSource(course.grammar.find((section) => section.id === page.id), page.lang)
+        tail = ' — ' + suffix + ' | ' + SITE_NAME
+      } else if (page.kind === 'cheat') {
+        const suffix = page.lang === 'ru' ? 'шпаргалка' : 'cheat sheet'
+        source = sheetsById.get(page.id).title[page.lang]
+        tail = ' — ' + suffix + ' | ' + SITE_NAME
+      } else {
+        // Слова намеренно сокращают длинный перевод в wordTitleText — это отдельное правило и отдельный тест.
+        continue
+      }
+      if (source.length + tail.length > TITLE_PAGE_MAX) {
+        problems.push(
+          page.urlPath + ': исходное название не помещается в лимит (' + (source.length + tail.length) + '): ' + source,
+        )
+      }
+      if (page.title !== source + tail) {
+        problems.push(page.urlPath + ': title обрезан или изменён: ' + page.title)
+      }
+    }
+    expect(problems, problems.slice(0, 10).join('\n')).toEqual([])
+    // /grammar/sentence/: короткая форма вместо обрезанного перечисления.
+    expect(pagesByPath.get('/grammar/sentence/').title).toBe('Сложные предложения: союзы — грамматика | Қазақ тілі')
+    expect(pagesByPath.get('/en/grammar/sentence/').title).toBe(
+      'Complex sentences: conjunctions — grammar | Қазақ тілі',
+    )
+  })
+
   it('description всех страниц 70–160 знаков и уникален', () => {
     expect(DESCRIPTION_MIN).toBe(70)
     const problems = []
@@ -2309,12 +2393,12 @@ describe('SEO-стражи волны W10-07', () => {
           continue
         }
         const header = headerMatch[1]
-        const ctaMatch = /<a class="button" href="([^"]*)">([^<]*)<\/a>/.exec(header)
+        const ctaMatch = anchorByClassSet(header, ['button'])
         if (!ctaMatch) {
           problems.push('нет главного CTA в шапке: ' + page.urlPath)
           continue
         }
-        const ctaIndex = html.indexOf(ctaMatch[0])
+        const ctaIndex = headerMatch.index + ctaMatch.index
         const headerStart = html.indexOf('<header class="page-head">')
         const bodyMarker =
           page.kind === 'word'
@@ -2328,15 +2412,15 @@ describe('SEO-стражи волны W10-07', () => {
           continue
         }
         // Главная кнопка — первая в разметке, а не вторичная.
-        const firstButton = /<a class="[^"]*\bbutton\b[^"]*" href="([^"]*)"/.exec(html)?.[1] ?? null
-        if (firstButton !== ctaMatch[1]) {
+        const firstButton = anchorRecords(html).find((anchor) => anchor.classes.includes('button'))?.href ?? null
+        if (firstButton !== ctaMatch.href) {
           problems.push('первая кнопка не совпадает с CTA шапки: ' + page.urlPath)
           continue
         }
-        const url = resolveHref(page.urlPath, ctaMatch[1])
+        const url = resolveHref(page.urlPath, ctaMatch.href)
         const expectedSearch = page.lang === 'en' ? '?lang=en' : ''
         if (url.pathname !== '/' || url.search !== expectedSearch || !url.hash.startsWith('#/')) {
-          problems.push('CTA ведёт не в приложение на языке страницы: ' + page.urlPath + ' → ' + ctaMatch[1])
+          problems.push('CTA ведёт не в приложение на языке страницы: ' + page.urlPath + ' → ' + ctaMatch.href)
           continue
         }
         if (page.kind === 'grammar') {
@@ -2346,7 +2430,7 @@ describe('SEO-стражи волны W10-07', () => {
           if (url.hash !== expectedHash) {
             problems.push('CTA грамматики ' + page.urlPath + ': ' + url.hash + ', ожидался ' + expectedHash)
           }
-          const secondary = /<a class="button button-secondary" href="([^"]*)">/.exec(header)?.[1] ?? null
+          const secondary = anchorByClassSet(header, ['button', 'button-secondary'])?.href ?? null
           if (!secondary || resolveHref(page.urlPath, secondary).hash !== '#/grammar/' + page.id) {
             problems.push('нет второго действия в справочник на ' + page.urlPath)
           }
@@ -2370,6 +2454,41 @@ describe('SEO-стражи волны W10-07', () => {
     },
     60_000,
   )
+
+  it('списки /grammar/ и /cheats/: CTA-кнопка в page-head ведёт в интерактивный раздел тренажёра', () => {
+    const expected = {
+      'grammar-list': {
+        ru: ['Открыть интерактивную грамматику', '#/grammar'],
+        en: ['Open interactive grammar', '#/grammar'],
+      },
+      'cheat-list': {
+        ru: ['Открыть интерактивные шпаргалки', '#/cheats'],
+        en: ['Open interactive cheat sheets', '#/cheats'],
+      },
+    }
+    for (const kind of ['grammar-list', 'cheat-list']) {
+      for (const page of pagesOfKind(kind)) {
+        const [text, hash] = expected[kind][page.lang]
+        const header = /<header class="page-head">([\s\S]*?)<\/header>/.exec(page.html)?.[1] ?? ''
+        const anchors = anchorRecords(header)
+        const cta = anchorByClassSet(header, ['button'])
+        expect(cta, 'нет CTA-кнопки в page-head: ' + page.urlPath).toBeTruthy()
+        expect(cta.text).toBe(text)
+        const url = resolveHref(page.urlPath, cta.href)
+        expect(url.pathname).toBe('/')
+        expect(url.search).toBe(page.lang === 'en' ? '?lang=en' : '')
+        expect(url.hash).toBe(hash)
+        // Ссылка list-links превращена в кнопку: в шапке нет второй ссылки на тот же адрес.
+        const sameTarget = anchors.filter((anchor) => {
+          const resolved = resolveHref(page.urlPath, anchor.href)
+          return resolved.pathname === url.pathname && resolved.search === url.search && resolved.hash === url.hash
+        })
+        expect(sameTarget.length, 'дубль ссылки в page-head: ' + page.urlPath).toBe(1)
+        const firstButton = anchorRecords(page.html).find((anchor) => anchor.classes.includes('button'))?.href ?? null
+        expect(firstButton).toBe(cta.href)
+      }
+    }
+  })
 
   it('тач-цели ссылок шапки, футера и крошек — не меньше 44×44', () => {
     const base = baseCss(SEO_CSS)

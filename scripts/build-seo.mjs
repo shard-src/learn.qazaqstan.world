@@ -155,6 +155,22 @@ export function pageTitleText(title, suffix) {
   return truncateText(title, TITLE_PAGE_MAX - tail.length) + tail
 }
 
+/**
+ * Короткие названия разделов для title, когда полное название не помещается в TITLE_PAGE_MAX.
+ * Задаются целиком, чтобы title собирался без обрезания посередине перечисления.
+ */
+export const GRAMMAR_SHORT_TITLES = {
+  sentence: {
+    ru: 'Сложные предложения: союзы',
+    en: 'Complex sentences: conjunctions',
+  },
+}
+
+/** Исходное название раздела для title: короткая форма (если задана) или полное название из course.json. */
+export function grammarTitleSource(ref, lang) {
+  return GRAMMAR_SHORT_TITLES[ref.id]?.[lang] ?? ref.title[lang]
+}
+
 export function truncateText(value, max = 160) {
   const text = String(value).replace(/\s+/g, ' ').trim()
   if (text.length <= max) return text
@@ -1058,7 +1074,7 @@ export function buildGrammarPage(data, ref, lang) {
   const baseDescription = makeDescription(ref.body[lang])
   if (!baseDescription) throw new Error(`build-seo: пустое описание у раздела грамматики ${ref.id} (${lang})`)
   const description = extendDescription(baseDescription, t.grammarDescriptionTail(ref.title[lang], ref.level))
-  const title = pageTitleText(ref.title[lang], t.grammarDetailSuffix)
+  const title = pageTitleText(grammarTitleSource(ref, lang), t.grammarDetailSuffix)
   const prefix = rootPrefix(urlPath)
 
   const topics = data.course.categories.filter((category) => grammarIdsOf(category).includes(ref.id))
@@ -1349,7 +1365,7 @@ export function buildGrammarListPage(data, lang) {
   const main = `<header class="page-head">
         <h1>${escapeHtml(t.grammarH1)}</h1>
         <p class="lead">${escapeHtml(t.grammarListLead(count))}</p>
-        <p class="list-links"><a href="${escapeHtml(appHref(urlPath, '/grammar'))}">${escapeHtml(t.grammarOpenApp)}</a></p>
+        <p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/grammar'))}">${escapeHtml(t.grammarOpenApp)}</a></p>
       </header>
       ${groupsHtml}`
 
@@ -1437,7 +1453,7 @@ export function buildCheatListPage(data, lang) {
   const main = `<header class="page-head">
         <h1>${escapeHtml(t.cheatsH1)}</h1>
         <p class="lead">${escapeHtml(t.cheatsListLead(count))}</p>
-        <p class="list-links"><a href="${escapeHtml(appHref(urlPath, '/cheats'))}">${escapeHtml(t.cheatsOpenApp)}</a></p>
+        <p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/cheats'))}">${escapeHtml(t.cheatsOpenApp)}</a></p>
       </header>
       ${groupsHtml}`
 
@@ -1792,7 +1808,8 @@ export function buildTopicPage(data, category, lang) {
       const href = relativeUrl(urlPath, wordPath(lang, category.id, slug))
       return `<tr><td><a href="${escapeHtml(href)}"><strong lang="kk">${escapeHtml(word.kk)}</strong></a></td><td>${escapeHtml(tr.w)}</td><td><span lang="kk">${escapeHtml(word.ex)}</span><span class="ex-tr">${escapeHtml(tr.ex)}</span></td></tr>`
     })
-    .join('\n          ')
+    // Без отступов и переносов между тегами: таблица темы — самая тяжёлая часть страницы (запас до лимита).
+    .join('')
 
   const lessonHrefs = []
   for (let n = 1; n <= lessonsPerTopic; n++) {
@@ -1865,12 +1882,7 @@ export function buildTopicPage(data, category, lang) {
         <p class="actions"><a class="button" href="${escapeHtml(lessonHrefs[0])}">${escapeHtml(t.topicOpenLesson(1))}</a><a class="button button-secondary" href="${escapeHtml(appHref(urlPath, '/dict/' + category.id))}">${escapeHtml(t.topicTopicDict)}</a></p>
       </header>
       <h2>${escapeHtml(t.topicListH2)}</h2>
-      <div class="table-wrap word-list"><table class="word-table">
-        <thead><tr><th scope="col">${escapeHtml(t.topicColWord)}</th><th scope="col">${escapeHtml(t.topicColTranslation)}</th><th scope="col">${escapeHtml(t.topicColExample)}</th></tr></thead>
-        <tbody>
-          ${rowsHtml}
-        </tbody>
-      </table></div>
+      <div class="table-wrap word-list"><table class="word-table"><thead><tr><th scope="col">${escapeHtml(t.topicColWord)}</th><th scope="col">${escapeHtml(t.topicColTranslation)}</th><th scope="col">${escapeHtml(t.topicColExample)}</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
     </article>
     <section class="topics">
       <h2>${escapeHtml(t.topicLessonsH2)}</h2>
