@@ -23,11 +23,16 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
   )
   const section = course.grammar.find((g) => g.id === grammarId)
   // Шторку открывают кнопки из разных мест (шапка, объяснение ошибки): возвращаем фокус на нажавшую.
+  // Запоминаем её при каждом открытии: пока идёт анимация закрытия, шторка не размонтируется, и
+  // повторное открытие с другой кнопки должно вернуть фокус на неё, а не на прежнюю.
+  const isOpen = !!grammarId
+  const wasOpenRef = useRef(false)
   const returnFocusRef = useRef<HTMLElement | null>(null)
-  if (returnFocusRef.current === null && grammarId && typeof document !== 'undefined') {
+  if (isOpen && !wasOpenRef.current && typeof document !== 'undefined') {
     const active = document.activeElement
-    if (active instanceof HTMLElement && active !== document.body) returnFocusRef.current = active
+    returnFocusRef.current = active instanceof HTMLElement && active !== document.body ? active : null
   }
+  wasOpenRef.current = isOpen
 
   return (
     <Sheet open={!!grammarId} onOpenChange={(open) => !open && onClose()}>
