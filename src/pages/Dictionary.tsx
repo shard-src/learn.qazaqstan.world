@@ -136,8 +136,10 @@ export function DictionaryPage() {
       {!loading && !error ? <DictLiveStatus shown={reached} total={total} /> : null}
 
       <section aria-label={t('dict.filters')} className="clay flex flex-col gap-3 p-4 sm:p-6">
-        <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_15rem_13rem]">
-          <div className="col-span-2 flex min-w-0 flex-col gap-2 md:col-span-2 lg:col-span-1">
+        {/* На lg ряд переносится: при увеличенном тексте фиксированные rem-колонки не помещаются в строку,
+            и поля переходят на следующую строку вместо горизонтальной прокрутки страницы. */}
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-2 lg:flex lg:flex-wrap">
+          <div className="col-span-2 flex min-w-0 flex-col gap-2 md:col-span-2 lg:col-span-1 lg:grow lg:basis-48">
             <Label htmlFor="dict-search">{t('dict.searchLabel')}</Label>
             <div className="relative">
               <Search
@@ -156,7 +158,7 @@ export function DictionaryPage() {
             </div>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2 lg:basis-44">
             <Label htmlFor="dict-level">{t('dict.level')}</Label>
             <Select
               value={filters.level}
@@ -176,7 +178,7 @@ export function DictionaryPage() {
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2 lg:basis-60">
             <Label htmlFor="dict-topic">{t('dict.topic')}</Label>
             <Select value={filters.catId} onValueChange={(value) => apply({ catId: value })}>
               <SelectTrigger id="dict-topic" className="h-10 w-full">
@@ -193,7 +195,7 @@ export function DictionaryPage() {
             </Select>
           </div>
 
-          <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2 lg:basis-52">
             <Label htmlFor="dict-status">{t('dict.status')}</Label>
             <Select
               value={filters.status}
