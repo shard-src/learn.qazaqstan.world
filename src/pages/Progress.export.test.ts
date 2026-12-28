@@ -88,6 +88,12 @@ async function mount(lang: 'ru' | 'en', state: AppState) {
 const storageSection = () =>
   all(body(), (el) => el.nodeName === 'SECTION' && attr(el, 'aria-labelledby') === 'progress-storage-title')
 
+// Элемент role="status" внутри карточки «Данные» — тот, куда пишется уведомление об экспорте.
+function exportStatus(): FakeEl[] {
+  const [section] = storageSection()
+  return all(section, (el) => attr(el, 'role') === 'status')
+}
+
 beforeEach(() => {
   // Цикл анимации Ring (living-ui) берёт requestAnimationFrame из глобальной области.
   vi.stubGlobal('requestAnimationFrame', (callback: (time: number) => void) =>
@@ -110,15 +116,19 @@ describe('прогресс: «Скачать прогресс» в карточ�
     const label = translate('ru', 'progress.data.export')
     expect(client.hasButton(label)).toBe(true)
 
+    // До клика уведомления нет: элемент role="status" в карточке пуст.
+    const notice = translate('ru', 'progress.data.exported')
+    const statusBefore = exportStatus()
+    expect(statusBefore, 'в карточке «Данные» должен быть элемент role="status"').toHaveLength(1)
+    expect(statusBefore[0].textContent.trim(), 'до клика уведомление не показано').toBe('')
+
     await client.clickButton(label)
 
     expect(mocks.downloadText).toHaveBeenCalledTimes(1)
     expect(mocks.downloadText).toHaveBeenCalledWith(exportState(state), exportFileName())
-    const notice = translate('ru', 'progress.data.exported')
-    const status = all(body(), (el) => attr(el, 'role') === 'status').find((el) =>
-      el.textContent.includes(notice),
-    )
-    expect(status, 'уведомление должно быть внутри элемента role="status"').toBeDefined()
+    const statusAfter = exportStatus()
+    expect(statusAfter, 'уведомление должно быть внутри элемента role="status"').toHaveLength(1)
+    expect(statusAfter[0].textContent).toContain(notice)
   })
 
   it('кнопка и «Открыть настройки» — в карточке секции «Данные»; импорта на странице нет', async () => {
@@ -139,13 +149,14 @@ describe('прогресс: «Скачать прогресс» в карточ�
   it('английская версия: Download progress и Progress file downloaded. в role="status"', async () => {
     const state = blankState({ xp: 10, lang: 'en' })
     const client = await mount('en', state)
-    await client.clickButton(translate('en', 'progress.data.export'))
-    expect(mocks.downloadText).toHaveBeenCalledWith(exportState(state), exportFileName())
     const notice = translate('en', 'progress.data.exported')
-    const status = all(body(), (el) => attr(el, 'role') === 'status').find((el) =>
-      el.textContent.includes(notice),
-    )
-    expect(status).toBeDefined()
+    expect(exportStatus(), 'в карточке «Данные» должен быть элемент role="status"').toHaveLength(1)
+    expect(exportStatus()[0].textContent.trim(), 'до клика уведомление не показано').toBe('')
+
+    await client.clickButton(translate('en', 'progress.data.export'))
+
+    expect(mocks.downloadText).toHaveBeenCalledWith(exportState(state), exportFileName())
+    expect(exportStatus()[0].textContent).toContain(notice)
   })
 })
 
