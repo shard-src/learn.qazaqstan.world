@@ -42,6 +42,8 @@ export const test = {
   'test.result.time': { ru: 'Время', en: 'Time' },
   'test.result.xp': { ru: 'Опыт', en: 'Experience' },
   'test.result.topics': { ru: 'Результат по темам', en: 'Score by topic' },
+  'test.result.topicsAll': { ru: 'Показать все темы ({n})', en: 'Show all topics ({n})' },
+  'test.result.topicsLess': { ru: 'Свернуть список тем', en: 'Collapse topics' },
   'test.result.again': { ru: 'Пройти ещё раз', en: 'Take it again' },
   'test.result.next': { ru: 'Тест уровня {level}', en: 'Level {level} test' },
   'test.result.levels': { ru: 'К уровням', en: 'Back to levels' },
