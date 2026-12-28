@@ -6,6 +6,7 @@ import {
   collectAchievementKeys,
   collectKeysForFiles,
   collectStaticGraph,
+  dynamicKeyProblem,
   matchDynamicRule,
 } from './keys-analyzer'
 
@@ -56,10 +57,8 @@ describe('словари главного чанка', () => {
         problems.push(`неизвестный динамический ключ ${where}`)
         continue
       }
-      if (rule.prefix && rule.checkPrefix !== false) {
-        const hasKeys = Object.keys(messages).some((messageKey) => messageKey.startsWith(rule.prefix as string))
-        if (!hasKeys) problems.push(`нет ключей с префиксом ${rule.prefix} для ${where}`)
-      }
+      const prefixProblem = dynamicKeyProblem(rule, key, messages)
+      if (prefixProblem) problems.push(`${prefixProblem} для ${where}`)
     }
     expect(problems.sort()).toEqual([])
   })

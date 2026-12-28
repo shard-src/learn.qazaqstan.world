@@ -4,6 +4,8 @@ import {
   collectKeysForFiles,
   collectLazyEntryScope,
   collectStaticGraph,
+  dynamicKeyProblem,
+  findNonLiteralDynamicImportsInSource,
   getLazyEntries,
   matchDynamicRule,
 } from './keys-analyzer'
@@ -74,12 +76,69 @@ describe('словари ленивых точек входа', () => {
           problems.push(`неизвестный динамический ключ ${where}`)
           continue
         }
-        if (rule.prefix && rule.checkPrefix !== false) {
-          const hasKeys = Object.keys(registry).some((messageKey) => messageKey.startsWith(rule.prefix as string))
-          if (!hasKeys) problems.push(`нет ключей с префиксом ${rule.prefix} для ${where}`)
-        }
+        const prefixProblem = dynamicKeyProblem(rule, key, registry)
+        if (prefixProblem) problems.push(`${prefixProblem} для ${where}`)
       }
       expect(problems.sort()).toEqual([])
     }, 30_000)
   }
+})
+
+describe('анализатор стражей: нелитеральные импорты и префиксы динамических ключей', () => {
+  it('нелитеральный динамический импорт не проходит молча: распознаётся с файлом, строкой и выражением', () => {
+    const source = [
+      "const target = './GrammarHint'",
+      'export async function load() {',
+      '  return import(target)',
+      '}',
+      "export const literal = () => import('@/components/GrammarSheet')",
+      'export const staticTemplate = () => import(`./GrammarHint`)',
+      '',
+    ].join('\n')
+    const found = findNonLiteralDynamicImportsInSource(source, 'fixture/nonlit.ts')
+    expect(found).toEqual([{ file: 'fixture/nonlit.ts', line: 3, expr: 'import(target)' }])
+  })
+
+  it('чужой префикс динамического ключа ловится: выражение не сходится с правилом', () => {
+    const rule = {
+      file: 'pages/Demo.tsx',
+      expr: '`practice.mode.${id}`',
+      prefix: 'practice.mode.',
+      note: 'demo',
+    }
+    const key = {
+      kind: 't' as const,
+      file: 'pages/Demo.tsx',
+      line: 1,
+      dynamic: 'template',
+      prefix: 'settings.backup.',
+      expr: '`settings.backup.${id}`',
+    }
+    const problem = dynamicKeyProblem(rule, key, {
+      'practice.mode.cards': 'Карточки',
+      'settings.backup.title': 'Резервная копия',
+    })
+    expect(problem).toContain('не соответствует префиксу правила')
+  })
+
+  it('префикс правила без ключей в реестре страницы — ошибка (чужой словарь)', () => {
+    const rule = {
+      file: 'pages/Demo.tsx',
+      expr: '`practice.mode.${id}`',
+      prefix: 'practice.mode.',
+      note: 'demo',
+    }
+    const key = {
+      kind: 't' as const,
+      file: 'pages/Demo.tsx',
+      line: 1,
+      dynamic: 'template',
+      prefix: 'practice.mode.',
+      expr: '`practice.mode.${id}`',
+    }
+    expect(dynamicKeyProblem(rule, key, { 'settings.backup.title': 'Резервная копия' })).toContain(
+      'нет ключей с префиксом practice.mode.',
+    )
+    expect(dynamicKeyProblem(rule, key, { 'practice.mode.cards': 'Карточки' })).toBeNull()
+  })
 })

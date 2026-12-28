@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DataKind } from '@/lib/data'
 import type { Course, LevelId } from '@/lib/types'
+import { stripComments } from './source-scan'
 
 // Предзагрузка занятия с главной: настоящий dataClient с подменённым fetch (умеет держать
 // запрос в полёте и сообщать об отмене), SessionPrefetch монтируется через минимальный
@@ -753,49 +754,173 @@ describe('главная: StrictMode и смена уровня', () => {
   })
 })
 
-/** Вырезает комментарии // и блочные, не трогая строки: проверки идут по коду, а не по тексту комментариев. */
-function stripComments(source: string): string {
-  let out = ''
-  let quote: string | null = null
-  for (let i = 0; i < source.length; i += 1) {
-    const ch = source[i]
-    const next = source[i + 1]
-    if (quote) {
-      out += ch
-      if (ch === '\\') {
-        out += next ?? ''
+describe('помощник статических проверок: комментарии не съедают JSX-текст и строки', () => {
+  it('апостроф и кавычки в JSX-тексте не открывают строковый литерал', () => {
+    const src = [
+      'export function Note() {',
+      '  return (',
+      '    <div>',
+      "      <p>об'ём и don't \"так\"</p>",
+      '      {/* комментарий внутри JSX-выражения */}',
+      '      <span>// не комментарий, а текст</span>',
+      '    </div>',
+      '  )',
+      '}',
+      '// настоящий комментарий после JSX',
+      "const after = t('lesson.x')",
+      '',
+    ].join('\n')
+    const code = stripComments(src, { jsx: true })
+    expect(code).toContain("об'ём и don't \"так\"")
+    expect(code).toContain('// не комментарий, а текст')
+    expect(code).toContain("const after = t('lesson.x')")
+    expect(code).not.toContain('настоящий комментарий')
+    expect(code).not.toContain('комментарий внутри JSX-выражения')
+  })
+
+  it('апостроф, кавычки и // внутри строковых и шаблонных литералов не ломают разбор', () => {
+    const src = [
+      'const a = "it\'s ok" // комментарий после строки',
+      "const b = 'об\\'ём' /* блок после строки */",
+      'const c = `шаблон \'x\' ${f("a\'b")} // не комментарий`',
+      'const d = /["\']/g // регулярное выражение с кавычками',
+      '/* многострочный',
+      "   комментарий с апострофом don't */",
+      'const tail = 1',
+      '',
+    ].join('\n')
+    const code = stripComments(src, { jsx: false })
+    expect(code).toContain('const a = "it\'s ok"')
+    expect(code).toContain("const b = 'об\\'ём'")
+    expect(code).toContain('const c = `шаблон \'x\' ${f("a\'b")} // не комментарий`')
+    expect(code).toContain('const d = /["\']/g')
+    expect(code).toContain('const tail = 1')
+    expect(code).not.toContain('комментарий после строки')
+    expect(code).not.toContain('блок после строки')
+    expect(code).not.toContain('многострочный')
+  })
+
+  it('вложенный JSX и фрагменты: апостроф в тексте не скрывает код после компонента', () => {
+    const src = [
+      'export const Card = () => (',
+      '  <>',
+      '    <section aria-label="don\'t">',
+      '      <Wrapper title="об\'ём">',
+      "        <p>текст 'в кавычках' и \"в двойных\"</p>",
+      '      </Wrapper>',
+      '    </section>',
+      '    <span>// текст</span>',
+      '  </>',
+      ')',
+      '// конец',
+      'export const guard = () => true',
+      '',
+    ].join('\n')
+    const code = stripComments(src, { jsx: true })
+    expect(code).toContain('export const guard = () => true')
+    expect(code).toContain("<p>текст 'в кавычках' и \"в двойных\"</p>")
+    expect(code).not.toContain('// конец')
+  })
+
+  it('реальный Course.tsx разбирается целиком: код после JSX и комментариев сохранён', () => {
+    const raw = readFileSync(fileURLToPath(new URL('../Course.tsx', import.meta.url)), 'utf8')
+    const code = stripComments(raw, { jsx: true })
+    expect(code).toMatch(/return\s+scheduleHomePreload\s*\(\s*course\s*,\s*[A-Za-z_$][\w$]*\s*\)/)
+    expect(code).toMatch(/useRef\s*\(\s*[A-Za-z_$][\w$]*\s*\)/)
+    // Код после JSX-секций главной (TopicCard в конце файла) сохранён целиком.
+    expect(code).toContain('function TopicCard(')
+    expect(code).toContain("t('course.lessonAria'")
+    expect(code).not.toContain('/*')
+  })
+})
+
+/** Сбалансированный фрагмент начиная с открывающей скобки (строки и шаблоны пропускаются). */
+function balancedSlice(text: string, openIndex: number): string {
+  const open = text[openIndex]
+  const close = open === '(' ? ')' : open === '{' ? '}' : open === '[' ? ']' : ''
+  let depth = 0
+  for (let i = openIndex; i < text.length; i += 1) {
+    const ch = text[i]
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch
+      i += 1
+      while (i < text.length && text[i] !== quote) {
+        if (text[i] === '\\') i += 1
         i += 1
-      } else if (ch === quote) {
-        quote = null
       }
       continue
     }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch
-      out += ch
-      continue
+    if (ch === open) depth += 1
+    else if (ch === close) {
+      depth -= 1
+      if (depth === 0) return text.slice(openIndex, i + 1)
     }
-    if (ch === '/' && next === '/') {
-      while (i < source.length && source[i] !== '\n') i += 1
-      out += '\n'
-      continue
-    }
-    if (ch === '/' && next === '*') {
-      i += 2
-      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i += 1
-      i += 1
-      out += ' '
-      continue
-    }
-    out += ch
+  }
+  return text.slice(openIndex)
+}
+
+interface PreloadEffect {
+  body: string
+  deps: string[]
+  target: string
+}
+
+/** Эффект Course.tsx, возвращающий scheduleHomePreload(course, <цель>), и его зависимости. */
+function preloadEffect(code: string): PreloadEffect {
+  const returnMatch = /return\s+scheduleHomePreload\s*\(/.exec(code)
+  expect(returnMatch, 'в Course.tsx нет return scheduleHomePreload(...)').not.toBeNull()
+  const returnAt = (returnMatch as RegExpExecArray).index
+  const effectAt = code.lastIndexOf('useEffect(', returnAt)
+  expect(effectAt, 'return scheduleHomePreload не найден внутри useEffect').toBeGreaterThanOrEqual(0)
+  const call = balancedSlice(code, code.indexOf('(', effectAt))
+  const depsMatch = /,\s*\[([^\]]*)\]\s*\)$/.exec(call)
+  expect(depsMatch, 'у эффекта предзагрузки не найдены зависимости').not.toBeNull()
+  const deps = (depsMatch as RegExpExecArray)[1].split(',').map((s) => s.trim()).filter(Boolean)
+  const targetMatch = /return\s+scheduleHomePreload\s*\(\s*course\s*,\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*\)/.exec(call)
+  expect(targetMatch, 'scheduleHomePreload вызывается не с целью из состояния').not.toBeNull()
+  return { body: call, deps, target: (targetMatch as RegExpExecArray)[1] }
+}
+
+/** Условия инструкций if (...) return в участке кода. */
+function guardConditions(source: string): string[] {
+  const out: string[] = []
+  const re = /if\s*\(/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(source))) {
+    const open = source.indexOf('(', m.index)
+    const slice = balancedSlice(source, open)
+    const cond = slice.slice(1, -1).trim()
+    const after = source.slice(open + slice.length).trimStart()
+    if (/^return\b/.test(after)) out.push(cond)
   }
   return out
 }
 
+function escapeRe(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function negatesName(cond: string, name: string): boolean {
+  if (new RegExp('!\\s*' + escapeRe(name) + '(?![\\w$])').test(cond)) return true
+  // Форма !(A && B): имя под общим отрицанием конъюнкции.
+  const wrapped = /^!\(([\s\S]*)\)$/.exec(cond.replace(/\s+/g, ' ').trim())
+  if (wrapped && wrapped[1].includes('&&')) {
+    return new RegExp('(^|[^\\w$])' + escapeRe(name) + '(?![\\w$])').test(wrapped[1])
+  }
+  return false
+}
+
+/** Форма условия «хотя бы одного нет»: !A || !B ... либо !(A && B). */
+function guardIsDisjunctionOfNegations(cond: string): boolean {
+  const c = cond.replace(/\s+/g, ' ').trim()
+  if (/^!\(/.test(c) && /\)$/.test(c)) return c.slice(2, -1).includes('&&')
+  return c.includes('||') && !c.includes('&&')
+}
+
 describe('главная: подключение предзагрузки без статического чанка Session', () => {
   const flat = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
-  const courseCode = stripComments(readFileSync(fileURLToPath(new URL('../Course.tsx', import.meta.url)), 'utf8'))
-  const preloadCode = stripComments(readFileSync(fileURLToPath(new URL('./home-preload.ts', import.meta.url)), 'utf8'))
+  const courseCode = stripComments(readFileSync(fileURLToPath(new URL('../Course.tsx', import.meta.url)), 'utf8'), { jsx: true })
+  const preloadCode = stripComments(readFileSync(fileURLToPath(new URL('./home-preload.ts', import.meta.url)), 'utf8'), { jsx: false })
   const courseFlat = flat(courseCode)
   const preloadFlat = flat(preloadCode)
 
@@ -813,6 +938,32 @@ describe('главная: подключение предзагрузки без
     expect(fields).toMatch(/\blevel\s*:\s*state\.level\b/)
     // Возврат scheduleHomePreload из эффекта — очистка: уход с главной снимает предзагрузку.
     expect(courseFlat).toMatch(/return\s+scheduleHomePreload\s*\(\s*course\s*,\s*[A-Za-z_$][\w$]*\s*\)/)
+  })
+
+  it('эффект не планирует предзагрузку без ключа или цели: страж до scheduleHomePreload проверяет оба значения', () => {
+    const { body, deps, target } = preloadEffect(courseCode)
+    const returnAt = body.search(/return\s+scheduleHomePreload\s*\(/)
+    expect(returnAt).toBeGreaterThanOrEqual(0)
+    const before = body.slice(0, returnAt)
+    const keyDeps = deps.filter((dep) => dep !== 'course' && /^[A-Za-z_$][\w$]*$/.test(dep))
+    expect(keyDeps.length, 'в зависимостях эффекта нет ключа предзагрузки: ' + deps.join(', ')).toBeGreaterThan(0)
+    // Возможные имена цели: аргумент scheduleHomePreload, его алиасы и ref.current.
+    const targets = new Set<string>([target, 'preloadTargetRef.current'])
+    for (const m of before.matchAll(/const\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]+)/g)) {
+      const init = m[2].trim()
+      if (targets.has(init) || init === 'preloadTargetRef.current' || init.endsWith('Ref.current')) targets.add(m[1])
+    }
+    const guards = guardConditions(before)
+    const ok = guards.some(
+      (cond) =>
+        guardIsDisjunctionOfNegations(cond) &&
+        keyDeps.every((dep) => negatesName(cond, dep)) &&
+        [...targets].some((name) => negatesName(cond, name)),
+    )
+    expect(
+      ok,
+      'нет раннего выхода из эффекта, когда нет ключа или цели (условия: ' + JSON.stringify(guards) + '; ключ: ' + keyDeps.join(',') + '; цель: ' + [...targets].join(',') + ')',
+    ).toBe(true)
   })
 
   it('Session грузится только динамическим импортом: статического импорта в главном чанке нет', () => {

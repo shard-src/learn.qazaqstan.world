@@ -1,14 +1,70 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseAst } from 'rolldown/parseAst'
 
 /**
  * Разбор исходников для стражей словарей: статический граф импортов, литералы и
  * динамические ключи в вызовах t / translate / plural и ключи достижений.
  * AST даёт rolldown/parseAst (парсер уже установлен как зависимость Vite); TypeScript 7
  * в этом проекте native-сборка без публичного JS-API createSourceFile.
+ *
+ * Парсер подключается динамически с понятной диагностикой: rolldown — транзитивная
+ * зависимость vite, и после обновления vite/vitest путь или API parseAst может измениться.
+ * Тогда падает это сообщение, а не ERR_MODULE_NOT_FOUND на старте vitest.
  */
+type ParseAstFn = (source: string, options?: { lang?: 'ts' | 'tsx' }, filename?: string) => unknown
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+async function loadParseAst(): Promise<ParseAstFn> {
+  let mod: Record<string, unknown>
+  try {
+    mod = (await import('rolldown/parseAst')) as Record<string, unknown>
+  } catch (error) {
+    throw new Error(
+      'Стражи словарей (src/i18n/keys-analyzer.ts): не удалось загрузить парсер rolldown/parseAst — ' +
+        'это транзитивная зависимость vite, а не отдельная зависимость проекта. ' +
+        'Проверьте версии vite/rolldown в package-lock.json и выполните npm ci. Причина: ' +
+        errorText(error),
+      { cause: error },
+    )
+  }
+  const nested = (mod.default as { parseAst?: unknown } | undefined)?.parseAst
+  const candidate: unknown = mod.parseAst ?? nested ?? mod.default
+  if (typeof candidate !== 'function') {
+    throw new Error(
+      'Стражи словарей (src/i18n/keys-analyzer.ts): модуль rolldown/parseAst загружен, но экспорт parseAst ' +
+        'не найден или не является функцией (доступные экспорты: ' +
+        Object.keys(mod).join(', ') +
+        '). Обновление vite/rolldown изменило API — адаптируйте src/i18n/keys-analyzer.ts.',
+    )
+  }
+  const parseAst = candidate as ParseAstFn
+  let probe: unknown
+  try {
+    probe = parseAst('export const probe = 1\n', { lang: 'ts' }, 'probe.ts')
+  } catch (error) {
+    throw new Error(
+      'Стражи словарей (src/i18n/keys-analyzer.ts): rolldown/parseAst не смог разобрать пробный модуль — ' +
+        'вероятно, изменились сигнатура или формат опций parseAst(source, { lang }, filename). Причина: ' +
+        errorText(error),
+      { cause: error },
+    )
+  }
+  const ast = probe as { type?: unknown; body?: unknown } | null
+  if (!ast || typeof ast !== 'object' || ast.type !== 'Program' || !Array.isArray(ast.body)) {
+    throw new Error(
+      'Стражи словарей (src/i18n/keys-analyzer.ts): rolldown/parseAst вернул неожиданный результат ' +
+        '(ожидалось AST с type="Program" и массивом body). Обновление vite/rolldown изменило API — ' +
+        'адаптируйте src/i18n/keys-analyzer.ts.',
+    )
+  }
+  return parseAst
+}
+
+const parseAst = await loadParseAst()
 
 const SRC_DIR = fileURLToPath(new URL('..', import.meta.url))
 
@@ -31,14 +87,10 @@ function absPath(rel: string): string {
   return path.join(SRC_DIR, rel)
 }
 
-function parseFile(rel: string): ParsedFile {
-  const cached = parseCache.get(rel)
-  if (cached) return cached
-  const text = fs.readFileSync(absPath(rel), 'utf8')
-  const ast = parseAst(text, { lang: rel.endsWith('.tsx') ? 'tsx' : 'ts' }, rel) as unknown as AstNode
+function lineLocator(text: string): (pos: number) => number {
   const lineStarts = [0]
   for (let i = 0; i < text.length; i += 1) if (text.charCodeAt(i) === 10) lineStarts.push(i + 1)
-  const lineOf = (pos: number): number => {
+  return (pos: number): number => {
     let lo = 0
     let hi = lineStarts.length - 1
     while (lo < hi) {
@@ -48,6 +100,29 @@ function parseFile(rel: string): ParsedFile {
     }
     return lo + 1
   }
+}
+
+/** Разбор текста модуля парсером rolldown/parseAst; ошибка разбора объясняет, какой файл не разобран. */
+function parseText(text: string, rel: string): AstNode {
+  try {
+    return parseAst(text, { lang: rel.endsWith('.tsx') ? 'tsx' : 'ts' }, rel) as unknown as AstNode
+  } catch (error) {
+    throw new Error(
+      'Стражи словарей (src/i18n/keys-analyzer.ts): не удалось разобрать ' +
+        rel +
+        ' парсером rolldown/parseAst: ' +
+        errorText(error),
+      { cause: error },
+    )
+  }
+}
+
+function parseFile(rel: string): ParsedFile {
+  const cached = parseCache.get(rel)
+  if (cached) return cached
+  const text = fs.readFileSync(absPath(rel), 'utf8')
+  const ast = parseText(text, rel)
+  const lineOf = lineLocator(text)
   const parsed = { text, ast, lineOf }
   parseCache.set(rel, parsed)
   return parsed
@@ -111,14 +186,75 @@ function staticImports(rel: string): string[] {
   return out
 }
 
+/** Строковое значение узла: литерал или шаблон без подстановок; иначе null. */
+function staticStringOf(node: AstNode | undefined): string | null {
+  if (!node) return null
+  if (node.type === 'Literal' && typeof node.value === 'string') return node.value
+  if (node.type === 'TemplateLiteral' && (node.expressions?.length ?? 0) === 0) {
+    return node.quasis?.[0]?.value?.cooked ?? node.quasis?.[0]?.value?.raw ?? ''
+  }
+  return null
+}
+
+export interface NonLiteralDynamicImport {
+  file: string
+  line: number
+  expr: string
+}
+
+function dynamicImportSource(node: AstNode): AstNode | undefined {
+  if (node.type === 'ImportExpression') return node.source
+  if (node.type === 'CallExpression' && node.callee?.type === 'Import') return node.arguments?.[0]
+  return undefined
+}
+
+function nonLiteralSitesFromAst(
+  ast: AstNode,
+  text: string,
+  rel: string,
+  lineOf: (pos: number) => number,
+): NonLiteralDynamicImport[] {
+  const out: NonLiteralDynamicImport[] = []
+  walkAst(ast, (node) => {
+    if (node.type !== 'ImportExpression' && !(node.type === 'CallExpression' && node.callee?.type === 'Import')) return
+    if (staticStringOf(dynamicImportSource(node)) !== null) return
+    const start = node.start ?? 0
+    const end = node.end ?? start
+    out.push({ file: rel, line: lineOf(start), expr: text.slice(start, end).replace(/\s+/g, ' ').trim() })
+  })
+  return out
+}
+
+/** Распознаёт нелитеральные динамические import(...) в исходнике (самопроверка и тесты анализатора). */
+export function findNonLiteralDynamicImportsInSource(text: string, rel: string): NonLiteralDynamicImport[] {
+  const ast = parseText(text, rel)
+  return nonLiteralSitesFromAst(ast, text, rel, lineLocator(text))
+}
+
+function nonLiteralSites(rel: string): NonLiteralDynamicImport[] {
+  const { text, ast, lineOf } = parseFile(rel)
+  return nonLiteralSitesFromAst(ast, text, rel, lineOf)
+}
+
+/** Нелитеральный динамический импорт в области стража нельзя молча пропустить: его цель неизвестна. */
+function assertLiteralDynamicImports(files: Iterable<string>, context: string): void {
+  const problems: NonLiteralDynamicImport[] = []
+  for (const rel of files) problems.push(...nonLiteralSites(rel))
+  if (problems.length === 0) return
+  const list = problems.map((site) => `${site.file}:${site.line} (${site.expr})`).join('; ')
+  throw new Error(
+    `${context}: нелитеральный динамический импорт нельзя проверить стражем словарей — цель импорта не известна статически: ${list}. ` +
+      "Используйте строковый литерал import('@/…') или явно опишите исключение в src/i18n/keys-analyzer.ts.",
+  )
+}
+
 function dynamicImports(rel: string): string[] {
   const { ast } = parseFile(rel)
   const out: string[] = []
   walkAst(ast, (node) => {
-    let spec: unknown
-    if (node.type === 'ImportExpression') spec = node.source?.value
-    else if (node.type === 'CallExpression' && node.callee?.type === 'Import') spec = node.arguments?.[0]?.value
-    if (typeof spec !== 'string') return
+    if (node.type !== 'ImportExpression' && !(node.type === 'CallExpression' && node.callee?.type === 'Import')) return
+    const spec = staticStringOf(dynamicImportSource(node))
+    if (spec === null) return
     const target = resolveImport(spec, rel)
     if (target) out.push(target)
   })
@@ -142,6 +278,7 @@ export function collectStaticGraph(entryRel: string, stopAt: Iterable<string> = 
 /** Все ленивые точки входа, которые достижимы динамическими import() из главного графа. */
 export function getLazyEntries(): string[] {
   const main = collectStaticGraph('main.tsx')
+  assertLiteralDynamicImports(main, 'getLazyEntries')
   const entries = new Set<string>()
   for (const rel of main) for (const target of dynamicImports(rel)) entries.add(target)
   return [...entries].sort()
@@ -194,6 +331,7 @@ export function collectLazyEntryScope(
       )
     }
   }
+  assertLiteralDynamicImports(scope, `collectLazyEntryScope от ${entryRel}`)
   return scope
 }
 
@@ -370,6 +508,32 @@ function normalizeExpr(expr: string): string {
 export function matchDynamicRule(rules: readonly DynamicRule[], key: DynamicKey): DynamicRule | undefined {
   const expr = normalizeExpr(key.expr)
   return rules.find((rule) => rule.file === key.file && normalizeExpr(rule.expr) === expr)
+}
+
+/**
+ * Проверка динамического ключа по правилу: литеральный префикс выражения должен
+ * соответствовать префиксу правила (чужой префикс — ошибка), а в реестре страницы должны
+ * быть ключи с этим префиксом (если правило не отключает проверку через checkPrefix: false).
+ */
+export function dynamicKeyProblem(
+  rule: DynamicRule,
+  key: DynamicKey,
+  registry: Record<string, unknown>,
+): string | null {
+  if (!rule.prefix) return null
+  const exprPrefix = key.prefix && key.prefix.length > 0 ? key.prefix : null
+  if (exprPrefix && !(exprPrefix.startsWith(rule.prefix) || rule.prefix.startsWith(exprPrefix))) {
+    return `префикс выражения "${exprPrefix}" не соответствует префиксу правила "${rule.prefix}"`
+  }
+  if (rule.checkPrefix === false) return null
+  const keys = Object.keys(registry)
+  if (!keys.some((messageKey) => messageKey.startsWith(rule.prefix as string))) {
+    return `нет ключей с префиксом ${rule.prefix}`
+  }
+  if (exprPrefix && exprPrefix !== rule.prefix && !keys.some((messageKey) => messageKey.startsWith(exprPrefix))) {
+    return `нет ключей с префиксом выражения ${exprPrefix}`
+  }
+  return null
 }
 
 /**
