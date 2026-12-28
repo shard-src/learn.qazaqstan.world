@@ -251,6 +251,8 @@ export type CheatBlock = CheatTable | CheatList | CheatNote
 export interface CheatDrill {
   q: string
   a: string
+  /** Дополнительные верные ответы (синонимы) — принимаются наравне с основным. */
+  alt?: string[]
   ru: string
   en: string
 }

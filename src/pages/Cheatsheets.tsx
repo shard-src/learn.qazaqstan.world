@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { checkAnswer, type AnswerCheckResult } from '@/lib/answer-check'
+import { checkAnswerAny, type AnyAnswerCheckResult } from '@/lib/answer-check'
 import { LEVEL_IDS } from '@/lib/levels'
 import { gradeNoWord } from '@/lib/store'
 import type { CheatBlock, CheatDrill, CheatTableCell, Lang, LevelId } from '@/lib/types'
@@ -405,7 +405,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
   const [index, setIndex] = useState(0)
   const [value, setValue] = useState('')
   const [checked, setChecked] = useState<boolean | null>(null)
-  const [result, setResult] = useState<AnswerCheckResult | null>(null)
+  const [result, setResult] = useState<AnyAnswerCheckResult | null>(null)
   const [ok, setOk] = useState(0)
   const [done, setDone] = useState(false)
 
@@ -421,7 +421,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
   const check = () => {
     if (checked !== null || answered.current || !value.trim()) return
     answered.current = true
-    const res = checkAnswer(item.a, value)
+    const res = checkAnswerAny([item.a, ...(item.alt ?? [])], value)
     setResult(res)
     setChecked(res.ok)
     if (res.ok) setOk((n) => n + 1)
@@ -488,7 +488,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
                   checked !== null && 'border-solid border-primary text-primary',
                 )}
               >
-                {checked === null ? '\u00A0' : item.a}
+                {checked === null ? '\u00A0' : (result?.matched ?? item.a)}
               </span>
               {tail}
             </p>
@@ -511,7 +511,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
-              maxLength={item.a.length + 3}
+              maxLength={Math.max(item.a.length, ...(item.alt ?? []).map((alt) => alt.length)) + 3}
             />
             <Button type="submit" disabled={checked === null && !value.trim()}>
               {checked === null ? t('cheats.drillCheck') : last ? t('cheats.drillFinish') : t('cheats.drillNext')}
@@ -530,7 +530,7 @@ function Drill({ items }: { items: CheatDrill[] }) {
               {result?.close ? <p className="mt-1 text-caption">{t('cheats.drillClose')}</p> : null}
               <p className="mt-1">
                 <span className="kk" lang="kk">
-                  {item.q.replace('___', item.a)}
+                  {item.q.replace('___', result?.matched ?? item.a)}
                 </span>{' '}
                 — <KazakhText text={item[lang]} />
               </p>

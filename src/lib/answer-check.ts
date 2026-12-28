@@ -93,6 +93,36 @@ export function checkAnswer(expected: string, answer: string): AnswerCheckResult
   return { ok, expected: exp, actual: act, layout, close, distance }
 }
 
+/** Результат проверки по списку эталонов: к обычным полям добавлен подошедший эталон. */
+export interface AnyAnswerCheckResult extends AnswerCheckResult {
+  /** Эталон, который подошёл, в исходном написании; при неверном ответе — самый близкий. */
+  matched: string
+}
+
+/** Насколько неверный ответ близок к эталону: раскладка важнее опечатки, опечатка — расстояния. */
+function rankOf(res: AnswerCheckResult): number {
+  return (res.layout ? 2 : res.close ? 1 : 0) * 1000 - res.distance
+}
+
+/**
+ * Проверка ответа по списку допустимых эталонов: основной ответ и его синонимы. Ответ верен,
+ * если совпал с любым из них; из неверных берётся самый близкий, чтобы подсказки «почти верно»
+ * и «не та раскладка» не терялись. Пустые эталоны отбрасываются.
+ */
+export function checkAnswerAny(expected: readonly string[], answer: string): AnyAnswerCheckResult {
+  const list = expected.filter((e) => e.trim().length > 0)
+  const first = list[0] ?? ''
+  let best: AnyAnswerCheckResult = { ...checkAnswer(first, answer), matched: first }
+  if (best.ok || list.length < 2) return best
+  for (let i = 1; i < list.length; i++) {
+    const candidate = list[i] as string
+    const res: AnyAnswerCheckResult = { ...checkAnswer(candidate, answer), matched: candidate }
+    if (res.ok) return res
+    if (rankOf(res) > rankOf(best)) best = res
+  }
+  return best
+}
+
 export type AnswerIssueKind =
   | 'empty'
   | 'layout'
