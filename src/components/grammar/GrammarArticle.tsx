@@ -34,8 +34,8 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
         {t('grammar.backToList')}
       </Button>
 
-      {/* Карточка по ширине текста: 72 знака в строке плюс поля. */}
-      <article className="clay mx-auto flex w-full flex-col gap-6 p-5 sm:max-w-[calc(72ch_+_4rem)] sm:p-8">
+      {/* Карточка на всю ширину контейнера страницы; текст внутри ограничивает .prose (72ch). */}
+      <article className="clay flex w-full flex-col gap-6 p-5 sm:p-8">
         <GrammarHead section={section} number={number} categories={categories} heading />
 
         {loading ? (
@@ -61,7 +61,7 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
       {prev || next ? (
         <nav
           aria-label={t('grammar.pagerLabel')}
-          className="mx-auto flex w-full flex-col gap-3 sm:max-w-[calc(72ch_+_4rem)] sm:flex-row sm:items-stretch sm:justify-between"
+          className="flex w-full flex-col gap-3 sm:flex-row sm:items-stretch sm:justify-between"
         >
           {prev ? (
             <Link
