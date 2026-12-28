@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { isGameId } from '@/lib/games'
 import { removeBootSplash } from '@/lib/boot-splash'
 import { CoursePage } from '@/pages/Course'
+import { SessionPrefetch } from '@/pages/session/SessionPrefetch'
 
 // Главная остаётся в основном чанке, остальные страницы грузятся по требованию.
 const SessionPage = lazy(() => import('@/pages/Session').then((m) => ({ default: m.SessionPage })))
@@ -135,6 +136,8 @@ export default function App() {
   const content = <Suspense fallback={<PageSkeleton focused={session || focused} />}>{page}</Suspense>
   return (
     <>
+      {/* Данные занятия грузятся параллельно с чанком Session: маршрут уже известен. */}
+      {session ? <SessionPrefetch key={route.path} kind={first === 'lesson' ? 'lesson' : 'practice'} /> : null}
       {session || focused ? content : <AppShell>{content}</AppShell>}
       {/* Сбой чанка напоминаний не должен ронять приложение: локальная граница тихо его скрывает. */}
       <LazyBoundary fallback={null}>
