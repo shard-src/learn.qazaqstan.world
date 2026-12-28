@@ -1,7 +1,7 @@
 // Страж ленивой загрузки диалогов: Radix Dialog не попадает в главный чанк и чанки маршрутов,
 // а его чанк запрашивается только при открытии. Статические проверки читают исходник без
 // комментариев, поведенческие — SSR и лёгкий DOM-шиммер (react-dom/client в Node).
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
@@ -457,7 +457,9 @@ function expectWarmTrigger(
   const args = intentWarmArgs(tag, helper as string)
   expect(args, label + ': нужен spread ' + helper + '(условие, ' + warm + ')').not.toBeNull()
   expect(args?.warm, label + ': функция прогрева').toBe(warm)
-  expect(args?.condition, label + ': условие прогрева не должно быть безусловным').toBe(condition)
+  expect(conditionKey(args?.condition ?? ''), label + ': условие прогрева не должно быть безусловным').toBe(
+    conditionKey(condition),
+  )
 }
 
 /** Триггер не должен греться: ни сырых атрибутов намерения, ни вызова хелпера/функции прогрева. */
@@ -491,8 +493,9 @@ describe('прогрев по намерению: триггеры греют ч
     })
     // Условие подтверждения выхода вычисляется из состояния занятия, а не константой true.
     const exitConst =
-      /(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*[^\n]*!session\.intro\s*\|\|\s*session\.ok \+ session\.bad > 0/.exec(src)?.[1] ??
-      null
+      /(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*[^\n]*!session\.intro\s*\|\|\s*(?:session\.ok \+ session\.bad|session\.bad \+ session\.ok) > 0/.exec(
+        src,
+      )?.[1] ?? null
     expect(exitConst, 'Session: needsExitConfirm учитывает интро и ответы').toBeTruthy()
     const headerCall = elementWith(elementsOf(src, 'SessionHeader'), 'SessionHeader', 'SessionHeader').tag
     expect(norm(headerCall), 'SessionHeader: exitConfirms получает условие, а не true').toContain(
@@ -500,8 +503,8 @@ describe('прогрев по намерению: триггеры греют ч
     )
     const introCall = elementWith(elementsOf(src, 'LessonIntro'), 'LessonIntro', 'LessonIntro call').tag
     expect(norm(introCall), 'LessonIntro: exitConfirms получает условие').toContain('exitConfirms={' + exitConst + '}')
-    expect(norm(introCall), 'LessonIntro: startConfirms только когда есть ответы').toContain(
-      'startConfirms={!!session && session.ok + session.bad > 0}',
+    expect(norm(introCall), 'LessonIntro: startConfirms только когда есть ответы').toMatch(
+      /startConfirms=\{!!session && (?:session\.ok \+ session\.bad|session\.bad \+ session\.ok) > 0\}/,
     )
 
     // «Грамматика» при одном разделе открывает шторку напрямую — прогрев по намерению нужен.
@@ -619,6 +622,365 @@ describe('прогрев по намерению: триггеры греют ч
     for (const el of links) {
       expectWarmTrigger(el.tag, { helper, warm: sheet, condition: 'true', label: 'См. раздел' })
     }
+  })
+})
+
+/** Экранирует литерал для new RegExp. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[$.*+?^(){}|[\]\\]/g, '\\$&')
+}
+
+interface Span {
+  start: number
+  end: number
+}
+
+/**
+ * Ключ условия прогрева: терпит перестановку слагаемых и сторон сравнения
+ * (session.ok + session.bad > 0 ↔ session.bad + session.ok > 0 ↔ 0 < session.ok + session.bad),
+ * но не подмену условия на true или другое выражение.
+ */
+function conditionKey(expr: string): string {
+  let text = norm(expr)
+  const flipped = /^0\s*<\s*(.+)$/.exec(text)
+  if (flipped) text = (flipped[1] as string) + ' > 0'
+  const sum = /^(.+?)\s*\+\s*(.+?)\s*>\s*0$/.exec(text)
+  if (sum) {
+    const parts = [norm(sum[1] as string), norm(sum[2] as string)].sort()
+    return parts.join(' + ') + ' > 0'
+  }
+  return text
+}
+
+/** Диапазоны строковых, шаблонных и регулярных литералов: идентификаторы внутри них не код. */
+function literalRanges(src: string): { spans: Span[]; skip: Map<number, number> } {
+  const TICK = String.fromCharCode(96)
+  const spans: Span[] = []
+  const skip = new Map<number, number>()
+  const regexPrefix = /^[([{:;,=!&|?+*%^~>]$/
+  const regexKeywords = new Set([
+    'return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'new', 'throw', 'else', 'do', 'yield', 'await',
+  ])
+  let i = 0
+  let lastToken = ''
+  while (i < src.length) {
+    const ch = src[i] as string
+    if (ch === "'" || ch === '"') {
+      let end = i + 1
+      let closed = false
+      while (end < src.length) {
+        const c = src[end] as string
+        if (c === '\\') {
+          end += 2
+          continue
+        }
+        if (c === ch) {
+          closed = true
+          break
+        }
+        if (c === '\n') break
+        end += 1
+      }
+      if (closed) {
+        spans.push({ start: i, end: end + 1 })
+        skip.set(i, end + 1)
+        i = end + 1
+        lastToken = 'str'
+        continue
+      }
+      lastToken = ch
+      i += 1
+      continue
+    }
+    if (ch === TICK) {
+      let end = i + 1
+      while (end < src.length) {
+        const c = src[end] as string
+        if (c === '\\') {
+          end += 2
+          continue
+        }
+        if (c === TICK) break
+        end += 1
+      }
+      const stop = Math.min(end + 1, src.length)
+      spans.push({ start: i, end: stop })
+      skip.set(i, stop)
+      i = stop
+      lastToken = 'str'
+      continue
+    }
+    if (ch === '/') {
+      const allowRegex = lastToken === '' || regexPrefix.test(lastToken) || regexKeywords.has(lastToken)
+      if (allowRegex) {
+        let end = i + 1
+        let inClass = false
+        while (end < src.length) {
+          const c = src[end] as string
+          if (c === '\\') {
+            end += 2
+            continue
+          }
+          if (c === '[') inClass = true
+          else if (c === ']') inClass = false
+          else if (c === '/' && !inClass) {
+            end += 1
+            break
+          } else if (c === '\n') break
+          end += 1
+        }
+        while (end < src.length && /[a-z]/i.test(src[end] as string)) end += 1
+        spans.push({ start: i, end })
+        skip.set(i, end)
+        i = end
+        lastToken = '/re/'
+        continue
+      }
+      lastToken = '/'
+      i += 1
+      continue
+    }
+    if (/[A-Za-z0-9_$]/.test(ch)) {
+      let end = i + 1
+      while (end < src.length && /[A-Za-z0-9_$]/.test(src[end] as string)) end += 1
+      lastToken = src.slice(i, end)
+      i = end
+      continue
+    }
+    if (!/\s/.test(ch)) lastToken = ch
+    i += 1
+  }
+  return { spans, skip }
+}
+
+/** Бинарный поиск позиции в упорядоченных непересекающихся диапазонах. */
+function isInRanges(pos: number, ranges: Span[]): boolean {
+  let lo = 0
+  let hi = ranges.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const range = ranges[mid] as Span
+    if (pos < range.start) hi = mid - 1
+    else if (pos >= range.end) lo = mid + 1
+    else return true
+  }
+  return false
+}
+
+/** Диапазоны импортов и реэкспортов (import … from '…', import '…', export … from '…'). */
+function importRanges(src: string, literals: Span[]): Span[] {
+  const ranges: Span[] = []
+  for (const match of src.matchAll(/\b(?:import|export)\b/g)) {
+    const start = match.index ?? 0
+    if (isInRanges(start, literals)) continue
+    if (start > 0 && src[start - 1] === '.') continue
+    const keyword = match[0]
+    const literal = literals.find((span) => span.start >= start + keyword.length)
+    if (!literal) continue
+    const after = src.slice(start + keyword.length, literal.start)
+    if (/[;()=.\u0060:[\]/]/.test(after)) continue
+    if (keyword === 'import') {
+      if (after.trim() === '') {
+        ranges.push({ start, end: literal.end })
+        continue
+      }
+      const importClause =
+        /^\s*(?:type\s+)?(?:[A-Za-z_$][\w$]*(?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+[A-Za-z_$][\w$]*))?|\{[^}]*\}|\*\s+as\s+[A-Za-z_$][\w$]*)\s+from\s*$/
+      if (!importClause.test(after)) continue
+      ranges.push({ start, end: literal.end })
+    } else {
+      const reexportClause = /^\s*(?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+[A-Za-z_$][\w$]*)?)\s+from\s*$/
+      if (!reexportClause.test(after)) continue
+      ranges.push({ start, end: literal.end })
+    }
+  }
+  return ranges
+}
+
+/** Аргументы вызова по открывающей скобке; строки и шаблоны пропускаются, хвост от висячей запятой отбрасывается. */
+function callArgs(
+  src: string,
+  openParen: number,
+  skip: Map<number, number>,
+): { text: string; start: number; end: number }[] | null {
+  const args: { text: string; start: number; end: number }[] = []
+  const push = (start: number, end: number): void => {
+    let s = start
+    let e = end
+    while (s < e && /\s/.test(src[s] as string)) s += 1
+    while (e > s && /\s/.test(src[e - 1] as string)) e -= 1
+    args.push({ text: src.slice(s, e), start: s, end: e })
+  }
+  let depth = 0
+  let argStart = openParen + 1
+  let i = openParen
+  while (i < src.length) {
+    const jump = skip.get(i)
+    if (jump !== undefined) {
+      i = jump
+      continue
+    }
+    const ch = src[i] as string
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      depth -= 1
+      if (depth === 0) {
+        push(argStart, i)
+        if (args.length > 0 && (args[args.length - 1] as { text: string }).text === '') args.pop()
+        return args
+      }
+    } else if (ch === ',' && depth === 1) {
+      push(argStart, i)
+      argStart = i + 1
+    }
+    i += 1
+  }
+  return null
+}
+
+/** Непосредственно перед позицией стоит одиночная точка (доступ к свойству), а не spread ... */
+function precededByPropertyDot(src: string, pos: number): boolean {
+  let i = pos - 1
+  while (i >= 0 && /\s/.test(src[i] as string)) i -= 1
+  if (src[i] !== '.') return false
+  return !(src[i - 1] === '.' && src[i - 2] === '.')
+}
+
+/** Вызовы helper(…) и диапазоны вхождений local, стоящих ровно вторым аргументом. */
+function secondArgSpans(
+  src: string,
+  helper: string,
+  local: string,
+  literals: { spans: Span[]; skip: Map<number, number> },
+): { calls: number; spans: Span[] } {
+  const spans: Span[] = []
+  let calls = 0
+  const re = new RegExp('\\b' + escapeRegExp(helper) + '\\b', 'g')
+  for (const match of src.matchAll(re)) {
+    const pos = match.index ?? 0
+    if (isInRanges(pos, literals.spans)) continue
+    if (precededByPropertyDot(src, pos)) continue
+    const before = src.slice(Math.max(0, pos - 24), pos)
+    if (/\bfunction\s+$/.test(before)) continue
+    let i = pos + match[0].length
+    while (i < src.length && /\s/.test(src[i] as string)) i += 1
+    if (src[i] !== '(') continue
+    const args = callArgs(src, i, literals.skip)
+    if (!args) continue
+    calls += 1
+    const second = args[1]
+    if (second && second.text === local) {
+      spans.push({ start: second.start, end: second.end })
+    }
+  }
+  return { calls, spans }
+}
+
+interface PreloadGuardResult {
+  local: string | null
+  helper: string | null
+  warmArgs: number
+  violations: string[]
+}
+
+/**
+ * Все вхождения локального имени функции прогрева (с учётом as-алиаса импорта) обязаны быть
+ * либо частью импорта/реэкспорта, либо ровно вторым аргументом intentWarm(условие, warm).
+ * Любое другое употребление — вызов в эффекте, обработчике, рендере, useMemo/useCallback,
+ * в модульной области или передача функции в обход intentWarm — нарушение.
+ */
+function preloadGuard(file: string, moduleSuffix: string, exported: string): PreloadGuardResult {
+  const src = sourceOf(file)
+  const local = importedLocalName(file, moduleSuffix, exported)
+  const helper = importedLocalName(file, 'ui/intent-warm', 'intentWarm')
+  const violations: string[] = []
+  if (!local) violations.push('файл не импортирует ' + exported + ' из ' + moduleSuffix)
+  if (!helper) violations.push('файл не импортирует intentWarm')
+  if (!local || !helper) return { local, helper, warmArgs: 0, violations }
+  const literals = literalRanges(src)
+  const imports = importRanges(src, literals.spans)
+  const { spans } = secondArgSpans(src, helper, local, literals)
+  for (const match of src.matchAll(new RegExp('\\b' + escapeRegExp(local) + '\\b', 'g'))) {
+    const pos = match.index ?? 0
+    if (isInRanges(pos, literals.spans)) continue
+    if (isInRanges(pos, imports)) continue
+    if (isInRanges(pos, spans)) continue
+    const lineStart = src.lastIndexOf('\n', pos - 1) + 1
+    const lineEnd = src.indexOf('\n', pos)
+    const line = src.slice(lineStart, lineEnd < 0 ? src.length : lineEnd).trim()
+    const lineNumber = src.slice(0, pos).split('\n').length
+    violations.push('строка ' + lineNumber + ': ' + line.slice(0, 160))
+  }
+  return { local, helper, warmArgs: spans.length, violations }
+}
+
+/** Все .ts/.tsx файлы src без тестов: для проверки полноты охвата стражей. */
+function sourceFilesUnder(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...sourceFilesUnder(full))
+    else if (/\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) out.push(full)
+  }
+  return out
+}
+
+
+describe('прогрев только через intentWarm: вызовов preload вне второго аргумента нет', () => {
+  const entryFiles = [
+    ['src/pages/Session.tsx', 'ui/lazy-dialog', 'preloadDialog', 2],
+    ['src/pages/Session.tsx', 'ui/lazy-grammar-sheet', 'preloadGrammarSheet', 1],
+    ['src/pages/LevelTest.tsx', 'ui/lazy-dialog', 'preloadDialog', 1],
+    ['src/components/LessonIntro.tsx', 'ui/lazy-dialog', 'preloadDialog', 4],
+    ['src/pages/GamePlay.tsx', 'ui/lazy-dialog', 'preloadDialog', 4],
+    ['src/components/ExplainPanel.tsx', 'ui/lazy-grammar-sheet', 'preloadGrammarSheet', 2],
+  ] as const
+
+  for (const [rel, suffix, exported, expectedWarmArgs] of entryFiles) {
+    it(rel + ': ' + exported + ' — только импорт и второй аргумент intentWarm', () => {
+      const result = preloadGuard(path.join(ROOT, rel), suffix, exported)
+      expect(result.local, rel + ': импорт ' + exported).toBeTruthy()
+      expect(result.helper, rel + ': импорт intentWarm').toBeTruthy()
+      expect(result.violations, rel + ': ' + exported + ' нельзя вызывать вне intentWarm(условие, warm)').toEqual([])
+      expect(result.warmArgs, rel + ': триггеров ' + exported + ' через intentWarm').toBe(expectedWarmArgs)
+    })
+  }
+
+  it('охват: функции прогрева и intentWarm есть только в ожидаемых файлах (новые точки входа не проскочат)', () => {
+    const files = sourceFilesUnder(path.join(ROOT, 'src'))
+    const rel = (file: string): string => path.relative(path.join(ROOT, 'src'), file).split(path.sep).join('/')
+    const preloadMentions = files
+      .filter((file) => /\b(?:preloadDialog|preloadGrammarSheet)\b/.test(sourceOf(file)))
+      .map(rel)
+      .sort()
+    // Settings и SaveStatusBanner — легаси с сырыми onPointerEnter/onFocus вне W8-11; определения — в обёртках.
+    expect(preloadMentions).toEqual(
+      [
+        'pages/Session.tsx',
+        'pages/LevelTest.tsx',
+        'pages/GamePlay.tsx',
+        'pages/Settings.tsx',
+        'components/LessonIntro.tsx',
+        'components/ExplainPanel.tsx',
+        'components/SaveStatusBanner.tsx',
+        'components/ui/lazy-dialog.tsx',
+        'components/ui/lazy-grammar-sheet.tsx',
+      ].sort(),
+    )
+    // intentWarm импортируют ровно пять точек входа, покрытых стражем.
+    const warmImporters = files
+      .filter((file) => importedLocalName(file, 'ui/intent-warm', 'intentWarm') !== null)
+      .map(rel)
+      .sort()
+    expect(warmImporters).toEqual(
+      [
+        'pages/Session.tsx',
+        'pages/LevelTest.tsx',
+        'pages/GamePlay.tsx',
+        'components/LessonIntro.tsx',
+        'components/ExplainPanel.tsx',
+      ].sort(),
+    )
   })
 })
 
