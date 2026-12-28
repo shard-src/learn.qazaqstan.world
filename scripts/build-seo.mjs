@@ -68,12 +68,38 @@ const markdownParser = new Marked({
   },
 })
 
-/** Markdown → HTML. Таблицы получают обёртку для горизонтальной прокрутки на узких экранах. */
-export function renderMarkdown(markdown) {
+const TABLE_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'" }
+
+/** Подписи столбцов таблицы из её thead (без тегов и сущностей) — для доступного имени обёртки. */
+function tableColumnsLabel(html) {
+  return [...String(html).matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)]
+    .map((match) =>
+      match[1]
+        .replace(/<[^>]*>/g, '')
+        .replace(/&(amp|lt|gt|quot|#39|apos);/g, (_entity, name) => TABLE_ENTITIES[name] ?? '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** Доступное имя прокручиваемой таблицы: шаблон языка страницы («Таблица: {cols}») и подписи столбцов. */
+function tableRegionLabel(html, template) {
+  const columns = tableColumnsLabel(html)
+  const pattern = String(template ?? '{cols}')
+  if (!columns) return pattern.replace(/\s*\{cols\}\s*/, '').replace(/[\s:—\-]+$/, '').trim()
+  return pattern.replace('{cols}', columns)
+}
+
+/** Markdown → HTML. Таблицы получают фокусируемую обёртку для горизонтальной прокрутки на узких экранах. */
+export function renderMarkdown(markdown, lang = 'ru') {
   const html = markdownParser.parse(String(markdown), { async: false })
-  return String(html)
-    .replace(/<table>/g, '<div class="table-wrap"><table>')
-    .replace(/<\/table>/g, '</table></div>')
+  const template = (TEXT[lang] ?? TEXT.ru).tableRegion
+  return String(html).replace(/<table>([\s\S]*?)<\/table>/g, (_match, inner) => {
+    const label = tableRegionLabel(inner, template)
+    return `<div class="table-wrap" tabindex="0" role="group" aria-label="${escapeHtml(label)}"><table>${inner}</table></div>`
+  })
 }
 
 /** YAML-шапка вида key: value; возвращает данные шапки и тело без неё. */
@@ -488,6 +514,7 @@ const TEXT = {
     prevCheat: 'Предыдущая шпаргалка',
     nextCheat: 'Следующая шпаргалка',
     pagerCheats: 'Соседние шпаргалки',
+    tableRegion: 'Таблица: {cols}',
     course: 'Курс',
     topics: 'Темы',
     courseH1: 'Курс казахского языка с нуля',
@@ -700,6 +727,7 @@ const TEXT = {
     prevCheat: 'Previous cheat sheet',
     nextCheat: 'Next cheat sheet',
     pagerCheats: 'Neighbouring cheat sheets',
+    tableRegion: 'Table: {cols}',
     course: 'Course',
     topics: 'Topics',
     courseH1: 'Kazakh course from scratch',
@@ -1529,7 +1557,7 @@ export function buildGrammarPage(data, ref, lang) {
         ${actionsHtml}
       </header>
       <div class="prose">
-${renderMarkdown(ref.body[lang])}
+${renderMarkdown(ref.body[lang], lang)}
       </div>
     </article>
     <section class="topics" aria-labelledby="topics-title">
@@ -1687,12 +1715,16 @@ export function renderCheatBlock(block, lang) {
     return `<ul class="cheat-list">${items}</ul>`
   }
   if (block.type === 'table') {
-    const caption = block.caption?.[lang]
-    const head = (block.head[lang] ?? []).map((title) => `<th scope="col">${escapeHtml(title)}</th>`).join('')
+    const caption = String(block.caption?.[lang] ?? '').trim()
+    const head = (block.head?.[lang] ?? []).map((title) => `<th scope="col">${escapeHtml(title)}</th>`).join('')
     const rows = block.rows
       .map((row) => `<tr>${row.map((cell) => `<td>${renderCheatCell(cell, lang)}</td>`).join('')}</tr>`)
       .join('')
-    return `<section class="cheat-block">${caption ? `<h2>${escapeHtml(caption)}</h2>` : ''}<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div></section>`
+    // Обёртка таблицы фокусируется с клавиатуры и названа подписью блока на языке страницы;
+    // без подписи имя собирается из шапки столбцов.
+    const label =
+      caption || tableRegionLabel(`<thead><tr>${head}</tr></thead>`, (TEXT[lang] ?? TEXT.ru).tableRegion)
+    return `<section class="cheat-block">${caption ? `<h2>${escapeHtml(caption)}</h2>` : ''}<div class="table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(label)}"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div></section>`
   }
   throw new Error('build-seo: неизвестный тип блока шпаргалки: ' + String(block?.type))
 }

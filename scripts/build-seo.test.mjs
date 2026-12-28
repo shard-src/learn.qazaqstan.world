@@ -591,7 +591,7 @@ describe('вспомогательные функции', () => {
     const html = renderMarkdown(
       'Абзац с **жирным**.\n\n| Слово | Перевод |\n| --- | --- |\n| нан | хлеб |\n\n- один\n- два\n\n> цитата\n\n### Подзаголовок\n',
     )
-    expect(html).toContain('<div class="table-wrap"><table>')
+    expect(html).toContain('<div class="table-wrap" tabindex="0" role="group" aria-label="Таблица: Слово, Перевод"><table>')
     expect(html).toContain('<thead>')
     expect(html).toContain('<th>Слово</th>')
     expect(html).toContain('<td>нан</td>')
@@ -600,6 +600,43 @@ describe('вспомогательные функции', () => {
     expect(html).toContain('<blockquote>')
     expect(html).toContain('<h3>Подзаголовок</h3>')
     expect(html).not.toContain('| --- |')
+  })
+
+  it('каждая markdown-таблица получает фокусируемую обёртку с ролью и непустым именем на языке страницы', () => {
+    const md =
+      '| Слово | Перевод |\n| --- | --- |\n| нан | хлеб |\n\n| Слово | Пример |\n| --- | --- |\n| су | Мен су ішемін. |\n'
+    const ru = renderMarkdown(md, 'ru')
+    expect(ru.match(/tabindex="0" role="group" aria-label="[^"]+"/g)).toEqual([
+      'tabindex="0" role="group" aria-label="Таблица: Слово, Перевод"',
+      'tabindex="0" role="group" aria-label="Таблица: Слово, Пример"',
+    ])
+    const en = renderMarkdown('| Word | "Meaning" & more |\n| --- | --- |\n| nan | bread |\n', 'en')
+    expect(en).toContain(
+      'tabindex="0" role="group" aria-label="Table: Word, &quot;Meaning&quot; &amp; more"><table>',
+    )
+  })
+
+  it('таблица шпаргалки: обёртка фокусируется и названа подписью на языке страницы, без подписи — шапкой', () => {
+    const block = {
+      type: 'table',
+      caption: { ru: 'Семь падежей', en: 'Seven cases' },
+      head: { ru: ['Падеж', 'Вопрос'], en: ['Case', 'Question'] },
+      rows: [['Атау', 'кім?']],
+    }
+    expect(renderCheatBlock(block, 'ru')).toContain(
+      '<div class="table-wrap" tabindex="0" role="region" aria-label="Семь падежей"><table>',
+    )
+    expect(renderCheatBlock(block, 'en')).toContain(
+      '<div class="table-wrap" tabindex="0" role="region" aria-label="Seven cases"><table>',
+    )
+    const noCaption = { ...block, caption: undefined }
+    expect(renderCheatBlock(noCaption, 'ru')).toContain(
+      '<div class="table-wrap" tabindex="0" role="region" aria-label="Таблица: Падеж, Вопрос"><table>',
+    )
+    expect(renderCheatBlock(noCaption, 'en')).toContain(
+      '<div class="table-wrap" tabindex="0" role="region" aria-label="Table: Case, Question"><table>',
+    )
+    expect(renderCheatBlock({ type: 'note', text: { ru: 'Заметка', en: 'Note' } }, 'ru')).not.toContain('tabindex')
   })
 
   it('экранирует сырой HTML из markdown, включая таблицы и скрипты', () => {

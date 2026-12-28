@@ -52,7 +52,7 @@ describe('markdown: lang="kk" у казахских слов в тексте с�
     expect(html).not.toContain('<span lang="kk">father</span>')
     expect(html).toContain('<td><span lang="kk">көл</span></td>')
     expect(html).toContain('<td>озеро</td>')
-    expect(html).toContain('<div class="table-wrap"><table>')
+    expect(html).toContain('<div class="table-wrap" tabindex="0" role="group" aria-label="Слово, Перевод"><table>')
   })
 
   it('код не размечается, сырой HTML экранируется, сущности не кодируются повторно', async () => {
