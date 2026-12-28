@@ -1,8 +1,8 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Страница «Тренажёр»: режимы и выбор темы. */
 export const practice = {
-  'practice.title': { ru: 'Тренажёр', en: 'Practice' },
   'practice.lead': {
     ru: 'Выберите тему и режим — задания соберутся из слов и правил.',
     en: 'Pick a topic and a mode — tasks are built from the words and rules.',
@@ -93,3 +93,5 @@ export const practice = {
   },
   'practice.loadError': { ru: 'Не удалось загрузить тему', en: 'Could not load the topic' },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(practice)

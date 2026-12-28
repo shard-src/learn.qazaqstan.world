@@ -1,3 +1,5 @@
+import '@/i18n/cheats'
+import '@/i18n/lesson'
 import { ArrowLeft, ArrowRight, Printer, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { dataClient, useAsync } from '@/app/data'

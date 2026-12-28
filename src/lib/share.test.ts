@@ -1,3 +1,7 @@
+import '@/i18n/lesson'
+import '@/i18n/share'
+import '@/i18n/games'
+import '@/i18n/levels'
 import { describe, expect, it } from 'vitest'
 import { messages } from '@/i18n'
 import {

@@ -1,4 +1,5 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Занятие: сцена, задания, объяснения, итоги. */
 export const lesson = {
@@ -144,10 +145,6 @@ export const lesson = {
   'lesson.intro.start': { ru: 'Начать урок', en: 'Start the lesson' },
   'lesson.intro.open': { ru: 'Вступление', en: 'Overview' },
   'lesson.intro.time': { ru: '~ {n} мин', en: '~ {n} min' },
-  'lesson.intro.skip': {
-    ru: 'Не показывать вступление перед уроками',
-    en: "Don't show the overview before lessons",
-  },
   'lesson.cloze.prompt': { ru: 'Вставьте пропущенное слово', en: 'Fill in the missing word' },
   'lesson.translate.prompt': { ru: 'Выберите перевод предложения', en: 'Choose the translation of the sentence' },
   'lesson.listen.prompt': { ru: 'Прослушайте слово и выберите перевод', en: 'Listen to the word and choose the translation' },
@@ -237,3 +234,5 @@ export const lesson = {
     en: 'Practice: {mode} · {topic}',
   },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(lesson)

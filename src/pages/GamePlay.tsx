@@ -1,3 +1,6 @@
+import '@/i18n/games'
+import '@/i18n/lesson'
+import '@/i18n/share'
 import { ArrowLeft, Flame, Infinity as InfinityIcon, SlidersHorizontal, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'

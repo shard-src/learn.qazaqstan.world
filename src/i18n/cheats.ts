@@ -1,8 +1,8 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Раздел «Шпаргалки». */
 export const cheats = {
-  'cheats.title': { ru: 'Шпаргалки', en: 'Cheat sheets' },
   'cheats.lead': {
     ru: 'Короткие памятки: таблицы, списки и тренажёр с пропусками. Переводы можно скрыть и проверить себя.',
     en: 'Short reference sheets: tables, lists and a fill-in drill. Hide the translations to test yourself.',
@@ -56,3 +56,5 @@ export const cheats = {
   'cheats.print': { ru: 'Печать', en: 'Print' },
   'cheats.drillPrint': { ru: 'Тренажёр: ответы', en: 'Drill: answers' },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(cheats)

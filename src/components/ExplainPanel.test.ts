@@ -1,3 +1,4 @@
+import '@/i18n/lesson'
 import { describe, expect, it } from 'vitest'
 import { explainPanelSummary, type Explanation, type Issue } from './ExplainPanel'
 import { translate } from '@/app/i18n'

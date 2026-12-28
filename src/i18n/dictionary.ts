@@ -1,4 +1,5 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Страница «Словарь». */
 export const dictionary = {
@@ -48,3 +49,5 @@ export const dictionary = {
   'dict.exportDone.few': { ru: 'Файл скачан: {n} слова', en: 'File downloaded: {n} words' },
   'dict.exportDone.many': { ru: 'Файл скачан: {n} слов', en: 'File downloaded: {n} words' },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(dictionary)

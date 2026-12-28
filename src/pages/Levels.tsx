@@ -1,3 +1,4 @@
+import '@/i18n/levels'
 import { ArrowRight, Check, ExternalLink, Lightbulb } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'

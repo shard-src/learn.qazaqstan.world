@@ -1,4 +1,5 @@
 import type { Lang } from '@/lib/types'
+import { registerMessages } from './registry'
 
 /** Раздел «Настройки»: напоминания, резервная копия и восстановление прогресса. */
 export const settings = {
@@ -145,3 +146,5 @@ export const settings = {
     en: 'Current progress downloaded as a file.',
   },
 } satisfies Record<string, Record<Lang, string>>
+
+registerMessages(settings)

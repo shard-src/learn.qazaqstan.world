@@ -1,3 +1,7 @@
+import '@/i18n/progress'
+import '@/i18n/games'
+import '@/i18n/levels'
+import '@/i18n/practice'
 import { ArrowRight, Settings, Snowflake } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'

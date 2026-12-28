@@ -1,3 +1,7 @@
+import '@/i18n/lesson'
+import '@/i18n/practice'
+import '@/i18n/share'
+import '@/i18n/grammar'
 import { ArrowLeft, Bell, BookOpen, Check, ChevronDown, Flame, ListOrdered, Trophy, Volume2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type RefObject } from 'react'
 import { ACHIEVEMENTS, collectNewAchievements, unlockedAchievements, type AchievementId } from '@/lib/achievements'
