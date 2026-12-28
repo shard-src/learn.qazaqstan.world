@@ -1,5 +1,5 @@
 import { AlarmClock, ArrowRight, Check, Flame, RotateCcw, Snowflake, Zap } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { plural, translate, useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
@@ -314,10 +314,20 @@ export function CoursePage() {
       }),
     [course, draftsReady, onboardingOpen, primaryAction, continueTo, state.level],
   )
+  // Цель — новый объект на каждый пересчёт, а ключ загрузки часто остаётся прежним: например,
+  // онбординг при старте первого урока ставит level: null → a1, но ключ тот же. Эффект зависит
+  // только от ключа, а саму цель берёт из ref: иначе смена уровня null→a1 отменяла бы идущую
+  // предзагрузку и те же файлы запрашивались бы заново.
+  const preloadTargetRef = useRef(preloadTarget)
   useEffect(() => {
-    if (!preloadTarget) return
-    return scheduleHomePreload(course, preloadTarget)
-  }, [course, preloadTarget])
+    preloadTargetRef.current = preloadTarget
+  })
+  const preloadKey = preloadTarget?.key ?? null
+  useEffect(() => {
+    const current = preloadTargetRef.current
+    if (!preloadKey || !current) return
+    return scheduleHomePreload(course, current)
+  }, [course, preloadKey])
 
   const levelTabs = levelTab === 'all' ? LEVEL_IDS : [levelTab]
 

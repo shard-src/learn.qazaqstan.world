@@ -753,22 +753,73 @@ describe('главная: StrictMode и смена уровня', () => {
   })
 })
 
+/** Вырезает комментарии // и блочные, не трогая строки: проверки идут по коду, а не по тексту комментариев. */
+function stripComments(source: string): string {
+  let out = ''
+  let quote: string | null = null
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i]
+    const next = source[i + 1]
+    if (quote) {
+      out += ch
+      if (ch === '\\') {
+        out += next ?? ''
+        i += 1
+      } else if (ch === quote) {
+        quote = null
+      }
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch
+      out += ch
+      continue
+    }
+    if (ch === '/' && next === '/') {
+      while (i < source.length && source[i] !== '\n') i += 1
+      out += '\n'
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i += 1
+      i += 1
+      out += ' '
+      continue
+    }
+    out += ch
+  }
+  return out
+}
+
 describe('главная: подключение предзагрузки без статического чанка Session', () => {
   const flat = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
-  const courseSrc = flat(readFileSync(fileURLToPath(new URL('../Course.tsx', import.meta.url)), 'utf8'))
-  const preloadSrc = flat(readFileSync(fileURLToPath(new URL('./home-preload.ts', import.meta.url)), 'utf8'))
+  const courseCode = stripComments(readFileSync(fileURLToPath(new URL('../Course.tsx', import.meta.url)), 'utf8'))
+  const preloadCode = stripComments(readFileSync(fileURLToPath(new URL('./home-preload.ts', import.meta.url)), 'utf8'))
+  const courseFlat = flat(courseCode)
+  const preloadFlat = flat(preloadCode)
 
-  it('Course.tsx вызывает homePreloadTarget и scheduleHomePreload с очисткой эффекта', () => {
-    expect(courseSrc).toContain("from '@/pages/session/home-preload'")
-    expect(courseSrc).toContain('homePreloadTarget(course, {')
-    expect(courseSrc).toContain('draftsReady, onboardingOpen, primaryAction, continueTo, level: state.level')
-    expect(courseSrc).toContain('return scheduleHomePreload(course, preloadTarget)')
-    expect(courseSrc).toContain('if (!preloadTarget) return')
+  it('Course.tsx передаёт homePreloadTarget поля состояния главной и планирует предзагрузку с отменой', () => {
+    const imported = /import\s*\{([^}]*)\}\s*from\s*'@\/pages\/session\/home-preload'/.exec(courseFlat)
+    expect(imported).not.toBeNull()
+    expect(imported?.[1]).toMatch(/\bhomePreloadTarget\b/)
+    expect(imported?.[1]).toMatch(/\bscheduleHomePreload\b/)
+    const call = /homePreloadTarget\s*\(\s*course\s*,\s*\{([^}]*)\}/.exec(courseFlat)
+    expect(call).not.toBeNull()
+    const fields = call?.[1] ?? ''
+    for (const field of ['draftsReady', 'onboardingOpen', 'primaryAction', 'continueTo']) {
+      expect(fields).toMatch(new RegExp(`(^|[\\s,])${field}\\s*([,:]|$)`))
+    }
+    expect(fields).toMatch(/\blevel\s*:\s*state\.level\b/)
+    // Возврат scheduleHomePreload из эффекта — очистка: уход с главной снимает предзагрузку.
+    expect(courseFlat).toMatch(/return\s+scheduleHomePreload\s*\(\s*course\s*,\s*[A-Za-z_$][\w$]*\s*\)/)
   })
 
-  it('Session грузится только динамическим импортом, статического импорта в главном чанке нет', () => {
-    expect(courseSrc).not.toMatch(/from ['"]@\/pages\/Session['"]/)
-    expect(preloadSrc).not.toMatch(/from ['"]@\/pages\/Session['"]/)
-    expect(preloadSrc).toContain("import('@/pages/Session')")
+  it('Session грузится только динамическим импортом: статического импорта в главном чанке нет', () => {
+    // Главная вообще не упоминает чанк Session в коде (только через home-preload.ts).
+    expect(courseCode).not.toContain('@/pages/Session')
+    expect(preloadCode).not.toMatch(/\bfrom\s*['"]@\/pages\/Session['"]/)
+    expect(preloadCode).not.toMatch(/\bimport\s+['"]@\/pages\/Session['"]/)
+    expect(preloadFlat).toMatch(/import\s*\(\s*['"]@\/pages\/Session['"]\s*\)/)
   })
 })
