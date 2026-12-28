@@ -9,7 +9,7 @@ export const test = {
   },
   'test.ruleSize': { ru: '{n} вопросов', en: '{n} questions' },
   'test.rulePass': { ru: 'Порог: {pct}%', en: 'Pass mark: {pct}%' },
-  'test.ruleMix': { ru: 'Грамматика, речь, чтение и словарь уровня', en: 'Grammar, usage, reading and level vocabulary' },
+  'test.ruleMix': { ru: 'Грамматика, речь, чтение и словарь', en: 'Grammar, usage, reading and vocabulary' },
   'test.ruleTime': { ru: 'Без ограничения по времени', en: 'No time limit' },
   'test.previous': { ru: 'Прошлый результат: {pct}%', en: 'Previous score: {pct}%' },
   'test.start': { ru: 'Начать тест', en: 'Start the test' },

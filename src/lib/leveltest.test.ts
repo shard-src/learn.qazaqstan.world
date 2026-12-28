@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { VOCAB_SHARE, buildLevelTest, dedupeOptions, normalizeOption, questionOptions, scoreByTopic, shuffleOptions, testPercent } from './leveltest'
-import { wordKeys } from './tasks'
-import type { TestQuestion } from './leveltest'
-import type { Lang, LevelTest, LevelTestItem, Word } from './types'
+import { explainAnswer } from './answer-check'
+import { VOCAB_SHARE, buildLevelTest, dedupeOptions, isTypedQuestion, normalizeOption, questionOptions, scoreByTopic, shuffleOptions, testPercent, typedTask } from './leveltest'
+import { clozeGap } from './tasks'
+import type { ChoiceQuestion, TestQuestion } from './leveltest'
+import type { Course, Lang, LevelTest, LevelTestItem, Word, WordEntry } from './types'
 
 const DATA_ROOT = fileURLToPath(new URL('../../data/', import.meta.url))
 
@@ -68,7 +69,7 @@ function range(from: number, to: number): number[] {
   return Array.from({ length: to - from + 1 }, (_, i) => from + i)
 }
 
-const base: TestQuestion = {
+const base: ChoiceQuestion = {
   key: 'x',
   kind: 'grammar',
   topic: 'plural',
@@ -89,6 +90,10 @@ describe('buildLevelTest', () => {
     expect(fromBank).toHaveLength(test.size - vocab.length)
     expect(new Set(qs.map((q) => q.key)).size).toBe(qs.length)
     for (const q of qs) {
+      if (isTypedQuestion(q)) {
+        expect(q.typed.form.trim()).not.toBe('')
+        continue
+      }
       const options = questionOptions(q, 'ru')
       expect(options).toHaveLength(4)
       expect(new Set(options).size).toBe(4)
@@ -100,28 +105,37 @@ describe('buildLevelTest', () => {
     for (const q of fromBank) {
       const item = test.items.find((it) => it.id === q.key)
       expect(item).toBeDefined()
-      if (!item || !('kk' in item.options)) continue
+      if (!item || !('kk' in item.options) || isTypedQuestion(q)) continue
       expect(questionOptions(q, 'ru')[q.correct]).toBe(item.options.kk[item.correct])
     }
   })
 
-  it('словарные вопросы: слово и три отвлекающих слова той же темы с другими переводами', () => {
+  it('словарные вопросы: пропуск в примере слова, верный ответ — слово из предложения', () => {
     const qs = buildLevelTest(bank(), words, [], mulberry32(2)).filter((q) => q.kind === 'vocab')
     expect(qs).toHaveLength(8)
     for (const q of qs) {
+      expect(isTypedQuestion(q)).toBe(true)
+      if (!isTypedQuestion(q)) continue
       const w = words.find((x) => x.id === q.wordId)
       expect(w).toBeDefined()
       if (!w) continue
       expect(q.key).toBe(w.id)
       expect(q.topic).toBe(w.catId)
-      const toKk = 'kk' in q.options
-      const options = questionOptions(q, 'ru')
-      expect(options[q.correct]).toBe(toKk ? w.kk : w.ru.w)
-      const peers = words.filter((x) => x.catId === w.catId)
-      for (let i = 0; i < options.length; i++) {
-        if (i === q.correct) continue
-        expect(peers.some((p) => (toKk ? p.kk : p.ru.w) === options[i])).toBe(true)
-      }
+      // Вариантов нет: угадать нельзя, слово вводится с клавиатуры
+      expect('options' in q).toBe(false)
+      expect('correct' in q).toBe(false)
+      // Предложение с пропуском собирается обратно в пример слова
+      expect([q.typed.before, q.typed.form, q.typed.after].filter(Boolean).join(' ')).toBe(w.ex)
+      expect(q.typed.ru).toBe(w.ru.ex)
+      expect(q.typed.en).toBe(w.en.ex)
+      expect(q.q.ru.trim()).not.toBe('')
+      expect(q.q.en.trim()).not.toBe('')
+      expect(q.why.ru).toContain(w.kk)
+      expect(q.why.en).toContain(w.kk)
+      // Верный ответ — слово в том виде, в каком оно стоит в предложении
+      expect(explainAnswer(typedTask(q), q.typed.form).ok).toBe(true)
+      expect(explainAnswer(typedTask(q), q.typed.form.toUpperCase()).ok).toBe(true)
+      expect(explainAnswer(typedTask(q), 'басқа').ok).toBe(false)
     }
   })
 
@@ -152,7 +166,8 @@ describe('buildLevelTest', () => {
     const a = buildLevelTest(test, words, [], mulberry32(5))
     const b = buildLevelTest(test, words, [], mulberry32(5))
     const c = buildLevelTest(test, words, [], mulberry32(6))
-    const order = (list: TestQuestion[]): string[] => list.map((q) => q.key + ':' + q.correct)
+    const order = (list: TestQuestion[]): string[] =>
+      list.map((q) => q.key + ':' + (isTypedQuestion(q) ? q.typed.form : q.correct))
     expect(order(a)).toEqual(order(b))
     expect(order(a)).not.toEqual(order(c))
     // исходные данные не меняются
@@ -160,49 +175,79 @@ describe('buildLevelTest', () => {
     expect(words[0].ru.w).toBe('слово0')
   })
 
-  it('отвлекающие словарного вопроса уникальны по казахскому слову и обоим переводам', () => {
-    const w = (kk: string, ru: string, en: string): Word => ({
-      id: 'a:' + kk + ':' + ru,
+  it('верный ответ — форма слова в предложении: начальная форма не принимается', () => {
+    const inflected: Word = {
+      id: 'a:кітап',
       catId: 'a',
-      kk,
-      ex: 'Бұл ' + kk + '.',
-      ru: { w: ru, ex: 'Это ' + ru + '.' },
-      en: { w: en, ex: 'This is ' + en + '.' },
+      kk: 'Кітап',
+      ex: 'Мен кітапты оқыдым.',
+      ru: { w: 'книга', ex: 'Я прочитал книгу.' },
+      en: { w: 'book', ex: 'I read a book.' },
+    }
+    const others: Word[] = Array.from({ length: 6 }, (_, i) => word('a', i))
+    const pool = [inflected, ...others]
+    // Все слова, кроме проверяемого, уже показывались: словарный вопрос достанется и ему.
+    const seen = others.map((w) => w.id)
+    const test: LevelTest = { id: 'a1', size: 5, pass: 70, items: bank().items.slice(0, 20) }
+    const q = buildLevelTest(test, pool, seen, mulberry32(1)).find((item) => item.wordId === inflected.id)
+    expect(q).toBeDefined()
+    if (!q || !isTypedQuestion(q)) return
+    expect(q.typed).toEqual({
+      before: 'Мен',
+      form: 'кітапты',
+      after: 'оқыдым.',
+      ru: 'Я прочитал книгу.',
+      en: 'I read a book.',
     })
-    const tricky: Word[] = [
-      w('Ай', 'луна', 'moon'),
-      w('Ай', 'месяц', 'month'), // омоним
-      w('Бір', 'один', 'one'),
-      w('Екі', 'два', 'one'), // тот же английский перевод
-      w('Үш', 'три', 'three'),
-      w('Төрт', 'четыре', 'four'),
-      w('Бес', 'пять', 'five'),
-      w('Алты', 'шесть', 'six'),
-    ]
-    const small: LevelTest = { ...bank(), size: 4 }
-    let checked = 0
-    for (let seed = 1; seed <= 40; seed++) {
-      const qs = buildLevelTest(small, tricky, [], mulberry32(seed)).filter((q) => q.kind === 'vocab')
-      expect(qs).toHaveLength(2)
-      for (const q of qs) {
-        const toKk = 'kk' in q.options
-        const options = questionOptions(q, 'ru')
-        expect(options).toHaveLength(4)
-        expect(new Set(options).size).toBe(4)
-        const keys = new Set<string>()
-        for (const text of options) {
-          const picked = tricky.find((x) => (toKk ? x.kk : x.ru.w) === text)
-          expect(picked).toBeDefined()
-          if (!picked) continue
-          for (const key of wordKeys(picked)) {
-            expect(keys.has(key)).toBe(false)
-            keys.add(key)
-          }
-        }
-        checked += 1
+    expect(explainAnswer(typedTask(q), 'кітапты').ok).toBe(true)
+    // Начальная форма в предложение не подходит: это ошибка в окончании, а не другое слово.
+    const bare = explainAnswer(typedTask(q), 'кітап')
+    expect(bare.ok).toBe(false)
+    expect(bare.kind).toBe('ending')
+    expect(explainAnswer(typedTask(q), 'газет').ok).toBe(false)
+  })
+
+  it('если слова нет в примере, словарный вопрос не создаётся', () => {
+    const noGap: Word[] = Array.from({ length: 30 }, (_, i) => ({
+      id: 'a:сөз' + i,
+      catId: 'a',
+      kk: 'Сөз' + i,
+      ex: 'Бұл мысал ' + i + '.',
+      ru: { w: 'слово' + i, ex: 'Это пример ' + i + '.' },
+      en: { w: 'word' + i, ex: 'This is example ' + i + '.' },
+    }))
+    expect(noGap.every((w) => clozeGap(w) === null)).toBe(true)
+    const qs = buildLevelTest(bank(), noGap, [], mulberry32(7))
+    expect(qs).toHaveLength(20)
+    expect(qs.filter((q) => q.kind === 'vocab')).toHaveLength(0)
+    expect(qs.every((q) => !isTypedQuestion(q))).toBe(true)
+  })
+
+  it('реальные данные: словарные вопросы всех уровней — пропуск в примере, верный ответ проверяется', async () => {
+    const course = JSON.parse(await readFile(path.join(DATA_ROOT, 'course.json'), 'utf8')) as Course
+    for (const id of ['a1', 'a2', 'b1', 'b2', 'c1']) {
+      const test = JSON.parse(await readFile(path.join(DATA_ROOT, 'leveltest', id + '.json'), 'utf8')) as LevelTest
+      const levelWords: Word[] = []
+      for (const cat of course.categories.filter((c) => c.level === id)) {
+        const data = JSON.parse(await readFile(path.join(DATA_ROOT, 'words', cat.id + '.json'), 'utf8')) as { words: WordEntry[] }
+        for (const w of data.words) levelWords.push({ ...w, id: cat.id + ':' + w.kk.toLowerCase(), catId: cat.id })
+      }
+      const qs = buildLevelTest(test, levelWords, [], mulberry32(1))
+      expect(qs).toHaveLength(test.size)
+      expect(new Set(qs.map((q) => q.key)).size).toBe(qs.length)
+      const vocab = qs.filter(isTypedQuestion)
+      expect(vocab, id).toHaveLength(Math.round(test.size * VOCAB_SHARE))
+      for (const q of vocab) {
+        const w = levelWords.find((x) => x.id === q.wordId)
+        expect(w, q.key).toBeDefined()
+        if (!w) continue
+        expect(q.topic).toBe(w.catId)
+        expect(clozeGap(w)).toEqual({ before: q.typed.before, form: q.typed.form, after: q.typed.after })
+        expect(q.typed.ru).toBe(w.ru.ex)
+        expect(q.typed.en).toBe(w.en.ex)
+        expect(explainAnswer(typedTask(q), q.typed.form).ok, q.key).toBe(true)
       }
     }
-    expect(checked).toBe(80)
   })
 })
 
@@ -210,7 +255,7 @@ describe('shuffleOptions', () => {
   it('переставляет варианты и пересчитывает верный индекс', () => {
     const ruOptions = ['А', 'Б', 'В', 'Г']
     const enOptions = ['A', 'B', 'C', 'D']
-    const q: TestQuestion = { ...base, options: { ru: ruOptions, en: enOptions }, correct: 2 }
+    const q: ChoiceQuestion = { ...base, options: { ru: ruOptions, en: enOptions }, correct: 2 }
     const positions = new Set<number>()
     for (let seed = 1; seed <= 40; seed++) {
       const next = shuffleOptions(q, mulberry32(seed))
@@ -243,7 +288,7 @@ describe('questionOptions', () => {
   it('отдаёт казахские варианты или перевод на язык интерфейса', () => {
     expect(questionOptions(base, 'en')).toEqual(['бір', 'екі', 'үш', 'төрт'])
     const trOptions: Record<Lang, string[]> = { ru: ['А', 'Б'], en: ['A', 'B'] }
-    const tr: TestQuestion = { ...base, options: trOptions }
+    const tr: ChoiceQuestion = { ...base, options: trOptions }
     expect(questionOptions(tr, 'ru')).toEqual(['А', 'Б'])
     expect(questionOptions(tr, 'en')).toEqual(['A', 'B'])
     // возвращается копия, а не исходный массив
@@ -262,7 +307,7 @@ describe('normalizeOption и dedupeOptions', () => {
   })
 
   it('dedupeOptions: убирает дубли kk и пересчитывает correct', () => {
-    const q: TestQuestion = { ...base, options: { kk: ['бір', 'Бір ', 'екі', 'үш'] }, correct: 2 }
+    const q: ChoiceQuestion = { ...base, options: { kk: ['бір', 'Бір ', 'екі', 'үш'] }, correct: 2 }
     const next = dedupeOptions(q)
     expect(questionOptions(next, 'ru')).toEqual(['бір', 'екі', 'үш'])
     expect(next.correct).toBe(1)
@@ -272,7 +317,7 @@ describe('normalizeOption и dedupeOptions', () => {
   })
 
   it('dedupeOptions: верный вариант не удаляется', () => {
-    const q: TestQuestion = { ...base, options: { kk: ['бір', 'Бір', 'екі', 'үш'] }, correct: 1 }
+    const q: ChoiceQuestion = { ...base, options: { kk: ['бір', 'Бір', 'екі', 'үш'] }, correct: 1 }
     const next = dedupeOptions(q)
     expect(questionOptions(next, 'ru')).toEqual(['Бір', 'екі', 'үш'])
     expect(next.correct).toBe(0)
@@ -280,13 +325,13 @@ describe('normalizeOption и dedupeOptions', () => {
   })
 
   it('dedupeOptions: ru и en чистятся одним индексом', () => {
-    const q: TestQuestion = { ...base, options: { ru: ['А', 'а', 'Б', 'В'], en: ['A', 'a', 'B', 'C'] }, correct: 2 }
+    const q: ChoiceQuestion = { ...base, options: { ru: ['А', 'а', 'Б', 'В'], en: ['A', 'a', 'B', 'C'] }, correct: 2 }
     const next = dedupeOptions(q)
     expect(questionOptions(next, 'ru')).toEqual(['А', 'Б', 'В'])
     expect(questionOptions(next, 'en')).toEqual(['A', 'B', 'C'])
     expect(next.correct).toBe(1)
     // дубль только в en тоже удаляется вместе с парным ru-вариантом, переводы остаются согласованы
-    const enDup: TestQuestion = { ...base, options: { ru: ['А', 'Б', 'В', 'Г'], en: ['A', 'a', 'B', 'C'] }, correct: 2 }
+    const enDup: ChoiceQuestion = { ...base, options: { ru: ['А', 'Б', 'В', 'Г'], en: ['A', 'a', 'B', 'C'] }, correct: 2 }
     const fixed = dedupeOptions(enDup)
     expect(questionOptions(fixed, 'ru')).toEqual(['А', 'В', 'Г'])
     expect(questionOptions(fixed, 'en')).toEqual(['A', 'B', 'C'])
@@ -296,7 +341,7 @@ describe('normalizeOption и dedupeOptions', () => {
   })
 
   it('dedupeOptions: без дублей возвращает тот же вопрос', () => {
-    const q: TestQuestion = { ...base, options: { kk: ['бір', 'екі', 'үш', 'төрт'] } }
+    const q: ChoiceQuestion = { ...base, options: { kk: ['бір', 'екі', 'үш', 'төрт'] } }
     expect(dedupeOptions(q)).toBe(q)
   })
 
@@ -308,10 +353,11 @@ describe('normalizeOption и dedupeOptions', () => {
     }
     const first = buildLevelTest({ id: 'a1', size: 1, pass: 70, items: [dupEarly] }, [], [], mulberry32(1))
     expect(first).toHaveLength(1)
-    const opts = questionOptions(first[0], 'ru')
+    const firstQ = first[0] as ChoiceQuestion
+    const opts = questionOptions(firstQ, 'ru')
     expect(opts).toHaveLength(3)
     expect(new Set(opts.map(normalizeOption)).size).toBe(3)
-    expect(opts[first[0].correct]).toBe('верно')
+    expect(opts[firstQ.correct]).toBe('верно')
 
     const dupCorrect: LevelTestItem = {
       ...bankItem(2, 'grammar'),
@@ -320,9 +366,10 @@ describe('normalizeOption и dedupeOptions', () => {
     }
     const second = buildLevelTest({ id: 'a1', size: 1, pass: 70, items: [dupCorrect] }, [], [], mulberry32(2))
     expect(second).toHaveLength(1)
-    const opts2 = questionOptions(second[0], 'ru')
+    const secondQ = second[0] as ChoiceQuestion
+    const opts2 = questionOptions(secondQ, 'ru')
     expect(opts2).toHaveLength(3)
-    expect(opts2[second[0].correct]).toBe('Верно')
+    expect(opts2[secondQ.correct]).toBe('Верно')
   })
 
   it('реальный банк: 224 вопроса, варианты без дублей, минимум 3, верный индекс указывает на верный текст', async () => {
@@ -336,7 +383,7 @@ describe('normalizeOption и dedupeOptions', () => {
         total += 1
         const item = test.items.find((it) => it.id === q.key)
         expect(item).toBeDefined()
-        if (!item) continue
+        if (!item || isTypedQuestion(q)) continue
         const langs: Lang[] = 'kk' in item.options ? ['ru'] : ['ru', 'en']
         for (const lang of langs) {
           const options = questionOptions(q, lang)

@@ -25,7 +25,7 @@ import {
   type SessionDraft,
   type TestDraft,
 } from './draft'
-import type { TestQuestion } from './leveltest'
+import type { TestQuestion, TypedQuestion } from './leveltest'
 import { STORE_KEY } from './store'
 import type { Task } from './tasks'
 import type { Word } from './types'
@@ -901,6 +901,25 @@ describe('черновик теста уровня', () => {
     }
   }
 
+  /** Словарный вопрос с вводом слова: пропуск в предложении, вариантов нет. */
+  function typedQuestion(n: number): TypedQuestion {
+    return {
+      key: 't-' + n,
+      kind: 'vocab',
+      topic: 'greetings',
+      q: { ru: 'Впишите пропущенное слово', en: 'Fill in the missing word' },
+      why: { ru: 'Сәлем — «привет»', en: 'Сәлем — “hi”' },
+      wordId: 'greetings:сәлем-' + n,
+      typed: {
+        before: 'Сәлем,',
+        form: 'досым',
+        after: 'қалың қалай?',
+        ru: 'Привет, друг, как дела?',
+        en: 'Hello, friend, how are you?',
+      },
+    }
+  }
+
   function makeTestDraft(patch: Partial<TestDraft> = {}): TestDraft {
     return {
       v: TEST_DRAFT_VERSION,
@@ -912,6 +931,7 @@ describe('черновик теста уровня', () => {
       index: 4,
       answers: [true, false, true, true],
       picked: null,
+      typed: null,
       ...patch,
     }
   }
@@ -938,6 +958,64 @@ describe('черновик теста уровня', () => {
     expect(loaded).toEqual(draft)
     expect(loaded?.picked).toBe(2)
     expect(loaded?.answers).toHaveLength(5)
+  })
+
+  it('вопрос с вводом: введённое слово сохраняется и восстанавливается', () => {
+    const storage = memoryStorage()
+    const questions = [question(1), typedQuestion(2), question(3)]
+    // ответ на текущий вопрос уже в списке: [true] — прошлый, false — текущий
+    const draft = makeTestDraft({ questions, index: 1, answers: [true, false], picked: null, typed: 'досым' })
+    expect(saveTestDraft(draft, storage)).toBe(true)
+    const loaded = readTestDraft('a1', T0 + 1000, storage)
+    expect(loaded).toEqual(draft)
+    expect(loaded?.typed).toBe('досым')
+    expect(loaded?.picked).toBeNull()
+    // вопрос с вводом остаётся вопросом с вводом: пропуск и верное слово сохранены
+    expect(loaded?.questions[1]).toEqual(typedQuestion(2))
+  })
+
+  it('у вопроса с вводом нет выбранного варианта, у вопроса с выбором — введённого слова', () => {
+    const questions = [question(1), typedQuestion(2), question(3)]
+    // вопрос с вводом без ответа — обычный черновик
+    expect(normalizeTestDraft(makeTestDraft({ questions, index: 1, answers: [true], picked: null, typed: null }), T0 + 1000)).not.toBeNull()
+    // текущий вопрос с вводом, а в черновике выбран вариант
+    expect(normalizeTestDraft(makeTestDraft({ questions, index: 1, answers: [true, false], picked: 2, typed: null }), T0 + 1000)).toBeNull()
+    // текущий вопрос с выбором, а в черновике введено слово
+    expect(normalizeTestDraft(makeTestDraft({ questions, index: 0, answers: [], picked: null, typed: 'досым' }), T0 + 1000)).toBeNull()
+    // слово введено, но ответа в списке нет
+    expect(normalizeTestDraft(makeTestDraft({ questions, index: 1, answers: [true], picked: null, typed: 'досым' }), T0 + 1000)).toBeNull()
+    // пустое слово ответом не считается
+    expect(normalizeTestDraft(makeTestDraft({ questions, index: 1, answers: [true, false], picked: null, typed: '   ' }), T0 + 1000)).toBeNull()
+    // ответ есть, а слово не введено
+    expect(normalizeTestDraft(makeTestDraft({ questions, index: 1, answers: [true, false], picked: null, typed: null }), T0 + 1000)).toBeNull()
+  })
+
+  it('битый вопрос с вводом отбрасывается', () => {
+    const good = typedQuestion(2)
+    const broken: unknown[] = [
+      { ...good, wordId: undefined },
+      { ...good, wordId: '' },
+      { ...good, typed: undefined },
+      { ...good, typed: { ...good.typed, form: ' ' } },
+      { ...good, typed: { ...good.typed, ru: 5 } },
+      { ...good, typed: { ...good.typed, after: null } },
+      { ...good, options: { kk: ['әке', 'ана'] }, correct: 0 },
+    ]
+    for (const q of broken) {
+      const draft = makeTestDraft({ questions: [question(1), q as TestQuestion, question(3)], index: 0, answers: [], picked: null, typed: null })
+      expect(normalizeTestDraft(draft, T0 + 1000), JSON.stringify(q)).toBeNull()
+    }
+  })
+
+  it('старый черновик без поля typed читается как раньше', () => {
+    const storage = memoryStorage()
+    const { typed: _typed, ...old } = makeTestDraft()
+    storage.data.set(TEST_DRAFT_KEY, JSON.stringify(old))
+    const loaded = readTestDraft('a1', T0 + 1000, storage)
+    expect(loaded?.typed).toBeNull()
+    expect(loaded?.picked).toBeNull()
+    expect(loaded?.index).toBe(4)
+    expect(loaded?.answers).toEqual([true, false, true, true])
   })
 
   it('после завершения теста черновик удаляется', () => {

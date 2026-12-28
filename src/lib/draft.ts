@@ -1,7 +1,7 @@
 // Черновик текущего занятия: отдельный ключ хранилища, версия схемы и срок жизни.
 // Чистые функции без DOM: хранилище и текущее время передаются параметрами.
 
-import type { TestQuestion } from './leveltest'
+import type { ChoiceQuestion, TestQuestion } from './leveltest'
 import { STAGES, type PracticeMode, type Task } from './tasks'
 import type { MorphItem, QuizItem, Word } from './types'
 
@@ -669,6 +669,28 @@ export interface TestDraft {
   answers: boolean[]
   /** Выбранный вариант текущего вопроса или null, если ответ ещё не дан. */
   picked: number | null
+  /** Введённое слово текущего вопроса с вводом или null, если ответ ещё не дан. */
+  typed: string | null
+}
+
+/** Пропуск в предложении вопроса с вводом: части предложения, верное слово и переводы. */
+function isTypedGap(value: unknown): boolean {
+  return (
+    isDict(value) &&
+    isStr(value.before) &&
+    isStr(value.form) &&
+    value.form.trim() !== '' &&
+    isStr(value.after) &&
+    isStr(value.ru) &&
+    isStr(value.en)
+  )
+}
+
+/** Вопрос с вводом слова: пропуск в предложении есть, вариантов и индекса верного нет. */
+function isTypedQuestion(value: unknown): boolean {
+  if (!isDict(value) || !('typed' in value)) return false
+  if (!isStr(value.wordId) || value.wordId === '') return false
+  return isTypedGap(value.typed) && !('options' in value) && value.correct === undefined
 }
 
 function isTestQuestion(value: unknown): value is TestQuestion {
@@ -679,6 +701,7 @@ function isTestQuestion(value: unknown): value is TestQuestion {
   if (!isDict(value.q) || !isStr(value.q.ru) || !isStr(value.q.en)) return false
   if (!isDict(value.why) || !isStr(value.why.ru) || !isStr(value.why.en)) return false
   if (value.wordId !== undefined && !(isStr(value.wordId) && value.wordId !== '')) return false
+  if ('typed' in value) return isTypedQuestion(value)
   if (!isDict(value.options)) return false
   const options = value.options
   let count: number
@@ -695,7 +718,7 @@ function isTestQuestion(value: unknown): value is TestQuestion {
   return correct !== null && correct < count
 }
 
-function testOptionCount(q: TestQuestion): number {
+function testOptionCount(q: ChoiceQuestion): number {
   return 'kk' in q.options ? q.options.kk.length : q.options.ru.length
 }
 
@@ -729,16 +752,28 @@ export function normalizeTestDraft(raw: unknown, now: number = Date.now()): Test
   if (!Array.isArray(raw.answers) || !raw.answers.every((value) => typeof value === 'boolean')) return null
   const answers = raw.answers as boolean[]
 
+  // У вопроса с вводом хранится введённое слово, у вопроса с выбором — номер варианта.
+  const current = questions[index] as TestQuestion
   let picked: number | null = null
-  if (raw.picked !== null) {
-    const option = integer(raw.picked, 0)
-    if (option === null || option >= testOptionCount(questions[index] as TestQuestion)) return null
-    picked = option
+  let typed: string | null = null
+  if ('typed' in current) {
+    if (raw.picked !== null && raw.picked !== undefined) return null
+    if (raw.typed !== null && raw.typed !== undefined) {
+      if (!isStr(raw.typed) || raw.typed.trim() === '') return null
+      typed = raw.typed
+    }
+  } else {
+    if (raw.typed !== null && raw.typed !== undefined) return null
+    if (raw.picked !== null) {
+      const option = integer(raw.picked, 0)
+      if (option === null || option >= testOptionCount(current)) return null
+      picked = option
+    }
   }
-  // Ответы идут строго по порядку: у текущего вопроса ответ есть только при выбранном варианте.
-  if (answers.length !== index + (picked !== null ? 1 : 0)) return null
+  // Ответы идут строго по порядку: у текущего вопроса ответ есть только после ответа на него.
+  if (answers.length !== index + (picked !== null || typed !== null ? 1 : 0)) return null
 
-  return { v: TEST_DRAFT_VERSION, level: raw.level, savedAt, startedAt, xp0, questions, index, answers, picked }
+  return { v: TEST_DRAFT_VERSION, level: raw.level, savedAt, startedAt, xp0, questions, index, answers, picked, typed }
 }
 
 /** Читает черновик теста уровня; чужой уровень, битые и просроченные данные дают null. */
