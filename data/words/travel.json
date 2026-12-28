@@ -97,7 +97,7 @@
     {"kk": "география", "ex": "География сабағы қызықты.", "ru": {"w": "география", "ex": "Урок географии интересный."}, "en": {"w": "geography", "ex": "The geography lesson is interesting."}},
     {"kk": "жол қапшығы", "ex": "Жол қапшығымда дәрі бар.", "ru": {"w": "дорожная сумка", "ex": "В дорожной сумке есть лекарство."}, "en": {"w": "travel bag", "ex": "There is medicine in my travel bag."}},
     {"kk": "кемпинг", "ex": "Біз кемпингте түнедік.", "ru": {"w": "кемпинг", "ex": "Мы переночевали в кемпинге."}, "en": {"w": "campsite", "ex": "We spent the night at the campsite."}},
-    {"kk": "саяхат билеті", "ex": "Біз саяхат билетін тез сатып алдық.", "ru": {"w": "путёвка", "ex": "Мы быстро купили путёвку."}, "en": {"w": "tour voucher", "ex": "We quickly bought a tour voucher."}},
+    {"kk": "саяхат билеті", "ex": "Біз саяхат билетін тез сатып алдық.", "ru": {"w": "билет на поездку", "ex": "Мы быстро купили билет на поездку."}, "en": {"w": "travel ticket", "ex": "We quickly bought a travel ticket."}},
     {"kk": "туған өлке", "ex": "Туған өлке әркімге ыстық.", "ru": {"w": "родной край", "ex": "Родной край дорог каждому."}, "en": {"w": "native region", "ex": "The native land is dear to everyone."}},
     {"kk": "әлемдік", "ex": "Бұл әлемдік деңгейдегі жарыс.", "ru": {"w": "мировой", "ex": "Это соревнование мирового уровня."}, "en": {"w": "world-class", "ex": "This is a world-class competition."}},
     {"kk": "туристік", "ex": "Туристік фирма жолдама сатады.", "ru": {"w": "туристский", "ex": "Туристическая фирма продаёт путёвки."}, "en": {"w": "tourist (attr.)", "ex": "The tourist company sells tour vouchers."}}

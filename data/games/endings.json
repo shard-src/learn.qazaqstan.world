@@ -91,7 +91,7 @@
     {"stem":"төрт","ending":"-інші","word":"төртінші","rule":"numbers","wrong":["-ыншы","-ншы","-нші"],"ru":"четвёртый","en":"fourth"},
     {"stem":"бес","ending":"-інші","word":"бесінші","rule":"numbers","wrong":["-ыншы","-ншы","-нші"],"ru":"пятый","en":"fifth"},
     {"stem":"алты","ending":"-ншы","word":"алтыншы","rule":"numbers","wrong":["-нші","-інші","-ыншы"],"ru":"шестой","en":"sixth"},
-    {"stem":"тіл","ending":"-ші","word":"тілші","rule":"profession","wrong":["-шы","-кер","-гер"],"ru":"языковед","en":"linguist"},
+    {"stem":"тіл","ending":"-ші","word":"тілші","rule":"profession","wrong":["-шы","-кер","-гер"],"ru":"корреспондент","en":"correspondent"},
     {"stem":"ән","ending":"-ші","word":"әнші","rule":"profession","wrong":["-шы","-кер","-гер"],"ru":"певец","en":"singer"},
     {"stem":"ойын","ending":"-шы","word":"ойыншы","rule":"profession","wrong":["-ші","-кер","-гер"],"ru":"игрок","en":"player"},
     {"stem":"сурет","ending":"-ші","word":"суретші","rule":"profession","wrong":["-шы","-кер","-гер"],"ru":"художник","en":"artist"},
