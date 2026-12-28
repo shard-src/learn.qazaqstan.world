@@ -26,7 +26,7 @@ import {
   readTestDraft,
   saveTestDraft,
 } from '@/lib/draft'
-import { ACHIEVEMENTS, collectNewAchievements, type AchievementId } from '@/lib/achievements'
+import { ACHIEVEMENTS, collectNewAchievements, unlockedAchievements, type AchievementId } from '@/lib/achievements'
 import { isLevelId, nextLevel } from '@/lib/levels'
 import { buildLevelTest, questionOptions, scoreByTopic, testPercent, type TestQuestion } from '@/lib/leveltest'
 import { follow, useLoop } from '@/lib/living-ui'
@@ -53,6 +53,8 @@ export function LevelTestPage() {
   const course = useCourse()
   const { state, update } = useStore()
   const { t } = useI18n()
+  /** Достижения, открытые к началу попытки теста: итог показывает только открытые за неё. */
+  const attemptStartRef = useRef<Set<AchievementId>>(unlockedAchievements(state))
 
   const raw = route.segments[1] ?? ''
   const level: LevelId | null = isLevelId(raw) ? raw : null
@@ -129,6 +131,8 @@ export function LevelTestPage() {
   const start = useCallback(() => {
     if (!data || !level) return
     const seen = state.tests[level]?.seen ?? []
+    // Новая попытка теста (в том числе «Пройти ещё раз»): снимок — состояние на её старте.
+    attemptStartRef.current = unlockedAchievements(state)
     setQuestions(buildLevelTest(data.bank, data.words, seen))
     setIndex(0)
     setAnswers([])
@@ -253,7 +257,7 @@ export function LevelTestPage() {
         ) : phase === 'intro' ? (
           <Intro level={level} size={data.bank.size} pass={data.bank.pass} onStart={start} onExit={exit} />
         ) : phase === 'done' && result ? (
-          <ResultView level={level} result={result} onAgain={start} onExit={exit} />
+          <ResultView level={level} result={result} baseline={attemptStartRef.current} onAgain={start} onExit={exit} />
         ) : (
           <Question
             key={index}
@@ -575,11 +579,14 @@ const SUMMARY_ACHIEVEMENTS_LIMIT = 3
 export function ResultView({
   level,
   result,
+  baseline,
   onAgain,
   onExit,
 }: {
   level: LevelId
   result: Result
+  /** Достижения, открытые к началу попытки: в итог попадает только разница с этим снимком. */
+  baseline: ReadonlySet<AchievementId>
   onAgain: () => void
   onExit: () => void
 }) {
@@ -613,17 +620,30 @@ export function ResultView({
   })()
   const [allTopics, setAllTopics] = useState(false)
   const [freshAchievements, setFreshAchievements] = useState<AchievementId[]>([])
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const shownTopics = allTopics ? topics : topics.slice(0, TOPICS_PREVIEW)
 
   // Итог теста, как и итог занятия, показывает новые достижения сам: плашку поверх кнопок
   // гасим, а достижения забираем из журнала объявленных, чтобы они не всплыли на другом экране.
   useEffect(() => {
     window.dispatchEvent(new Event(SUMMARY_OPEN_EVENT))
+    // collectNewAchievements помечает новые id объявленными, чтобы плашка не повторила их позже.
+    // Достижение, открытое последним ответом, плашка могла уже объявить в фазе вопроса —
+    // тогда collect вернёт [], поэтому добавляем всё, что открылось в состоянии за попытку.
     const fresh = collectNewAchievements(state)
-    if (fresh.length > 0) setFreshAchievements(fresh)
-  }, [state])
+    const merged = new Set<AchievementId>(fresh)
+    for (const id of unlockedAchievements(state)) if (!baseline.has(id)) merged.add(id)
+    const order = (id: AchievementId): number => ACHIEVEMENTS.findIndex((item) => item.id === id)
+    const nextIds = Array.from(merged).sort((a, b) => order(a) - order(b))
+    if (nextIds.length > 0) setFreshAchievements(nextIds)
+  }, [state, baseline])
 
-  const freshItems = ACHIEVEMENTS.filter((item) => freshAchievements.includes(item.id))
+  // Итог теста объявляется клавиатуре и скринридеру: фокус встаёт на заголовок результата.
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  const freshItems = freshAchievements.flatMap((id) => ACHIEVEMENTS.filter((item) => item.id === id))
   const shownAchievements = freshItems.slice(0, SUMMARY_ACHIEVEMENTS_LIMIT)
   const hasAchievements = shownAchievements.length > 0
 
@@ -632,15 +652,23 @@ export function ResultView({
       data-lesson-summary=""
       className={cn(
         'clay clay-raised my-auto flex w-full flex-col items-center text-center',
-        // С блоком достижений мобильная карточка плотнее: кнопки и блок остаются на первом экране.
-        hasAchievements ? 'gap-2 p-4' : 'gap-4 p-6',
-        'sm:gap-6 sm:p-10',
+        // С блоком достижений карточка плотнее: главная кнопка и блок целиком остаются на первом экране.
+        hasAchievements ? 'gap-2 p-4 sm:gap-3 sm:p-6' : 'gap-4 p-6 sm:gap-6 sm:p-10',
       )}
     >
-      <Ring value={result.pct} max={100} size={132} stroke={12} label={t('test.result.accuracy')} valueClassName="text-title" />
+      <Ring
+        value={result.pct}
+        max={100}
+        size={hasAchievements ? 88 : 132}
+        stroke={hasAchievements ? 9 : 12}
+        label={t('test.result.accuracy')}
+        valueClassName="text-title"
+      />
 
       <div>
-        <h1 className="text-title">{t(passed ? 'test.result.passed' : 'test.result.failed', { level: level.toUpperCase() })}</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="text-title outline-none">
+          {t(passed ? 'test.result.passed' : 'test.result.failed', { level: level.toUpperCase() })}
+        </h1>
         <p className="mt-1 max-w-[60ch] text-muted-foreground">
           {passed
             ? t('test.result.passedHint', { level: level.toUpperCase() })
@@ -649,12 +677,12 @@ export function ResultView({
       </div>
 
       <div className="grid w-full max-w-md grid-cols-3 gap-3">
-        <StatTile className="items-center text-center" value={result.ok + ' / ' + result.total} label={t('test.result.correct')} />
-        <StatTile className="items-center text-center" value={'+' + (state.xp - result.xp0)} label={t('test.result.xp')} />
-        <StatTile className="items-center text-center" value={time} label={t('test.result.time')} />
+        <StatTile className={cn('items-center text-center', hasAchievements && 'py-2')} value={result.ok + ' / ' + result.total} label={t('test.result.correct')} />
+        <StatTile className={cn('items-center text-center', hasAchievements && 'py-2')} value={'+' + (state.xp - result.xp0)} label={t('test.result.xp')} />
+        <StatTile className={cn('items-center text-center', hasAchievements && 'py-2')} value={time} label={t('test.result.time')} />
       </div>
 
-      <div className="flex w-full max-w-md flex-col gap-2 rounded-md border bg-card p-4 text-sm">
+      <div className={cn('flex w-full max-w-md flex-col gap-2 rounded-md border bg-card text-sm', hasAchievements ? 'px-3 py-2' : 'p-4')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2">
             <Ring
@@ -780,7 +808,7 @@ export function SummaryAchievements({
     <div
       data-summary-achievements=""
       role="status"
-      className="flex w-full max-w-md flex-col items-center gap-1 rounded-md bg-gold-soft p-3"
+      className="flex w-full max-w-md flex-col items-center gap-0.5 rounded-md bg-gold-soft px-3 py-2"
     >
       <p className="flex items-center gap-1.5 text-caption font-medium text-gold">
         <Trophy className="size-4" aria-hidden="true" />
