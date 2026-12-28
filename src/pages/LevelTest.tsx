@@ -3,18 +3,20 @@ import '@/i18n/lesson'
 import '@/i18n/levels'
 import '@/i18n/share'
 import { ArrowLeft, Check, Clock, Flame, Layers, ListChecks, Target, Trophy, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
 import { SUMMARY_OPEN_EVENT } from '@/components/AchievementsToast'
-import { FeedbackPanel } from '@/components/ExplainPanel'
+import { AnswerHint, FeedbackPanel } from '@/components/ExplainPanel'
+import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
 import { ShareButton } from '@/components/share/ShareButton'
 import { StatTile } from '@/components/StatTile'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Dialog,
   DialogContent,
@@ -33,8 +35,20 @@ import {
   saveTestDraft,
 } from '@/lib/draft'
 import { ACHIEVEMENTS, collectNewAchievements, unlockedAchievements, type AchievementId } from '@/lib/achievements'
+import { explainAnswer } from '@/lib/answer-check'
+import { answerHintText } from '@/lib/answer-reason'
 import { isLevelId, nextLevel } from '@/lib/levels'
-import { buildLevelTest, questionOptions, scoreByTopic, testPercent, type TestQuestion } from '@/lib/leveltest'
+import {
+  buildLevelTest,
+  isTypedQuestion,
+  questionOptions,
+  scoreByTopic,
+  testPercent,
+  typedTask,
+  type ChoiceQuestion,
+  type TestQuestion,
+  type TypedQuestion as TypedQuestionModel,
+} from '@/lib/leveltest'
 import { follow, useLoop } from '@/lib/living-ui'
 import { levelTestShare, siteUrl } from '@/lib/share'
 import { completeLevelTest, currentStreak, gradeWord, TEST_PASS, todayCount } from '@/lib/store'
@@ -80,6 +94,10 @@ export function LevelTestPage() {
   const [index, setIndex] = useState(0)
   const [answers, setAnswers] = useState<boolean[]>([])
   const [picked, setPicked] = useState<number | null>(null)
+  /** Введённое слово текущего вопроса с вводом; у вопроса с выбором всегда null. */
+  const [typed, setTyped] = useState<string | null>(null)
+  /** Ответ на текущий вопрос дан: выбран вариант или введено слово. */
+  const answered = picked !== null || typed !== null
   const [result, setResult] = useState<Result | null>(null)
   const [confirmExit, setConfirmExit] = useState(false)
   const [cheer, setCheer] = useState(false)
@@ -112,6 +130,7 @@ export function LevelTestPage() {
     setIndex(saved.index)
     setAnswers(saved.answers)
     setPicked(saved.picked)
+    setTyped(saved.typed)
     // Время закрытой вкладки в длительность теста не входит.
     const elapsed = Math.max(0, saved.savedAt - saved.startedAt)
     started.current = { at: Date.now() - elapsed, xp: saved.xp0 }
@@ -131,8 +150,9 @@ export function LevelTestPage() {
       index,
       answers,
       picked,
+      typed,
     })
-  }, [phase, level, questions, index, answers, picked])
+  }, [phase, level, questions, index, answers, picked, typed])
 
   const start = useCallback(() => {
     if (!data || !level) return
@@ -143,6 +163,7 @@ export function LevelTestPage() {
     setIndex(0)
     setAnswers([])
     setPicked(null)
+    setTyped(null)
     setResult(null)
     started.current = { at: Date.now(), xp: state.xp }
     setPhase('run')
@@ -150,7 +171,7 @@ export function LevelTestPage() {
 
   const answer = (i: number) => {
     const q = questions[index]
-    if (!q || picked !== null) return
+    if (!q || isTypedQuestion(q) || picked !== null) return
     const ok = i === q.correct
     setPicked(i)
     setAnswers((list) => [...list, ok])
@@ -158,13 +179,25 @@ export function LevelTestPage() {
     if (q.wordId) update((s) => gradeWord(s, q.wordId as string, ok))
   }
 
+  /** Ответ на вопрос с вводом: верен, если введено слово в том виде, как оно стоит в предложении. */
+  const answerTyped = (value: string) => {
+    const q = questions[index]
+    if (!q || !isTypedQuestion(q) || typed !== null) return
+    const ok = explainAnswer(typedTask(q), value).ok
+    setTyped(value)
+    setAnswers((list) => [...list, ok])
+    // Словарный вопрос обновляет карточку слова: тест работает и на повторение.
+    update((s) => gradeWord(s, q.wordId, ok))
+  }
+
   const next = () => {
-    if (picked === null || !level) return
+    if (!answered || !level) return
     // Прокрутка к «Дальше» могла оставить страницу внизу: следующий вопрос и итог открываем с начала.
     window.scrollTo({ top: 0, behavior: 'instant' })
     if (index + 1 < questions.length) {
       setIndex(index + 1)
       setPicked(null)
+      setTyped(null)
       return
     }
     const ok = answers.filter(Boolean).length
@@ -197,8 +230,8 @@ export function LevelTestPage() {
   }
 
   // Актуальные обработчики для глобальных клавиш: подписка одна на фазу теста, а не на рендер.
-  const keyState = useRef({ answer, next, requestExit, picked })
-  keyState.current = { answer, next, requestExit, picked }
+  const keyState = useRef({ answer, next, requestExit, answered })
+  keyState.current = { answer, next, requestExit, answered }
 
   // Клавиши: 1–4 — вариант, Enter — дальше, Esc — запрос выхода; открытый диалог Esc закрывает сам.
   useEffect(() => {
@@ -212,7 +245,7 @@ export function LevelTestPage() {
       }
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (e.key === 'Enter' && tag !== 'BUTTON' && keys.picked !== null) {
+      if (e.key === 'Enter' && tag !== 'BUTTON' && keys.answered) {
         e.preventDefault()
         keys.next()
         return
@@ -234,7 +267,7 @@ export function LevelTestPage() {
     )
   }
 
-  const done = phase === 'run' ? index + (picked !== null ? 1 : 0) : phase === 'done' ? questions.length : 0
+  const done = phase === 'run' ? index + (answered ? 1 : 0) : phase === 'done' ? questions.length : 0
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -286,7 +319,9 @@ export function LevelTestPage() {
             index={index}
             total={questions.length}
             picked={picked}
+            typed={typed}
             onPick={answer}
+            onType={answerTyped}
             onNext={next}
           />
         )}
@@ -491,34 +526,18 @@ function Intro({
   )
 }
 
-function Question({
-  question,
-  index,
-  total,
-  picked,
-  onPick,
-  onNext,
-}: {
-  question: TestQuestion
-  index: number
-  total: number
-  picked: number | null
-  onPick: (i: number) => void
-  onNext: () => void
-}) {
-  const { lang, t } = useI18n()
+/**
+ * После ответа фокус встаёт на «Дальше». Прокручиваем, только если кнопка вне окна:
+ * после длинного вопроса она иначе уходит под сгиб, и её приходится искать прокруткой.
+ */
+function useNextFocus(answered: boolean) {
   const nextRef = useRef<HTMLButtonElement>(null)
-  const answered = picked !== null
-  const ok = picked === question.correct
-  const options = questionOptions(question, lang)
-  const kk = 'kk' in question.options
 
   useEffect(() => {
     if (!answered) return
     const button = nextRef.current
     if (!button) return
-    // Фокус остаётся на «Дальше» для клавиатуры. Прокручиваем, только если кнопка вне окна:
-    // после длинного вопроса она иначе уходит под сгиб, и её приходится искать прокруткой.
+    // Фокус остаётся на «Дальше» для клавиатуры.
     button.focus({ preventScroll: true })
     // Если кнопка уже целиком в окне (например, на 360×800 после слота тоста), страницу
     // не двигаем: иначе слот цели дня уезжает под липкую шапку.
@@ -527,6 +546,59 @@ function Question({
       button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
   }, [answered])
+
+  return nextRef
+}
+
+/** Вопрос теста: с выбором варианта или с вводом слова. */
+function Question({
+  question,
+  index,
+  total,
+  picked,
+  typed,
+  onPick,
+  onType,
+  onNext,
+}: {
+  question: TestQuestion
+  index: number
+  total: number
+  picked: number | null
+  typed: string | null
+  onPick: (i: number) => void
+  onType: (value: string) => void
+  onNext: () => void
+}) {
+  return isTypedQuestion(question) ? (
+    <TypedQuestion question={question} index={index} total={total} typed={typed} onType={onType} onNext={onNext} />
+  ) : (
+    <ChoiceQuestion question={question} index={index} total={total} picked={picked} onPick={onPick} onNext={onNext} />
+  )
+}
+
+/** Вопрос с выбором варианта: варианты пронумерованы, после ответа отмечается верный. */
+function ChoiceQuestion({
+  question,
+  index,
+  total,
+  picked,
+  onPick,
+  onNext,
+}: {
+  question: ChoiceQuestion
+  index: number
+  total: number
+  picked: number | null
+  onPick: (i: number) => void
+  onNext: () => void
+}) {
+  const { lang, t } = useI18n()
+  const answered = picked !== null
+  const nextRef = useNextFocus(answered)
+  const ok = picked === question.correct
+  const options = questionOptions(question, lang)
+  const kk = 'kk' in question.options
 
   return (
     <div role="group" aria-label={t('test.stage')} className="clay flex flex-col gap-6 p-5 sm:p-8">
@@ -583,6 +655,129 @@ function Question({
 
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {answered ? (ok ? t('test.correct') : t('test.wrong')) + '. ' + question.why[lang] : ''}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Словарный вопрос с вводом слова: казахское предложение с пропуском и его перевод.
+ * Ученик вписывает пропущенное слово; верный ответ — слово в том виде, в каком оно стоит
+ * в предложении. После ответа показываются причина ошибки и пропущенное слово.
+ */
+export function TypedQuestion({
+  question,
+  index,
+  total,
+  typed,
+  onType,
+  onNext,
+}: {
+  question: TypedQuestionModel
+  index: number
+  total: number
+  typed: string | null
+  onType: (value: string) => void
+  onNext: () => void
+}) {
+  const { lang, t } = useI18n()
+  const [value, setValue] = useState(typed ?? '')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const answered = typed !== null
+  const nextRef = useNextFocus(answered)
+  const gap = question.typed
+  const result = typed === null ? null : explainAnswer(typedTask(question), typed, { lang })
+  const ok = result?.ok === true
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (answered || !value.trim()) return
+    onType(value)
+  }
+
+  return (
+    <div role="group" aria-label={t('test.stage')} className="clay flex flex-col gap-6 p-5 sm:p-8">
+      <div className="flex items-center justify-between gap-3">
+        <Badge variant="secondary">{t('test.kind.' + question.kind)}</Badge>
+        <span className="num text-caption text-muted-foreground">
+          {index + 1} / {total}
+        </span>
+      </div>
+
+      <label htmlFor="test-answer" className="break-words text-title">
+        {question.q[lang]}
+      </label>
+
+      <div>
+        <p className="kk break-words text-title" lang="kk">
+          {gap.before ? gap.before + ' ' : ''}
+          <span
+            className={cn(
+              'inline-block min-w-20 border-b-2 border-dashed px-2 text-center',
+              !answered && 'border-primary',
+              answered && (ok ? 'border-success text-success' : 'border-destructive text-destructive'),
+            )}
+          >
+            {answered ? gap.form : '\u00A0'}
+          </span>
+          {gap.after ? ' ' + gap.after : ''}
+        </p>
+        <p className="mt-1 text-muted-foreground">{gap[lang]}</p>
+      </div>
+
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <Input
+            id="test-answer"
+            ref={inputRef}
+            className="kk h-12 text-heading"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            disabled={answered}
+            lang="kk"
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode="text"
+            enterKeyHint="done"
+            placeholder={t('lesson.type.placeholder')}
+          />
+          {answered ? null : <KazakhKeyboard inputRef={inputRef} onInsert={setValue} label={t('lesson.keyboard.label')} />}
+        </div>
+        {answered ? null : (
+          <div>
+            <Button type="submit" disabled={!value.trim()}>
+              {t('lesson.check')}
+            </Button>
+          </div>
+        )}
+      </form>
+
+      {answered ? (
+        <>
+          <FeedbackPanel tone={ok ? 'ok' : 'bad'} title={ok ? t('test.correct') : t('test.wrong')}>
+            {result && !result.ok ? <AnswerHint result={result} /> : null}
+            <p className="mt-1">
+              <strong className="font-medium">{t('test.why')}:</strong> {question.why[lang]}
+            </p>
+          </FeedbackPanel>
+          <div>
+            {/* Поля прокрутки: кнопка не прячется под липкой шапкой и нижней панелью вкладок. */}
+            <Button ref={nextRef} onClick={onNext} className="scroll-mt-32 scroll-mb-20 md:scroll-mb-6">
+              {index + 1 >= total ? t('test.finish') : t('test.next')}
+            </Button>
+          </div>
+        </>
+      ) : null}
+
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {answered
+          ? [ok ? t('test.correct') : t('test.wrong'), result && !result.ok ? answerHintText(result, t) : '', question.why[lang]]
+              .filter(Boolean)
+              .map((part) => part.replace(/[.!?…]$/, ''))
+              .join('. ')
+          : ''}
       </div>
     </div>
   )

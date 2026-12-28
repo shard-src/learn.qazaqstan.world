@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { I18nProvider } from '@/app/i18n'
 import { SUMMARY_OPEN_EVENT } from '@/components/AchievementsToast'
 import { ACHIEVEMENTS_KEY, collectNewAchievements, unlockedAchievements, type AchievementId } from '@/lib/achievements'
-import { testPercent, type TestQuestion } from '@/lib/leveltest'
+import { testPercent, type ChoiceQuestion, type TestQuestion } from '@/lib/leveltest'
 import { blankState } from '@/lib/store'
 import type { AppState, Course, Lang, LevelId } from '@/lib/types'
 
@@ -827,7 +827,7 @@ function currentQuestion(page: Mounted): ReactElement {
 
 function pickCurrent(page: Mounted, correct: boolean): void {
   const el = currentQuestion(page)
-  const props = el.props as { onPick: (i: number) => void; question: TestQuestion }
+  const props = el.props as { onPick: (i: number) => void; question: ChoiceQuestion }
   const options = (props.question.options as { kk: string[] }).kk
   const option = correct ? props.question.correct : (props.question.correct + 1) % options.length
   page.act(() => {
