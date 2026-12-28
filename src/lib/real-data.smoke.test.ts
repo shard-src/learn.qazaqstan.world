@@ -37,7 +37,7 @@ const EXPECTED_STEMS = 400
 const EXPECTED_QUIZ_FILES = 28
 const EXPECTED_QUIZ_ITEMS = 112
 const EXPECTED_LEVELTEST_ITEMS = 224
-const EXPECTED_CLOZE_GAP_NULL = 721
+const EXPECTED_CLOZE_GAP_NULL = 719
 const EXPECTED_BAD_SENTENCE_IDS = ['words:та']
 // Сейчас на реальных данных генерируется 19 605 заданий (уроки и все режимы практики, listen и без).
 const EXPECTED_TOTAL_TASKS_MIN = 15000

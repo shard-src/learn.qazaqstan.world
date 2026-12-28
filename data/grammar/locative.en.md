@@ -11,7 +11,7 @@ Answers the questions **қайда?** (where?), **кімде?** (at whose place?
 | мектеп (school) | мектепте | Балалар мектепте. — The children are at school. |
 | жұмыс (work) | жұмыста | Әкем жұмыста. — Dad is at work. |
 | қала (city) | қалада | Біз қаладамыз. — We are in the city. |
-| ас үй (kitchen) | ас үйде | Анам ас үйде. — Mom is in the kitchen. |
+| асүй (kitchen) | асүйде | Анам асүйде. — Mom is in the kitchen. |
 | үстел (table) | үстелде | Кітап үстелде. — The book is on the table. |
 | көше (street) | көшеде | Ол көшеде. — He is on the street. |
 | Алматы | Алматыда | Мен Алматыда тұрамын. — I live in Almaty. |

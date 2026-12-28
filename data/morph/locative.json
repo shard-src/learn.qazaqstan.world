@@ -2,7 +2,7 @@
   "id": "locative",
   "items": [
     {"blocks": ["Мен", "үй", "-демін"], "wrong": ["-дем", "-ге"], "ru": {"prompt": "Я дома.", "hint": "үй + жатыс + 1-е лицо"}, "en": {"prompt": "I am at home.", "hint": "үй + locative + 1st person"}},
-    {"blocks": ["Анам", "ас үй", "-де"], "wrong": ["-да", "-ге"], "ru": {"prompt": "Мама на кухне.", "hint": "ас үй + жатыс"}, "en": {"prompt": "Mom is in the kitchen.", "hint": "ас үй + locative"}},
+    {"blocks": ["Анам", "асүй", "-де"], "wrong": ["-да", "-ге"], "ru": {"prompt": "Мама на кухне.", "hint": "асүй + жатыс"}, "en": {"prompt": "Mom is in the kitchen.", "hint": "асүй + locative"}},
     {"blocks": ["Кітап", "үстел", "-де"], "wrong": ["-ге", "-ден"], "ru": {"prompt": "Книга на столе.", "hint": "үстел + жатыс"}, "en": {"prompt": "The book is on the table.", "hint": "үстел + locative"}},
     {"blocks": ["Мен", "бөлме", "-демін"], "wrong": ["-дем", "-ге"], "ru": {"prompt": "Я в комнате.", "hint": "бөлме + жатыс + 1-е лицо"}, "en": {"prompt": "I am in the room.", "hint": "бөлме + locative + 1st person"}},
     {"blocks": ["Балалар", "мектеп", "-те"], "wrong": ["-де", "-тен"], "ru": {"prompt": "Дети в школе.", "hint": "мектеп + жатыс"}, "en": {"prompt": "The children are at school.", "hint": "мектеп + locative"}},
