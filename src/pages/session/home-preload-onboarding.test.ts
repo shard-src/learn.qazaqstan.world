@@ -32,6 +32,8 @@ const env = vi.hoisted(() => ({
   loadCourse: async () => {},
   resolvePending: () => {},
   drafts: { draft: null, quickDraft: null, position: (i: number) => i + 1 } as unknown,
+  soundEnabled: true,
+  manifestCalls: 0,
 }))
 
 const COURSE = {
@@ -171,6 +173,19 @@ vi.mock('@/lib/draft-loader', () => ({
   preloadDraftModules: () => Promise.resolve(),
 }))
 
+vi.mock('@/lib/audio', () => ({
+  useSoundPrefs: () => ({
+    enabled: env.soundEnabled,
+    rate: 1,
+    setEnabled: () => {},
+    setRate: () => {},
+  }),
+  loadAudioManifest: () => {
+    env.manifestCalls += 1
+    return Promise.resolve(null)
+  },
+}))
+
 import { useRoute } from '@/app/router'
 import { CoursePage } from '@/pages/Course'
 import { SessionPrefetch } from './SessionPrefetch'
@@ -255,6 +270,8 @@ beforeEach(async () => {
   env.state = blankState()
   env.respond = answerFor
   env.autoResolve = true
+  env.soundEnabled = true
+  env.manifestCalls = 0
   env.resetClient()
   // course.json приложение загружает до отрисовки главной: кладём его в кэш и не считаем запросом.
   await env.loadCourse()
@@ -276,7 +293,7 @@ describe('главная + онбординг: клик по главной кн
     const idle = await setup()
     await client.render(h(TestApp))
     expect(client.hasButton('Начать первый урок')).toBe(true)
-    expect(env.idleRegistered).toBe(1)
+    expect(env.idleRegistered).toBe(2)
     expect(env.calls).toEqual([])
 
     // Простой наступил: предзагрузка первого урока A1 пошла в сеть и ещё в полёте.
@@ -293,14 +310,14 @@ describe('главная + онбординг: клик по главной кн
     expect(env.navCalls).toEqual(['/lesson/greetings/1?intro=1'])
     expect(env.aborted).toEqual([])
     expect([...env.calls].sort()).toEqual(LESSON_FILES)
-    expect(env.idleRegistered).toBe(1)
+    expect(env.idleRegistered).toBe(2)
 
     // Приходит hashchange: главная размонтируется, SessionPrefetch встаёт с тем же ключом.
     await client.settle(40)
     expect(client.hasTestId('session')).toBe(true)
     expect(env.aborted).toEqual([])
     expect([...env.calls].sort()).toEqual(LESSON_FILES)
-    expect(env.idleRegistered).toBe(1)
+    expect(env.idleRegistered).toBe(2)
 
     // Файлы догружаются теми же запросами, что уже были в полёте: дублей и отмен нет.
     env.resolvePending()
@@ -314,7 +331,7 @@ describe('главная + онбординг: клик по главной кн
     env.state = blankState({ level: 'a1', streak: 2, lastDay: yesterday, days: { [yesterday]: 5 } })
     const idle = await setup()
     await client.render(h(TestApp))
-    expect(env.idleRegistered).toBe(1)
+    expect(env.idleRegistered).toBe(2)
     idle.runAll()
     await client.settle(5)
     expect([...env.calls].sort()).toEqual(A1_TOPICS)
@@ -328,7 +345,7 @@ describe('главная + онбординг: клик по главной кн
     expect((env.state as AppState).level).toBe('a2')
     expect([...new Set(env.aborted)].sort()).toEqual(A1_TOPICS)
     expect(env.calls.length).toBe(A1_TOPICS.length)
-    expect(env.idleRegistered).toBe(2)
+    expect(env.idleRegistered).toBe(3)
 
     // Новая предзагрузка — только по idle и уже с темами уровня A2.
     idle.runAll()
@@ -337,5 +354,40 @@ describe('главная + онбординг: клик по главной кн
     env.resolvePending()
     await client.settle(10)
     expect(env.aborted.length).toBe(A1_TOPICS.length)
+  })
+
+  it('манифест озвучки: при включённом звуке запрашивается один раз после готовности главной и idle, при выключенном — ни разу', async () => {
+    env.state = blankState()
+    env.soundEnabled = true
+    env.manifestCalls = 0
+    const idle = await setup()
+    await client.render(h(TestApp))
+    expect(client.hasButton('Начать первый урок')).toBe(true)
+    // Два ожидания простоя: предзагрузка занятия и ранняя загрузка манифеста озвучки.
+    expect(env.idleRegistered).toBe(2)
+    expect(env.manifestCalls).toBe(0)
+
+    idle.runAll()
+    await client.settle(5)
+    expect(env.manifestCalls).toBe(1)
+
+    // Повторный простой не запускает манифест заново.
+    idle.runAll()
+    await client.settle(5)
+    expect(env.manifestCalls).toBe(1)
+
+    await client.unmount()
+
+    // Звук выключен: планируется только предзагрузка данных, манифест не запрашивается.
+    env.soundEnabled = false
+    env.manifestCalls = 0
+    const offIdle = await setup()
+    await client.render(h(TestApp))
+    expect(env.idleRegistered).toBe(1)
+    expect(offIdle.pending()).toBe(1)
+    expect(env.manifestCalls).toBe(0)
+    offIdle.runAll()
+    await client.settle(5)
+    expect(env.manifestCalls).toBe(0)
   })
 })

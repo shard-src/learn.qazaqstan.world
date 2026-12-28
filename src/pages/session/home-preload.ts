@@ -1,3 +1,5 @@
+import { loadAudioManifest } from '@/lib/audio'
+import { readSoundEnabled } from '@/lib/prefs'
 import type { Course, LevelId } from '@/lib/types'
 import { sessionPreloadKey, startSessionPreload, type SessionPreload } from './preload'
 import { specFromRoute, type Spec } from './spec'
@@ -163,67 +165,45 @@ function loadSessionChunk(): Promise<unknown> {
 }
 
 /**
- * Планирует раннюю загрузку занятия с главной: ждёт завершения загрузки страницы
- * (собственные запросы главной), видимую вкладку, наличие сети и свободный основной поток
- * (requestIdleCallback с запасным setTimeout), затем запускает данные и чанк Session.
- * Возвращает отмену: снимает ожидание и release() идущей загрузки — запросы данных
- * прерываются, записи уходят из кэша dataClient, ошибка не всплывает.
+ * Откладывает run до завершения загрузки страницы (событие load, если readyState ещё не
+ * complete), видимой вкладки, доступной сети (canStartHomePreload) и свободного основного
+ * потока (idle). run вызывается один раз; если в момент простоя вкладка скрыта — ждёт
+ * visibilitychange и следующего простоя. Возвращает отмену ожидания.
  */
-export function scheduleHomePreload(
-  course: Course,
-  target: HomePreloadTarget,
-  deps: HomePreloadDeps = {},
-): () => void {
-  const idle = deps.idle ?? defaultIdle
-  const loadChunk = deps.loadChunk ?? loadSessionChunk
-  const startData =
-    deps.startData ?? ((c: Course, t: HomePreloadTarget) => startSessionPreload(c, t.spec, t.level))
+function scheduleAfterPageReady(idle: (run: () => void) => () => void, run: () => void): () => void {
   const doc = typeof document !== 'undefined' ? document : undefined
   const win = typeof window !== 'undefined' ? window : undefined
-
   let cancelled = false
-  let started = false
-  let releaseData: (() => void) | null = null
+  let done = false
   let cancelIdle: (() => void) | null = null
   let removeVisibility: (() => void) | null = null
   let removeLoad: (() => void) | null = null
 
   const hidden = () => !!doc && typeof doc.visibilityState === 'string' && doc.visibilityState !== 'visible'
-  const allowed = () => canStartHomePreload()
 
-  const start = () => {
-    if (cancelled || started) return
-    if (!allowed() || hidden()) return
-    started = true
-    releaseData = startData(course, target).release
-    void Promise.resolve()
-      .then(() => loadChunk())
-      .catch(() => {
-        // Сбой чанка не даёт unhandled rejection: загрузчик Session повторит импорт при клике.
-      })
-  }
-
-  const armIdle = () => {
-    if (cancelled || started || cancelIdle) return
-    if (!allowed()) return
+  function armIdle(): void {
+    if (cancelled || done || cancelIdle) return
+    if (!canStartHomePreload()) return
     if (hidden()) {
       waitVisible()
       return
     }
     cancelIdle = idle(() => {
       cancelIdle = null
-      if (cancelled || started) return
-      if (!allowed() || hidden()) {
-        if (hidden()) waitVisible()
+      if (cancelled || done) return
+      if (!canStartHomePreload()) return
+      if (hidden()) {
+        waitVisible()
         return
       }
-      start()
+      done = true
+      run()
     })
   }
 
-  const waitSettled = () => {
-    if (cancelled || started) return
-    if (!allowed()) return
+  function waitSettled(): void {
+    if (cancelled || done) return
+    if (!canStartHomePreload()) return
     if (hidden()) {
       waitVisible()
       return
@@ -245,8 +225,8 @@ export function scheduleHomePreload(
     armIdle()
   }
 
-  const waitVisible = () => {
-    if (cancelled || started || removeVisibility) return
+  function waitVisible(): void {
+    if (cancelled || done || removeVisibility) return
     if (!doc || typeof doc.addEventListener !== 'function') return
     const onVisibility = () => {
       if (hidden()) return
@@ -271,8 +251,96 @@ export function scheduleHomePreload(
     removeLoad = null
     removeVisibility?.()
     removeVisibility = null
+  }
+}
+
+/**
+ * Планирует раннюю загрузку занятия с главной: ждёт завершения загрузки страницы
+ * (собственные запросы главной), видимую вкладку, наличие сети и свободный основной поток
+ * (requestIdleCallback с запасным setTimeout), затем запускает данные и чанк Session.
+ * Возвращает отмену: снимает ожидание и release() идущей загрузки — запросы данных
+ * прерываются, записи уходят из кэша dataClient, ошибка не всплывает.
+ */
+export function scheduleHomePreload(
+  course: Course,
+  target: HomePreloadTarget,
+  deps: HomePreloadDeps = {},
+): () => void {
+  const idle = deps.idle ?? defaultIdle
+  const loadChunk = deps.loadChunk ?? loadSessionChunk
+  const startData =
+    deps.startData ?? ((c: Course, t: HomePreloadTarget) => startSessionPreload(c, t.spec, t.level))
+
+  let cancelled = false
+  let started = false
+  let releaseData: (() => void) | null = null
+
+  const start = () => {
+    if (cancelled || started) return
+    if (!canStartHomePreload()) return
+    const doc = typeof document !== 'undefined' ? document : undefined
+    if (doc && typeof doc.visibilityState === 'string' && doc.visibilityState !== 'visible') return
+    started = true
+    releaseData = startData(course, target).release
+    void Promise.resolve()
+      .then(() => loadChunk())
+      .catch(() => {
+        // Сбой чанка не даёт unhandled rejection: загрузчик Session повторит импорт при клике.
+      })
+  }
+
+  const cancelWait = scheduleAfterPageReady(idle, start)
+
+  return () => {
+    if (cancelled) return
+    cancelled = true
+    cancelWait()
     const release = releaseData
     releaseData = null
     release?.()
+  }
+}
+
+export interface AudioManifestPrefetchDeps {
+  /** Планировщик простоя: вызывает run, когда основной поток свободен; возвращает отмену. */
+  idle?: (run: () => void) => () => void
+  /** Загрузка манифеста; по умолчанию loadAudioManifest (один запрос на страницу). */
+  loadManifest?: () => Promise<unknown>
+  /** Включена ли озвучка; при выключенной манифест не запрашивается. */
+  enabled?: () => boolean
+}
+
+/**
+ * Ранняя загрузка манифеста озвучки с главной: когда главная готова (данные курса и
+ * черновики загружены, первый экран отрисован) и основной поток свободен — после загрузки
+ * страницы, в видимой вкладке, при доступной сети, — запускает loadAudioManifest. Манифест
+ * нужен заданиям «на слух» и кнопкам озвучки уже к первому заданию; сама загрузка не
+ * блокирует главную, ошибка сети/JSON/формы гасится внутри loadAudioManifest. При
+ * выключенной озвучке запрос не планируется; singleton loadAudioManifest не даёт дублей при
+ * повторном запуске эффекта или возврате на главную. Возвращает отмену ожидания: до запуска
+ * запрос не уходит.
+ */
+export function scheduleAudioManifestPrefetch(deps: AudioManifestPrefetchDeps = {}): () => void {
+  const idle = deps.idle ?? defaultIdle
+  const loadManifest = deps.loadManifest ?? (() => loadAudioManifest())
+  const enabled = deps.enabled ?? readSoundEnabled
+  if (!enabled()) return () => {}
+
+  let cancelled = false
+  const cancelWait = scheduleAfterPageReady(idle, () => {
+    if (!enabled()) return
+    void Promise.resolve()
+      .then(() => {
+        if (cancelled) return null
+        return loadManifest()
+      })
+      .catch(() => {
+        // Сбой манифеста не даёт unhandled rejection: приложение работает со звуком браузера.
+      })
+  })
+
+  return () => {
+    cancelled = true
+    cancelWait()
   }
 }

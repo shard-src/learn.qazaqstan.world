@@ -147,11 +147,13 @@ vi.mock('react', async (importOriginal) => {
 })
 
 import { dataClient } from '@/app/data'
+import { SOUND_KEY } from '@/lib/prefs'
 import {
   canStartHomePreload,
   homePrimaryPath,
   homePreloadTarget,
   pathPreloadTarget,
+  scheduleAudioManifestPrefetch,
   scheduleHomePreload,
   type HomePreloadState,
   type HomePreloadTarget,
@@ -705,6 +707,196 @@ describe('главная: уход с главной не в предзагру�
   })
 })
 
+describe('главная: ранняя загрузка манифеста озвучки', () => {
+  it('звук включён: после готовности главной и idle манифест запрашивается ровно один раз', async () => {
+    const { idle } = setupEnv()
+    const loadManifest = vi.fn(() => Promise.resolve(null))
+    const cancel = scheduleAudioManifestPrefetch({ idle: idle.idle, loadManifest, enabled: () => true })
+    await flush()
+    expect(idle.idle).toHaveBeenCalledTimes(1)
+    expect(idle.pendingCount()).toBe(1)
+    expect(loadManifest).not.toHaveBeenCalled()
+
+    idle.runAll()
+    await flush()
+    expect(loadManifest).toHaveBeenCalledTimes(1)
+
+    // Повторный вызов колбэка простоя (или новый idle после возврата на главную) не дублирует
+    // запуск: у планировщика один запуск, а singleton loadAudioManifest не шлёт второй запрос.
+    const callback = idle.idle.mock.calls[0]?.[0] as (() => void) | undefined
+    callback?.()
+    await flush()
+    expect(loadManifest).toHaveBeenCalledTimes(1)
+    cancel()
+    await flush()
+  })
+
+  it('звук выключен: ни ожидания, ни запроса манифеста', async () => {
+    const { idle } = setupEnv()
+    const loadManifest = vi.fn(() => Promise.resolve(null))
+    const cancel = scheduleAudioManifestPrefetch({ idle: idle.idle, loadManifest, enabled: () => false })
+    await flush()
+    expect(idle.idle).not.toHaveBeenCalled()
+    expect(loadManifest).not.toHaveBeenCalled()
+    idle.runAll()
+    await flush()
+    expect(loadManifest).not.toHaveBeenCalled()
+    cancel()
+  })
+
+  it('по умолчанию звук берётся из настроек: «0» — запрос не планируется, иначе — планируется', async () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => (store.has(key) ? (store.get(key) as string) : null),
+      setItem: (key: string, value: string) => {
+        store.set(key, value)
+      },
+    })
+
+    store.set(SOUND_KEY, '0')
+    const offEnv = setupEnv()
+    const offLoad = vi.fn(() => Promise.resolve(null))
+    const offCancel = scheduleAudioManifestPrefetch({ idle: offEnv.idle.idle, loadManifest: offLoad })
+    await flush()
+    expect(offEnv.idle.idle).not.toHaveBeenCalled()
+    expect(offLoad).not.toHaveBeenCalled()
+    offCancel()
+
+    store.set(SOUND_KEY, '1')
+    const onEnv = setupEnv()
+    const onLoad = vi.fn(() => Promise.resolve(null))
+    const onCancel = scheduleAudioManifestPrefetch({ idle: onEnv.idle.idle, loadManifest: onLoad })
+    await flush()
+    expect(onEnv.idle.idle).toHaveBeenCalledTimes(1)
+    onEnv.idle.runAll()
+    await flush()
+    expect(onLoad).toHaveBeenCalledTimes(1)
+    onCancel()
+  })
+
+  it('сбой манифеста (отклонённый промис) не даёт unhandled rejection', async () => {
+    const { idle } = setupEnv()
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const cancel = scheduleAudioManifestPrefetch({
+        idle: idle.idle,
+        loadManifest: () => Promise.reject(new Error('манифест недоступен')),
+        enabled: () => true,
+      })
+      idle.runAll()
+      await flush()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(unhandled).toEqual([])
+      cancel()
+      await flush()
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  it('отмена до простоя: запрос манифеста не уходит', async () => {
+    const { idle } = setupEnv()
+    const loadManifest = vi.fn(() => Promise.resolve(null))
+    const cancel = scheduleAudioManifestPrefetch({ idle: idle.idle, loadManifest, enabled: () => true })
+    await flush()
+    expect(idle.pendingCount()).toBe(1)
+    cancel()
+    expect(idle.pendingCount()).toBe(0)
+    idle.runAll()
+    await flush()
+    expect(loadManifest).not.toHaveBeenCalled()
+  })
+
+  it('повторный запуск (StrictMode / возврат на главную) не даёт дублей запроса', async () => {
+    const { idle } = setupEnv()
+    const loadManifest = vi.fn(() => Promise.resolve(null))
+    const first = scheduleAudioManifestPrefetch({ idle: idle.idle, loadManifest, enabled: () => true })
+    first()
+    const second = scheduleAudioManifestPrefetch({ idle: idle.idle, loadManifest, enabled: () => true })
+    await flush()
+    expect(idle.pendingCount()).toBe(1)
+    idle.runAll()
+    await flush()
+    expect(loadManifest).toHaveBeenCalledTimes(1)
+    second()
+    await flush()
+  })
+
+  it('ждёт видимую вкладку, загрузку страницы и сеть: скрытая вкладка / loading / офлайн', async () => {
+    const hiddenEnv = setupEnv({ doc: { visibilityState: 'hidden' } })
+    const hiddenLoad = vi.fn(() => Promise.resolve(null))
+    const hiddenCancel = scheduleAudioManifestPrefetch({ idle: hiddenEnv.idle.idle, loadManifest: hiddenLoad, enabled: () => true })
+    await flush()
+    expect(hiddenEnv.idle.idle).not.toHaveBeenCalled()
+    expect(hiddenLoad).not.toHaveBeenCalled()
+    hiddenEnv.doc.visibilityState = 'visible'
+    hiddenEnv.doc.fire('visibilitychange')
+    expect(hiddenEnv.idle.idle).toHaveBeenCalledTimes(1)
+    hiddenEnv.idle.runAll()
+    await flush()
+    expect(hiddenLoad).toHaveBeenCalledTimes(1)
+    hiddenCancel()
+
+    const loadingEnv = setupEnv({ doc: { readyState: 'loading' } })
+    const loadingLoad = vi.fn(() => Promise.resolve(null))
+    const loadingCancel = scheduleAudioManifestPrefetch({ idle: loadingEnv.idle.idle, loadManifest: loadingLoad, enabled: () => true })
+    await flush()
+    expect(loadingEnv.idle.idle).not.toHaveBeenCalled()
+    loadingEnv.win.fire('load')
+    expect(loadingEnv.idle.idle).toHaveBeenCalledTimes(1)
+    loadingEnv.idle.runAll()
+    await flush()
+    expect(loadingLoad).toHaveBeenCalledTimes(1)
+    loadingCancel()
+
+    for (const nav of [{ onLine: false }, { onLine: true, connection: { saveData: true } }, { onLine: true, connection: { effectiveType: '2g' } }]) {
+      const env = setupEnv({ nav })
+      const load = vi.fn(() => Promise.resolve(null))
+      const cancel = scheduleAudioManifestPrefetch({ idle: env.idle.idle, loadManifest: load, enabled: () => true })
+      await flush()
+      expect(env.idle.idle).not.toHaveBeenCalled()
+      expect(load).not.toHaveBeenCalled()
+      cancel()
+    }
+  })
+
+  it('по умолчанию использует requestIdleCallback с таймаутом 1500 мс, без него — setTimeout', async () => {
+    const requestIdleCallback = vi.fn((cb: () => void, _opts?: { timeout: number }) => {
+      cb()
+      return 11
+    })
+    const cancelIdleCallback = vi.fn()
+    vi.stubGlobal('document', makeDoc())
+    vi.stubGlobal('window', makeWin({ requestIdleCallback, cancelIdleCallback }))
+    vi.stubGlobal('navigator', { onLine: true })
+    const loadManifest = vi.fn(() => Promise.resolve(null))
+    const cancel = scheduleAudioManifestPrefetch({ loadManifest, enabled: () => true })
+    await flush()
+    expect(requestIdleCallback).toHaveBeenCalledTimes(1)
+    expect(requestIdleCallback.mock.calls[0][1]).toEqual({ timeout: 1500 })
+    expect(loadManifest).toHaveBeenCalledTimes(1)
+    cancel()
+    await flush()
+
+    vi.stubGlobal('document', makeDoc())
+    vi.stubGlobal('window', makeWin())
+    vi.stubGlobal('navigator', { onLine: true })
+    const fallbackLoad = vi.fn(() => Promise.resolve(null))
+    const fallbackCancel = scheduleAudioManifestPrefetch({ loadManifest: fallbackLoad, enabled: () => true })
+    await flush()
+    expect(fallbackLoad).not.toHaveBeenCalled()
+    await new Promise((resolve) => setTimeout(resolve, 260))
+    await flush()
+    expect(fallbackLoad).toHaveBeenCalledTimes(1)
+    fallbackCancel()
+  })
+})
+
 describe('главная: StrictMode и смена уровня', () => {
   it('StrictMode: снятие и повторный запуск эффекта до idle не дают дубликатов', async () => {
     const { idle } = setupEnv()
@@ -1021,5 +1213,40 @@ describe('главная: подключение предзагрузки без
     expect(preloadCode).not.toMatch(/\bfrom\s*['"]@\/pages\/Session['"]/)
     expect(preloadCode).not.toMatch(/\bimport\s+['"]@\/pages\/Session['"]/)
     expect(preloadFlat).toMatch(/import\s*\(\s*['"]@\/pages\/Session['"]\s*\)/)
+  })
+
+  it('Course.tsx запускает раннюю загрузку манифеста на главной только при включённом звуке и с отменой', () => {
+    const imported = /import\s*\{([^}]*)\}\s*from\s*'@\/pages\/session\/home-preload'/.exec(courseFlat)
+    expect(imported).not.toBeNull()
+    expect(imported?.[1]).toMatch(/\bscheduleAudioManifestPrefetch\b/)
+    // Звук берётся из настроек: выключенная озвучка эффект не запускает.
+    expect(courseFlat).toMatch(/const\s+soundEnabled\s*=\s*useSoundPrefs\s*\(\s*\)\s*\.\s*enabled/)
+    expect(courseFlat).toMatch(/from\s*'@\/lib\/audio'/)
+    const effect = /useEffect\s*\(\s*\(\s*\)\s*=>\s*\{([^}]*scheduleAudioManifestPrefetch[^}]*)\}\s*,\s*\[([^\]]*)\]\s*\)/.exec(
+      courseFlat,
+    )
+    expect(effect, 'эффект ранней загрузки манифеста не найден').not.toBeNull()
+    const body = effect?.[1] ?? ''
+    const deps = (effect?.[2] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+    expect(deps).toContain('soundEnabled')
+    const returnAt = body.indexOf('return scheduleAudioManifestPrefetch')
+    expect(returnAt, 'эффект не возвращает отмену scheduleAudioManifestPrefetch()').toBeGreaterThanOrEqual(0)
+    const before = body.slice(0, returnAt)
+    expect(before).toMatch(/if\s*\(\s*!\s*soundEnabled\s*\)\s*return\b/)
+    expect(body).toMatch(/return\s+scheduleAudioManifestPrefetch\s*\(\s*\)/)
+    // Данные курса к моменту рендера главной уже загружены (DataProvider), эффект — после кадра.
+    expect(courseFlat).toMatch(/const\s+course\s*=\s*useCourse\s*\(\s*\)/)
+    // Манифест на главной грузится только через планировщик простоя, а не напрямую в рендере/эффекте.
+    expect(courseCode).not.toMatch(/\bloadAudioManifest\b/)
+  })
+
+  it('main.tsx не запускает загрузку манифеста: ранний запуск только на главной после её данных', () => {
+    const mainCode = stripComments(
+      readFileSync(fileURLToPath(new URL('../../main.tsx', import.meta.url)), 'utf8'),
+      { jsx: true },
+    )
+    expect(mainCode).not.toMatch(/\bloadAudioManifest\b/)
+    expect(mainCode).not.toMatch(/\bscheduleAudioManifestPrefetch\b/)
+    expect(mainCode).not.toMatch(/audio\/manifest\.json/)
   })
 })
