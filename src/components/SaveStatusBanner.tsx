@@ -1,5 +1,5 @@
 import { Download, RotateCcw, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { useStore } from '@/app/store'
 import { backupFileName, downloadText, exportFileName } from '@/components/download'
@@ -12,8 +12,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
+  preloadDialog,
+} from '@/components/ui/lazy-dialog'
 import { exportState } from '@/lib/store'
 
 /**
@@ -24,6 +24,7 @@ export function SaveStatusBanner() {
   const { t } = useI18n()
   const { state, unrecognized, backupText, rawSaved, saveFailed, backupFailed, startOver } = useStore()
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const startOverRef = useRef<HTMLButtonElement>(null)
 
   if (!unrecognized && !saveFailed && !backupFailed) return null
 
@@ -61,14 +62,27 @@ export function SaveStatusBanner() {
                   {t('progress.save.downloadBackup')}
                 </Button>
               ) : null}
+              <Button
+                ref={startOverRef}
+                size="sm"
+                variant="destructive"
+                aria-haspopup="dialog"
+                aria-expanded={confirmOpen}
+                onClick={() => setConfirmOpen(true)}
+                onPointerEnter={preloadDialog}
+                onFocus={preloadDialog}
+              >
+                <RotateCcw className="size-4" aria-hidden="true" />
+                {t('progress.save.startOver')}
+              </Button>
               <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-                <DialogTrigger asChild>
-                  <Button size="sm" variant="destructive">
-                    <RotateCcw className="size-4" aria-hidden="true" />
-                    {t('progress.save.startOver')}
-                  </Button>
-                </DialogTrigger>
-                <DialogContent closeLabel={t('common.close')}>
+                <DialogContent
+                  closeLabel={t('common.close')}
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault()
+                    startOverRef.current?.focus({ preventScroll: true })
+                  }}
+                >
                   <DialogHeader>
                     <DialogTitle>{t('progress.save.startOverTitle')}</DialogTitle>
                     <DialogDescription>{t('progress.save.startOverDescription')}</DialogDescription>

@@ -24,8 +24,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
+  preloadDialog,
+} from '@/components/ui/lazy-dialog'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -294,103 +294,114 @@ export function GamePlayPage() {
             </span>
           ) : null}
           {!error ? (
-            <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-              <DialogTrigger asChild>
-                <Button
-                  ref={settingsRef}
-                  variant="ghost"
-                  size="icon"
-                  className="shrink-0"
-                  aria-label={t('games.settings')}
-                  title={t('games.settings')}
+            <>
+              <Button
+                ref={settingsRef}
+                variant="ghost"
+                size="icon"
+                className="shrink-0"
+                aria-label={t('games.settings')}
+                aria-haspopup="dialog"
+                aria-expanded={settingsOpen}
+                title={t('games.settings')}
+                onClick={() => setSettingsOpen(true)}
+                onPointerEnter={preloadDialog}
+                onFocus={preloadDialog}
+              >
+                <SlidersHorizontal className="size-4" aria-hidden="true" />
+              </Button>
+              <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+                <DialogContent
+                  showCloseButton={false}
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault()
+                    settingsRef.current?.focus({ preventScroll: true })
+                  }}
                 >
-                  <SlidersHorizontal className="size-4" aria-hidden="true" />
-                </Button>
-              </DialogTrigger>
-              <DialogContent showCloseButton={false}>
-                <DialogHeader>
-                  <DialogTitle>{t('games.settings')}</DialogTitle>
-                  <DialogDescription>{t('games.settingsHint')}</DialogDescription>
-                </DialogHeader>
-                <div className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="game-rounds" className="text-caption text-muted-foreground">
-                      {t('games.rounds')}
-                    </Label>
-                    <Select
-                      value={String(rounds)}
-                      onValueChange={(value) => {
-                        setSettingsOpen(false)
-                        requestRounds(Number(value))
-                      }}
-                    >
-                      <SelectTrigger id="game-rounds" className="h-9 w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {meta.rounds.map((n) => (
-                          <SelectItem key={n} value={String(n)}>
-                            {n} {plural(n, meta.roundUnit)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {selectable ? (
+                  <DialogHeader>
+                    <DialogTitle>{t('games.settings')}</DialogTitle>
+                    <DialogDescription>{t('games.settingsHint')}</DialogDescription>
+                  </DialogHeader>
+                  <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-2">
-                      <Label htmlFor="game-level" className="text-caption text-muted-foreground">
-                        {t('games.level')}
+                      <Label htmlFor="game-rounds" className="text-caption text-muted-foreground">
+                        {t('games.rounds')}
                       </Label>
                       <Select
-                        value={scope}
+                        value={String(rounds)}
                         onValueChange={(value) => {
                           setSettingsOpen(false)
-                          requestLevel(value)
+                          requestRounds(Number(value))
                         }}
                       >
-                        <SelectTrigger id="game-level" className="h-9 w-full">
+                        <SelectTrigger id="game-rounds" className="h-9 w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="all">{t('games.allLevels')}</SelectItem>
-                          {LEVEL_IDS.map((id) => (
-                            <SelectItem key={id} value={id}>
-                              {id.toUpperCase()}
+                          {meta.rounds.map((n) => (
+                            <SelectItem key={n} value={String(n)}>
+                              {n} {plural(n, meta.roundUnit)}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
-                  ) : null}
-                  <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground">
-                    <span
-                      className="flex items-center gap-1.5"
-                      title={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })}
-                    >
-                      <Ring
-                        value={Math.min(today, goal)}
-                        max={goal}
-                        size={20}
-                        stroke={4}
-                        label={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')}
-                        showValue={false}
-                      />
-                      <span className="num font-medium text-foreground">{over ? today : `${today}/${goal}`}</span>
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <Flame className="size-4 text-gold" aria-hidden="true" />
-                      <span className="num font-medium text-foreground">{streak}</span>
-                      <span>{plural(streak, 'stats.days')}</span>
-                    </span>
+                    {selectable ? (
+                      <div className="flex flex-col gap-2">
+                        <Label htmlFor="game-level" className="text-caption text-muted-foreground">
+                          {t('games.level')}
+                        </Label>
+                        <Select
+                          value={scope}
+                          onValueChange={(value) => {
+                            setSettingsOpen(false)
+                            requestLevel(value)
+                          }}
+                        >
+                          <SelectTrigger id="game-level" className="h-9 w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">{t('games.allLevels')}</SelectItem>
+                            {LEVEL_IDS.map((id) => (
+                              <SelectItem key={id} value={id}>
+                                {id.toUpperCase()}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground">
+                      <span
+                        className="flex items-center gap-1.5"
+                        title={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goal', { today, goal })}
+                      >
+                        <Ring
+                          value={Math.min(today, goal)}
+                          max={goal}
+                          size={20}
+                          stroke={4}
+                          label={over ? t('lesson.daily.goalAriaOver', { today }) : t('lesson.daily.goalLabel')}
+                          showValue={false}
+                        />
+                        <span className="num font-medium text-foreground">{over ? today : `${today}/${goal}`}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <Flame className="size-4 text-gold" aria-hidden="true" />
+                        <span className="num font-medium text-foreground">{streak}</span>
+                        <span>{plural(streak, 'stats.days')}</span>
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setSettingsOpen(false)}>
-                    {t('common.close')}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setSettingsOpen(false)}>
+                      {t('common.close')}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </>
           ) : null}
         </div>
       </header>

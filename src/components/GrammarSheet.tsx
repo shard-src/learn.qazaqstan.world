@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useI18n } from '@/app/i18n'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { Markdown } from '@/components/Markdown'
@@ -21,10 +22,27 @@ export function GrammarSheet({ grammarId, onClose }: GrammarSheetProps) {
     [grammarId, lang],
   )
   const section = course.grammar.find((g) => g.id === grammarId)
+  // Шторку открывают кнопки из разных мест (шапка, объяснение ошибки): возвращаем фокус на нажавшую.
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  if (returnFocusRef.current === null && grammarId && typeof document !== 'undefined') {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== document.body) returnFocusRef.current = active
+  }
 
   return (
     <Sheet open={!!grammarId} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" closeLabel={t('common.close')} className="w-full sm:max-w-xl">
+      <SheetContent
+        side="right"
+        closeLabel={t('common.close')}
+        className="w-full sm:max-w-xl"
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusRef.current
+          if (target && target.isConnected) {
+            event.preventDefault()
+            target.focus({ preventScroll: true })
+          }
+        }}
+      >
         <SheetHeader>
           <SheetTitle>{section ? section.title[lang] : t('lesson.grammarTitle')}</SheetTitle>
           {section ? <SheetDescription className="kk" lang="kk">{section.kk}</SheetDescription> : null}

@@ -12,7 +12,7 @@ import { useStore } from '@/app/store'
 import { SUMMARY_OPEN_EVENT } from '@/components/AchievementsToast'
 import { Blocks, type BlockItem } from '@/components/Blocks'
 import { AnswerHint, ExplainPanel, FeedbackPanel, explainPanelSummary, type Explanation } from '@/components/ExplainPanel'
-import { GrammarSheet } from '@/components/GrammarSheet'
+import { LazyGrammarSheet } from '@/components/ui/lazy-grammar-sheet'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
@@ -30,7 +30,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
+} from '@/components/ui/lazy-dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -720,7 +720,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         </DialogContent>
       </Dialog>
 
-      <GrammarSheet grammarId={grammarId} onClose={() => setGrammarId(null)} />
+      <LazyGrammarSheet grammarId={grammarId} onClose={() => setGrammarId(null)} />
     </div>
   )
 }

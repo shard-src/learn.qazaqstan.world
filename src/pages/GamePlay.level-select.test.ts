@@ -94,6 +94,13 @@ vi.mock('@/components/ui/dialog', async () => {
   }
 })
 
+// GamePlay берёт диалог из лёгкой обёртки: отдаём те же примитивы, чтобы мок ui/dialog
+// и сравнение el.type === Dialog в openLeaveDialog продолжали работать.
+vi.mock('@/components/ui/lazy-dialog', async () => {
+  const dialog = await import('@/components/ui/dialog')
+  return { ...dialog, preloadDialog: () => {} }
+})
+
 vi.mock('@/components/ui/select', async () => {
   const { createElement: h, isValidElement } = await import('react')
   const valuesOf = (node: unknown, out: string[] = []): string[] => {

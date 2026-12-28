@@ -18,7 +18,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog'
+} from '@/components/ui/lazy-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   TEST_DRAFT_VERSION,
