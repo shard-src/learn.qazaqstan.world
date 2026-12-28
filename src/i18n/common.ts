@@ -67,6 +67,8 @@ export const common = {
   'common.next': { ru: 'Дальше', en: 'Next' },
   'common.finish': { ru: 'Завершить', en: 'Finish' },
   'common.all': { ru: 'Все', en: 'All' },
+  // Имя прокручиваемой области таблицы в markdown: шаблон и подписи столбцов (через запятую).
+  'common.tableRegion': { ru: 'Таблица: {cols}', en: 'Table: {cols}' },
   'common.check': { ru: 'Проверить', en: 'Check' },
   'common.words.one': { ru: '{n} слово', en: '{n} word' },
   'common.words.few': { ru: '{n} слова', en: '{n} words' },

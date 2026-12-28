@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ACHIEVEMENTS, collectNewAchievements, unlockedAchievements, type AchievementId } from '@/lib/achievements'
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
-import { hasAudioClips, waitForAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
+import { hasAudioClips, loadAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest, useSoundPrefs } from '@/lib/audio'
 import { createExplainer } from '@/lib/explain.js'
 import { useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -117,6 +117,21 @@ export function toDraftSpec(spec: Spec): DraftSpec {
   return spec.due === true ? { ...draft, due: true } : draft
 }
 
+/**
+ * Строить ли задания «на слух» при сборке занятия. Системный голос доступен всегда и от настройки
+ * звука не зависит; клипы — если они уже в манифесте или озвучка включена, а манифест ещё в пути
+ * (не settled): задания строятся сразу, не дожидаясь сети, и догоняют клип. Завершившийся отказом
+ * манифест (settled без клипов) и выключенная озвучка заданий «на слух» не добавляют.
+ */
+export function listenForLesson(
+  voice: boolean,
+  hasClips: boolean,
+  soundEnabled: boolean,
+  manifestSettled: boolean,
+): boolean {
+  return voice || hasClips || (soundEnabled && !manifestSettled)
+}
+
 /** Занятие: урок темы или тренировка в выбранном режиме. */
 export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
   const route = useRoute()
@@ -169,17 +184,15 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
 
   const { data, loading, error, retry } = useAsync(async (signal) => {
     if (!spec) return null
-    // Данные и манифест озвучки стартуют параллельно. Ранняя загрузка при разрешении
-    // маршрута уже запросила те же данные по тем же ключам — этот вызов присоединится к ней.
-    // Манифест озвучки ждём ограниченно (не дольше AUDIO_MANIFEST_WAIT_MS): медленная или
-    // зависшая сеть не задерживает старт занятия. Не успел — занятие начнётся без заданий
-    // «на слух», а загрузка продолжится и кнопки озвучки появятся, когда манифест придёт.
-    // При выключенной озвучке манифест не запрашивается вовсе.
-    const [loaded] = await Promise.all([
-      loadSessionData(course, spec, state.level, signal),
-      waitForAudioManifest(),
-    ])
-    return loaded
+    // Манифест озвучки стартует параллельно с данными занятия, но первое задание его не ждёт:
+    // медленная или зависшая сеть не задерживает старт. Когда манифест придёт, состояние
+    // useAudioManifest обновится, и кнопки озвучки появятся; задания «на слух» без манифеста
+    // не строятся, а уже открытые ждут клип или системный голос. При выключенной озвучке
+    // loadAudioManifest не делает запрос.
+    void loadAudioManifest().catch(() => {})
+    // Ранняя загрузка при разрешении маршрута уже запросила те же данные по тем же ключам —
+    // этот вызов присоединится к ней.
+    return loadSessionData(course, spec, state.level, signal)
   }, [spec?.kind, spec?.catId, spec?.lessonIndex, spec?.mode])
 
   const explainer = useMemo<Explainer | null>(
@@ -196,13 +209,16 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     return t(`practice.mode.${spec.mode}`)
   }, [spec, course, lang, t])
 
-  // Аудирование доступно, если есть системный голос или предзаписанные клипы в манифесте.
-  const { manifest: audioManifest } = useAudioManifest()
+  // Аудирование доступно, если есть системный голос, клипы уже в манифесте или озвучка включена,
+  // а манифест ещё в пути (не settled): задания «на слух» строятся сразу, не дожидаясь сети.
+  const { manifest: audioManifest, settled: manifestSettled } = useAudioManifest()
   const hasClips = hasAudioClips(audioManifest)
+  const { enabled: soundEnabled } = useSoundPrefs()
+  const listenTasks = listenForLesson(!!voice, hasClips, soundEnabled, manifestSettled)
   // Свежие значения читаем из ref, чтобы смена языка, прогресса или голоса не пересоздавала занятие.
-  const latest = useRef({ state, title, listen: !!voice || hasClips })
+  const latest = useRef({ state, title, listen: listenTasks })
   useEffect(() => {
-    latest.current = { state, title, listen: !!voice || hasClips }
+    latest.current = { state, title, listen: listenTasks }
   })
 
   // Восстановить занятие из черновика: задания, позиция, счётчики и результаты возвращаются как были.
@@ -1841,7 +1857,10 @@ function TranslateView({
   )
 }
 
-function ListenView({
+/** Сколько ждём клип в открытом задании «на слух», прежде чем показать слово и подсказку (≤ 5 с). */
+const LISTEN_CLIP_WAIT_MS = 4500
+
+export function ListenView({
   task,
   checked,
   ok,
@@ -1861,6 +1880,16 @@ function ListenView({
   const { manifest, settled } = useAudioManifest(word.id)
   const clip = resolveClipUrl(manifest, word.id, 'w')
   const canPlay = Boolean(clip || voice)
+  // Клип мог не прийти (манифест висит или отказал уже после сборки), а голоса нет: не держим
+  // пользователя перед неактивной кнопкой дольше LISTEN_CLIP_WAIT_MS — показываем слово и подсказку.
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    setWaited(false)
+    if (canPlay) return
+    const timer = window.setTimeout(() => setWaited(true), LISTEN_CLIP_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [canPlay, word.id])
+  const showNoVoice = !canPlay && (settled || waited)
 
   // Произносим слово при появлении задания: предзаписанный клип, а без него — системный голос.
   // Если браузер ждёт жеста, рядом есть кнопка; подсказка «голоса нет» — только без клипа и голоса.
@@ -1890,7 +1919,7 @@ function ListenView({
           <Volume2 className="size-4" aria-hidden="true" />
           {checked ? t('lesson.listen.again') : t('lesson.listen.play')}
         </Button>
-        {settled && !canPlay ? (
+        {showNoVoice ? (
           <>
             <span className="kk text-title" lang="kk">{word.kk}</span>
             <span className="text-caption text-muted-foreground">{t('lesson.listen.noVoice')}</span>

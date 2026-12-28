@@ -15,6 +15,29 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;')
 }
 
+/** Подписи столбцов таблицы из её thead (без тегов и сущностей) — для доступного имени обёртки. */
+function tableColumnsLabel(innerHtml: string): string {
+  const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'" }
+  return [...innerHtml.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)]
+    .map((match) =>
+      match[1]
+        .replace(/<[^>]*>/g, '')
+        .replace(/&(amp|lt|gt|quot|#39|apos);/g, (_entity, name: string) => entities[name] ?? '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** Доступное имя прокручиваемой таблицы: шаблон страницы («Таблица: {cols}») и подписи столбцов. */
+function tableRegionLabel(innerHtml: string, template?: string): string {
+  const columns = tableColumnsLabel(innerHtml)
+  if (!template) return columns
+  if (!columns) return template.replace(/\s*\{cols\}\s*/, '').replace(/[\s:—\-]+$/, '').trim()
+  return template.replace('{cols}', columns)
+}
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
 /** Экранирует текст как marked: уже готовые HTML-сущности (&amp; …) не кодируются повторно. */
@@ -73,12 +96,16 @@ function loadParser(): Promise<Marked> {
   return loading
 }
 
-function format(instance: Marked, text: string): string {
+function format(instance: Marked, text: string, tableLabel?: string): string {
   const html = instance.parse(text, { async: false }) as string
   // Сырой HTML уже экранирован, поэтому эти подстроки в выводе принадлежат только самому marked.
   return html
-    .replace(/<table>/g, '<div class="table-wrap"><table>')
-    .replace(/<\/table>/g, '</table></div>')
+    .replace(/<table>([\s\S]*?)<\/table>/g, (_match, inner: string) => {
+      // Таблица шире экрана прокручивается по горизонтали: обёртка фокусируется с клавиатуры
+      // (tabindex=0) и названа заголовками столбцов; role=group — имена таблиц могут повторяться.
+      const label = tableRegionLabel(inner, tableLabel)
+      return `<div class="table-wrap" tabindex="0" role="group" aria-label="${escapeHtml(label)}"><table>${inner}</table></div>`
+    })
     // Инлайновые ссылки внутри текста — исключение WCAG 2.5.8: не растягиваем их до 44 px,
     // поэтому помечаем data-touch="exempt" (DESIGN.md, раздел 12).
     .replace(/<a href="/g, '<a target="_blank" rel="noopener noreferrer" data-touch="exempt" href="')
@@ -87,19 +114,21 @@ function format(instance: Marked, text: string): string {
 /**
  * Markdown → HTML. Сырой HTML из файлов не выполняется: теги экранируются.
  * Казахские слова в текстовых узлах оборачиваются в <span lang="kk"> (эвристика по буквам).
- * Таблицы оборачиваются в прокручиваемый блок, ссылки открываются в новой вкладке.
+ * Таблицы оборачиваются в фокусируемый прокручиваемый блок с именем из заголовков столбцов
+ * (префикс — таблица i18n «common.tableRegion»), ссылки открываются в новой вкладке.
  * Парсер marked грузится лениво; до его загрузки возвращается экранированный текст.
  */
-export function renderMarkdown(text: string): string {
+export function renderMarkdown(text: string, tableLabel?: string): string {
   if (!parser) {
     void loadParser().catch(() => {})
     return escapeHtml(text).replace(/\r?\n/g, '<br>')
   }
-  return format(parser, text)
+  return format(parser, text, tableLabel)
 }
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
   const { t } = useI18n()
+  const tableLabel = t('common.tableRegion')
   const [ready, setReady] = useState(() => parser !== null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -123,7 +152,10 @@ export function Markdown({ text, className }: { text: string; className?: string
     }
   }, [attempt])
 
-  const html = useMemo(() => (ready && !failed ? renderMarkdown(text) : ''), [ready, failed, text])
+  const html = useMemo(
+    () => (ready && !failed ? renderMarkdown(text, tableLabel) : ''),
+    [ready, failed, text, tableLabel],
+  )
 
   if (!ready) {
     return (

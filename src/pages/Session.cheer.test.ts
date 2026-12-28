@@ -51,10 +51,11 @@ vi.mock('@/components/SpeakButton', () => ({
 
 vi.mock('@/lib/audio', () => ({
   hasAudioClips: () => false,
-  waitForAudioManifest: async () => null,
+  loadAudioManifest: async () => null,
   playAudioClip: () => {},
   resolveClipUrl: () => null,
   useAudioManifest: () => ({ manifest: null, settled: true }),
+  useSoundPrefs: () => ({ enabled: true, rate: 1, setEnabled: () => {}, setRate: () => {} }),
 }))
 
 vi.mock('@/lib/explain.js', () => ({

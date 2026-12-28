@@ -339,12 +339,12 @@ export function ProgressPage() {
       {/* 1. Сводка: кольцо изученных слов и плитки. */}
       <section
         aria-labelledby="progress-summary-title"
-        className="clay clay-raised grid scroll-mt-20 gap-6 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8"
+        className="clay clay-raised flex scroll-mt-20 flex-col gap-6 p-6 md:flex-row md:flex-wrap md:items-center md:p-8"
       >
         <h2 id="progress-summary-title" className="sr-only">
           {t('progress.summary.title')}
         </h2>
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex max-w-full flex-col items-center gap-2">
           <Ring
             value={words.known}
             max={words.total}
@@ -361,11 +361,15 @@ export function ProgressPage() {
             {t('progress.summary.learnedHint')}
           </p>
         </div>
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatTile value={`${accuracy(state)}%`} label={t('progress.accuracy')} />
+        <div className="flex min-w-0 flex-col gap-3 md:grow md:basis-56">
+          <div className="grid grid-cols-2 gap-3 lg:flex lg:flex-wrap">
+            <StatTile
+              value={`${accuracy(state)}%`}
+              label={t('progress.accuracy')}
+              className="lg:h-auto lg:min-w-0 lg:grow lg:basis-32"
+            />
             {/* Плитка серии: рядом статус заморозки (доступна или когда снова будет). */}
-            <div className="clay flex h-full min-w-0 flex-col gap-1 px-2.5 py-3 sm:px-4">
+            <div className="clay flex h-full min-w-0 flex-col gap-1 px-2.5 py-3 sm:px-4 lg:h-auto lg:grow lg:basis-32">
               <span className="num flex min-w-0 items-center gap-2 whitespace-nowrap text-heading sm:text-title">{streak}</span>
               <span className="text-caption text-muted-foreground">{t('stats.streak')}</span>
               <span
@@ -379,8 +383,12 @@ export function ProgressPage() {
                 <span>{freezeText}</span>
               </span>
             </div>
-            <StatTile value={state.xp} label={t('stats.xp')} />
-            <StatTile value={`${today} / ${state.goal}`} label={t('stats.goal')} />
+            <StatTile value={state.xp} label={t('stats.xp')} className="lg:h-auto lg:min-w-0 lg:grow lg:basis-32" />
+            <StatTile
+              value={`${today} / ${state.goal}`}
+              label={t('stats.goal')}
+              className="lg:h-auto lg:min-w-0 lg:grow lg:basis-32"
+            />
           </div>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
             <span className="min-w-0">{state.level ? `${t('levels.current')}: ${levelText}` : levelText}</span>

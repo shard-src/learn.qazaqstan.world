@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => ({
     allCategories: vi.fn(),
     categories: vi.fn(),
   },
-  waitForAudioManifest: vi.fn(),
   loadAudioManifest: vi.fn(),
   state: {
     segments: [] as string[],
@@ -61,15 +60,13 @@ vi.mock('@/lib/audio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/audio')>()
   return {
     ...actual,
-    waitForAudioManifest: (...args: unknown[]) => mocks.waitForAudioManifest(...args),
     loadAudioManifest: (...args: unknown[]) => mocks.loadAudioManifest(...args),
     useAudioManifest: () => ({ manifest: null, settled: true }),
     hasAudioClips: () => false,
   }
 })
 
-import { AUDIO_MANIFEST_WAIT_MS } from '@/lib/audio'
-import { SessionPage } from './Session'
+import { SessionPage, listenForLesson } from './Session'
 
 const DICTS = { endings: { groups: [] } as unknown as Endings, stems: {} as unknown as Stems }
 const CATEGORY = { words: [], morph: [], quiz: [] } as unknown as CategoryData
@@ -118,9 +115,7 @@ function resetMocks() {
   mocks.dataClient.category.mockReset().mockResolvedValue(CATEGORY)
   mocks.dataClient.categories.mockReset().mockResolvedValue(CATEGORIES)
   mocks.dataClient.allCategories.mockReset().mockResolvedValue(ALL_CATEGORIES)
-  mocks.waitForAudioManifest.mockReset().mockResolvedValue(null)
-  // Безграничное ожидание манифеста при зависшей сети не резолвится никогда.
-  mocks.loadAudioManifest.mockReset().mockImplementation(() => new Promise(() => {}))
+  mocks.loadAudioManifest.mockReset().mockResolvedValue(null)
 }
 
 beforeEach(() => {
@@ -238,7 +233,7 @@ describe('загрузчик занятия: запросы данных по sp
   })
 })
 
-describe('загрузчик занятия: границы, параллельность и ограниченное ожидание манифеста', () => {
+describe('загрузчик занятия: границы, параллельность и манифест не блокирует старт', () => {
   it('spec === null: возвращает null и не делает запросов', async () => {
     const load = captureLoader('practice', ['practice', 'unknown-mode', 'greetings'])
     const result = await load(new AbortController().signal)
@@ -248,7 +243,6 @@ describe('загрузчик занятия: границы, параллель�
     expect(mocks.dataClient.category).not.toHaveBeenCalled()
     expect(mocks.dataClient.categories).not.toHaveBeenCalled()
     expect(mocks.dataClient.allCategories).not.toHaveBeenCalled()
-    expect(mocks.waitForAudioManifest).not.toHaveBeenCalled()
     expect(mocks.loadAudioManifest).not.toHaveBeenCalled()
   })
 
@@ -256,47 +250,24 @@ describe('загрузчик занятия: границы, параллель�
     const dicts = deferred<typeof DICTS>()
     const manifest = deferred<unknown>()
     mocks.dataClient.explainDictionaries.mockReturnValue(dicts.promise)
-    mocks.waitForAudioManifest.mockReturnValue(manifest.promise)
+    mocks.loadAudioManifest.mockReturnValue(manifest.promise)
     const load = captureLoader('practice', ['practice', 'cards', 'all'])
     const loading = load(new AbortController().signal)
     await flush()
 
     expect(mocks.dataClient.explainDictionaries).toHaveBeenCalledTimes(1)
     expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
+    expect(mocks.loadAudioManifest).toHaveBeenCalledTimes(1)
+    expect(mocks.loadAudioManifest.mock.calls[0], 'манифест запускается фоном без аргументов').toEqual([])
 
     dicts.resolve(DICTS)
     manifest.resolve(null)
     await expect(loading).resolves.toEqual({ ...DICTS, content: ALL_CATEGORIES })
   })
 
-  it('данные и манифест стартуют параллельно: при висящем манифесте данные уже запрошены', async () => {
-    const manifest = deferred<unknown>()
-    mocks.waitForAudioManifest.mockReturnValue(manifest.promise)
-    const load = captureLoader('practice', ['practice', 'cards', 'all'])
-    const loading = load(new AbortController().signal)
-    await flush()
-
-    expect(mocks.dataClient.explainDictionaries).toHaveBeenCalledTimes(1)
-    expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
-    expect(mocks.dataClient.category).not.toHaveBeenCalled()
-    expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
-
-    manifest.resolve(null)
-    await expect(loading).resolves.toEqual({ ...DICTS, content: ALL_CATEGORIES })
-  })
-
-  it('висящий манифест: загрузка завершается через ~AUDIO_MANIFEST_WAIT_MS с данными и без манифеста', async () => {
+  it('манифест не блокирует старт: загрузчик отдаёт данные, пока манифест ещё в пути', async () => {
     vi.useFakeTimers()
-    // Ограниченное ожидание ведёт себя как waitForAudioManifest: по таймеру AUDIO_MANIFEST_WAIT_MS → null.
-    mocks.waitForAudioManifest.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          setTimeout(() => resolve(null), AUDIO_MANIFEST_WAIT_MS)
-        }),
-    )
+    mocks.loadAudioManifest.mockReturnValue(new Promise(() => {}))
     const load = captureLoader('practice', ['practice', 'cards', 'all'])
     let settled = false
     const loading = load(new AbortController().signal).then((value) => {
@@ -304,26 +275,51 @@ describe('загрузчик занятия: границы, параллель�
       return value
     })
     await flush()
+    await flush()
 
     expect(mocks.dataClient.explainDictionaries).toHaveBeenCalledTimes(1)
     expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
-    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
-    expect(mocks.loadAudioManifest).not.toHaveBeenCalled()
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(AUDIO_MANIFEST_WAIT_MS - 1)
-    await flush()
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(1)
-    await flush()
-    expect(settled).toBe(true)
+    expect(mocks.loadAudioManifest).toHaveBeenCalledTimes(1)
+    expect(mocks.loadAudioManifest.mock.calls[0], 'манифест запускается фоном без аргументов').toEqual([])
+    expect(settled, 'загрузчик не ждёт таймер манифеста').toBe(true)
 
     const result = (await loading) as Record<string, unknown>
     // Манифест не входит в результат и не блокирует данные: только словари и content.
     expect(result).toEqual({ ...DICTS, content: ALL_CATEGORIES })
     expect(Object.keys(result).sort()).toEqual(['content', 'endings', 'stems'])
+  })
+
+  it('отклонение фонового манифеста не ломает старт и не даёт unhandled rejection', async () => {
+    let rejectManifest: (reason: unknown) => void = () => {}
+    const manifest = new Promise<unknown>((_resolve, reject) => {
+      rejectManifest = reject
+    })
+    mocks.loadAudioManifest.mockReturnValue(manifest)
+    const load = captureLoader('practice', ['practice', 'cards', 'all'])
+    const result = (await load(new AbortController().signal)) as Record<string, unknown>
+    expect(result).toEqual({ ...DICTS, content: ALL_CATEGORIES })
+    expect(mocks.loadAudioManifest).toHaveBeenCalledTimes(1)
+
+    let unhandled: unknown = null
+    const onUnhandled = (reason: unknown) => {
+      unhandled = reason
+    }
+    process.once('unhandledRejection', onUnhandled)
+    rejectManifest(new Error('network'))
+    await flush()
+    await flush()
+    process.removeListener('unhandledRejection', onUnhandled)
+    expect(unhandled).toBeNull()
+  })
+
+  it('манифест приходит позже: результат загрузчика уже отдан, повторного запроса нет', async () => {
+    const manifest = deferred<unknown>()
+    mocks.loadAudioManifest.mockReturnValue(manifest.promise)
+    const load = captureLoader('practice', ['practice', 'cards', 'all'])
+    await expect(load(new AbortController().signal)).resolves.toEqual({ ...DICTS, content: ALL_CATEGORIES })
+    manifest.resolve(null)
+    await flush()
+    expect(mocks.loadAudioManifest).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -659,29 +655,157 @@ function clipsFromManifest(bodyFlat: string, id: string, manifests: Set<string>)
   return args.length > 0 && args.every((arg) => /^[A-Za-z_$][\w$]*$/.test(arg) && manifests.has(arg))
 }
 
-describe('занятие: «на слух» по манифесту или голосу', () => {
-  it('listen — дизъюнкция голоса и наличия клипов; без манифеста заданий «на слух» нет', () => {
+/** Идентификаторы settled из useAudioManifest() в SessionPage (включая `settled: alias` и `.settled`). */
+function settledIdentifiers(bodyFlat: string): Set<string> {
+  const ids = new Set<string>()
+  const destructured = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*useAudioManifest\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = destructured.exec(bodyFlat))) {
+    for (const part of splitTopLevel(match[1], ',')) {
+      const entry = part.trim()
+      if (!entry) continue
+      const renamed = /^settled\s*:\s*([A-Za-z_$][\w$]*)$/.exec(entry)
+      if (renamed) ids.add(renamed[1])
+      else if (entry === 'settled') ids.add('settled')
+    }
+  }
+  const property = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*useAudioManifest\s*\([^)]*\)\s*\.\s*settled\b/g
+  while ((match = property.exec(bodyFlat))) ids.add(match[1])
+  return ids
+}
+
+/** Идентификаторы enabled из useSoundPrefs() в SessionPage (включая `enabled: alias` и `.enabled`). */
+function soundEnabledIdentifiers(bodyFlat: string): Set<string> {
+  const ids = new Set<string>()
+  const destructured = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*useSoundPrefs\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = destructured.exec(bodyFlat))) {
+    for (const part of splitTopLevel(match[1], ',')) {
+      const entry = part.trim()
+      if (!entry) continue
+      const renamed = /^enabled\s*:\s*([A-Za-z_$][\w$]*)$/.exec(entry)
+      if (renamed) ids.add(renamed[1])
+      else if (entry === 'enabled') ids.add('enabled')
+    }
+  }
+  const property = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*useSoundPrefs\s*\([^)]*\)\s*\.\s*enabled\b/g
+  while ((match = property.exec(bodyFlat))) ids.add(match[1])
+  return ids
+}
+
+/** Правая часть объявления `const|let|var <id> = <выражение>;` в плоском коде. */
+function variableInitializer(code: string, id: string): string | null {
+  const re = new RegExp('\\b(?:const|let|var)\\s+' + escapeRegExp(id) + '\\s*(?::\\s*[^=;]+)?=\\s*', 'g')
+  const match = re.exec(code)
+  if (!match) return null
+  let depth = 0
+  let i = match.index + match[0].length
+  const start = i
+  for (; i < code.length; i += 1) {
+    const ch = code[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1
+    else if (depth === 0) {
+      if (ch === ';') break
+      if (/\s/.test(ch) && /^(?:const|let|var|if|for|return|function|useEffect|await|export)\b/.test(code.slice(i).trimStart())) break
+    }
+  }
+  return code.slice(start, i).trim()
+}
+
+/** Аргументы вызова `<fn>(...)`, если всё выражение — один вызов этой функции; иначе null. */
+function callArgs(expr: string, fn: string): string[] | null {
+  const text = stripOuterParens(expr)
+  const head = new RegExp('^' + escapeRegExp(fn) + '\\s*\\(').exec(text)
+  if (!head) return null
+  let depth = 1
+  let i = head[0].length
+  const start = i
+  for (; i < text.length; i += 1) {
+    if (text[i] === '(') depth += 1
+    else if (text[i] === ')') {
+      depth -= 1
+      if (depth === 0) break
+    }
+  }
+  if (depth !== 0 || text.slice(i + 1).trim() !== '') return null
+  const inner = text.slice(start, i).trim()
+  return inner ? splitTopLevel(inner, ',') : []
+}
+
+describe('занятие: решение о заданиях «на слух» (listenForLesson)', () => {
+  // Полная таблица истинности: голос, клипы в манифесте, озвучка включена, манифест завершился (settled).
+  it.each([
+    [true, true, true, true, true],
+    [true, true, true, false, true],
+    [true, true, false, true, true],
+    [true, true, false, false, true],
+    [true, false, true, true, true],
+    [true, false, true, false, true],
+    [true, false, false, true, true],
+    [true, false, false, false, true],
+    [false, true, true, true, true],
+    [false, true, true, false, true],
+    [false, true, false, true, true],
+    [false, true, false, false, true],
+    [false, false, true, true, false],
+    [false, false, true, false, true],
+    [false, false, false, true, false],
+    [false, false, false, false, false],
+  ] as const)('голос=%s клипы=%s звук=%s settled=%s → %s', (voice, clips, sound, settled, expected) => {
+    expect(listenForLesson(voice, clips, sound, settled)).toBe(expected)
+  })
+
+  it('манифест в полёте при включённой озвучке: задания «на слух» строятся (68 на холодном старте)', () => {
+    expect(listenForLesson(false, false, true, false)).toBe(true)
+  })
+
+  it('манифест отказал до сборки (settled без клипов) и голоса нет: заданий «на слух» нет (65)', () => {
+    expect(listenForLesson(false, false, true, true)).toBe(false)
+  })
+
+  it('озвучка выключена: заданий «на слух» нет, даже пока манифест не завершился', () => {
+    expect(listenForLesson(false, false, false, false)).toBe(false)
+  })
+
+  it('системный голос: задания «на слух» есть независимо от звука и манифеста', () => {
+    expect(listenForLesson(true, false, false, true)).toBe(true)
+  })
+})
+
+describe('занятие: проводка listen в SessionPage', () => {
+  it('listen — вызов listenForLesson(голос из useKazakhVoice, клипы из hasAudioClips, звук из useSoundPrefs, settled из useAudioManifest)', () => {
     const src = readFileSync(fileURLToPath(new URL('./Session.tsx', import.meta.url)), 'utf8')
-    // Единственная проверка по исходнику: флаг listen вычисляется при рендере и читается
-    // в сборке заданий — без браузера и правки продуктового кода это поведение не проверить.
+    // Проверка по исходнику: флаг listen вычисляется при рендере и читается в сборке заданий.
     // Разбирается только тело SessionPage (сбалансированные скобки), без комментариев, строк,
     // шаблонных и regex-литералов; `listen:` берётся только из снимков состояния latest
     // (объекты с ключами state и title), поэтому посторонние свойства, типы и строки не мешают.
     // Проверяется смысл проводки без привязки к импортам, форматированию, порядку строк и именам:
-    //  - listen — дизъюнкция ровно двух операндов (не && и не одиночный операнд);
-    //  - ветка голоса — значение из useKazakhVoice() в SessionPage (!!voice / Boolean(voice) / voice);
-    //  - ветка клипов — идентификатор, определённый в SessionPage вызовом hasAudioClips(<манифест>),
-    //    где <манифест> — идентификатор, связанный в SessionPage из useAudioManifest().
+    //  - listen — идентификатор, определённый в SessionPage вызовом listenForLesson(...) из 4 аргументов;
+    //  - аргумент 1 (голос) — значение из useKazakhVoice() (!!voice / Boolean(voice) / voice), без настройки звука;
+    //  - аргумент 2 (клипы) — идентификатор, определённый вызовом hasAudioClips(<манифест из useAudioManifest()>);
+    //  - аргумент 3 (звук) — идентификатор enabled из useSoundPrefs();
+    //  - аргумент 4 (манифест завершился) — идентификатор settled из useAudioManifest().
+    // Семантику самого listenForLesson (включая `!settled` и пару soundEnabled && !settled) держат
+    // таблица истинности выше и поведенческие сценарии; мутации условия ловит хотя бы одна из проверок.
     const body = flattenCode(componentBody(stripCode(src), 'SessionPage'))
     const manifests = manifestIdentifiers(body)
     expect(manifests.size, 'в SessionPage не найден идентификатор манифеста из useAudioManifest()').toBeGreaterThan(0)
+    const settleds = settledIdentifiers(body)
+    expect(settleds.size, 'в SessionPage не найден идентификатор settled из useAudioManifest()').toBeGreaterThan(0)
+    const sounds = soundEnabledIdentifiers(body)
+    expect(sounds.size, 'в SessionPage не найден идентификатор enabled из useSoundPrefs()').toBeGreaterThan(0)
     const exprs = listenSnapshotExpressions(body)
     expect(exprs.length, 'в SessionPage не найдено выражение listen: в снимке состояния').toBeGreaterThan(0)
     for (const expr of exprs) {
-      const parts = splitTopLevel(stripOuterParens(expr), '||')
-      expect(parts, 'listen: ' + expr).toHaveLength(2)
-      const voicePart = parts[0]
-      const clipsPart = parts[1]
+      const listenId = truthyIdentifier(stripOuterParens(expr))
+      expect(listenId, 'listen в снимке состояния должен ссылаться на значение, а не на литерал: ' + expr).not.toBeNull()
+      const init = variableInitializer(body, listenId as string)
+      expect(init, 'в SessionPage не найдено определение ' + listenId).not.toBeNull()
+      const args = callArgs(init as string, 'listenForLesson')
+      expect(args, 'listen должен вычисляться вызовом listenForLesson(...): ' + init).not.toBeNull()
+      expect(args, 'listenForLesson принимает 4 аргумента: ' + init).toHaveLength(4)
+      const [voicePart, clipsPart, soundPart, settledPart] = (args as string[]).map((arg) => stripOuterParens(arg))
 
       const voiceId = truthyIdentifier(voicePart)
       expect(voiceId, 'ветка голоса в listen должна ссылаться на значение, а не на литерал: ' + voicePart).not.toBeNull()
@@ -690,16 +814,23 @@ describe('занятие: «на слух» по манифесту или го�
         'ветка голоса в listen должна брать значение из useKazakhVoice() в SessionPage: ' + voicePart,
       ).toBe(true)
 
-      expect(clipsPart, 'ветка клипов в listen должна быть идентификатором: ' + clipsPart).toMatch(
-        /^[A-Za-z_$][\w$]*$/,
-      )
-      expect(
-        LITERAL_WORDS.has(clipsPart),
-        'ветка клипов в listen не должна быть литералом: ' + clipsPart,
-      ).toBe(false)
+      expect(clipsPart, 'ветка клипов в listen должна быть идентификатором: ' + clipsPart).toMatch(/^[A-Za-z_$][\w$]*$/)
+      expect(LITERAL_WORDS.has(clipsPart), 'ветка клипов в listen не должна быть литералом: ' + clipsPart).toBe(false)
       expect(
         clipsFromManifest(body, clipsPart, manifests),
         'ветка клипов в listen должна быть определена в SessionPage как hasAudioClips(<манифест из useAudioManifest()>): ' + clipsPart,
+      ).toBe(true)
+
+      expect(soundPart, 'ветка «озвучка включена» в listen должна быть идентификатором: ' + soundPart).toMatch(/^[A-Za-z_$][\w$]*$/)
+      expect(
+        sounds.has(soundPart),
+        'ветка «озвучка включена» в listen должна брать enabled из useSoundPrefs() в SessionPage: ' + soundPart,
+      ).toBe(true)
+
+      expect(settledPart, 'ветка «манифест не завершился» в listen должна быть идентификатором: ' + settledPart).toMatch(/^[A-Za-z_$][\w$]*$/)
+      expect(
+        settleds.has(settledPart),
+        'ветка «манифест не завершился» в listen должна брать settled из useAudioManifest() в SessionPage: ' + settledPart,
       ).toBe(true)
     }
   })
