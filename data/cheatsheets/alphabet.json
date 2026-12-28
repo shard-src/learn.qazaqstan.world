@@ -423,8 +423,8 @@
     {
       "type": "note",
       "text": {
-        "ru": "В начале слова е читается как «йе»: ел, ертең. Буква у обозначает краткий звук [у]: су, тау. Буквы е и и всегда делают слово мягким, поэтому окончания после них мягкие: елде, тілде.",
-        "en": "At the start of a word, the letter E sounds like “ye”. The letter U stands for a short u sound. The letters E and I always make a word soft, so endings after them are soft too."
+        "ru": "В начале слова е читается как «йе»: ел, ертең. Буква у обозначает краткий звук [у]: су, тау. Буквы е и и — мягкие гласные, но вид окончания определяет последняя гласная основы: елде, тілде, но телефонда (последняя гласная — о).",
+        "en": "At the start of a word, the letter E sounds like “ye”. The letter U stands for a short u sound. The letters E and I are front vowels, but the last vowel of the stem decides the ending: елде, тілде, but телефонда (the last vowel is о)."
       }
     }
   ],

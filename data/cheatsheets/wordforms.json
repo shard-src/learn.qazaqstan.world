@@ -347,15 +347,15 @@
     {
       "type": "note",
       "text": {
-        "ru": "После глухих согласных суффиксы -лық/-лік и -лы/-лі меняют первую согласную: достық, бақытты. Гармонию гласных выбирает последняя гласная основы.",
-        "en": "After voiceless consonants the suffixes -lyq/-lik and -ly/-li change their first consonant. Vowel harmony is determined by the last vowel of the stem."
+        "ru": "После гласных, а также р, й, у суффиксы -лық/-лік и -лы/-лі сохраняют л: бірлік, таулы. После глухих согласных они меняют первую согласную на т: достық, бақытты; после остальных звонких — на д: адамдық, білімді. Гармонию гласных выбирает последняя гласная основы.",
+        "en": "After vowels and the consonants р, й, у the suffixes -лық/-лік and -лы/-лі keep л: бірлік, таулы. After voiceless consonants it changes to т: достық, бақытты; after other voiced consonants — to д: адамдық, білімді. Vowel harmony is determined by the last vowel of the stem."
       }
     },
     {
       "type": "note",
       "text": {
         "ru": "Суффиксы могут наслаиваться друг на друга: бас → басшы → басшылық, жауап → жауапкер → жауапкершілік. Каждый новый суффикс подчиняется гармонии гласных.",
-        "en": "Suffixes can be stacked: a noun suffix can be followed by another one. Each new suffix follows vowel harmony."
+        "en": "Suffixes can be stacked: бас → басшы → басшылық, жауап → жауапкер → жауапкершілік. Each new suffix follows vowel harmony."
       }
     }
   ],

@@ -237,8 +237,8 @@
     {
       "type": "note",
       "text": {
-        "ru": "После числительных и слов көп (много), аз (мало), бірнеше (несколько) существительное всегда стоит в единственном числе: екі бала, үш қыз, бес адам. Слова халық (народ) и жұрт (люди) уже означают множество, поэтому -лар/-лер не добавляются.",
-        "en": "After numerals and the words for “many”, “few” and “several”, the noun always stays singular: two children, three girls, five people. The words for “people” and “nation” already mean a group, so they never take a plural ending."
+        "ru": "После числительных и слов көп (много), аз (мало), бірнеше (несколько) существительное всегда стоит в единственном числе: екі бала, үш қыз, бес адам. Слова халық (народ) и жұрт (люди) в собирательном значении обычно не получают окончания множественного числа; форма халықтар означает «народы».",
+        "en": "After numerals and the words for “many”, “few” and “several”, the noun always stays singular: two children, three girls, five people. The words for “people” and “nation” in the collective sense usually do not take a plural ending; the form халықтар means “peoples”."
       }
     }
   ],
