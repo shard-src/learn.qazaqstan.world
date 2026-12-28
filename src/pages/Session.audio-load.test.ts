@@ -316,13 +316,207 @@ describe('загрузчик занятия: границы, параллель�
   })
 })
 
+/** Исходник без комментариев: строки и шаблонные литералы сохраняются как есть. */
+function stripComments(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]
+    const next = text[i + 1]
+    if (ch === '/' && next === '/') {
+      while (i < text.length && text[i] !== '\n') i += 1
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1
+      i += 2
+      continue
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch
+      out += ch
+      i += 1
+      while (i < text.length) {
+        const c = text[i]
+        out += c
+        i += 1
+        if (c === '\\' && i < text.length) {
+          out += text[i]
+          i += 1
+          continue
+        }
+        if (c === quote) break
+      }
+      continue
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
+/** Нормализованный исходник: без комментариев, переводы строк и повторные пробелы схлопнуты. */
+function flattenSource(source: string): string {
+  return stripComments(source).replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
+}
+
+const LITERAL_WORDS = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity'])
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** Выражения после всех `listen:` (в нормализованном исходнике) до запятой или скобки верхнего уровня. */
+function listenExpressions(flat: string): string[] {
+  const out: string[] = []
+  const re = /\blisten\s*:/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(flat))) {
+    let depth = 0
+    let i = m.index + m[0].length
+    const start = i
+    for (; i < flat.length; i += 1) {
+      const ch = flat[i]
+      if (ch === '(' || ch === '[' || ch === '{') depth += 1
+      else if (ch === ')' || ch === ']' || ch === '}') {
+        if (depth === 0) break
+        depth -= 1
+      } else if (ch === ',' && depth === 0) break
+    }
+    out.push(flat.slice(start, i).trim())
+  }
+  return out
+}
+
+/** Разбивает выражение по оператору верхнего уровня (вне скобок и строк). */
+function splitTopLevel(expr: string, op: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i]
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch
+      i += 1
+      while (i < expr.length) {
+        if (expr[i] === '\\') {
+          i += 2
+          continue
+        }
+        if (expr[i] === quote) break
+        i += 1
+      }
+      continue
+    }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1
+    else if (depth === 0 && expr.startsWith(op, i)) {
+      parts.push(expr.slice(start, i))
+      i += op.length - 1
+      start = i + 1
+    }
+  }
+  parts.push(expr.slice(start))
+  return parts.map((part) => part.trim())
+}
+
+/** Снимает внешние скобки, если они охватывают всё выражение: `(a || b)` → `a || b`. */
+function stripOuterParens(expr: string): string {
+  let text = expr.trim()
+  while (text.startsWith('(') && text.endsWith(')')) {
+    let depth = 0
+    let closesAtEnd = false
+    for (let i = 0; i < text.length; i += 1) {
+      if (text[i] === '(') depth += 1
+      else if (text[i] === ')') {
+        depth -= 1
+        if (depth === 0) {
+          closesAtEnd = i === text.length - 1
+          break
+        }
+      }
+    }
+    if (!closesAtEnd) break
+    text = text.slice(1, -1).trim()
+  }
+  return text
+}
+
+/** Идентификатор, истинность которого проверяет операнд: `x`, `!!x` или `Boolean(x)`; иначе null. */
+function truthyIdentifier(operand: string): string | null {
+  const text = operand.trim()
+  const bang = /^!!\s*([A-Za-z_$][\w$]*)$/.exec(text)
+  if (bang && !LITERAL_WORDS.has(bang[1])) return bang[1]
+  const bool = /^Boolean\s*\(\s*([A-Za-z_$][\w$]*)\s*\)$/.exec(text)
+  if (bool && !LITERAL_WORDS.has(bool[1])) return bool[1]
+  if (/^[A-Za-z_$][\w$]*$/.test(text) && !LITERAL_WORDS.has(text)) return text
+  return null
+}
+
+/** Аргументы всех определений вида `const <name> [: тип] = <fn>(…)` в нормализованном исходнике. */
+function definitionCallArgs(flat: string, name: string, fn: string): string[] {
+  const re = new RegExp(
+    '\\b(?:const|let|var)\\s+' + escapeRegExp(name) + '\\s*(?::\\s*[^=;]+)?=\\s*' + escapeRegExp(fn) + '\\s*\\(',
+    'g',
+  )
+  const args: string[] = []
+  let m: RegExpExecArray | null
+  while ((m = re.exec(flat))) {
+    let depth = 1
+    let i = m.index + m[0].length
+    const start = i
+    for (; i < flat.length; i += 1) {
+      const ch = flat[i]
+      if (ch === '(') depth += 1
+      else if (ch === ')') {
+        depth -= 1
+        if (depth === 0) break
+      }
+    }
+    args.push(flat.slice(start, i).trim())
+  }
+  return args
+}
+
 describe('занятие: «на слух» по манифесту или голосу', () => {
   it('listen — дизъюнкция голоса и наличия клипов; без манифеста заданий «на слух» нет', () => {
     const src = readFileSync(fileURLToPath(new URL('./Session.tsx', import.meta.url)), 'utf8')
-    const flat = src.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ')
+    const flat = flattenSource(src)
     // Единственная проверка по исходнику: флаг listen вычисляется при рендере и читается
     // в сборке заданий — без браузера и правки продуктового кода это поведение не проверить.
-    // Привязки к списку импортов, форматированию и конкретным именам переменных нет.
-    expect(flat).toMatch(/listen:\s*!!\s*[A-Za-z_$][\w$]*\s*\|\|\s*[A-Za-z_$][\w$]*/)
+    // Проверяется смысл проводки без привязки к импортам, форматированию, порядку строк и именам:
+    //  - listen — дизъюнкция ровно двух операндов (не && и не одиночный операнд);
+    //  - ветка голоса — не литерал, а значение из useKazakhVoice() (!!voice / Boolean(voice) / voice);
+    //  - ветка клипов — не литерал, а идентификатор, определённый вызовом
+    //    hasAudioClips(<непустой аргумент, не null/undefined>), ср. const hasClips = hasAudioClips(audioManifest).
+    const exprs = listenExpressions(flat)
+    expect(exprs.length, 'в Session.tsx не найдено выражение listen:').toBeGreaterThan(0)
+    for (const expr of exprs) {
+      const parts = splitTopLevel(stripOuterParens(expr), '||')
+      expect(parts, 'listen: ' + expr).toHaveLength(2)
+      const voicePart = parts[0]
+      const clipsPart = parts[1]
+
+      const voiceId = truthyIdentifier(voicePart)
+      expect(voiceId, 'ветка голоса в listen должна ссылаться на значение, а не на литерал: ' + voicePart).not.toBeNull()
+      expect(
+        definitionCallArgs(flat, voiceId as string, 'useKazakhVoice').length,
+        'ветка голоса в listen должна брать значение из useKazakhVoice(): ' + voicePart,
+      ).toBeGreaterThan(0)
+
+      expect(clipsPart, 'ветка клипов в listen должна быть идентификатором: ' + clipsPart).toMatch(
+        /^[A-Za-z_$][\w$]*$/,
+      )
+      expect(
+        LITERAL_WORDS.has(clipsPart),
+        'ветка клипов в listen не должна быть литералом: ' + clipsPart,
+      ).toBe(false)
+      const clipArgs = definitionCallArgs(flat, clipsPart, 'hasAudioClips')
+      expect(
+        clipArgs.some((arg) => arg.length > 0 && arg !== 'null' && arg !== 'undefined'),
+        'ветка клипов в listen должна быть определена как hasAudioClips(<аргумент, не null/undefined>): ' + clipsPart,
+      ).toBe(true)
+    }
   })
 })
