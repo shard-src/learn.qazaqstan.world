@@ -1,5 +1,5 @@
 import { AlarmClock, ArrowRight, Check, Flame, RotateCcw, Snowflake, Zap } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCourse } from '@/app/data'
 import { plural, translate, useI18n } from '@/app/i18n'
 import { Link, navigate } from '@/app/router'
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { preloadDraftModules, readCourseDrafts, type CourseDrafts } from '@/lib/draft-loader'
 import { LEVEL_IDS } from '@/lib/levels'
+import { homePreloadTarget, scheduleHomePreload } from '@/pages/session/home-preload'
 import { estimateMinutes, QUICK_MAX_TASKS, REVIEW_MAX_TASKS } from '@/lib/tasks'
 import { accuracy, currentStreak, DAY, freezeDaysLeft, freezeFiredToday, isLearned, lessonId, nextLesson, todayCount, todayKey } from '@/lib/store'
 import type { AppState, Category, Course, Lang } from '@/lib/types'
@@ -298,6 +299,35 @@ export function CoursePage() {
   // Главное действие первого экрана: в угрожаемый день и при возврате — короткая тренировка.
   const primaryAction = primaryActionOf(todayState, continueTo !== null || !draftsReady)
   const quickPrimary = primaryAction === 'quick' || primaryAction === 'restart'
+
+  // Предзагрузка занятия главной кнопки: когда главная готова (черновики прочитаны, первый экран
+  // отрисован) и основной поток свободен, заранее запрашиваем чанк Session и данные того занятия,
+  // куда ведёт кнопка. Уход с главной или смена уровня отменяют ожидание и идущие запросы.
+  const preloadTarget = useMemo(
+    () =>
+      homePreloadTarget(course, {
+        draftsReady,
+        onboardingOpen,
+        primaryAction,
+        continueTo,
+        level: state.level,
+      }),
+    [course, draftsReady, onboardingOpen, primaryAction, continueTo, state.level],
+  )
+  // Цель — новый объект на каждый пересчёт, а ключ загрузки часто остаётся прежним: например,
+  // онбординг при старте первого урока ставит level: null → a1, но ключ тот же. Эффект зависит
+  // только от ключа, а саму цель берёт из ref: иначе смена уровня null→a1 отменяла бы идущую
+  // предзагрузку и те же файлы запрашивались бы заново.
+  const preloadTargetRef = useRef(preloadTarget)
+  useEffect(() => {
+    preloadTargetRef.current = preloadTarget
+  })
+  const preloadKey = preloadTarget?.key ?? null
+  useEffect(() => {
+    const current = preloadTargetRef.current
+    if (!preloadKey || !current) return
+    return scheduleHomePreload(course, current)
+  }, [course, preloadKey])
 
   const levelTabs = levelTab === 'all' ? LEVEL_IDS : [levelTab]
 
