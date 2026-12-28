@@ -74,9 +74,16 @@ function render(spec: Spec, lang: Lang): string {
   )
 }
 
+/** Текст без тегов; сущности, которыми React экранирует кавычки и апострофы в разметке, раскрываются. */
 const plain = (html: string): string =>
   html
     .replace(/<[^>]*>/g, '')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -117,12 +124,12 @@ function viewOf(html: string): EmptyView {
 /** Тексты due-экрана из брифа: проверяем их дословно в обоих языках. */
 const DUE: Record<Lang, { heading: string; hint: string }> = {
   ru: {
-    heading: 'На сегодня всё повторено',
-    hint: 'Слова к повторению появятся завтра. Можно продолжить урок или тренировку дня.',
+    heading: 'Слов к повторению пока нет',
+    hint: 'Слова появятся здесь, когда придёт время их повторить. Можно продолжить урок или тренировку дня.',
   },
   en: {
-    heading: 'All caught up for today',
-    hint: 'Words to review will appear tomorrow. You can continue a lesson or the workout of the day.',
+    heading: 'No words to review yet',
+    hint: "Words will appear here when it's time to review them. You can continue a lesson or the workout of the day.",
   },
 }
 

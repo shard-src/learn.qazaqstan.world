@@ -86,10 +86,10 @@ export const practice = {
     ru: 'Не нашлось подходящих слов: выберите тему в тренажёре или начните урок.',
     en: 'No suitable words were found: pick a topic in practice or start a lesson.',
   },
-  'practice.due.empty': { ru: 'На сегодня всё повторено', en: 'All caught up for today' },
+  'practice.due.empty': { ru: 'Слов к повторению пока нет', en: 'No words to review yet' },
   'practice.due.emptyHint': {
-    ru: 'Слова к повторению появятся завтра. Можно продолжить урок или тренировку дня.',
-    en: 'Words to review will appear tomorrow. You can continue a lesson or the workout of the day.',
+    ru: 'Слова появятся здесь, когда придёт время их повторить. Можно продолжить урок или тренировку дня.',
+    en: "Words will appear here when it's time to review them. You can continue a lesson or the workout of the day.",
   },
   'practice.loadError': { ru: 'Не удалось загрузить тему', en: 'Could not load the topic' },
 } satisfies Record<string, Record<Lang, string>>
