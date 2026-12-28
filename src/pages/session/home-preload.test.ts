@@ -445,6 +445,46 @@ describe('главная: когда предзагрузка не запуск�
     cancel()
   })
 
+  it('2G (slow-2g и 2g) — ни ожидания, ни запросов', async () => {
+    for (const effectiveType of ['slow-2g', '2g']) {
+      h.resetClient()
+      const { idle } = setupEnv({ nav: { onLine: true, connection: { effectiveType } } })
+      const chunkLoads = vi.fn()
+      const cancel = scheduleHomePreload(COURSE, quickTarget(), { idle: idle.idle, loadChunk: chunkLoads })
+      await flush()
+      expect(canStartHomePreload(), effectiveType).toBe(false)
+      expect(idle.idle, effectiveType).not.toHaveBeenCalled()
+      expect(chunkLoads, effectiveType).not.toHaveBeenCalled()
+      expect(h.calls, effectiveType).toEqual([])
+      cancel()
+    }
+  })
+
+  it('3G и 4G — предзагрузка стартует как раньше', async () => {
+    for (const effectiveType of ['3g', '4g']) {
+      h.resetClient()
+      // course.json уже загружен приложением до старта занятия (как в beforeEach).
+      await dataClient.course()
+      h.calls.length = 0
+      const { idle } = setupEnv({ nav: { onLine: true, connection: { effectiveType } } })
+      expect(canStartHomePreload(), effectiveType).toBe(true)
+      const chunkLoads = vi.fn(() => import('@/pages/Session'))
+      const cancel = scheduleHomePreload(COURSE, quickTarget(), { idle: idle.idle, loadChunk: chunkLoads })
+      await flush()
+      idle.runAll()
+      await flush()
+      expect([...h.calls].sort(), effectiveType).toEqual(A1_TOPICS_EXPECTED)
+      expect(chunkLoads, effectiveType).toHaveBeenCalledTimes(1)
+      cancel()
+      await flush()
+    }
+  })
+
+  it('без navigator.connection — стартует как раньше', async () => {
+    expect(canStartHomePreload({ onLine: true } as Navigator)).toBe(true)
+    expect(canStartHomePreload({} as Navigator)).toBe(true)
+  })
+
   it('скрытая вкладка — ждём visibilitychange, потом idle и запросы', async () => {
     const { doc, idle } = setupEnv({ doc: { visibilityState: 'hidden' } })
     const chunkLoads = vi.fn(() => import('@/pages/Session'))

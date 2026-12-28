@@ -112,16 +112,19 @@ export function homePreloadTarget(
 }
 
 /**
- * Можно ли начинать раннюю загрузку: есть сеть и не включена экономия трафика
- * (те же условия, что у фоновой догрузки данных в sw-core.js, W8-02).
+ * Можно ли начинать раннюю загрузку: есть сеть, не включена экономия трафика и не 2G
+ * (те же сетевые условия, что у фоновой догрузки данных в sw-core.js, W8-02).
  */
 export function canStartHomePreload(
   nav: Navigator | undefined = typeof navigator !== 'undefined' ? navigator : undefined,
 ): boolean {
   if (!nav) return true
   if (nav.onLine === false) return false
-  const connection = (nav as Navigator & { connection?: { saveData?: boolean } }).connection
+  const connection = (
+    nav as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+  ).connection
   if (connection?.saveData === true) return false
+  if (connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return false
   return true
 }
 
