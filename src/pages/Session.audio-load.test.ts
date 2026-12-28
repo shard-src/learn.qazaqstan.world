@@ -29,14 +29,16 @@ const mocks = vi.hoisted(() => ({
     course: null as unknown as Course,
     appState: null as unknown as AppState,
     loads: [] as Array<(signal: AbortSignal) => Promise<unknown>>,
+    deps: [] as Array<readonly unknown[] | undefined>,
   },
 }))
 
 vi.mock('@/app/data', () => ({
   useCourse: () => mocks.state.course,
   dataClient: mocks.dataClient,
-  useAsync: (load: (signal: AbortSignal) => Promise<unknown>) => {
+  useAsync: (load: (signal: AbortSignal) => Promise<unknown>, deps: readonly unknown[] | undefined) => {
     mocks.state.loads.push(load)
+    mocks.state.deps.push(deps)
     return { data: null, loading: true, error: false, retry: () => {} }
   },
 }))
@@ -74,7 +76,11 @@ const CATEGORY = { words: [], morph: [], quiz: [] } as unknown as CategoryData
 const CATEGORIES = [CATEGORY] as unknown as CategoryData[]
 const ALL_CATEGORIES = [{ words: [], morph: [], quiz: [] }] as unknown as CategoryData[]
 
-/** Курс: две темы A1 и две темы A2 — «Тренировка дня» на уровне A1 отбирает только первые две. */
+/**
+ * Курс из четырёх тем. Поле level фикстуры у всех — 'a1' (dataTopicIdsFor его не читает);
+ * уровни берутся из CATEGORY_LEVELS: greetings/family — A1, city/work — A2,
+ * поэтому «Тренировка дня» на уровне A1 отбирает только первые две темы.
+ */
 const COURSE_CATEGORY_IDS = ['greetings', 'family', 'city', 'work']
 
 function courseFixture(): Course {
@@ -122,6 +128,7 @@ beforeEach(() => {
   mocks.state.course = courseFixture()
   mocks.state.segments = []
   mocks.state.loads = []
+  mocks.state.deps = []
   resetMocks()
 })
 
@@ -139,6 +146,7 @@ function captureLoader(kind: 'lesson' | 'practice', segments: string[], level: L
   mocks.state.segments = segments
   mocks.state.appState = blankState({ level })
   mocks.state.loads = []
+  mocks.state.deps = []
   renderToStaticMarkup(h(SessionPage, { kind }))
   const load = mocks.state.loads[0]
   expect(load, 'SessionPage не передал загрузчик в useAsync').toBeDefined()
@@ -256,6 +264,7 @@ describe('загрузчик занятия: границы, параллель�
     expect(mocks.dataClient.explainDictionaries).toHaveBeenCalledTimes(1)
     expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
     expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
+    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
 
     dicts.resolve(DICTS)
     manifest.resolve(null)
@@ -273,6 +282,7 @@ describe('загрузчик занятия: границы, параллель�
     expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
     expect(mocks.dataClient.category).not.toHaveBeenCalled()
     expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
+    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
 
     manifest.resolve(null)
     await expect(loading).resolves.toEqual({ ...DICTS, content: ALL_CATEGORIES })
@@ -298,6 +308,7 @@ describe('загрузчик занятия: границы, параллель�
     expect(mocks.dataClient.explainDictionaries).toHaveBeenCalledTimes(1)
     expect(mocks.dataClient.allCategories).toHaveBeenCalledTimes(1)
     expect(mocks.waitForAudioManifest).toHaveBeenCalledTimes(1)
+    expect(mocks.waitForAudioManifest.mock.calls[0], 'манифест ожидается без кастомного таймаута').toEqual([])
     expect(mocks.loadAudioManifest).not.toHaveBeenCalled()
     expect(settled).toBe(false)
 
@@ -316,38 +327,93 @@ describe('загрузчик занятия: границы, параллель�
   })
 })
 
-/** Исходник без комментариев: строки и шаблонные литералы сохраняются как есть. */
-function stripComments(text: string): string {
+describe('загрузчик занятия: зависимости useAsync', () => {
+  /** deps, которые SessionPage передал в useAsync (первый вызов — загрузчик страницы). */
+  function depsFor(kind: 'lesson' | 'practice', segments: string[]): readonly unknown[] {
+    captureLoader(kind, segments)
+    expect(mocks.state.deps.length, 'SessionPage не передал deps в useAsync').toBeGreaterThan(0)
+    return mocks.state.deps[0] as readonly unknown[]
+  }
+
+  it('перезапускает загрузчик при смене каждого поля spec (kind, catId, lessonIndex, mode)', () => {
+    const lesson1 = depsFor('lesson', ['lesson', 'greetings', '1'])
+    const lesson2 = depsFor('lesson', ['lesson', 'greetings', '2'])
+    const cardsGreetings = depsFor('practice', ['practice', 'cards', 'greetings'])
+    const cardsFamily = depsFor('practice', ['practice', 'cards', 'family'])
+    const choiceGreetings = depsFor('practice', ['practice', 'choice', 'greetings'])
+
+    expect(lesson1, 'deps урока содержат kind').toContain('lesson')
+    expect(cardsGreetings, 'deps тренировки содержат kind').toContain('practice')
+    expect(lesson2, 'смена lessonIndex должна менять deps').not.toEqual(lesson1)
+    expect(cardsFamily, 'смена catId должна менять deps').not.toEqual(cardsGreetings)
+    expect(choiceGreetings, 'смена mode должна менять deps').not.toEqual(cardsGreetings)
+    expect(cardsGreetings, 'смена kind должна менять deps').not.toEqual(lesson1)
+  })
+})
+
+/**
+ * Исходник для структурного разбора: комментарии, строковые/шаблонные и regex-литералы
+ * заменяются пустыми, чтобы `listen:` и скобки в них не участвовали в анализе.
+ */
+function stripCode(text: string): string {
   let out = ''
   let i = 0
+  const regexAllowedAfter = '=(:,![{;?&|+-*%^~<>'
+  const regexKeywords = new Set(['return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'instanceof', 'new', 'delete', 'void', 'yield', 'await'])
+  const startsRegex = (): boolean => {
+    const trimmed = out.trimEnd()
+    if (!trimmed) return true
+    if (regexAllowedAfter.includes(trimmed.slice(-1))) return true
+    const word = /([A-Za-z_$][\w$]*)$/.exec(trimmed)?.[1]
+    return !!word && regexKeywords.has(word)
+  }
   while (i < text.length) {
     const ch = text[i]
     const next = text[i + 1]
     if (ch === '/' && next === '/') {
       while (i < text.length && text[i] !== '\n') i += 1
+      out += ' '
       continue
     }
     if (ch === '/' && next === '*') {
       i += 2
       while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1
       i += 2
+      out += ' '
       continue
     }
     if (ch === "'" || ch === '"' || ch === '`') {
       const quote = ch
-      out += ch
       i += 1
       while (i < text.length) {
         const c = text[i]
-        out += c
         i += 1
         if (c === '\\' && i < text.length) {
-          out += text[i]
           i += 1
           continue
         }
         if (c === quote) break
       }
+      out += quote + quote
+      continue
+    }
+    if (ch === '/' && startsRegex()) {
+      let j = i + 1
+      let inClass = false
+      while (j < text.length) {
+        const c = text[j]
+        if (c === '\\') {
+          j += 2
+          continue
+        }
+        if (c === '\n') break
+        if (c === '[') inClass = true
+        else if (c === ']') inClass = false
+        else if (c === '/' && !inClass) break
+        j += 1
+      }
+      i = Math.min(j + 1, text.length)
+      out += '/r/'
       continue
     }
     out += ch
@@ -356,9 +422,9 @@ function stripComments(text: string): string {
   return out
 }
 
-/** Нормализованный исходник: без комментариев, переводы строк и повторные пробелы схлопнуты. */
-function flattenSource(source: string): string {
-  return stripComments(source).replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
+/** Нормализованный код: переводы строк и повторные пробелы схлопнуты. */
+function flattenCode(code: string): string {
+  return code.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
 }
 
 const LITERAL_WORDS = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity'])
@@ -367,26 +433,34 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** Выражения после всех `listen:` (в нормализованном исходнике) до запятой или скобки верхнего уровня. */
-function listenExpressions(flat: string): string[] {
-  const out: string[] = []
-  const re = /\blisten\s*:/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(flat))) {
-    let depth = 0
-    let i = m.index + m[0].length
-    const start = i
-    for (; i < flat.length; i += 1) {
-      const ch = flat[i]
-      if (ch === '(' || ch === '[' || ch === '{') depth += 1
-      else if (ch === ')' || ch === ']' || ch === '}') {
-        if (depth === 0) break
-        depth -= 1
-      } else if (ch === ',' && depth === 0) break
+/** Тело функции/компонента по имени: от открывающей `{` после параметров до парной `}`. */
+function componentBody(code: string, name: string): string {
+  const re = new RegExp('\\b(?:export\\s+)?function\\s+' + escapeRegExp(name) + '\\s*\\(')
+  const match = re.exec(code)
+  if (!match) throw new Error('в исходнике не найден компонент ' + name)
+  let i = match.index + match[0].length - 1
+  let parens = 0
+  for (; i < code.length; i += 1) {
+    if (code[i] === '(') parens += 1
+    else if (code[i] === ')') {
+      parens -= 1
+      if (parens === 0) {
+        i += 1
+        break
+      }
     }
-    out.push(flat.slice(start, i).trim())
   }
-  return out
+  const open = code.indexOf('{', i)
+  if (open < 0) throw new Error('не найдено тело ' + name)
+  let braces = 0
+  for (let j = open; j < code.length; j += 1) {
+    if (code[j] === '{') braces += 1
+    else if (code[j] === '}') {
+      braces -= 1
+      if (braces === 0) return code.slice(open + 1, j)
+    }
+  }
+  throw new Error('не закрыто тело ' + name)
 }
 
 /** Разбивает выражение по оператору верхнего уровня (вне скобок и строк). */
@@ -454,44 +528,155 @@ function truthyIdentifier(operand: string): string | null {
   return null
 }
 
-/** Аргументы всех определений вида `const <name> [: тип] = <fn>(…)` в нормализованном исходнике. */
-function definitionCallArgs(flat: string, name: string, fn: string): string[] {
+interface ObjectLiteral {
+  literal: string
+  props: string[]
+}
+
+/** Объектные литералы — аргумент useRef(...) или правая часть `.current =` — в теле SessionPage. */
+function snapshotObjects(bodyFlat: string): ObjectLiteral[] {
+  const out: ObjectLiteral[] = []
+  const re = /\buseRef(?:\s*<[^<>]*>)?\s*\(\s*\{|\.current\s*=\s*\{/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(bodyFlat))) {
+    const open = match.index + match[0].lastIndexOf('{')
+    let depth = 0
+    let close = -1
+    for (let i = open; i < bodyFlat.length; i += 1) {
+      if (bodyFlat[i] === '{') depth += 1
+      else if (bodyFlat[i] === '}') {
+        depth -= 1
+        if (depth === 0) {
+          close = i
+          break
+        }
+      }
+    }
+    if (close < 0) continue
+    const literal = bodyFlat.slice(open, close + 1)
+    const props = splitTopLevel(literal.slice(1, -1), ',').filter((prop) => prop.length > 0)
+    out.push({ literal, props })
+  }
+  return out
+}
+
+function propertyKey(prop: string): string {
+  const match = /^([A-Za-z_$][\w$]*)\s*(?::|$)/.exec(prop.trim())
+  return match ? match[1] : ''
+}
+
+/**
+ * Выражения `listen:` из снимков состояния latest (объект с ключами state и title):
+ * только они охраняются; посторонние свойства, типы и строки вне снимков не считаются проводкой.
+ */
+function listenSnapshotExpressions(bodyFlat: string): string[] {
+  const out: string[] = []
+  for (const { literal, props } of snapshotObjects(bodyFlat)) {
+    const keys = props.map(propertyKey)
+    if (!keys.includes('state') || !keys.includes('title')) continue
+    const prop = props.find((p) => propertyKey(p) === 'listen')
+    if (!prop) throw new Error('в снимке состояния нет свойства listen: ' + literal)
+    const colon = prop.indexOf(':')
+    if (colon < 0) throw new Error('свойство listen должно быть выражением: ' + prop)
+    out.push(prop.slice(colon + 1).trim())
+  }
+  return out
+}
+
+/** Аргументы всех определений вида `const <name> [: тип] = <fn>(…)` в переданном коде. */
+function definitionCallArgs(code: string, name: string, fn: string): string[] {
   const re = new RegExp(
     '\\b(?:const|let|var)\\s+' + escapeRegExp(name) + '\\s*(?::\\s*[^=;]+)?=\\s*' + escapeRegExp(fn) + '\\s*\\(',
     'g',
   )
   const args: string[] = []
-  let m: RegExpExecArray | null
-  while ((m = re.exec(flat))) {
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code))) {
     let depth = 1
-    let i = m.index + m[0].length
+    let i = match.index + match[0].length
     const start = i
-    for (; i < flat.length; i += 1) {
-      const ch = flat[i]
+    for (; i < code.length; i += 1) {
+      const ch = code[i]
       if (ch === '(') depth += 1
       else if (ch === ')') {
         depth -= 1
         if (depth === 0) break
       }
     }
-    args.push(flat.slice(start, i).trim())
+    args.push(code.slice(start, i).trim())
   }
   return args
+}
+
+/** Идентификаторы манифеста, связанные в SessionPage через useAudioManifest() (включая `manifest: alias`). */
+function manifestIdentifiers(bodyFlat: string): Set<string> {
+  const ids = new Set<string>()
+  const destructured = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*useAudioManifest\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = destructured.exec(bodyFlat))) {
+    for (const part of splitTopLevel(match[1], ',')) {
+      const entry = part.trim()
+      if (!entry) continue
+      const renamed = /^manifest\s*:\s*([A-Za-z_$][\w$]*)$/.exec(entry)
+      if (renamed) ids.add(renamed[1])
+      else if (entry === 'manifest') ids.add('manifest')
+    }
+  }
+  const property = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*useAudioManifest\s*\([^)]*\)\s*\.\s*manifest\b/g
+  while ((match = property.exec(bodyFlat))) ids.add(match[1])
+  return ids
+}
+
+/**
+ * Значение для ветки голоса берётся из useKazakhVoice() в SessionPage — напрямую
+ * (`const v = useKazakhVoice()`) или через локальную функцию-обёртку, которая его вызывает
+ * (`const pick = () => useKazakhVoice(); const v = pick()`). Определения вне SessionPage не считаются.
+ */
+function voiceFromHook(bodyFlat: string, id: string): boolean {
+  if (definitionCallArgs(bodyFlat, id, 'useKazakhVoice').length > 0) return true
+  const assigned = new RegExp(
+    '\\b(?:const|let|var)\\s+' + escapeRegExp(id) + '\\s*(?::\\s*[^=;]+)?=\\s*([A-Za-z_$][\\w$]*)\\s*\\(',
+    'g',
+  )
+  let match: RegExpExecArray | null
+  while ((match = assigned.exec(bodyFlat))) {
+    const helper = match[1]
+    const arrow = new RegExp(
+      '\\b(?:const|let|var)\\s+' +
+        escapeRegExp(helper) +
+        '\\s*(?::[^=;]+)?=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[A-Za-z_$][\\w$]*)\\s*=>\\s*(?:\\{\\s*return\\s+)?useKazakhVoice\\s*\\(',
+    )
+    if (arrow.test(bodyFlat)) return true
+    const fn = new RegExp('\\bfunction\\s+' + escapeRegExp(helper) + '\\b[^{]*\\{[^}]*\\buseKazakhVoice\\s*\\(')
+    if (fn.test(bodyFlat)) return true
+  }
+  return false
+}
+
+/** Ветка клипов: в SessionPage определён id = hasAudioClips(<идентификатор манифеста из useAudioManifest()>). */
+function clipsFromManifest(bodyFlat: string, id: string, manifests: Set<string>): boolean {
+  const args = definitionCallArgs(bodyFlat, id, 'hasAudioClips')
+  return args.length > 0 && args.every((arg) => /^[A-Za-z_$][\w$]*$/.test(arg) && manifests.has(arg))
 }
 
 describe('занятие: «на слух» по манифесту или голосу', () => {
   it('listen — дизъюнкция голоса и наличия клипов; без манифеста заданий «на слух» нет', () => {
     const src = readFileSync(fileURLToPath(new URL('./Session.tsx', import.meta.url)), 'utf8')
-    const flat = flattenSource(src)
     // Единственная проверка по исходнику: флаг listen вычисляется при рендере и читается
     // в сборке заданий — без браузера и правки продуктового кода это поведение не проверить.
+    // Разбирается только тело SessionPage (сбалансированные скобки), без комментариев, строк,
+    // шаблонных и regex-литералов; `listen:` берётся только из снимков состояния latest
+    // (объекты с ключами state и title), поэтому посторонние свойства, типы и строки не мешают.
     // Проверяется смысл проводки без привязки к импортам, форматированию, порядку строк и именам:
     //  - listen — дизъюнкция ровно двух операндов (не && и не одиночный операнд);
-    //  - ветка голоса — не литерал, а значение из useKazakhVoice() (!!voice / Boolean(voice) / voice);
-    //  - ветка клипов — не литерал, а идентификатор, определённый вызовом
-    //    hasAudioClips(<непустой аргумент, не null/undefined>), ср. const hasClips = hasAudioClips(audioManifest).
-    const exprs = listenExpressions(flat)
-    expect(exprs.length, 'в Session.tsx не найдено выражение listen:').toBeGreaterThan(0)
+    //  - ветка голоса — значение из useKazakhVoice() в SessionPage (!!voice / Boolean(voice) / voice);
+    //  - ветка клипов — идентификатор, определённый в SessionPage вызовом hasAudioClips(<манифест>),
+    //    где <манифест> — идентификатор, связанный в SessionPage из useAudioManifest().
+    const body = flattenCode(componentBody(stripCode(src), 'SessionPage'))
+    const manifests = manifestIdentifiers(body)
+    expect(manifests.size, 'в SessionPage не найден идентификатор манифеста из useAudioManifest()').toBeGreaterThan(0)
+    const exprs = listenSnapshotExpressions(body)
+    expect(exprs.length, 'в SessionPage не найдено выражение listen: в снимке состояния').toBeGreaterThan(0)
     for (const expr of exprs) {
       const parts = splitTopLevel(stripOuterParens(expr), '||')
       expect(parts, 'listen: ' + expr).toHaveLength(2)
@@ -501,9 +686,9 @@ describe('занятие: «на слух» по манифесту или го�
       const voiceId = truthyIdentifier(voicePart)
       expect(voiceId, 'ветка голоса в listen должна ссылаться на значение, а не на литерал: ' + voicePart).not.toBeNull()
       expect(
-        definitionCallArgs(flat, voiceId as string, 'useKazakhVoice').length,
-        'ветка голоса в listen должна брать значение из useKazakhVoice(): ' + voicePart,
-      ).toBeGreaterThan(0)
+        voiceFromHook(body, voiceId as string),
+        'ветка голоса в listen должна брать значение из useKazakhVoice() в SessionPage: ' + voicePart,
+      ).toBe(true)
 
       expect(clipsPart, 'ветка клипов в listen должна быть идентификатором: ' + clipsPart).toMatch(
         /^[A-Za-z_$][\w$]*$/,
@@ -512,10 +697,9 @@ describe('занятие: «на слух» по манифесту или го�
         LITERAL_WORDS.has(clipsPart),
         'ветка клипов в listen не должна быть литералом: ' + clipsPart,
       ).toBe(false)
-      const clipArgs = definitionCallArgs(flat, clipsPart, 'hasAudioClips')
       expect(
-        clipArgs.some((arg) => arg.length > 0 && arg !== 'null' && arg !== 'undefined'),
-        'ветка клипов в listen должна быть определена как hasAudioClips(<аргумент, не null/undefined>): ' + clipsPart,
+        clipsFromManifest(body, clipsPart, manifests),
+        'ветка клипов в listen должна быть определена в SessionPage как hasAudioClips(<манифест из useAudioManifest()>): ' + clipsPart,
       ).toBe(true)
     }
   })
