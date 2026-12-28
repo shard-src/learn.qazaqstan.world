@@ -2200,20 +2200,30 @@ export function Summary({
           url: siteUrl(window.location.href),
         })
 
-  // Пустой набор заданий: у «Слабых слов» и «Тренировки дня» свои текст и действие, у остальных — общий;
+  // Пустой набор заданий: у «Слабых слов», «Тренировки дня» и повторения по due свои текст и действие, у остальных — общий;
   // итог с 0 % и пустым кольцом не показываем. Заголовок занятия уже стоит в шапке,
   // поэтому единственный h1 карточки — текст пустого состояния, без дубля заголовка.
   if (total === 0) {
     const isWeak = spec.kind === 'practice' && spec.mode === 'weak'
     const isQuick = spec.kind === 'practice' && spec.mode === 'quick'
+    // «Повторить» с главной: слов к повторению не осталось — это не пустая тема и не пустой урок.
+    const isDue = spec.kind === 'practice' && spec.mode === 'cards' && spec.due === true
     const heading = isWeak
       ? t('practice.weak.empty')
       : isQuick
         ? t('practice.quick.empty')
-        : spec.kind === 'practice'
-          ? t('practice.empty')
-          : t('lesson.empty')
-    const hint = isWeak ? t('practice.weak.emptyHint', { n: quickMinutes }) : isQuick ? t('practice.quick.emptyHint') : null
+        : isDue
+          ? t('practice.due.empty')
+          : spec.kind === 'practice'
+            ? t('practice.empty')
+            : t('lesson.empty')
+    const hint = isWeak
+      ? t('practice.weak.emptyHint', { n: quickMinutes })
+      : isQuick
+        ? t('practice.quick.emptyHint')
+        : isDue
+          ? t('practice.due.emptyHint')
+          : null
     return (
       <section data-lesson-summary="" className="clay clay-raised my-auto flex flex-col items-center gap-4 p-6 text-center sm:p-10">
         <h1 className="max-w-[55ch] text-title">{heading}</h1>
@@ -2225,12 +2235,12 @@ export function Summary({
               {t('practice.weak.tryQuick')}
             </Button>
           ) : null}
-          {isQuick ? (
+          {isQuick || isDue ? (
             <Button onClick={() => navigate('/')}>
               {t('lesson.summary.toCourse')}
             </Button>
           ) : null}
-          <Button variant={isWeak || isQuick ? 'outline' : 'default'} onClick={onExit}>
+          <Button variant={isWeak || isQuick || isDue ? 'outline' : 'default'} onClick={onExit}>
             {spec.kind === 'lesson' ? t('lesson.summary.toCourse') : t('lesson.summary.toPractice')}
           </Button>
         </div>
