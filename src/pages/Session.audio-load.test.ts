@@ -66,7 +66,7 @@ vi.mock('@/lib/audio', async (importOriginal) => {
   }
 })
 
-import { SessionPage } from './Session'
+import { SessionPage, listenForLesson } from './Session'
 
 const DICTS = { endings: { groups: [] } as unknown as Endings, stems: {} as unknown as Stems }
 const CATEGORY = { words: [], morph: [], quiz: [] } as unknown as CategoryData
@@ -655,29 +655,157 @@ function clipsFromManifest(bodyFlat: string, id: string, manifests: Set<string>)
   return args.length > 0 && args.every((arg) => /^[A-Za-z_$][\w$]*$/.test(arg) && manifests.has(arg))
 }
 
-describe('занятие: «на слух» по манифесту или голосу', () => {
-  it('listen — дизъюнкция голоса и наличия клипов; без манифеста заданий «на слух» нет', () => {
+/** Идентификаторы settled из useAudioManifest() в SessionPage (включая `settled: alias` и `.settled`). */
+function settledIdentifiers(bodyFlat: string): Set<string> {
+  const ids = new Set<string>()
+  const destructured = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*useAudioManifest\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = destructured.exec(bodyFlat))) {
+    for (const part of splitTopLevel(match[1], ',')) {
+      const entry = part.trim()
+      if (!entry) continue
+      const renamed = /^settled\s*:\s*([A-Za-z_$][\w$]*)$/.exec(entry)
+      if (renamed) ids.add(renamed[1])
+      else if (entry === 'settled') ids.add('settled')
+    }
+  }
+  const property = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*useAudioManifest\s*\([^)]*\)\s*\.\s*settled\b/g
+  while ((match = property.exec(bodyFlat))) ids.add(match[1])
+  return ids
+}
+
+/** Идентификаторы enabled из useSoundPrefs() в SessionPage (включая `enabled: alias` и `.enabled`). */
+function soundEnabledIdentifiers(bodyFlat: string): Set<string> {
+  const ids = new Set<string>()
+  const destructured = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*useSoundPrefs\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = destructured.exec(bodyFlat))) {
+    for (const part of splitTopLevel(match[1], ',')) {
+      const entry = part.trim()
+      if (!entry) continue
+      const renamed = /^enabled\s*:\s*([A-Za-z_$][\w$]*)$/.exec(entry)
+      if (renamed) ids.add(renamed[1])
+      else if (entry === 'enabled') ids.add('enabled')
+    }
+  }
+  const property = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*useSoundPrefs\s*\([^)]*\)\s*\.\s*enabled\b/g
+  while ((match = property.exec(bodyFlat))) ids.add(match[1])
+  return ids
+}
+
+/** Правая часть объявления `const|let|var <id> = <выражение>;` в плоском коде. */
+function variableInitializer(code: string, id: string): string | null {
+  const re = new RegExp('\\b(?:const|let|var)\\s+' + escapeRegExp(id) + '\\s*(?::\\s*[^=;]+)?=\\s*', 'g')
+  const match = re.exec(code)
+  if (!match) return null
+  let depth = 0
+  let i = match.index + match[0].length
+  const start = i
+  for (; i < code.length; i += 1) {
+    const ch = code[i]
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1
+    else if (depth === 0) {
+      if (ch === ';') break
+      if (/\s/.test(ch) && /^(?:const|let|var|if|for|return|function|useEffect|await|export)\b/.test(code.slice(i).trimStart())) break
+    }
+  }
+  return code.slice(start, i).trim()
+}
+
+/** Аргументы вызова `<fn>(...)`, если всё выражение — один вызов этой функции; иначе null. */
+function callArgs(expr: string, fn: string): string[] | null {
+  const text = stripOuterParens(expr)
+  const head = new RegExp('^' + escapeRegExp(fn) + '\\s*\\(').exec(text)
+  if (!head) return null
+  let depth = 1
+  let i = head[0].length
+  const start = i
+  for (; i < text.length; i += 1) {
+    if (text[i] === '(') depth += 1
+    else if (text[i] === ')') {
+      depth -= 1
+      if (depth === 0) break
+    }
+  }
+  if (depth !== 0 || text.slice(i + 1).trim() !== '') return null
+  const inner = text.slice(start, i).trim()
+  return inner ? splitTopLevel(inner, ',') : []
+}
+
+describe('занятие: решение о заданиях «на слух» (listenForLesson)', () => {
+  // Полная таблица истинности: голос, клипы в манифесте, озвучка включена, манифест завершился (settled).
+  it.each([
+    [true, true, true, true, true],
+    [true, true, true, false, true],
+    [true, true, false, true, true],
+    [true, true, false, false, true],
+    [true, false, true, true, true],
+    [true, false, true, false, true],
+    [true, false, false, true, true],
+    [true, false, false, false, true],
+    [false, true, true, true, true],
+    [false, true, true, false, true],
+    [false, true, false, true, true],
+    [false, true, false, false, true],
+    [false, false, true, true, false],
+    [false, false, true, false, true],
+    [false, false, false, true, false],
+    [false, false, false, false, false],
+  ] as const)('голос=%s клипы=%s звук=%s settled=%s → %s', (voice, clips, sound, settled, expected) => {
+    expect(listenForLesson(voice, clips, sound, settled)).toBe(expected)
+  })
+
+  it('манифест в полёте при включённой озвучке: задания «на слух» строятся (68 на холодном старте)', () => {
+    expect(listenForLesson(false, false, true, false)).toBe(true)
+  })
+
+  it('манифест отказал до сборки (settled без клипов) и голоса нет: заданий «на слух» нет (65)', () => {
+    expect(listenForLesson(false, false, true, true)).toBe(false)
+  })
+
+  it('озвучка выключена: заданий «на слух» нет, даже пока манифест не завершился', () => {
+    expect(listenForLesson(false, false, false, false)).toBe(false)
+  })
+
+  it('системный голос: задания «на слух» есть независимо от звука и манифеста', () => {
+    expect(listenForLesson(true, false, false, true)).toBe(true)
+  })
+})
+
+describe('занятие: проводка listen в SessionPage', () => {
+  it('listen — вызов listenForLesson(голос из useKazakhVoice, клипы из hasAudioClips, звук из useSoundPrefs, settled из useAudioManifest)', () => {
     const src = readFileSync(fileURLToPath(new URL('./Session.tsx', import.meta.url)), 'utf8')
-    // Единственная проверка по исходнику: флаг listen вычисляется при рендере и читается
-    // в сборке заданий — без браузера и правки продуктового кода это поведение не проверить.
+    // Проверка по исходнику: флаг listen вычисляется при рендере и читается в сборке заданий.
     // Разбирается только тело SessionPage (сбалансированные скобки), без комментариев, строк,
     // шаблонных и regex-литералов; `listen:` берётся только из снимков состояния latest
     // (объекты с ключами state и title), поэтому посторонние свойства, типы и строки не мешают.
     // Проверяется смысл проводки без привязки к импортам, форматированию, порядку строк и именам:
-    //  - listen — дизъюнкция ровно двух операндов (не && и не одиночный операнд);
-    //  - ветка голоса — значение из useKazakhVoice() в SessionPage (!!voice / Boolean(voice) / voice);
-    //  - ветка клипов — идентификатор, определённый в SessionPage вызовом hasAudioClips(<манифест>),
-    //    где <манифест> — идентификатор, связанный в SessionPage из useAudioManifest().
+    //  - listen — идентификатор, определённый в SessionPage вызовом listenForLesson(...) из 4 аргументов;
+    //  - аргумент 1 (голос) — значение из useKazakhVoice() (!!voice / Boolean(voice) / voice), без настройки звука;
+    //  - аргумент 2 (клипы) — идентификатор, определённый вызовом hasAudioClips(<манифест из useAudioManifest()>);
+    //  - аргумент 3 (звук) — идентификатор enabled из useSoundPrefs();
+    //  - аргумент 4 (манифест завершился) — идентификатор settled из useAudioManifest().
+    // Семантику самого listenForLesson (включая `!settled` и пару soundEnabled && !settled) держат
+    // таблица истинности выше и поведенческие сценарии; мутации условия ловит хотя бы одна из проверок.
     const body = flattenCode(componentBody(stripCode(src), 'SessionPage'))
     const manifests = manifestIdentifiers(body)
     expect(manifests.size, 'в SessionPage не найден идентификатор манифеста из useAudioManifest()').toBeGreaterThan(0)
+    const settleds = settledIdentifiers(body)
+    expect(settleds.size, 'в SessionPage не найден идентификатор settled из useAudioManifest()').toBeGreaterThan(0)
+    const sounds = soundEnabledIdentifiers(body)
+    expect(sounds.size, 'в SessionPage не найден идентификатор enabled из useSoundPrefs()').toBeGreaterThan(0)
     const exprs = listenSnapshotExpressions(body)
     expect(exprs.length, 'в SessionPage не найдено выражение listen: в снимке состояния').toBeGreaterThan(0)
     for (const expr of exprs) {
-      const parts = splitTopLevel(stripOuterParens(expr), '||')
-      expect(parts, 'listen: ' + expr).toHaveLength(2)
-      const voicePart = parts[0]
-      const clipsPart = parts[1]
+      const listenId = truthyIdentifier(stripOuterParens(expr))
+      expect(listenId, 'listen в снимке состояния должен ссылаться на значение, а не на литерал: ' + expr).not.toBeNull()
+      const init = variableInitializer(body, listenId as string)
+      expect(init, 'в SessionPage не найдено определение ' + listenId).not.toBeNull()
+      const args = callArgs(init as string, 'listenForLesson')
+      expect(args, 'listen должен вычисляться вызовом listenForLesson(...): ' + init).not.toBeNull()
+      expect(args, 'listenForLesson принимает 4 аргумента: ' + init).toHaveLength(4)
+      const [voicePart, clipsPart, soundPart, settledPart] = (args as string[]).map((arg) => stripOuterParens(arg))
 
       const voiceId = truthyIdentifier(voicePart)
       expect(voiceId, 'ветка голоса в listen должна ссылаться на значение, а не на литерал: ' + voicePart).not.toBeNull()
@@ -686,16 +814,23 @@ describe('занятие: «на слух» по манифесту или го�
         'ветка голоса в listen должна брать значение из useKazakhVoice() в SessionPage: ' + voicePart,
       ).toBe(true)
 
-      expect(clipsPart, 'ветка клипов в listen должна быть идентификатором: ' + clipsPart).toMatch(
-        /^[A-Za-z_$][\w$]*$/,
-      )
-      expect(
-        LITERAL_WORDS.has(clipsPart),
-        'ветка клипов в listen не должна быть литералом: ' + clipsPart,
-      ).toBe(false)
+      expect(clipsPart, 'ветка клипов в listen должна быть идентификатором: ' + clipsPart).toMatch(/^[A-Za-z_$][\w$]*$/)
+      expect(LITERAL_WORDS.has(clipsPart), 'ветка клипов в listen не должна быть литералом: ' + clipsPart).toBe(false)
       expect(
         clipsFromManifest(body, clipsPart, manifests),
         'ветка клипов в listen должна быть определена в SessionPage как hasAudioClips(<манифест из useAudioManifest()>): ' + clipsPart,
+      ).toBe(true)
+
+      expect(soundPart, 'ветка «озвучка включена» в listen должна быть идентификатором: ' + soundPart).toMatch(/^[A-Za-z_$][\w$]*$/)
+      expect(
+        sounds.has(soundPart),
+        'ветка «озвучка включена» в listen должна брать enabled из useSoundPrefs() в SessionPage: ' + soundPart,
+      ).toBe(true)
+
+      expect(settledPart, 'ветка «манифест не завершился» в listen должна быть идентификатором: ' + settledPart).toMatch(/^[A-Za-z_$][\w$]*$/)
+      expect(
+        settleds.has(settledPart),
+        'ветка «манифест не завершился» в listen должна брать settled из useAudioManifest() в SessionPage: ' + settledPart,
       ).toBe(true)
     }
   })
