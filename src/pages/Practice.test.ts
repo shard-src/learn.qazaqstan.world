@@ -12,6 +12,7 @@ interface FakeEl {
   nodeName: string
   childNodes: FakeEl[]
   textContent: string
+  parentNode?: FakeEl | null
   getAttribute?(name: string): string | null
 }
 
@@ -30,6 +31,32 @@ function all(root: FakeEl, predicate: (el: FakeEl) => boolean): FakeEl[] {
 
 const classesOf = (el: FakeEl) => (attr(el, 'class') ?? '').split(/\s+/).filter(Boolean)
 const checkIcons = (root: FakeEl) => all(root, (el) => (attr(el, 'class') ?? '').includes('lucide-check'))
+
+/** Утилиты, которые скрывают элемент на какой-либо ширине или визуально. */
+const HIDING_UTILITIES = ['hidden', 'sr-only', 'invisible', 'opacity-0']
+
+/** Проверяет токен класса без привязки к брейкпоинту: hidden, sm:hidden, md:hidden, max-md:hidden, lg:sr-only и т. п. */
+function isHidingToken(token: string): boolean {
+  const utility = (token.split(':').pop() ?? '').replace(/^!|!$/g, '')
+  if (HIDING_UTILITIES.includes(utility)) return true
+  return /\[(?:display\s*:\s*none|opacity\s*:\s*0(?:%|px)?)\]/.test(token)
+}
+
+/** Базовый display-токен: описание не должно быть inline (тогда не работают отступы и переносы). */
+const hasBaseDisplay = (tokens: string[]) => tokens.includes('block') || tokens.includes('flex')
+
+/** Скрывающие классы у самого описания и у всех его предков (вплоть до контейнера документа). */
+function hidingTokensInChain(el: FakeEl): string[] {
+  const found: string[] = []
+  let current: FakeEl | null | undefined = el
+  while (current) {
+    for (const token of classesOf(current)) {
+      if (isHidingToken(token)) found.push(token)
+    }
+    current = current.parentNode
+  }
+  return found
+}
 
 function Harness({ initial }: { initial: PracticeMode }) {
   const [mode, setMode] = useState<PracticeMode>(initial)
@@ -68,6 +95,33 @@ describe('тренажёр: список режимов на мобильном'
       expect(cls, 'классы описания ' + id).toEqual(expect.arrayContaining(['mt-1', 'block', 'text-caption', 'text-muted-foreground']))
       expect(cls, 'описание не скрыто на мобильном: ' + id).not.toContain('hidden')
       expect(cls, 'описание не показывается только с sm: ' + id).not.toContain('sm:block')
+    }
+  })
+
+  it('описание каждого из 10 режимов видимо на всех ширинах: без скрывающих классов и с block/flex', async () => {
+    const { buttons } = await mount('ru')
+    expect(buttons()).toHaveLength(MODES.length)
+    expect(MODES).toHaveLength(10)
+    for (const { id } of MODES) {
+      const name = translate('ru', `practice.mode.${id}`)
+      const desc = translate('ru', `practice.mode.${id}.desc`, id === 'quick' ? { n: QUICK_MINUTES } : undefined)
+      const button = buttons().find((el) => el.textContent.startsWith(name)) as FakeEl
+      expect(button, 'кнопка режима ' + id).toBeDefined()
+      const descEl = all(button, (el) => el.textContent === desc)[0]
+      expect(descEl, 'элемент описания режима ' + id).toBeDefined()
+      const tokens = classesOf(descEl as FakeEl)
+      expect(
+        tokens.filter(isHidingToken),
+        `описание режима ${id} не должно скрываться ни на одной ширине: ${tokens.join(' ')}`,
+      ).toEqual([])
+      expect(
+        hasBaseDisplay(tokens),
+        `описание режима ${id} должно иметь block или flex: ${tokens.join(' ')}`,
+      ).toBe(true)
+      expect(
+        hidingTokensInChain(descEl as FakeEl),
+        `предки описания режима ${id} не должны содержать скрывающих классов: ${tokens.join(' ')}`,
+      ).toEqual([])
     }
   })
 
