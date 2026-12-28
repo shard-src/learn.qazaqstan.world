@@ -960,3 +960,256 @@ describe('тест уровня: снимок достижений на стар
     expect(announcedIds(storage)).toEqual(['testA1'])
   })
 })
+
+/* --- Первый экран итога: плотная карточка с достижениями и фокус на заголовке --- */
+
+type ResultProps = {
+  level: LevelId
+  result: ReturnType<typeof resultOf>
+  baseline: ReadonlySet<AchievementId>
+  onAgain: () => void
+  onExit: () => void
+}
+
+function resultProps(
+  state: AppState,
+  opts: { level?: LevelId; ok?: number; baseline?: ReadonlySet<AchievementId> } = {},
+): ResultProps {
+  return {
+    level: opts.level ?? 'a1',
+    result: resultOf(5, opts.ok ?? 17),
+    baseline: opts.baseline ?? unlockedAchievements(state),
+    onAgain: () => {},
+    onExit: () => {},
+  }
+}
+
+/**
+ * Рендер ResultView с подменёнными хуками и заранее заполненной ссылкой на h1:
+ * в настоящем React ref выставляется до эффектов, поэтому эффект фокуса видит узел заголовка.
+ */
+function renderResultWithHeading(
+  state: AppState,
+  lang: Lang = 'ru',
+  opts: { ok?: number; baseline?: ReadonlySet<AchievementId> } = {},
+) {
+  mocks.state = state
+  const props = resultProps(state, opts)
+  // Первый проход находит ref заголовка в дереве и его слот в фейковом рантайме хуков.
+  const probeCtx = createHooks(lang)
+  const probeTree = renderStable(probeCtx, mod.ResultView, props)
+  const probeHeading = findElement(probeTree, (el) => el.type === 'h1')
+  expect(probeHeading, 'заголовок результата h1 не найден').toBeDefined()
+  const box = ((probeHeading as ReactElement).props as Record<string, unknown>).ref as { current: unknown } | undefined
+  expect(box, 'у заголовка результата нет ref').toBeDefined()
+  const slotAt = probeCtx.slots.findIndex((slot) => slot.kind === 'ref' && slot.box === box)
+  expect(slotAt, 'слот ref заголовка не найден в рантайме хуков').toBeGreaterThanOrEqual(0)
+
+  const headingNode = { focus: vi.fn() }
+  const ctx = createHooks(lang)
+  ctx.slots[slotAt] = { kind: 'ref', box: { current: headingNode } }
+  const tree = renderStable(ctx, mod.ResultView, props)
+  const heading = findElement(tree, (el) => el.type === 'h1') as ReactElement
+  return { tree, heading, focus: headingNode.focus, box, props }
+}
+
+function summaryElement(tree: ReactNode): ReactElement {
+  const el = findElement(tree, (item) => (item.props as Record<string, unknown>)['data-lesson-summary'] !== undefined)
+  expect(el, 'карточка итога не найдена').toBeDefined()
+  return el as ReactElement
+}
+
+function classesOf(el: ReactElement): string[] {
+  return String((el.props as Record<string, unknown>).className ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+}
+
+function achievementBlockElement(rendered: ReactNode): ReactElement {
+  const el = findElement(rendered, (item) => (item.props as Record<string, unknown>)['data-summary-achievements'] !== undefined)
+  expect(el, 'в блоке достижений нет контейнера data-summary-achievements').toBeDefined()
+  return el as ReactElement
+}
+
+function mainRingOf(tree: ReactNode, pct: number): ReactElement | undefined {
+  return flatten(tree).find(
+    (el) =>
+      typeof el.type === 'function' &&
+      ['value', 'max', 'size', 'stroke'].every((key) => key in ((el.props as Record<string, unknown>) ?? {})) &&
+      (el.props as Record<string, unknown>).value === pct,
+  )
+}
+
+/** Блок из нескольких достижений: плотные отступы, тот же фон и роль, что и раньше. */
+function expectCompactAchievementBlock(block: ReactElement): void {
+  const cls = classesOf(block)
+  expect((block.props as Record<string, unknown>).role).toBe('status')
+  expect(cls).toEqual(expect.arrayContaining(['flex', 'flex-col', 'bg-gold-soft', 'px-3', 'py-2', 'gap-0.5']))
+  expect(cls).not.toContain('p-3')
+  expect(cls).not.toContain('gap-1')
+}
+
+/** Карточка итога с достижениями: меньше отступы, кольцо и поля плиток — блок остаётся на первом экране. */
+function expectCompactResult(tree: ReactNode, pct: number): void {
+  const cls = classesOf(summaryElement(tree))
+  expect(cls).toEqual(expect.arrayContaining(['clay', 'clay-raised', 'gap-2', 'p-4', 'sm:gap-3', 'sm:p-6']))
+  expect(cls).not.toContain('gap-4')
+  expect(cls).not.toContain('sm:gap-6')
+  expect(cls).not.toContain('sm:p-10')
+
+  const mainRing = mainRingOf(tree, pct)
+  expect(mainRing, 'кольцо точности не найдено').toBeDefined()
+  expect(mainRing?.props).toMatchObject({ size: 88, stroke: 9 })
+
+  const flat = flatten(tree)
+  const tiles = flat.filter(
+    (el) => typeof el.type === 'function' && classesOf(el).includes('items-center') && classesOf(el).includes('text-center'),
+  )
+  expect(tiles.length, 'плитки показателей не найдены').toBe(3)
+  for (const tile of tiles) expect(classesOf(tile)).toEqual(expect.arrayContaining(['py-2']))
+
+  const daily = flat.find((el) => classesOf(el).includes('bg-card') && classesOf(el).includes('border'))
+  expect(daily, 'карточка цели дня не найдена').toBeDefined()
+  expect(classesOf(daily as ReactElement)).toEqual(expect.arrayContaining(['px-3', 'py-2']))
+  expect(classesOf(daily as ReactElement)).not.toContain('p-4')
+}
+
+describe('итог теста уровня: фокус на заголовке', () => {
+  it('при появлении итога фокус встаёт на h1 результата — RU и EN, с достижениями и без', () => {
+    for (const lang of ['ru', 'en'] as const) {
+      for (const withAchievements of [true, false]) {
+        stubResultEnv([])
+        const state = passesState(['a1'])
+        const baseline = withAchievements ? unlockedAchievements(blankState()) : unlockedAchievements(state)
+        const { tree, heading, focus } = renderResultWithHeading(state, lang, { ok: 17, baseline })
+
+        expect(blockOf(tree) !== undefined, 'блок достижений: ' + withAchievements).toBe(withAchievements)
+        // Эффект итога переводит фокус на заголовок один раз и не прокручивает страницу.
+        expect(focus).toHaveBeenCalledTimes(1)
+        expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+
+        // Заголовок доступен программному фокусу, но не попадает в порядок Tab и не рисует кольцо.
+        const props = heading.props as Record<string, unknown>
+        expect(props.tabIndex).toBe(-1)
+        expect(props.ref).toBeDefined()
+        expect(classesOf(heading)).toEqual(expect.arrayContaining(['text-title', 'outline-none']))
+        expect(textOf(heading)).toBe(lang === 'ru' ? 'Уровень A1 сдан' : 'Level A1 passed')
+
+        // На экране один h1, положительных tabIndex нет: порядок табуляции не изменился.
+        const flat = flatten(tree)
+        expect(flat.filter((el) => el.type === 'h1')).toHaveLength(1)
+        const positiveTabIndex = flat.filter((el) => {
+          const value = (el.props as Record<string, unknown>)?.tabIndex
+          return typeof value === 'number' && value >= 0
+        })
+        expect(positiveTabIndex).toEqual([])
+      }
+    }
+  })
+})
+
+describe('итог теста уровня: плотный блок достижений на первом экране', () => {
+  it('2 достижения: две строки списка, плотный блок и компактная карточка итога', () => {
+    stubResultEnv([])
+    const state = { ...passesState(['a1']), streak: 7, days: WEEK }
+    const tree = renderResultWithHooks(state, 'ru', 'a1', 17, unlockedAchievements(blankState()))
+    const props = blockPropsOf(tree)
+    expect(props.items.map((item) => item.id)).toEqual(['streak7', 'testA1'])
+    expect(props.total).toBe(2)
+
+    const rendered = mod.SummaryAchievements(props) as ReactElement
+    expectCompactAchievementBlock(achievementBlockElement(rendered))
+    expect(flatten(rendered).filter((el) => el.type === 'li')).toHaveLength(2)
+    const text = textOf(rendered)
+    expect(text).toContain('Новые достижения')
+    expect(text).toContain('7 дней подряд')
+    expect(text).toContain('Тест A1 сдан')
+    expect(text).not.toContain('и ещё')
+
+    expectCompactResult(tree, resultOf(5, 17).pct)
+  })
+
+  it('3 достижения: три строки без «и ещё», плотный блок и компактная карточка итога', () => {
+    stubResultEnv([])
+    const state = { ...passesState(['a1']), streak: 7, days: WEEK, c: 1000 }
+    const tree = renderResultWithHooks(state, 'ru', 'a1', 17, unlockedAchievements(blankState()))
+    const props = blockPropsOf(tree)
+    expect(props.items.map((item) => item.id)).toEqual(['streak7', 'testA1', 'answers1000'])
+    expect(props.total).toBe(3)
+
+    const rendered = mod.SummaryAchievements(props) as ReactElement
+    expectCompactAchievementBlock(achievementBlockElement(rendered))
+    expect(flatten(rendered).filter((el) => el.type === 'li')).toHaveLength(3)
+    const text = textOf(rendered)
+    expect(text).toContain('1000 ответов')
+    expect(text).not.toContain('и ещё')
+
+    expectCompactResult(tree, resultOf(5, 17).pct)
+  })
+
+  it('4+ достижений: три строки и «и ещё N» в том же плотном блоке — RU и EN', () => {
+    for (const lang of ['ru', 'en'] as const) {
+      stubResultEnv([])
+      const state = { ...passesState(['a1', 'a2', 'b1', 'b2', 'c1']), streak: 7, days: WEEK, c: 1000 }
+      const tree = renderResultWithHooks(state, lang, 'a1', 17, unlockedAchievements(blankState()))
+      const props = blockPropsOf(tree)
+      expect(props.items).toHaveLength(3)
+      expect(props.total).toBe(5)
+
+      const rendered = mod.SummaryAchievements(props) as ReactElement
+      expectCompactAchievementBlock(achievementBlockElement(rendered))
+      expect(flatten(rendered).filter((el) => el.type === 'li')).toHaveLength(3)
+      const text = textOf(rendered)
+      expect(text).toContain(lang === 'ru' ? 'Новые достижения' : 'New achievements')
+      expect(text).toContain(lang === 'ru' ? 'и ещё 2' : 'and 2 more')
+      expect(text).not.toContain(lang === 'ru' ? 'Все тесты A1–C1' : 'All tests A1–C1')
+
+      expectCompactResult(tree, resultOf(5, 17).pct)
+    }
+  })
+
+  it('одиночное достижение остаётся компактной строкой без списка', () => {
+    stubResultEnv([])
+    const state = passesState(['a1'])
+    const tree = renderResultWithHooks(state, 'ru', 'a1', 17, unlockedAchievements(blankState()))
+    const props = blockPropsOf(tree)
+    expect(props.items.map((item) => item.id)).toEqual(['testA1'])
+    expect(props.total).toBe(1)
+
+    const rendered = mod.SummaryAchievements(props) as ReactElement
+    const block = achievementBlockElement(rendered)
+    const cls = classesOf(block)
+    expect(cls).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-center', 'bg-gold-soft', 'px-3', 'py-2']))
+    expect(flatten(rendered).some((el) => el.type === 'ul' || el.type === 'li')).toBe(false)
+    expect(textOf(rendered)).toContain('Достижение открыто')
+    expect(textOf(rendered)).toContain('Тест A1 сдан')
+
+    expectCompactResult(tree, resultOf(5, 17).pct)
+  })
+
+  it('без новых достижений карточка итога остаётся просторной: прежние отступы и кольцо', () => {
+    stubResultEnv(['testA1'])
+    const state = passesState(['a1'])
+    const tree = renderResultWithHooks(state, 'ru', 'a1', 17, unlockedAchievements(state))
+    expect(blockOf(tree)).toBeUndefined()
+
+    const cls = classesOf(summaryElement(tree))
+    expect(cls).toEqual(expect.arrayContaining(['gap-4', 'p-6', 'sm:gap-6', 'sm:p-10']))
+    expect(cls).not.toContain('sm:gap-3')
+    expect(cls).not.toContain('sm:p-6')
+
+    const mainRing = mainRingOf(tree, resultOf(5, 17).pct)
+    expect(mainRing?.props).toMatchObject({ size: 132, stroke: 12 })
+
+    const flat = flatten(tree)
+    const tiles = flat.filter(
+      (el) => typeof el.type === 'function' && classesOf(el).includes('items-center') && classesOf(el).includes('text-center'),
+    )
+    expect(tiles.length).toBe(3)
+    for (const tile of tiles) expect(classesOf(tile)).not.toContain('py-2')
+
+    const daily = flat.find((el) => classesOf(el).includes('bg-card') && classesOf(el).includes('border'))
+    expect(classesOf(daily as ReactElement)).toContain('p-4')
+    expect(classesOf(daily as ReactElement)).not.toContain('px-3')
+  })
+})
