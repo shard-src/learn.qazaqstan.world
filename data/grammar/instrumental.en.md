@@ -17,6 +17,6 @@ It answers the questions **кіммен?** (with whom?), **немен?** (with w
 
 Pronouns: **менімен** (with me), **сенімен** (with you), **сізбен** (with you), **онымен** (with him, with her), **бізбен** (with us), **сіздермен**, **олармен**.
 
-Transport: **автобуспен** (by bus), **поезбен** (by train), **көлікпен** (by car), **жаяу** (on foot). “Together” — **бірге**: **Мен досыммен бірге келдім.** — I came together with my friend.
+Transport: **автобуспен** (by bus), **пойызбен** (by train), **көлікпен** (by car), **жаяу** (on foot). “Together” — **бірге**: **Мен досыммен бірге келдім.** — I came together with my friend.
 
 > The conjunction **мен** (and) is a separate word, not a case ending: ана **мен** әке (mother and father), кітап **пен** дәптер (a book and a notebook), нан **бен** сүт (bread and milk).

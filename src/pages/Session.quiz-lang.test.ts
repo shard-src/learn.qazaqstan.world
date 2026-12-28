@@ -150,7 +150,9 @@ describe('викторина: разметка вариантов зависит
       })
     }
     expect(items).toBeGreaterThanOrEqual(112)
-    expect(sets).toBeGreaterThanOrEqual(79)
+    // Набор «падежи после үшін» (data/quiz/postposition.json) переведён на options.ru/en:
+    // русские названия падежей в английской версии показывались по-русски.
+    expect(sets).toBeGreaterThanOrEqual(78)
   })
 
   it('все наборы options.ru/en из data/quiz (RU и EN): ни lang, ни класса kk у вариантов', () => {
