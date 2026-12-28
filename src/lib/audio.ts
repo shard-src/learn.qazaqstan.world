@@ -32,14 +32,6 @@ export interface AudioManifestState {
   settled: boolean
 }
 
-/**
- * Сколько загрузчик занятия ждёт манифест, прежде чем начать занятие без заданий «на слух».
- * Манифест — 267 КБ, поэтому медленная или зависшая сеть не должна задерживать старт:
- * не больше 2 с, а с запасом — 0,9 с, чтобы первое задание появлялось в пределах ~1 с после
- * готовности данных. Запрос не отменяется: кнопки озвучки появятся, когда манифест придёт.
- */
-export const AUDIO_MANIFEST_WAIT_MS = 900
-
 /** Путь манифеста относительно базового URL приложения (base: './' работает и в подпапке). */
 export function audioManifestUrl(): string {
   return (import.meta.env.BASE_URL || '/') + 'audio/manifest.json'
@@ -160,6 +152,8 @@ function refreshManifestThroughServiceWorker(container: ServiceWorkerContainer):
  * Загружает манифест один раз за сессию (без повторов): сеть, 404, неверный JSON или форма —
  * null, приложение продолжает работать со звуком браузера. При выключенной озвучке манифест
  * не запрашивается вовсе (включение звука запустит загрузку при следующем обращении).
+ * Загрузчик занятия вызывает её фоном и не ждёт ответа: первое задание показывается сразу
+ * после данных, а кнопки озвучки появляются, когда манифест придёт.
  */
 export function loadAudioManifest(): Promise<AudioManifest | null> {
   if (manifestRequest) return manifestRequest
@@ -180,31 +174,6 @@ export function loadAudioManifest(): Promise<AudioManifest | null> {
     return parsed
   })()
   return manifestRequest
-}
-
-/**
- * Ограниченное ожидание манифеста для загрузчика занятия: не дольше timeoutMs (по умолчанию
- * AUDIO_MANIFEST_WAIT_MS). Не успел — null, но запрос не отменяется и синглтон не запоминает
- * null из-за таймаута: когда манифест придёт, состояние обновится и кнопки озвучки появятся.
- * При выключенной озвучке манифест не запрашивается вовсе.
- */
-export function waitForAudioManifest(timeoutMs: number = AUDIO_MANIFEST_WAIT_MS): Promise<AudioManifest | null> {
-  if (!readSoundEnabled()) return Promise.resolve(null)
-  const request = loadAudioManifest()
-  return new Promise((resolve) => {
-    let done = false
-    const finish = (value: AudioManifest | null) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      resolve(value)
-    }
-    const timer = setTimeout(() => finish(null), timeoutMs)
-    request.then(
-      (value) => finish(value),
-      () => finish(null),
-    )
-  })
 }
 
 /** Текущее состояние манифеста (для тестов и хуков). */

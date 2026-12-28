@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ACHIEVEMENTS, collectNewAchievements, unlockedAchievements, type AchievementId } from '@/lib/achievements'
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
-import { hasAudioClips, waitForAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
+import { hasAudioClips, loadAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
 import { createExplainer } from '@/lib/explain.js'
 import { useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -169,17 +169,15 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
 
   const { data, loading, error, retry } = useAsync(async (signal) => {
     if (!spec) return null
-    // Данные и манифест озвучки стартуют параллельно. Ранняя загрузка при разрешении
-    // маршрута уже запросила те же данные по тем же ключам — этот вызов присоединится к ней.
-    // Манифест озвучки ждём ограниченно (не дольше AUDIO_MANIFEST_WAIT_MS): медленная или
-    // зависшая сеть не задерживает старт занятия. Не успел — занятие начнётся без заданий
-    // «на слух», а загрузка продолжится и кнопки озвучки появятся, когда манифест придёт.
-    // При выключенной озвучке манифест не запрашивается вовсе.
-    const [loaded] = await Promise.all([
-      loadSessionData(course, spec, state.level, signal),
-      waitForAudioManifest(),
-    ])
-    return loaded
+    // Манифест озвучки стартует параллельно с данными занятия, но первое задание его не ждёт:
+    // медленная или зависшая сеть не задерживает старт. Когда манифест придёт, состояние
+    // useAudioManifest обновится, и кнопки озвучки появятся; задания «на слух» без манифеста
+    // не строятся, а уже открытые ждут клип или системный голос. При выключенной озвучке
+    // loadAudioManifest не делает запрос.
+    void loadAudioManifest().catch(() => {})
+    // Ранняя загрузка при разрешении маршрута уже запросила те же данные по тем же ключам —
+    // этот вызов присоединится к ней.
+    return loadSessionData(course, spec, state.level, signal)
   }, [spec?.kind, spec?.catId, spec?.lessonIndex, spec?.mode])
 
   const explainer = useMemo<Explainer | null>(
