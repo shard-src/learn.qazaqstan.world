@@ -6,6 +6,7 @@ import { Markdown } from '@/components/Markdown'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Category, GrammarRef } from '@/lib/types'
+import { cn } from '@/lib/utils'
 import { GrammarHead } from './GrammarHead'
 import type { GrammarNeighbour } from './list'
 
@@ -27,6 +28,9 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
     [section.id, lang],
   )
 
+  // Один сосед (первый или последний раздел) занимает всю строку, два — делят её по 48%.
+  const single = !prev || !next
+
   return (
     <div className="flex flex-col gap-4">
       <Button variant="outline" size="sm" className="self-start" onClick={onBack}>
@@ -34,7 +38,7 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
         {t('grammar.backToList')}
       </Button>
 
-      {/* Карточка на всю ширину контейнера страницы; текст внутри ограничивает .prose (72ch). */}
+      {/* Карточка на всю ширину контейнера; текст, таблицы и заметки — на всю ширину карточки: max-w-none снимает .prose 72ch. */}
       <article className="clay flex w-full flex-col gap-6 p-5 sm:p-8">
         <GrammarHead section={section} number={number} categories={categories} heading />
 
@@ -54,7 +58,7 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
             <Button onClick={retry}>{t('common.retry')}</Button>
           </div>
         ) : data ? (
-          <Markdown text={data} />
+          <Markdown text={data} className="max-w-none" />
         ) : null}
       </article>
 
@@ -66,7 +70,10 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
           {prev ? (
             <Link
               to={'/grammar/' + prev.section.id}
-              className="clay flex min-h-touch min-w-0 items-center gap-3 p-4 transition-colors hover:border-primary/40 sm:max-w-[48%]"
+              className={cn(
+                'clay flex min-h-touch min-w-0 items-center gap-3 p-4 transition-colors hover:border-primary/40',
+                single ? 'w-full' : 'sm:max-w-[48%]',
+              )}
             >
               <ArrowLeft className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0">
@@ -80,7 +87,10 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
           {next ? (
             <Link
               to={'/grammar/' + next.section.id}
-              className="clay flex min-h-touch min-w-0 items-center gap-3 p-4 transition-colors hover:border-primary/40 sm:ml-auto sm:max-w-[48%] sm:text-right"
+              className={cn(
+                'clay flex min-h-touch min-w-0 items-center gap-3 p-4 transition-colors hover:border-primary/40',
+                single ? 'w-full sm:text-right' : 'sm:ml-auto sm:max-w-[48%] sm:text-right',
+              )}
             >
               <span className="min-w-0 sm:ml-auto">
                 <span className="block text-caption text-muted-foreground">{t('grammar.nextLabel')}</span>

@@ -21,7 +21,26 @@ function classesOf(tag: string): string[] {
   return m![1].split(/\s+/).filter(Boolean)
 }
 
-describe('грамматика: карточка раздела занимает всю ширину контейнера страницы', () => {
+/** Открывающие теги <Link …> исходника (без схлопывания пробелов). */
+function linkTags(text: string): string[] {
+  return [...text.matchAll(/<Link\b[^>]*>/g)].map((m) => m[0])
+}
+
+/** Выражение className={cn(…)} ссылки: строки классов и условие single. */
+function navClassExpr(tag: string): string {
+  const m = tag.match(/className=\{cn\(\s*([\s\S]*?)\s*\)\}/)
+  expect(m, 'className ссылки должен собираться через cn()').not.toBeNull()
+  return m![1].replace(/\s+/g, ' ').trim()
+}
+
+/** Ветки тернарника single ? 'одна карточка' : 'два соседа'. */
+function neighbourBranches(expr: string): { single: string; both: string } {
+  const m = expr.match(/single \? '([^']*)' : '([^']*)'/)
+  expect(m, 'ширина карточки соседа должна зависеть от single: ' + expr).not.toBeNull()
+  return { single: m![1], both: m![2] }
+}
+
+describe('грамматика: статья занимает всю ширину карточки', () => {
   const articleTag = openTag(flatSrc, 'article')
   const navTag = openTag(flatSrc, 'nav')
 
@@ -32,7 +51,13 @@ describe('грамматика: карточка раздела занимает
     expect(cls.filter((c) => /(?:^|:)max-w-/.test(c))).toEqual([])
   })
 
-  it('навигация соседних разделов тоже на всю ширину контейнера', () => {
+  it('текст статьи не ограничен 72ch: Markdown получает max-w-none', () => {
+    const tag = openTag(flatSrc, 'Markdown')
+    expect(tag).toContain('text={data}')
+    expect(classesOf(tag)).toContain('max-w-none')
+  })
+
+  it('навигация соседних разделов на всю ширину контейнера', () => {
     const cls = classesOf(navTag)
     expect(cls).toEqual(
       expect.arrayContaining(['flex', 'w-full', 'flex-col', 'gap-3', 'sm:flex-row', 'sm:items-stretch', 'sm:justify-between']),
@@ -41,7 +66,20 @@ describe('грамматика: карточка раздела занимает
     expect(cls.filter((c) => /(?:^|:)max-w-/.test(c))).toEqual([])
   })
 
-  it('текст статьи по-прежнему рендерит Markdown (.prose 72ch), карточка его не сжимает', () => {
-    expect(flatSrc).toContain('<Markdown text={data} />')
+  it('один сосед (первый или последний раздел) занимает всю строку, 48% — только для двух', () => {
+    expect(flatSrc).toContain('const single = !prev || !next')
+    const links = linkTags(src)
+    const prevTag = links.find((t) => t.includes('prev.section.id'))
+    const nextTag = links.find((t) => t.includes('next.section.id'))
+    expect(prevTag, 'не найдена ссылка «Предыдущий раздел»').toBeDefined()
+    expect(nextTag, 'не найдена ссылка «Следующий раздел»').toBeDefined()
+    for (const [name, tag] of [['prev', prevTag!], ['next', nextTag!]] as const) {
+      const b = neighbourBranches(navClassExpr(tag))
+      expect(b.single + ' (' + name + ')', 'одиночная карточка на всю ширину строки').toContain('w-full')
+      expect(b.single).not.toContain('max-w-[48%]')
+      expect(b.both).toContain('sm:max-w-[48%]')
+    }
+    // 48% встречается ровно дважды — в ветках для двух соседей.
+    expect((src.match(/sm:max-w-\[48%\]/g) ?? []).length).toBe(2)
   })
 })
