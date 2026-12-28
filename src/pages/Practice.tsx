@@ -114,7 +114,12 @@ export function PracticePage() {
           {catId === 'all' ? (
             <>
               {t('practice.levelNote', { level })}{' '}
-              <Link to="/levels" className="text-primary underline underline-offset-4">
+              {/* Зона нажатия 44×44: бокс поднят над строкой (pt-6/-mt-6, align-top), текст на прежней базовой линии;
+                  -mb-8 сохраняет высоту строки и раскладку, а низ бокса не доходит до закреплённой кнопки старта. */}
+              <Link
+                to="/levels"
+                className="inline-flex min-h-touch min-w-touch items-start align-top pt-6 -mt-6 -mb-8 text-primary underline underline-offset-4"
+              >
                 {t('nav.levels')}
               </Link>
             </>
