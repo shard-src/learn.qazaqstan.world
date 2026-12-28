@@ -117,6 +117,7 @@ export const common = {
   // Карточка результата картинкой: кнопка, подтверждение, ошибка и тексты на самой картинке.
   'share.card.button': { ru: 'Сохранить картинку', en: 'Save image' },
   'share.card.buttonShort': { ru: 'Картинка', en: 'Save image' },
+  'share.card.buttonHint': { ru: ' — сохранить картинку результата', en: ' — save the result card' },
   'share.card.savedShort': { ru: 'Сохранено', en: 'Saved' },
   'share.card.saved': { ru: 'Картинка сохранена', en: 'Image saved' },
   'share.card.failed': {

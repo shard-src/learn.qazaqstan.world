@@ -37,6 +37,85 @@ export interface ShareCardPalette {
 /** Системный стек сайта: запасной вариант, если --font-sans не прочитался. */
 const FALLBACK_FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif"
 
+/** Веса шрифта, которыми нарисована карточка. */
+const CARD_FONT_WEIGHTS = [500, 600, 700] as const
+
+/** Сколько максимум ждать подгрузку подмножеств шрифта карточки на клик, мс. */
+export const CARD_FONT_WAIT_MS = 900
+
+/** Семейство шрифта из стека --font-sans (первое имя без кавычек). */
+function firstFamily(font: string): string {
+  return (font.split(',')[0] ?? '').trim().replace(/^['"]+|['"]+$/g, '')
+}
+
+/** Весь текст карточки: по нему проверяем и догружаем нужные подмножества шрифта. */
+export function shareCardText(data: ShareCardData): string {
+  return [
+    data.brand,
+    data.tagline,
+    data.title,
+    data.accuracyLabel,
+    data.accuracy,
+    data.url,
+    ...data.stats.flatMap((stat) => [stat.value, stat.label]),
+  ].join(' ')
+}
+
+/**
+ * Загружен ли шрифт карточки для всех её весов и символов.
+ * Без FontFaceSet (Node, старые браузеры) считаем, что загружен, — ждать нечего.
+ */
+export function isCardFontLoaded(palette: ShareCardPalette, data: ShareCardData, doc?: Document): boolean {
+  const target = doc ?? (typeof document !== 'undefined' ? document : undefined)
+  const fonts = target?.fonts
+  const family = firstFamily(palette.font)
+  if (!fonts || !family || typeof fonts.check !== 'function') return true
+  const text = shareCardText(data)
+  try {
+    return CARD_FONT_WEIGHTS.every((weight) => fonts.check(weight + ' 32px "' + family + '"', text))
+  } catch {
+    return true
+  }
+}
+
+/** Шрифт не дождались (офлайн, файл недоступен) — больше не ждём его на каждый клик. */
+let cardFontWaitFailed = false
+
+/**
+ * Догружает подмножества шрифта карточки, только если их ещё нет, и не дольше timeoutMs.
+ * Если шрифт уже загружен, вызывающий не должен ждать вовсе (проверяет isCardFontLoaded).
+ * По истечении предела или при ошибке загрузки рисуем как есть — карточка создаётся и без шрифта.
+ */
+export function ensureCardFont(
+  palette: ShareCardPalette,
+  data: ShareCardData,
+  timeoutMs: number = CARD_FONT_WAIT_MS,
+  doc?: Document,
+): Promise<void> {
+  const target = doc ?? (typeof document !== 'undefined' ? document : undefined)
+  const fonts = target?.fonts
+  const family = firstFamily(palette.font)
+  if (!fonts || !family || typeof fonts.load !== 'function') return Promise.resolve()
+  if (isCardFontLoaded(palette, data, target)) return Promise.resolve()
+  if (cardFontWaitFailed) return Promise.resolve()
+  const text = shareCardText(data)
+  const specs = CARD_FONT_WEIGHTS.map((weight) => weight + ' 32px "' + family + '"')
+  const loading = Promise.all(specs.map((spec) => fonts.load(spec, text))).then(
+    () => undefined,
+    () => undefined,
+  )
+  const timerHost = typeof window !== 'undefined' ? window : undefined
+  if (!timerHost) return loading
+  let timer: number | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = timerHost.setTimeout(resolve, timeoutMs)
+  })
+  return Promise.race([loading, timeout]).then(() => {
+    if (timer !== undefined) timerHost.clearTimeout(timer)
+    if (!isCardFontLoaded(palette, data, target)) cardFontWaitFailed = true
+  })
+}
+
 /** Значение CSS-переменной с раскрытием цепочки var(--…). */
 function readToken(style: CSSStyleDeclaration, name: string): string {
   let value = style.getPropertyValue(name).trim()

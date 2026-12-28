@@ -2,9 +2,9 @@ import { Check, ImageDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/app/i18n'
 import { Button } from '@/components/ui/button'
-import { isShareCancel, pickCardDelivery, type ShareCardData } from '@/lib/share'
+import { isShareCancel, pickCardDelivery, saveImageLabels, type ShareCardData } from '@/lib/share'
 import { cn } from '@/lib/utils'
-import { drawShareCard, shareCardBlob } from './share-card'
+import { drawShareCard, ensureCardFont, isCardFontLoaded, readCardPalette, shareCardBlob } from './share-card'
 
 /** Сколько держать подтверждение «Сохранено» перед возвратом подписи, мс. */
 const SAVED_MS = 2500
@@ -31,7 +31,7 @@ function downloadFile(blob: Blob, fileName: string): void {
  * Отмена системного окна — не ошибка; недоступный Canvas или toBlob === null — сообщение.
  */
 export function SaveImageButton({ card, className }: { card: ShareCardData; className?: string }) {
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const [state, setState] = useState<CardState>('idle')
   const busyRef = useRef(false)
   const timerRef = useRef<number | undefined>(undefined)
@@ -56,8 +56,13 @@ export function SaveImageButton({ card, className }: { card: ShareCardData; clas
     setState('idle')
     try {
       const canvas = document.createElement('canvas')
+      const palette = readCardPalette()
+      // Шрифт карточки обычно уже загружен страницей: тогда не ждём вовсе (путь до navigator.share
+      // без лишних await). Если подмножеств ещё нет — ждём их ограниченное время, чтобы PNG
+      // первого клика совпал с последующими; не дождались — рисуем запасным стеком.
+      if (!isCardFontLoaded(palette, card)) await ensureCardFont(palette, card)
       // Рисуем по клику, а не при рендере итога: карточка не тормозит экран.
-      const ctx = drawShareCard(canvas, card)
+      const ctx = drawShareCard(canvas, card, palette)
       if (!ctx) {
         setState('failed')
         return
@@ -89,16 +94,15 @@ export function SaveImageButton({ card, className }: { card: ShareCardData; clas
     }
   }
 
-  const longLabel = state === 'saved' ? t('share.card.savedShort') : t('share.card.button')
-  const shortLabel = state === 'saved' ? t('share.card.savedShort') : t('share.card.buttonShort')
+  const labels = saveImageLabels(lang, state)
 
   return (
     <div className={cn('flex flex-col items-center gap-2', className)}>
+      {/* Доступное имя собирается из содержимого кнопки: видимая подпись всегда входит в имя (WCAG 2.5.3). */}
       <Button
         type="button"
         variant="outline"
         className="min-w-11 border-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
-        aria-label={state === 'saved' ? t('share.card.saved') : t('share.card.button')}
         onClick={onClick}
       >
         {state === 'saved' ? (
@@ -106,8 +110,17 @@ export function SaveImageButton({ card, className }: { card: ShareCardData; clas
         ) : (
           <ImageDown className="size-4" aria-hidden="true" />
         )}
-        <span className="sm:hidden">{shortLabel}</span>
-        <span className="hidden sm:inline">{longLabel}</span>
+        {state === 'saved' ? (
+          <span>{labels.short}</span>
+        ) : (
+          <>
+            <span className="sm:hidden">
+              {labels.short}
+              {labels.hint ? <span className="sr-only">{labels.hint}</span> : null}
+            </span>
+            <span className="hidden sm:inline">{labels.long}</span>
+          </>
+        )}
       </Button>
       <span
         role="status"

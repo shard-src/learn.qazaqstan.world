@@ -8,6 +8,7 @@ import {
   pickCardDelivery,
   pickShareMethod,
   practiceShare,
+  saveImageLabels,
   sessionCard,
   shareCardFileName,
   siteUrl,
@@ -395,5 +396,91 @@ describe('pickCardDelivery', () => {
       throw new Error('boom')
     }
     expect(pickCardDelivery({ share, canShare }, file)).toBe('download')
+  })
+})
+
+describe('saveImageLabels', () => {
+  const langs = ['ru', 'en'] as const
+  const states = ['idle', 'saved', 'failed'] as const
+
+  it('доступное имя всегда содержит видимую подпись — узкий экран и sm+ (WCAG 2.5.3)', () => {
+    for (const lang of langs) {
+      for (const state of states) {
+        const labels = saveImageLabels(lang, state)
+        const variants = [
+          { where: 'узкий экран', visible: labels.short, name: labels.narrowName },
+          { where: 'sm+', visible: labels.long, name: labels.wideName },
+        ]
+        for (const variant of variants) {
+          const key = lang + '/' + state + '/' + variant.where
+          expect(variant.visible, key).not.toBe('')
+          expect(variant.name, key).not.toBe('')
+          expect(variant.name.toLowerCase(), key).toContain(variant.visible.toLowerCase())
+        }
+      }
+    }
+  })
+
+  it('обычное состояние: «Картинка» с sr-only подсказкой на узком экране, полная подпись на sm+', () => {
+    expect(saveImageLabels('ru', 'idle')).toEqual({
+      short: 'Картинка',
+      long: 'Сохранить картинку',
+      hint: ' — сохранить картинку результата',
+      narrowName: 'Картинка — сохранить картинку результата',
+      wideName: 'Сохранить картинку',
+    })
+    expect(saveImageLabels('en', 'idle')).toEqual({
+      short: 'Save image',
+      long: 'Save image',
+      hint: '',
+      narrowName: 'Save image',
+      wideName: 'Save image',
+    })
+  })
+
+  it('сохранено: имя равно видимому «Сохранено» / «Saved», полный текст — в живом статусе', () => {
+    expect(saveImageLabels('ru', 'saved')).toEqual({
+      short: 'Сохранено',
+      long: 'Сохранено',
+      hint: '',
+      narrowName: 'Сохранено',
+      wideName: 'Сохранено',
+    })
+    expect(saveImageLabels('en', 'saved')).toEqual({
+      short: 'Saved',
+      long: 'Saved',
+      hint: '',
+      narrowName: 'Saved',
+      wideName: 'Saved',
+    })
+    expect(messages['share.card.saved'].ru).toBe('Картинка сохранена')
+    expect(messages['share.card.saved'].en).toBe('Image saved')
+    expect(saveImageLabels('ru', 'saved').wideName).not.toContain(messages['share.card.saved'].ru)
+    expect(saveImageLabels('en', 'saved').wideName).not.toContain(messages['share.card.saved'].en)
+  })
+
+  it('ошибка: подписи и имя как в обычном состоянии', () => {
+    for (const lang of langs) {
+      expect(saveImageLabels(lang, 'failed')).toEqual(saveImageLabels(lang, 'idle'))
+    }
+  })
+
+  it('ключи подписей и подсказки есть в обоих языках', () => {
+    for (const key of [
+      'share.card.button',
+      'share.card.buttonShort',
+      'share.card.buttonHint',
+      'share.card.savedShort',
+      'share.card.saved',
+      'share.card.failed',
+      'share.card.tagline',
+      'share.card.lesson',
+      'share.card.practice',
+      'share.card.pct',
+    ]) {
+      expect(messages[key], key).toBeDefined()
+      expect(messages[key].ru.trim().length, key).toBeGreaterThan(0)
+      expect(messages[key].en.trim().length, key).toBeGreaterThan(0)
+    }
   })
 })

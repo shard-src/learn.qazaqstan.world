@@ -241,3 +241,45 @@ export function pickCardDelivery(nav: ShareFileNavigatorLike | null | undefined,
     return 'download'
   }
 }
+
+/** Состояние кнопки сохранения картинки: обычное, подтверждение, ошибка. */
+export type SaveImageState = 'idle' | 'saved' | 'failed'
+
+/** Подписи кнопки сохранения картинки: видимый текст и доступное имя на узком и широком экране. */
+export interface SaveImageLabels {
+  /** Видимая подпись на узком экране (< 640 px). */
+  short: string
+  /** Видимая подпись на sm+ (в сохранённом состоянии — общая для всех ширин). */
+  long: string
+  /** Подсказка только для скринридера к короткой подписи; пустая, если она совпадает с полной. */
+  hint: string
+  /** Доступное имя на узком экране: содержимое кнопки (видимая подпись + sr-only подсказка). */
+  narrowName: string
+  /** Доступное имя на sm+: содержимое кнопки (видимая подпись). */
+  wideName: string
+}
+
+/**
+ * Подписи кнопки сохранения картинки. Доступное имя собирается из содержимого кнопки
+ * (без aria-label), поэтому всегда содержит видимую подпись — WCAG 2.5.3 Label in Name:
+ * — обычное состояние и ошибка: «Картинка» + sr-only подсказка на узком экране,
+ *   «Сохранить картинку» на sm+; в EN короткая и полная подписи совпадают — «Save image»;
+ * — сохранено: видимое «Сохранено» и имя «Сохранено» на всех ширинах; полный текст
+ *   «Картинка сохранена» сообщает живой статус role="status".
+ */
+export function saveImageLabels(lang: Lang, state: SaveImageState): SaveImageLabels {
+  if (state === 'saved') {
+    const saved = translate(lang, 'share.card.savedShort')
+    return { short: saved, long: saved, hint: '', narrowName: saved, wideName: saved }
+  }
+  const short = translate(lang, 'share.card.buttonShort')
+  const long = translate(lang, 'share.card.button')
+  const hint = short !== long ? translate(lang, 'share.card.buttonHint') : ''
+  return {
+    short,
+    long,
+    hint,
+    narrowName: hint ? short + hint : short,
+    wideName: long,
+  }
+}
