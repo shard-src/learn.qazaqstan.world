@@ -16,6 +16,7 @@ export const LANGS = ['ru', 'en']
 export const LEVELS = ['a1', 'a2', 'b1', 'b2', 'c1']
 export const CSS_FILE = 'seo.css'
 export const TITLE_MAX = 60
+export const TITLE_PAGE_MAX = 65
 export const DESCRIPTION_MAX = 160
 /** Страницы слов в sitemap: 5400 словарных статей закрывают длинный хвост запросов вида «слово перевод». */
 export const WORDS_IN_SITEMAP = true
@@ -145,6 +146,12 @@ export function wordTitleText(kk, translation) {
   if (full.length <= maxCore) return full + suffix
   const budget = maxCore - kk.length - separator.length
   return kk + separator + truncateText(translation, budget) + suffix
+}
+
+/** Заголовок статьи или списка: название, ключевой суффикс и бренд; длинное название режется по границе слова. */
+export function pageTitleText(title, suffix) {
+  const tail = ' — ' + suffix + ' | ' + SITE_NAME
+  return truncateText(title, TITLE_PAGE_MAX - tail.length) + tail
 }
 
 export function truncateText(value, max = 160) {
@@ -402,13 +409,13 @@ const TEXT = {
     levelHeading: (level) => `Уровень ${level}`,
     grammarH1: 'Грамматика казахского языка',
     grammarListTitle: (n) =>
-      `Грамматика казахского языка: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} по уровням A1–C1 | ${SITE_NAME}`,
+      `Грамматика казахского языка: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} (A1–C1) | ${SITE_NAME}`,
     grammarListDescription: (n) =>
       `Справочник по грамматике казахского языка: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} с примерами и таблицами — падежи, времена, притяжательность, синтаксис и другие темы по уровням A1–C1.`,
     grammarListLead: (n) =>
       `Справочник по грамматике курса: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} с примерами и таблицами, сгруппированные по уровням A1–C1. У каждого раздела есть краткое описание и ссылка на интерактивную версию.`,
     grammarOpenApp: 'Открыть интерактивную грамматику',
-    grammarDetailSuffix: 'грамматика казахского языка',
+    grammarDetailSuffix: 'грамматика',
     grammarResourceType: 'Справочная статья',
     openGrammar: 'Открыть раздел в тренажёре',
     topicsTitle: 'Темы курса с этим разделом',
@@ -419,13 +426,13 @@ const TEXT = {
     pagerGrammar: 'Соседние разделы',
     cheatsH1: 'Шпаргалки по казахскому языку',
     cheatsListTitle: (n) =>
-      `Шпаргалки по казахскому языку: ${n} ${pluralRu(n, 'памятка', 'памятки', 'памяток')} по уровням A1–C1 | ${SITE_NAME}`,
+      `Шпаргалки по казахскому языку: ${n} ${pluralRu(n, 'памятка', 'памятки', 'памяток')} (A1–C1) | ${SITE_NAME}`,
     cheatsListDescription: (n) =>
       `Шпаргалки по казахскому языку: ${n} ${pluralRu(n, 'короткая памятка', 'короткие памятки', 'коротких памяток')} с таблицами, примерами и переводом — алфавит, падежи, времена, фразы и другие темы по уровням A1–C1.`,
     cheatsListLead: (n) =>
       `Короткие памятки по казахскому языку: ${n} ${pluralRu(n, 'шпаргалка', 'шпаргалки', 'шпаргалок')} с таблицами, списками и переводом, сгруппированные по уровням A1–C1.`,
     cheatsOpenApp: 'Открыть интерактивные шпаргалки',
-    cheatDetailSuffix: 'шпаргалка по казахскому языку',
+    cheatDetailSuffix: 'шпаргалка',
     cheatResourceType: 'Шпаргалка',
     openCheat: 'Открыть шпаргалку в тренажёре',
     prevCheat: 'Предыдущая шпаргалка',
@@ -605,7 +612,7 @@ const TEXT = {
     grammarListLead: (n) =>
       `Course grammar reference: ${n} ${pluralEn(n, 'section')} with examples and tables, grouped by levels A1–C1. Each section has a short summary and a link to the interactive version.`,
     grammarOpenApp: 'Open interactive grammar',
-    grammarDetailSuffix: 'Kazakh grammar',
+    grammarDetailSuffix: 'grammar',
     grammarResourceType: 'Grammar reference',
     openGrammar: 'Open this section in the trainer',
     topicsTitle: 'Course topics using this section',
@@ -615,13 +622,13 @@ const TEXT = {
     nextSection: 'Next section',
     pagerGrammar: 'Neighbouring sections',
     cheatsH1: 'Kazakh cheat sheets',
-    cheatsListTitle: (n) => `Kazakh cheat sheets: ${n} reference sheets by levels A1–C1 | ${SITE_NAME}`,
+    cheatsListTitle: (n) => `Kazakh cheat sheets: ${n} ${pluralEn(n, 'sheet')} by levels A1–C1 | ${SITE_NAME}`,
     cheatsListDescription: (n) =>
       `Kazakh cheat sheets: ${n} short reference pages with tables, examples and translations — alphabet, cases, tenses, phrases and more, by levels A1–C1.`,
     cheatsListLead: (n) =>
       `Short Kazakh reference sheets: ${n} ${pluralEn(n, 'cheat sheet')} with tables, lists and translations, grouped by levels A1–C1.`,
     cheatsOpenApp: 'Open interactive cheat sheets',
-    cheatDetailSuffix: 'Kazakh cheat sheet',
+    cheatDetailSuffix: 'cheat sheet',
     cheatResourceType: 'Cheat sheet',
     openCheat: 'Open this cheat sheet in the trainer',
     prevCheat: 'Previous cheat sheet',
@@ -1001,7 +1008,7 @@ export function buildGrammarPage(data, ref, lang) {
   const alternates = makeAlternates(grammarPath('ru', ref.id), grammarPath('en', ref.id))
   const description = makeDescription(ref.body[lang])
   if (!description) throw new Error(`build-seo: пустое описание у раздела грамматики ${ref.id} (${lang})`)
-  const title = `${ref.title[lang]} — ${t.grammarDetailSuffix} | ${SITE_NAME}`
+  const title = pageTitleText(ref.title[lang], t.grammarDetailSuffix)
   const prefix = rootPrefix(urlPath)
 
   const topics = data.course.categories.filter((category) => grammarIdsOf(category).includes(ref.id))
@@ -1116,7 +1123,7 @@ export function buildCheatPage(data, sheet, lang) {
   const alternates = makeAlternates(cheatPath('ru', sheet.id), cheatPath('en', sheet.id))
   const description = String(sheet.summary?.[lang] ?? '').trim()
   if (!description) throw new Error(`build-seo: пустое описание у шпаргалки ${sheet.id} (${lang})`)
-  const title = `${sheet.title[lang]} — ${t.cheatDetailSuffix} | ${SITE_NAME}`
+  const title = pageTitleText(sheet.title[lang], t.cheatDetailSuffix)
   const prefix = rootPrefix(urlPath)
 
   const blocksHtml = sheet.blocks.map((block) => renderCheatBlock(block, lang)).join('\n')
