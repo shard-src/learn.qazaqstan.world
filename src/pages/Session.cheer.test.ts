@@ -55,6 +55,7 @@ vi.mock('@/lib/audio', () => ({
   playAudioClip: () => {},
   resolveClipUrl: () => null,
   useAudioManifest: () => ({ manifest: null, settled: true }),
+  useSoundPrefs: () => ({ enabled: true, rate: 1, setEnabled: () => {}, setRate: () => {} }),
 }))
 
 vi.mock('@/lib/explain.js', () => ({
