@@ -15,6 +15,10 @@ import {
   LANGS,
   LEVELS,
   OG_IMAGE,
+  OG_TOPIC_MARGIN,
+  OG_TOPIC_TEXT_RATIO,
+  OG_TOPIC_WIDTH,
+  OG_TOPICS_DIR,
   SEO_CSS,
   SHELL_WARM_ATTR,
   SITE_NAME,
@@ -22,10 +26,12 @@ import {
   TITLE_PAGE_MAX,
   appHref,
   buildSite,
+  buildTopicOgSvg,
   buildWordEntries,
   compareKazakhWords,
   coursePath,
   discoverShellAssets,
+  estimateOgTextWidth,
   parseShellAssets,
   escapeHtml,
   escapeXml,
@@ -42,8 +48,11 @@ import {
   renderCheatBlock,
   renderMarkdown,
   renderSitemap,
+  selectTopicOgExamples,
   siteStats,
   stripFrontMatter,
+  topicOgImageFiles,
+  topicOgImageUrl,
   topicPath,
   topicsListPath,
   truncateText,
@@ -768,7 +777,8 @@ describe('страницы', () => {
       expect(meta(html, 'og:description')).toBe(description)
       expect(meta(html, 'og:type')).toBe(ARTICLE_KINDS.includes(page.kind) ? 'article' : 'website')
       expect(meta(html, 'og:url')).toBe(page.canonical)
-      expect(meta(html, 'og:image')).toBe(OG_IMAGE)
+      const expectedOgImage = page.kind === 'topic' ? topicOgImageUrl(page.lang, page.id) : OG_IMAGE
+      expect(meta(html, 'og:image')).toBe(expectedOgImage)
       expect(OG_IMAGE).toBe('https://learn.qazaqstan.world/og-image.png')
       expect(meta(html, 'og:image:width')).toBe('1200')
       expect(meta(html, 'og:image:height')).toBe('630')
@@ -776,7 +786,7 @@ describe('страницы', () => {
       expect(meta(html, 'twitter:card')).toBe('summary_large_image')
       expect(meta(html, 'twitter:title')).toBe(titleTag)
       expect(meta(html, 'twitter:description')).toBe(description)
-      expect(meta(html, 'twitter:image')).toBe(OG_IMAGE)
+      expect(meta(html, 'twitter:image')).toBe(expectedOgImage)
       expect(meta(html, 'theme-color')).toBeTruthy()
     }
   }, 60_000)
@@ -1432,6 +1442,172 @@ describe('страницы тем /topics/<id>/', () => {
           expect(item.description).toBe(words[i][lang].w)
           expect(item.url).toBe(SITE_ORIGIN + wordPath(lang, category.id, entries[i].slug))
         })
+      }
+    }
+  })
+})
+
+describe('OG-превью страниц тем /topics/<id>/', () => {
+  const topicPages = pagesOfKind('topic')
+  const topicOgFiles = topicOgImageFiles(site.data)
+
+  function decodeXml(value) {
+    return value
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, '&')
+  }
+
+  function titleLinesOf(svg) {
+    return [...svg.matchAll(/<text x="80" y="\d+" font-family="[^"]*" font-weight="700" font-size="(\d+)" fill="#ffffff">([^<]*)<\/text>/g)].map(
+      (match) => ({ size: Number(match[1]), text: decodeXml(match[2]) }),
+    )
+  }
+
+  it('у каждой страницы темы свой og:image и twitter:image в /og/topics/, RU и EN различаются, все 54 адреса уникальны', () => {
+    expect(topicPages.length).toBe(54)
+    const images = new Set()
+    for (const category of course.categories) {
+      for (const lang of LANGS) {
+        const page = pagesByPath.get(topicPath(lang, category.id))
+        const image = meta(page.html, 'og:image')
+        expect(image, page.urlPath).toBe(topicOgImageUrl(lang, category.id))
+        expect(image).toMatch(/^https:\/\/learn\.qazaqstan\.world\/og\/topics\/[a-z]+(?:-en)?\.png$/)
+        expect(image).not.toBe(OG_IMAGE)
+        expect(image).not.toContain('/assets/')
+        expect(meta(page.html, 'twitter:image'), page.urlPath).toBe(image)
+        expect(meta(page.html, 'og:image:width')).toBe('1200')
+        expect(meta(page.html, 'og:image:height')).toBe('630')
+        expect(meta(page.html, 'og:image:type')).toBe('image/png')
+        const alt = meta(page.html, 'og:image:alt')
+        expect(alt, page.urlPath).toBeTruthy()
+        expect(alt).toContain(escapeHtml(category.name[lang]))
+        const otherLang = lang === 'ru' ? 'en' : 'ru'
+        expect(image, 'адрес ' + lang + ' и ' + otherLang + ' совпал у ' + category.id).not.toBe(
+          topicOgImageUrl(otherLang, category.id),
+        )
+        expect(alt).not.toBe(meta(pagesByPath.get(topicPath(otherLang, category.id)).html, 'og:image:alt'))
+        images.add(image)
+      }
+    }
+    expect(images.size).toBe(54)
+  })
+
+  it('у остальных страниц og:image, twitter:image и alt остались общими', () => {
+    const others = site.pages.filter((page) => page.kind !== 'topic')
+    expect(others.length).toBeGreaterThan(0)
+    for (const page of others) {
+      expect(meta(page.html, 'og:image'), page.urlPath).toBe(OG_IMAGE)
+      expect(meta(page.html, 'twitter:image'), page.urlPath).toBe(OG_IMAGE)
+      expect(meta(page.html, 'og:image:alt'), page.urlPath).toBe(page.lang === 'en'
+        ? 'Қазақ тілі — Kazakh language trainer: 2,700 words, lessons, grammar, tests and games'
+        : 'Қазақ тілі — тренажёр казахского языка: 2700 слов, уроки, грамматика, тесты, игры')
+      expect(meta(page.html, 'og:image:width')).toBe('1200')
+      expect(meta(page.html, 'og:image:height')).toBe('630')
+      expect(meta(page.html, 'og:image:type')).toBe('image/png')
+    }
+  })
+
+  it('JSON-LD CollectionPage страницы темы: image совпадает с og:image', () => {
+    for (const page of topicPages) {
+      const blocks = extractJsonLd(page.html)
+      const collection = blocks.find((block) => block['@type'] === 'CollectionPage')
+      expect(collection.image, page.urlPath).toBe(meta(page.html, 'og:image'))
+    }
+  })
+
+  it('topicOgImageFiles: 54 картинки — по одной на тему и язык, пути в og/topics/, RU и EN различаются текстом', () => {
+    expect(topicOgFiles.length).toBe(54)
+    expect(topicOgFiles.length).toBe(course.categories.length * LANGS.length)
+    const files = new Set(topicOgFiles.map((item) => item.file))
+    expect(files.size).toBe(54)
+    for (const item of topicOgFiles) {
+      expect(item.file.startsWith(OG_TOPICS_DIR + '/')).toBe(true)
+      expect(item.file).toMatch(/^og\/topics\/[a-z]+(?:-en)?\.png$/)
+      expect(item.file).not.toContain('assets/')
+      expect(item.svg).toContain('width="1200" height="630" viewBox="0 0 1200 630"')
+    }
+    for (const category of course.categories) {
+      const ru = topicOgFiles.find((item) => item.id === category.id && item.lang === 'ru')
+      const en = topicOgFiles.find((item) => item.id === category.id && item.lang === 'en')
+      expect(ru.file).toBe('og/topics/' + category.id + '.png')
+      expect(en.file).toBe('og/topics/' + category.id + '-en.png')
+      expect(ru.svg, 'RU и EN картинка темы ' + category.id + ' совпали').not.toBe(en.svg)
+      expect(titleLinesOf(ru.svg).map((line) => line.text).join(' ')).toBe(category.name.ru)
+      expect(titleLinesOf(en.svg).map((line) => line.text).join(' ')).toBe(category.name.en)
+      expect(ru.svg).toContain('>' + escapeXml(category.kk) + '<')
+      expect(en.svg).toContain('>' + escapeXml(category.kk) + '<')
+      expect(ru.svg).toContain('100 слов')
+      expect(en.svg).toContain('100 words')
+      expect(ru.svg).toContain(category.level.toUpperCase())
+      expect(en.svg).toContain(category.level.toUpperCase())
+    }
+  })
+
+  it('buildTopicOgSvg: экранирует XML в названии, казахском названии и примерах', () => {
+    const svg = buildTopicOgSvg({
+      lang: 'ru',
+      name: 'A&B<C>"D\'E',
+      kk: 'Қазақ & <тілі>',
+      level: 'b1',
+      wordCount: 100,
+      examples: [{ kk: 'сүт & "нан"', tr: 'молоко <еда>' }],
+    })
+    expect(svg).toContain('width="1200" height="630" viewBox="0 0 1200 630"')
+    expect(svg).toContain('A&amp;B&lt;C&gt;&quot;D&apos;E')
+    expect(svg).toContain('Қазақ &amp; &lt;тілі&gt;')
+    expect(svg).toContain('сүт &amp; &quot;нан&quot; — молоко &lt;еда&gt;')
+    expect(svg).not.toContain('<C>')
+    expect(svg).not.toContain('<тілі>')
+    expect(svg).not.toContain('<еда>')
+    expect(svg).toContain('B1 · 100 слов')
+  })
+
+  it('buildTopicOgSvg: длинное название переносится максимум на две строки, уменьшает кегль и остаётся в полях', () => {
+    const shortSvg = buildTopicOgSvg({ lang: 'ru', name: 'Глаголы', kk: 'Етістіктер', level: 'a1', wordCount: 100 })
+    const shortLines = titleLinesOf(shortSvg)
+    expect(shortLines.length).toBe(1)
+    expect(shortLines[0].size).toBe(84)
+
+    const longName =
+      'Очень длинное название темы курса казахского языка для проверки переноса строк и подобранного кегля'
+    const longSvg = buildTopicOgSvg({ lang: 'ru', name: longName, kk: 'Ұзын атау', level: 'c1', wordCount: 100 })
+    const longLines = titleLinesOf(longSvg)
+    expect(longLines.length).toBe(2)
+    expect(longLines.map((line) => line.text).join(' ')).toBe(longName)
+    const maxLineWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+    for (const line of longLines) {
+      expect(line.size).toBeLessThan(84)
+      expect(line.size * line.text.length * OG_TOPIC_TEXT_RATIO).toBeLessThanOrEqual(maxLineWidth)
+    }
+
+    // Одно длинное слово без пробелов тоже не выходит за поля.
+    const hugeWord = 'а'.repeat(120)
+    const hugeLines = titleLinesOf(buildTopicOgSvg({ lang: 'ru', name: hugeWord, kk: '', level: 'a1', wordCount: 100 }))
+    expect(hugeLines.length).toBe(2)
+    for (const line of hugeLines) {
+      expect(line.size * line.text.length * OG_TOPIC_TEXT_RATIO).toBeLessThanOrEqual(maxLineWidth)
+    }
+  })
+
+  it('примеры слов на картинке: до трёх, каждый — казахское слово с переводом на язык страницы, все чипы помещаются в строку', () => {
+    const maxLineWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+    for (const category of course.categories) {
+      for (const lang of LANGS) {
+        const words = wordsByTopic.get(category.id)
+        const examples = selectTopicOgExamples(words, lang)
+        expect(examples.length, category.id + '/' + lang).toBeGreaterThan(0)
+        expect(examples.length).toBeLessThanOrEqual(3)
+        let width = 0
+        for (const [i, example] of examples.entries()) {
+          const word = words.find((item) => item.kk === example.kk)
+          expect(word, 'нет слова ' + example.kk + ' в ' + category.id).toBeTruthy()
+          expect(example.tr).toBe(word[lang].w)
+          width += Math.round(estimateOgTextWidth(example.kk + ' — ' + example.tr, 26) + 48) + (i ? 12 : 0)
+        }
+        expect(width, 'чипы не помещаются: ' + category.id + '/' + lang).toBeLessThanOrEqual(maxLineWidth)
       }
     }
   })

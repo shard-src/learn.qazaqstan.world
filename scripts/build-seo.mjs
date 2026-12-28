@@ -4,10 +4,11 @@
 // прогрева оболочки по намерению посетителя), общий CSS и sitemap.xml.
 // Чистые функции экспортируются для тестов (scripts/build-seo.test.mjs).
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Marked } from 'marked'
+import { Resvg } from '@resvg/resvg-js'
 
 export const SITE_ORIGIN = 'https://learn.qazaqstan.world'
 export const SITE_NAME = 'Қазақ тілі'
@@ -607,6 +608,8 @@ const TEXT = {
       `Тема „${name}“ (уровень ${level}): ${n} казахских слов с переводом и примерами. ${lessons} ${pluralRu(lessons, 'урок', 'урока', 'уроков')}, грамматика и шпаргалки уровня.`,
     topicLead: (n, lessons, level) =>
       `${n} слов с переводом и примерами · ${lessons} ${pluralRu(lessons, 'урок', 'урока', 'уроков')} · уровень ${level}`,
+    topicOgWords: (n) => `${n} ${pluralRu(n, 'слово', 'слова', 'слов')}`,
+    topicOgImageAlt: (name, n) => `Тема «${name}»: ${n} казахских слов с переводом и примерами`,
     topicListH2: 'Слова темы с переводом и примерами',
     topicColWord: 'Слово',
     topicColTranslation: 'Перевод',
@@ -813,6 +816,8 @@ const TEXT = {
     topicDescription: (name, level, n, lessons) =>
       `Topic “${name}” (level ${level}): ${n} Kazakh words with English translations and examples. ${lessons} lessons, grammar and cheat sheets.`,
     topicLead: (n, lessons, level) => `${n} words with translations and examples · ${lessons} lessons · level ${level}`,
+    topicOgWords: (n) => `${n} ${pluralEn(n, 'word')}`,
+    topicOgImageAlt: (name, n) => `Topic “${name}”: ${n} Kazakh words with translations and examples`,
     topicListH2: 'Words of the topic with translations and examples',
     topicColWord: 'Word',
     topicColTranslation: 'Translation',
@@ -882,6 +887,241 @@ export function siteStats(data) {
     levels: presentLevels,
     levelsText,
   }
+}
+
+// --- OG-превью страниц тем ---
+
+/** Каталог картинок тем относительно dist/: не assets/, иначе PNG попали бы в precache service worker. */
+export const OG_TOPICS_DIR = 'og/topics'
+export const OG_TOPIC_WIDTH = 1200
+export const OG_TOPIC_HEIGHT = 630
+export const OG_TOPIC_MARGIN = 80
+/** Средняя ширина глифа относительно кегля с запасом: длинные названия не выходят за поля. */
+export const OG_TOPIC_TEXT_RATIO = 0.6
+const OG_TITLE_BASE_SIZE = 84
+const OG_FONT_FAMILY = 'Onest, Segoe UI, DejaVu Sans, sans-serif'
+const OG_CHIP_FONT_SIZE = 26
+
+/** Адрес картинки темы на сайте: /og/topics/<id>.png (ru) или /og/topics/<id>-en.png (en). */
+export function topicOgImagePath(lang, id) {
+  return '/' + OG_TOPICS_DIR + '/' + id + (lang === 'en' ? '-en' : '') + '.png'
+}
+
+export function topicOgImageUrl(lang, id) {
+  return SITE_ORIGIN + topicOgImagePath(lang, id)
+}
+
+/** Оценка ширины строки шрифтом Onest/Segoe UI/DejaVu Sans; намеренно с запасом. */
+export function estimateOgTextWidth(text, fontSize) {
+  return String(text).length * fontSize * OG_TOPIC_TEXT_RATIO
+}
+
+/** Заголовок темы в одну-две строки: перенос по словам, одно длинное слово — пополам. */
+export function wrapOgTitle(name) {
+  const text = String(name).replace(/\s+/g, ' ').trim()
+  if (!text) return ['']
+  const maxWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+  if (estimateOgTextWidth(text, OG_TITLE_BASE_SIZE) <= maxWidth) return [text]
+  const words = text.split(' ')
+  let best = null
+  for (let i = 1; i < words.length; i++) {
+    const first = words.slice(0, i).join(' ')
+    const second = words.slice(i).join(' ')
+    if (estimateOgTextWidth(first, OG_TITLE_BASE_SIZE) > maxWidth) break
+    const diff = Math.abs(
+      estimateOgTextWidth(first, OG_TITLE_BASE_SIZE) - estimateOgTextWidth(second, OG_TITLE_BASE_SIZE),
+    )
+    if (!best || diff < best.diff) best = { lines: [first, second], diff }
+  }
+  if (best) return best.lines
+  const half = Math.ceil(text.length / 2)
+  return [text.slice(0, half), text.slice(half)]
+}
+
+/** Кегль заголовка: базовый 84, если строки помещаются, иначе уменьшается под самую длинную строку. */
+export function ogTitleFontSize(lines) {
+  const longest = Math.max(...lines.map((line) => line.length), 1)
+  const maxWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+  const fitted = Math.floor(maxWidth / (longest * OG_TOPIC_TEXT_RATIO))
+  return Math.max(1, Math.min(OG_TITLE_BASE_SIZE, fitted))
+}
+
+/** До трёх самых коротких слов темы с переводом, которые устойчиво помещаются в строку чипов. */
+export function selectTopicOgExamples(words, lang) {
+  const limit = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+  const gap = 12
+  const candidates = []
+  for (const [index, word] of (words ?? []).entries()) {
+    const kk = String(word?.kk ?? '').trim()
+    const tr = String(word?.[lang]?.w ?? '').trim()
+    if (!kk || !tr) continue
+    const label = kk + ' — ' + tr
+    const width = Math.round(estimateOgTextWidth(label, OG_CHIP_FONT_SIZE) + 48)
+    candidates.push({ index, kk, tr, width })
+  }
+  candidates.sort((a, b) => a.width - b.width || a.index - b.index)
+  const chosen = []
+  let used = 0
+  for (const candidate of candidates) {
+    if (chosen.length >= 3) break
+    const next = used + candidate.width + (chosen.length ? gap : 0)
+    if (next > limit) continue
+    chosen.push(candidate)
+    used = next
+  }
+  return chosen.sort((a, b) => a.index - b.index).map(({ kk, tr }) => ({ kk, tr }))
+}
+
+/** Данные темы для картинки: название на языке страницы, казахское название, уровень, слова и примеры. */
+export function topicOgImageModel(data, category, lang) {
+  const words = data.words[category.id] ?? []
+  return {
+    lang,
+    name: category.name[lang],
+    kk: category.kk ?? '',
+    level: String(category.level ?? '').toUpperCase(),
+    wordCount: words.length,
+    examples: selectTopicOgExamples(words, lang),
+  }
+}
+
+/**
+ * SVG-превью темы 1200×630 в фирменном стиле og.svg: тот же фон, логотип и цвета.
+ * Название темы на языке страницы — крупно (кегль подбирается под длину строки),
+ * казахское название, уровень с числом слов и до трёх примеров слов с переводом.
+ */
+export function buildTopicOgSvg({ lang, name, kk = '', level = '', wordCount = 0, examples = [] }) {
+  const t = TEXT[lang] ?? TEXT.ru
+  const maxX = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN
+  const maxWidth = maxX - OG_TOPIC_MARGIN
+
+  const lines = wrapOgTitle(name)
+  const titleSize = ogTitleFontSize(lines)
+  const twoLines = lines.length > 1
+  const titleY = twoLines ? [274, 274 + Math.round(titleSize * 1.08)] : [326]
+  const barY = twoLines ? titleY[1] + 34 : 360
+  const kkY = twoLines ? barY + 84 : 442
+
+  const kkText = String(kk ?? '').trim()
+  const kkSize = kkText
+    ? Math.max(1, Math.min(44, Math.floor(maxWidth / (kkText.length * OG_TOPIC_TEXT_RATIO))))
+    : 0
+
+  const badgeParts = []
+  if (level) badgeParts.push(String(level).toUpperCase())
+  if (wordCount > 0) badgeParts.push(t.topicOgWords(wordCount))
+  const badgeText = badgeParts.join(' · ')
+  const badgeFontSize = 28
+  const badgeWidth = Math.round(estimateOgTextWidth(badgeText, badgeFontSize) + 56)
+  const badgeHeight = 56
+  const badgeX = maxX - badgeWidth
+  const badgeY = 104
+  const badgeHtml = badgeText
+    ? `  <g font-family="${OG_FONT_FAMILY}" font-weight="600" font-size="${badgeFontSize}" fill="#ffffff">
+    <rect x="${badgeX}" y="${badgeY}" width="${badgeWidth}" height="${badgeHeight}" rx="${badgeHeight / 2}" fill="#ffffff" fill-opacity="0.16"/>
+    <text x="${Math.round(badgeX + badgeWidth / 2)}" y="${badgeY + 37}" text-anchor="middle">${escapeXml(badgeText)}</text>
+  </g>
+`
+    : ''
+
+  const titleHtml = lines
+    .map(
+      (line, i) =>
+        `  <text x="${OG_TOPIC_MARGIN}" y="${titleY[i]}" font-family="${OG_FONT_FAMILY}" font-weight="700" font-size="${titleSize}" fill="#ffffff">${escapeXml(line)}</text>`,
+    )
+    .join('\n')
+
+  const kkHtml = kkText
+    ? `  <text x="${OG_TOPIC_MARGIN}" y="${kkY}" font-family="${OG_FONT_FAMILY}" font-weight="500" font-size="${kkSize}" fill="#e4f6fa">${escapeXml(kkText)}</text>\n`
+    : ''
+
+  const chipHeight = 54
+  const chipY = 524
+  const gap = 12
+  let chipX = OG_TOPIC_MARGIN
+  const chips = []
+  for (const example of (examples ?? []).slice(0, 3)) {
+    const wordKk = String(example?.kk ?? '').trim()
+    const tr = String(example?.tr ?? '').trim()
+    if (!wordKk || !tr) continue
+    const label = wordKk + ' — ' + tr
+    const width = Math.round(estimateOgTextWidth(label, OG_CHIP_FONT_SIZE) + 48)
+    if (chipX + width > maxX) continue
+    chips.push(
+      `    <rect x="${chipX}" y="${chipY}" width="${width}" height="${chipHeight}" rx="${chipHeight / 2}" fill="#ffffff" fill-opacity="0.16"/>
+    <text x="${Math.round(chipX + width / 2)}" y="${chipY + 35}" text-anchor="middle">${escapeXml(label)}</text>`,
+    )
+    chipX += width + gap
+  }
+  const chipsHtml = chips.length
+    ? `  <g font-family="${OG_FONT_FAMILY}" font-weight="600" font-size="${OG_CHIP_FONT_SIZE}" fill="#ffffff">\n${chips.join('\n')}\n  </g>\n`
+    : ''
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_TOPIC_WIDTH}" height="${OG_TOPIC_HEIGHT}" viewBox="0 0 ${OG_TOPIC_WIDTH} ${OG_TOPIC_HEIGHT}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a6a80"/>
+      <stop offset="0.55" stop-color="#0e8fa8"/>
+      <stop offset="1" stop-color="#16a7c0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="1060" cy="70" r="300" fill="url(#glow)"/>
+  <circle cx="1140" cy="590" r="210" fill="#ffffff" fill-opacity="0.07"/>
+  <circle cx="120" cy="700" r="220" fill="#ffffff" fill-opacity="0.05"/>
+
+  <!-- Логотип: тот же знак, что в favicon и общем og.svg -->
+  <g transform="translate(80 78) scale(1.7)">
+    <rect width="64" height="64" rx="16" fill="#ffffff"/>
+    <path d="M20 15h7v15.5L39.5 15H48L34.5 29.5 49 49h-8.8L27 31.2V49h-7z" fill="#0e8fa8"/>
+    <path d="M36 8.5c3.6 0 6.5 2.2 7.6 5.4l-3.4 1.2c-.7-2-2.3-3.2-4.2-3.2-2.3 0-4 1.5-4 3.5h-3.5c0-4 3.3-6.9 7.5-6.9z" fill="#f2c94c"/>
+  </g>
+${badgeHtml}${titleHtml}
+  <rect x="84" y="${barY}" width="132" height="10" rx="5" fill="#f2c94c"/>
+${kkHtml}${chipsHtml}</svg>
+`
+}
+
+/** Список 54 картинок тем (27 тем × 2 языка): относительный путь в dist/ и готовый SVG. */
+export function topicOgImageFiles(data) {
+  const files = []
+  for (const category of data.course.categories) {
+    for (const lang of LANGS) {
+      files.push({
+        lang,
+        id: category.id,
+        file: topicOgImagePath(lang, category.id).replace(/^\//, ''),
+        svg: buildTopicOgSvg(topicOgImageModel(data, category, lang)),
+      })
+    }
+  }
+  return files
+}
+
+/** Рендерит 54 PNG тем в outDir/og/topics/: тем же шрифтовым конфигом, что общий og-image.png. */
+export function renderTopicOgImages({ data, outDir, rootDir = path.resolve(fileURLToPath(new URL('..', import.meta.url))) }) {
+  const fontDir = path.join(rootDir, 'node_modules', '@fontsource-variable', 'onest', 'files')
+  const fontFiles = [
+    'onest-cyrillic-wght-normal.woff2',
+    'onest-cyrillic-ext-wght-normal.woff2',
+    'onest-latin-wght-normal.woff2',
+  ]
+    .map((name) => path.join(fontDir, name))
+    .filter((file) => existsSync(file))
+  const files = topicOgImageFiles(data)
+  mkdirSync(path.join(outDir, OG_TOPICS_DIR), { recursive: true })
+  for (const { file, svg } of files) {
+    const image = new Resvg(svg, {
+      fitTo: { mode: 'width', value: OG_TOPIC_WIDTH },
+      font: { fontFiles, loadSystemFonts: true, defaultFontFamily: 'Onest' },
+    }).render()
+    writeFileSync(path.join(outDir, file), image.asPng())
+  }
+  return files.map((item) => item.file)
 }
 
 export function loadSiteData(dataDir) {
@@ -975,7 +1215,7 @@ function breadcrumbLd(crumbs) {
   }
 }
 
-function renderPage({ lang, urlPath, switchPath, title, description, canonical, alternates, ogType, crumbs, jsonLd, main, navNew = false }) {
+function renderPage({ lang, urlPath, switchPath, title, description, canonical, alternates, ogType, crumbs, jsonLd, main, navNew = false, ogImage = OG_IMAGE, ogImageAlt = TEXT[lang].ogImageAlt }) {
   const t = TEXT[lang]
   const prefix = rootPrefix(urlPath)
   const otherLang = lang === 'ru' ? 'en' : 'ru'
@@ -1014,15 +1254,15 @@ function renderPage({ lang, urlPath, switchPath, title, description, canonical, 
   <meta property="og:site_name" content="${escapeAttr(SITE_NAME)}">
   <meta property="og:locale" content="${t.locale}">
   <meta property="og:locale:alternate" content="${t.localeAlt}">
-  <meta property="og:image" content="${escapeAttr(OG_IMAGE)}">
+  <meta property="og:image" content="${escapeAttr(ogImage)}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:type" content="image/png">
-  <meta property="og:image:alt" content="${escapeAttr(t.ogImageAlt)}">
+  <meta property="og:image:alt" content="${escapeAttr(ogImageAlt)}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${escapeAttr(title)}">
   <meta name="twitter:description" content="${escapeAttr(description)}">
-  <meta name="twitter:image" content="${escapeAttr(OG_IMAGE)}">
+  <meta name="twitter:image" content="${escapeAttr(ogImage)}">
   <link rel="icon" type="image/svg+xml" href="${escapeAttr(prefix)}favicon.svg">
   <link rel="apple-touch-icon" href="${escapeAttr(prefix)}apple-touch-icon.png">
   <link rel="stylesheet" href="${escapeAttr(prefix + CSS_FILE)}">
@@ -1798,6 +2038,8 @@ export function buildTopicPage(data, category, lang) {
   const lessonsPerTopic = s.lessonsPerTopic
   const title = t.topicTitle(category.name[lang])
   const description = t.topicDescription(category.name[lang], level, count, lessonsPerTopic)
+  const ogImage = topicOgImageUrl(lang, category.id)
+  const ogImageAlt = t.topicOgImageAlt(category.name[lang], count)
   const prefix = rootPrefix(urlPath)
   const grammarSections = grammarSectionsOf(data, category)
   const cheats = data.cheatIndex.filter((item) => item.level === category.level)
@@ -1858,6 +2100,7 @@ export function buildTopicPage(data, category, lang) {
       description,
       inLanguage: lang,
       url: canonical,
+      image: ogImage,
       isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: absoluteUrl('/') },
       mainEntity: {
         '@type': 'ItemList',
@@ -1912,6 +2155,8 @@ export function buildTopicPage(data, category, lang) {
     jsonLd,
     main,
     navNew: true,
+    ogImage,
+    ogImageAlt,
   })
 
   return {
@@ -2268,7 +2513,7 @@ export function buildSite({ dataDir, shellAssets = null, wordsInSitemap = WORDS_
 /** Записывает страницы, sitemap.xml и общий seo.css в outDir. */
 export function generateSite({ dataDir, outDir, shellAssets }) {
   const assets = shellAssets ?? discoverShellAssets(outDir)
-  const { pages, sitemap, sitemapCount } = buildSite({ dataDir, shellAssets: assets })
+  const { pages, sitemap, sitemapCount, data } = buildSite({ dataDir, shellAssets: assets })
   mkdirSync(outDir, { recursive: true })
   const files = []
   for (const page of pages) {
@@ -2280,7 +2525,7 @@ export function generateSite({ dataDir, outDir, shellAssets }) {
   writeFileSync(path.join(outDir, CSS_FILE), SEO_CSS, 'utf8')
   writeFileSync(path.join(outDir, 'sitemap.xml'), sitemap, 'utf8')
   files.push(CSS_FILE, 'sitemap.xml')
-  return { pages, sitemap, sitemapCount, files }
+  return { pages, sitemap, sitemapCount, files, data }
 }
 
 // --- Стили: один общий файл, без внешних шрифтов и картинок ---
@@ -2472,6 +2717,8 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 const isMain = Boolean(process.argv[1]) && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
 if (isMain) {
   const root = fileURLToPath(new URL('..', import.meta.url))
-  const result = generateSite({ dataDir: path.join(root, 'data'), outDir: path.join(root, 'dist') })
-  console.log(`build-seo: страниц ${result.pages.length}, адресов в sitemap ${result.sitemapCount}`)
+  const outDir = path.join(root, 'dist')
+  const result = generateSite({ dataDir: path.join(root, 'data'), outDir })
+  const ogImages = renderTopicOgImages({ data: result.data, outDir, rootDir: root })
+  console.log(`build-seo: страниц ${result.pages.length}, адресов в sitemap ${result.sitemapCount}, OG-картинок тем ${ogImages.length}`)
 }
