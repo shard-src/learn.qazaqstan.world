@@ -18,6 +18,7 @@ export const CSS_FILE = 'seo.css'
 export const TITLE_MAX = 60
 export const TITLE_PAGE_MAX = 65
 export const DESCRIPTION_MAX = 160
+export const DESCRIPTION_MIN = 70
 /** Страницы слов в sitemap: 5400 словарных статей закрывают длинный хвост запросов вида «слово перевод». */
 export const WORDS_IN_SITEMAP = true
 /** Атрибут инлайн-скрипта прогрева и создаваемых им prefetch-ссылок оболочки приложения. */
@@ -175,6 +176,14 @@ export function truncateText(value, max = 160) {
 /** Описание для meta: первый абзац статьи, ужатый до max знаков. */
 export function makeDescription(markdown, max = 160) {
   return truncateText(firstParagraphText(markdown), max)
+}
+
+/** Дополняет описание короче DESCRIPTION_MIN знаков хвостом и укладывает в DESCRIPTION_MAX. */
+export function extendDescription(base, tail, max = DESCRIPTION_MAX) {
+  const text = String(base).trim()
+  if (text.length >= DESCRIPTION_MIN) return text
+  const head = text.replace(/[\s.!?…]+$/, '')
+  return truncateText((head ? head + '. ' : '') + tail, max)
 }
 
 // --- Адреса ---
@@ -416,6 +425,8 @@ const TEXT = {
       `Справочник по грамматике курса: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} с примерами и таблицами, сгруппированные по уровням A1–C1. У каждого раздела есть краткое описание и ссылка на интерактивную версию.`,
     grammarOpenApp: 'Открыть интерактивную грамматику',
     grammarDetailSuffix: 'грамматика',
+    grammarDescriptionTail: (title, level) =>
+      `Грамматика казахского языка, уровень ${String(level).toUpperCase()}: «${title}».`,
     grammarResourceType: 'Справочная статья',
     openGrammar: 'Открыть раздел в тренажёре',
     topicsTitle: 'Темы курса с этим разделом',
@@ -433,6 +444,7 @@ const TEXT = {
       `Короткие памятки по казахскому языку: ${n} ${pluralRu(n, 'шпаргалка', 'шпаргалки', 'шпаргалок')} с таблицами, списками и переводом, сгруппированные по уровням A1–C1.`,
     cheatsOpenApp: 'Открыть интерактивные шпаргалки',
     cheatDetailSuffix: 'шпаргалка',
+    cheatDescriptionTail: (level) => `Шпаргалка по казахскому языку, уровень ${String(level).toUpperCase()}.`,
     cheatResourceType: 'Шпаргалка',
     openCheat: 'Открыть шпаргалку в тренажёре',
     prevCheat: 'Предыдущая шпаргалка',
@@ -575,6 +587,7 @@ const TEXT = {
     pagerTopics: 'Соседние темы',
     wordBadge: 'Слово',
     wordDescription: (kk, tr, ex, exTr) => `${kk} — «${tr}». Пример: ${ex} — ${exTr}`,
+    wordDescriptionTail: (topic, lesson, total) => `Тема «${topic}», урок ${lesson} из ${total}.`,
     wordInTopic: (name) => `Слово из темы „${name}“`,
     wordTranslationsH2: 'Переводы',
     wordLangRu: 'Русский',
@@ -613,6 +626,8 @@ const TEXT = {
       `Course grammar reference: ${n} ${pluralEn(n, 'section')} with examples and tables, grouped by levels A1–C1. Each section has a short summary and a link to the interactive version.`,
     grammarOpenApp: 'Open interactive grammar',
     grammarDetailSuffix: 'grammar',
+    grammarDescriptionTail: (title, level) =>
+      `Kazakh grammar, level ${String(level).toUpperCase()}: “${title}”.`,
     grammarResourceType: 'Grammar reference',
     openGrammar: 'Open this section in the trainer',
     topicsTitle: 'Course topics using this section',
@@ -629,6 +644,7 @@ const TEXT = {
       `Short Kazakh reference sheets: ${n} ${pluralEn(n, 'cheat sheet')} with tables, lists and translations, grouped by levels A1–C1.`,
     cheatsOpenApp: 'Open interactive cheat sheets',
     cheatDetailSuffix: 'cheat sheet',
+    cheatDescriptionTail: (level) => `Kazakh cheat sheet, level ${String(level).toUpperCase()}.`,
     cheatResourceType: 'Cheat sheet',
     openCheat: 'Open this cheat sheet in the trainer',
     prevCheat: 'Previous cheat sheet',
@@ -767,6 +783,7 @@ const TEXT = {
     pagerTopics: 'Neighbouring topics',
     wordBadge: 'Word',
     wordDescription: (kk, tr, ex, exTr) => `${kk} — “${tr}”. Example: ${ex} — ${exTr}`,
+    wordDescriptionTail: (topic, lesson, total) => `Topic “${topic}”, lesson ${lesson} of ${total}.`,
     wordInTopic: (name) => `A word from the topic “${name}”`,
     wordTranslationsH2: 'Translations',
     wordLangRu: 'Russian',
@@ -1006,8 +1023,9 @@ export function buildGrammarPage(data, ref, lang) {
   const urlPath = grammarPath(lang, ref.id)
   const canonical = absoluteUrl(urlPath)
   const alternates = makeAlternates(grammarPath('ru', ref.id), grammarPath('en', ref.id))
-  const description = makeDescription(ref.body[lang])
-  if (!description) throw new Error(`build-seo: пустое описание у раздела грамматики ${ref.id} (${lang})`)
+  const baseDescription = makeDescription(ref.body[lang])
+  if (!baseDescription) throw new Error(`build-seo: пустое описание у раздела грамматики ${ref.id} (${lang})`)
+  const description = extendDescription(baseDescription, t.grammarDescriptionTail(ref.title[lang], ref.level))
   const title = pageTitleText(ref.title[lang], t.grammarDetailSuffix)
   const prefix = rootPrefix(urlPath)
 
@@ -1121,8 +1139,9 @@ export function buildCheatPage(data, sheet, lang) {
   const urlPath = cheatPath(lang, sheet.id)
   const canonical = absoluteUrl(urlPath)
   const alternates = makeAlternates(cheatPath('ru', sheet.id), cheatPath('en', sheet.id))
-  const description = String(sheet.summary?.[lang] ?? '').trim()
-  if (!description) throw new Error(`build-seo: пустое описание у шпаргалки ${sheet.id} (${lang})`)
+  const summary = String(sheet.summary?.[lang] ?? '').trim()
+  if (!summary) throw new Error(`build-seo: пустое описание у шпаргалки ${sheet.id} (${lang})`)
+  const description = extendDescription(summary, t.cheatDescriptionTail(sheet.level))
   const title = pageTitleText(sheet.title[lang], t.cheatDetailSuffix)
   const prefix = rootPrefix(urlPath)
 
@@ -1174,7 +1193,7 @@ export function buildCheatPage(data, sheet, lang) {
         <p class="badges"><span class="badge badge-level">${escapeHtml(sheet.level.toUpperCase())}</span><span class="badge">${escapeHtml(t.cheats)}</span></p>
         <h1>${escapeHtml(sheet.title[lang])}</h1>
         <p class="kk" lang="kk">${escapeHtml(sheet.kk)}</p>
-        <p class="summary">${escapeHtml(description)}</p>
+        <p class="summary">${escapeHtml(summary)}</p>
         <p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/cheats/' + sheet.id))}">${escapeHtml(t.openCheat)}</a></p>
       </header>
       <div class="cheat-blocks">
@@ -1878,7 +1897,10 @@ export function buildWordPage(data, category, entries, index, lang) {
   const alternates = makeAlternates(wordPath('ru', category.id, slug), wordPath('en', category.id, slug))
   const level = category.level.toUpperCase()
   const title = wordTitleText(word.kk, tr.w)
-  const description = truncateText(t.wordDescription(word.kk, tr.w, word.ex, tr.ex), DESCRIPTION_MAX)
+  const description = extendDescription(
+    truncateText(t.wordDescription(word.kk, tr.w, word.ex, tr.ex), DESCRIPTION_MAX),
+    t.wordDescriptionTail(category.name[lang], lesson, s.lessonsPerTopic),
+  )
   const prefix = rootPrefix(urlPath)
   const lessonHref = appHref(urlPath, '/lesson/' + category.id + '/' + lesson)
   const dictHref = appHref(urlPath, '/dict/all/all/' + encodeURIComponent(word.kk))
