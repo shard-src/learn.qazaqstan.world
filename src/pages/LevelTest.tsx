@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Clock, Flame, Layers, ListChecks, Target, X } from 'lucide-react'
+import { ArrowLeft, Check, Clock, Flame, Layers, ListChecks, Target, Trophy, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -26,6 +26,7 @@ import {
   readTestDraft,
   saveTestDraft,
 } from '@/lib/draft'
+import { ACHIEVEMENTS, collectNewAchievements, type AchievementId } from '@/lib/achievements'
 import { isLevelId, nextLevel } from '@/lib/levels'
 import { buildLevelTest, questionOptions, scoreByTopic, testPercent, type TestQuestion } from '@/lib/leveltest'
 import { follow, useLoop } from '@/lib/living-ui'
@@ -568,6 +569,8 @@ function Question({
 
 /** Сколько тем показывать в итоге до раскрытия списка. */
 const TOPICS_PREVIEW = 3
+/** Сколько названий новых достижений показывать в итоге; остальные — «и ещё N». */
+const SUMMARY_ACHIEVEMENTS_LIMIT = 3
 
 export function ResultView({
   level,
@@ -609,18 +612,30 @@ export function ResultView({
     return Array.from(map.values()).sort((a, b) => a.ok / a.total - b.ok / b.total || b.total - a.total)
   })()
   const [allTopics, setAllTopics] = useState(false)
+  const [freshAchievements, setFreshAchievements] = useState<AchievementId[]>([])
   const shownTopics = allTopics ? topics : topics.slice(0, TOPICS_PREVIEW)
 
-  // Итог теста, как и итог занятия, показывает результат сам: плашку достижений поверх
-  // кнопок гасим и не даём объявить заново (на экране итога её роль молчит).
+  // Итог теста, как и итог занятия, показывает новые достижения сам: плашку поверх кнопок
+  // гасим, а достижения забираем из журнала объявленных, чтобы они не всплыли на другом экране.
   useEffect(() => {
     window.dispatchEvent(new Event(SUMMARY_OPEN_EVENT))
-  }, [])
+    const fresh = collectNewAchievements(state)
+    if (fresh.length > 0) setFreshAchievements(fresh)
+  }, [state])
+
+  const freshItems = ACHIEVEMENTS.filter((item) => freshAchievements.includes(item.id))
+  const shownAchievements = freshItems.slice(0, SUMMARY_ACHIEVEMENTS_LIMIT)
+  const hasAchievements = shownAchievements.length > 0
 
   return (
     <section
       data-lesson-summary=""
-      className="clay clay-raised my-auto flex w-full flex-col items-center gap-4 p-6 text-center sm:gap-6 sm:p-10"
+      className={cn(
+        'clay clay-raised my-auto flex w-full flex-col items-center text-center',
+        // С блоком достижений мобильная карточка плотнее: кнопки и блок остаются на первом экране.
+        hasAchievements ? 'gap-2 p-4' : 'gap-4 p-6',
+        'sm:gap-6 sm:p-10',
+      )}
     >
       <Ring value={result.pct} max={100} size={132} stroke={12} label={t('test.result.accuracy')} valueClassName="text-title" />
 
@@ -694,6 +709,8 @@ export function ResultView({
         </div>
       </div>
 
+      {hasAchievements ? <SummaryAchievements items={shownAchievements} total={freshItems.length} /> : null}
+
       <div className="w-full max-w-md text-left">
         <h2 className="text-heading">{t('test.result.topics')}</h2>
         <ul className="mt-3 flex flex-col gap-2">
@@ -725,5 +742,62 @@ export function ResultView({
         ) : null}
       </div>
     </section>
+  )
+}
+
+/**
+ * Новые достижения на итоге теста уровня: одно — компактной строкой «Достижение открыто:
+ * Название», несколько — списком до трёх названий и «и ещё N», как в карточке итога занятия.
+ * Токены те же: bg-gold-soft, text-gold, иконка Trophy.
+ */
+export function SummaryAchievements({
+  items,
+  total,
+}: {
+  items: readonly { id: string; titleKey: string }[]
+  total: number
+}) {
+  const { t } = useI18n()
+  if (items.length === 0) return null
+  const first = items[0]
+
+  if (items.length === 1 && total === 1) {
+    return (
+      <div
+        data-summary-achievements=""
+        role="status"
+        className="flex w-full max-w-md items-center justify-center gap-2 rounded-md bg-gold-soft px-3 py-2"
+      >
+        <Trophy className="size-4 shrink-0 text-gold" aria-hidden="true" />
+        <p className="min-w-0 break-words text-caption font-medium text-gold">
+          {t('achievements.toast.title')}: <span className="font-semibold">{t(first.titleKey)}</span>
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      data-summary-achievements=""
+      role="status"
+      className="flex w-full max-w-md flex-col items-center gap-1 rounded-md bg-gold-soft p-3"
+    >
+      <p className="flex items-center gap-1.5 text-caption font-medium text-gold">
+        <Trophy className="size-4" aria-hidden="true" />
+        {t('lesson.summary.achievements')}
+      </p>
+      <ul className="flex min-w-0 flex-col gap-0.5">
+        {items.map((item) => (
+          <li key={item.id} className="break-words text-label font-semibold">
+            {t(item.titleKey)}
+          </li>
+        ))}
+      </ul>
+      {total > items.length ? (
+        <p className="text-caption text-gold">
+          {t('achievements.toast.more', { n: total - items.length })}
+        </p>
+      ) : null}
+    </div>
   )
 }
