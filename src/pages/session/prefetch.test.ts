@@ -141,10 +141,12 @@ function fakeUseEffect(effect: () => void | (() => void), deps?: readonly unknow
   const at = ctx.index++
   const existing = ctx.slots[at]
   if (existing && existing.kind === 'effect' && sameDeps(existing.deps, deps)) return
+  // При смене зависимостей React сначала снимает предыдущий эффект, затем запускает новый.
+  const previous = existing && existing.kind === 'effect' ? existing.cleanup : undefined
   const slot: Slot = { kind: 'effect', deps }
   ctx.slots[at] = slot
   ctx.effects.push(() => {
-    if (typeof slot.cleanup === 'function') slot.cleanup()
+    if (typeof previous === 'function') previous()
     slot.cleanup = effect()
   })
 }
@@ -189,12 +191,16 @@ async function flush(): Promise<void> {
 
 function mountPrefetch(kind: 'lesson' | 'practice') {
   const ctx: HookCtx = { slots: [], index: 0, effects: [] }
-  activeCtx = ctx
-  ctx.index = 0
-  SessionPrefetch({ kind })
-  const effects = ctx.effects.splice(0)
-  for (const run of effects) run()
+  const render = () => {
+    activeCtx = ctx
+    ctx.index = 0
+    SessionPrefetch({ kind })
+    const effects = ctx.effects.splice(0)
+    for (const run of effects) run()
+  }
+  render()
   return {
+    rerender: render,
     unmount() {
       for (const slot of ctx.slots) {
         if (slot && slot.kind === 'effect' && typeof slot.cleanup === 'function') slot.cleanup()
@@ -243,6 +249,54 @@ describe('занятие: ранняя загрузка данных парал�
     await chunk
     expect(chunkSettled).toBe(true)
     mounted.unmount()
+    await flush()
+  })
+
+  it('смена уровня в другой вкладке при открытом занятии не запускает подгрузку слов нового уровня', async () => {
+    h.autoResolve = false
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const prefetch = mountPrefetch('practice')
+      await flush()
+      expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+      expect(h.calls.length).toBe(A1_TOPICS_EXPECTED.length)
+
+      // Другая вкладка сменила уровень: store обновил state.level, маршрут и spec те же.
+      h.calls.length = 0
+      h.aborted.length = 0
+      h.level = 'a2'
+      prefetch.rerender()
+      await flush()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(h.calls).toEqual([])
+      expect(h.aborted).toEqual([])
+
+      // Уже идущие запросы открытого занятия не прерваны: Session забирает их как раньше.
+      h.resolvePending()
+      await flush()
+      prefetch.unmount()
+      await flush()
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
+
+  it('смена маршрута занятия по-прежнему запускает подгрузку данных нового spec', async () => {
+    const prefetch = mountPrefetch('practice')
+    await flush()
+    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+
+    h.calls.length = 0
+    h.segments = ['practice', 'quiz', 'greetings']
+    prefetch.rerender()
+    await flush()
+    expect([...h.calls].sort()).toEqual(['quiz/intro.json'])
+    prefetch.unmount()
     await flush()
   })
 
