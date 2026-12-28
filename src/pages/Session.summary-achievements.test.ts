@@ -409,6 +409,48 @@ function summaryBlock(tree: ReactNode): ReactElement | undefined {
   return findElement(tree, (el) => (el.props as Record<string, unknown>)['data-summary-achievements'] === '')
 }
 
+function buttonByText(tree: ReactNode, text: string): ReactElement | undefined {
+  return flatten(tree).find((el) => hasFn(el, 'onClick') && textOf(el).trim() === text)
+}
+
+/** Кнопка внутри открытого диалога подтверждения (Radix Dialog получает open и onOpenChange). */
+function openDialogButton(tree: ReactNode, text: string): ReactElement | undefined {
+  const dialog = flatten(tree).find((el) => {
+    const props = el.props as { open?: boolean } | null
+    return !!props && props.open === true && hasFn(el, 'onOpenChange')
+  })
+  return dialog ? buttonByText(dialog, text) : undefined
+}
+
+function answerAllExcept(page: Mounted, wrong: readonly number[]): void {
+  const wrongSet = new Set(wrong)
+  for (let guard = 0; guard < 200; guard += 1) {
+    const stage = stageOf(page)
+    const session = (stage.props as { session: { tasks: unknown[]; index: number } }).session
+    const total = session.tasks.length
+    const index = session.index
+    if (index >= total) break
+    page.act(() => {
+      ;(stage.props as { onResult: (ok: boolean) => void }).onResult(!wrongSet.has(index))
+    })
+    const stage2 = stageOf(page)
+    page.act(() => {
+      ;(stage2.props as { onNext: () => void }).onNext()
+    })
+    if (index + 1 >= total) break
+  }
+}
+
+function setupLessonSession(state: AppState, ids: string[] | null = [], data: unknown = SESSION_DATA, lang: Lang = 'ru') {
+  mocks.state = state
+  mocks.data = data
+  mocks.segments = ['lesson', 'a', '1']
+  mocks.onUpdate = null
+  const env = stubSessionEnv(announcedStorage(ids))
+  const page = mountComponent<{ kind: 'lesson' }>((props) => SessionPage(props), { kind: 'lesson' }, lang)
+  return { page, ...env }
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -581,6 +623,81 @@ describe('итог занятия: достижения, открытые за �
     const child = renderSummary(summaryOf(page))
     expect(summaryBlock(child.tree)).toBeUndefined()
     expect(writes).toBeGreaterThanOrEqual(1)
+  })
+
+  it('после «Начать заново» второй итог не показывает достижения первой попытки', () => {
+    // Окружение теста — Node: диалогу подтверждения нужен только activeElement документа.
+    vi.stubGlobal('document', { activeElement: null })
+    vi.stubGlobal('HTMLElement', class {})
+    const { page, storage } = setupLessonSession(blankState({ goal: 20 }), [])
+    const stage = stageOf(page)
+    expect((stage.props as { onIntro?: () => void }).onIntro, 'кнопка «Вступление» недоступна').toBeTypeOf('function')
+    // Первая попытка: один ответ, затем достижение открывается и его объявляет плашка.
+    page.act(() => {
+      ;(stage.props as { onResult: (ok: boolean) => void }).onResult(true)
+    })
+    const opened = { ...mocks.state, streak: 7 }
+    mocks.state = opened
+    collectNewAchievements(opened)
+    page.rerender()
+
+    // «Вступление» посреди занятия: в черновике уже есть ответ, поэтому «Начать заново» спрашивает подтверждение.
+    const during = stageOf(page)
+    page.act(() => {
+      ;(during.props as { onIntro: () => void }).onIntro()
+    })
+    const intro = findElement(page.tree, (item) => hasFn(item, 'onStart') && hasFn(item, 'onResume'))
+    expect(intro, 'вступление урока не найдено').toBeDefined()
+    expect(((intro as ReactElement).props as { draft?: unknown }).draft, 'черновик вступления не показан').toBeTruthy()
+    page.act(() => {
+      ;((intro as ReactElement).props as { onStart: () => void }).onStart()
+    })
+    const confirm = openDialogButton(page.tree, 'Начать заново')
+    expect(confirm, 'кнопка подтверждения «Начать заново» не найдена').toBeDefined()
+    page.act(() => {
+      ;((confirm as ReactElement).props as { onClick: () => void }).onClick()
+    })
+
+    // Новая попытка: урок завершается и открывает свои достижения, но достижение первой попытки уже в снимке.
+    answerAll(page)
+    const second = renderSummary(summaryOf(page))
+    const secondBlock = summaryBlock(second.tree)
+    expect(secondBlock, 'итог второй попытки не показал открытые в ней достижения урока').toBeDefined()
+    const text = textOf(secondBlock as ReactElement)
+    expect(text).not.toContain('7 дней подряд')
+    expect(text).toContain('Первый шаг')
+    expect(text).toContain('Урок без ошибок')
+    expect(rowCount(secondBlock as ReactElement)).toBe(2)
+    expect(announcedIds(storage).sort()).toEqual(['firstLesson', 'perfectLesson', 'streak7'])
+    expect(collectNewAchievements(mocks.state)).toEqual([])
+  })
+
+  it('после «Работы над ошибками» второй итог не показывает достижения первой попытки', () => {
+    const { page, storage } = setupSession(blankState({ goal: 20 }), [])
+    // Первая попытка: первый ответ неверный, остальные верные.
+    answerAllExcept(page, [0])
+    const opened = { ...mocks.state, streak: 7 }
+    mocks.state = opened
+    collectNewAchievements(opened)
+    page.rerender()
+
+    const summary = summaryOf(page)
+    expect((summary.props as { session: { mistakes: unknown[] } }).session.mistakes.length).toBe(1)
+    const first = renderSummary(summary)
+    const firstBlock = summaryBlock(first.tree)
+    expect(firstBlock, 'блок достижений не найден в первой попытке').toBeDefined()
+    expect(textOf(firstBlock as ReactElement)).toContain('7 дней подряд')
+    const retryButton = findElement(first.tree, (el) => hasFn(el, 'onClick') && textOf(el).includes('Повторить ошибки'))
+    expect(retryButton, 'кнопка «Повторить ошибки» не найдена на итоге').toBeDefined()
+    page.act(() => {
+      ;((retryButton as ReactElement).props as { onClick: () => void }).onClick()
+    })
+
+    // Повтор ошибок — новая попытка: отвечаем на её задания и смотрим второй итог.
+    answerAll(page)
+    const second = renderSummary(summaryOf(page))
+    expect(summaryBlock(second.tree)).toBeUndefined()
+    expect(announcedIds(storage)).toEqual(['streak7'])
   })
 })
 
