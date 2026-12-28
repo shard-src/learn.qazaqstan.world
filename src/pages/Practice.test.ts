@@ -29,33 +29,101 @@ function all(root: FakeEl, predicate: (el: FakeEl) => boolean): FakeEl[] {
   return found
 }
 
-const classesOf = (el: FakeEl) => (attr(el, 'class') ?? '').split(/\s+/).filter(Boolean)
+/** Делит class на токены по пробелам вне квадратных и круглых скобок: [display: none] остаётся одним токеном. */
+function splitClassTokens(raw: string): string[] {
+  const tokens: string[] = []
+  let current = ''
+  let depth = 0
+  for (const ch of raw) {
+    if (ch === '[' || ch === '(') depth += 1
+    else if ((ch === ']' || ch === ')') && depth > 0) depth -= 1
+    if (/\s/.test(ch) && depth === 0) {
+      if (current) tokens.push(current)
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+  if (current) tokens.push(current)
+  return tokens
+}
+
+const classesOf = (el: FakeEl) => splitClassTokens(attr(el, 'class') ?? '')
 const checkIcons = (root: FakeEl) => all(root, (el) => (attr(el, 'class') ?? '').includes('lucide-check'))
 
 /** Утилиты, которые скрывают элемент на какой-либо ширине или визуально. */
 const HIDING_UTILITIES = ['hidden', 'sr-only', 'invisible', 'opacity-0']
 
-/** Проверяет токен класса без привязки к брейкпоинту: hidden, sm:hidden, md:hidden, max-md:hidden, lg:sr-only и т. п. */
+/** Отделяет утилиту от вариантных префиксов: последний «:» вне квадратных и круглых скобок. */
+function utilityPart(token: string): string {
+  let depth = 0
+  let cut = 0
+  for (let i = 0; i < token.length; i += 1) {
+    const ch = token[i]
+    if (ch === '[' || ch === '(') depth += 1
+    else if ((ch === ']' || ch === ')') && depth > 0) depth -= 1
+    else if (ch === ':' && depth === 0) cut = i + 1
+  }
+  return token.slice(cut).replace(/^!+/, '').replace(/!+$/, '')
+}
+
+/** CSS-число равно нулю: 0, 00, .0, 0.0, 0.00%, +0, -0. */
+function isZeroCssNumber(raw: string): boolean {
+  const value = raw.trim()
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)%?$/.test(value)) return false
+  return Number(value.replace(/%$/, '')) === 0
+}
+
+/** Произвольное значение opacity-[…] с нулём: opacity-[0], opacity-[0%], opacity-[.0], opacity-[0.0]. */
+function isZeroArbitraryOpacity(utility: string): boolean {
+  const match = /^opacity-\[([\s\S]+)\]$/.exec(utility)
+  return match !== null && isZeroCssNumber(match[1])
+}
+
+/** Произвольное свойство, скрывающее элемент: [display:none], [visibility:hidden], [opacity:0.0] — с !important, пробелами и любым регистром. */
+function isHidingArbitraryProperty(utility: string): boolean {
+  const match = /^\[([\s\S]+)\]$/.exec(utility)
+  if (!match) return false
+  // В произвольных значениях Tailwind 4 подчёркивание означает пробел.
+  const inner = match[1].replace(/_/g, ' ')
+  const colon = inner.indexOf(':')
+  if (colon < 0) return false
+  const property = inner.slice(0, colon).trim().toLowerCase()
+  const value = inner.slice(colon + 1).replace(/\s*!\s*important\s*$/i, '').trim().toLowerCase()
+  if (property === 'display') return value === 'none'
+  if (property === 'visibility') return value === 'hidden' || value === 'collapse'
+  if (property === 'opacity') return isZeroCssNumber(value)
+  return false
+}
+
+/** Проверяет токен класса без привязки к брейкпоинту: hidden, sm:hidden, max-md:hidden, opacity-[0], [visibility:hidden] и т. п. */
 function isHidingToken(token: string): boolean {
-  const utility = (token.split(':').pop() ?? '').replace(/^!|!$/g, '')
+  const utility = utilityPart(token)
   if (HIDING_UTILITIES.includes(utility)) return true
-  return /\[(?:display\s*:\s*none|opacity\s*:\s*0(?:%|px)?)\]/.test(token)
+  if (isZeroArbitraryOpacity(utility)) return true
+  return isHidingArbitraryProperty(utility)
 }
 
 /** Базовый display-токен: описание не должно быть inline (тогда не работают отступы и переносы). */
 const hasBaseDisplay = (tokens: string[]) => tokens.includes('block') || tokens.includes('flex')
 
-/** Скрывающие классы у самого описания и у всех его предков (вплоть до контейнера документа). */
-function hidingTokensInChain(el: FakeEl): string[] {
-  const found: string[] = []
-  let current: FakeEl | null | undefined = el
+interface HidingHit {
+  tag: string
+  classes: string[]
+  hiding: string[]
+}
+
+/** Скрывающие классы у предков описания (вплоть до контейнера документа); элемент описания проверяется отдельно. */
+function hidingAncestorHits(el: FakeEl): HidingHit[] {
+  const hits: HidingHit[] = []
+  let current: FakeEl | null | undefined = el.parentNode
   while (current) {
-    for (const token of classesOf(current)) {
-      if (isHidingToken(token)) found.push(token)
-    }
+    const classes = classesOf(current)
+    const hiding = classes.filter(isHidingToken)
+    if (hiding.length > 0) hits.push({ tag: current.nodeName.toLowerCase(), classes, hiding })
     current = current.parentNode
   }
-  return found
+  return hits
 }
 
 function Harness({ initial }: { initial: PracticeMode }) {
@@ -118,9 +186,13 @@ describe('тренажёр: список режимов на мобильном'
         hasBaseDisplay(tokens),
         `описание режима ${id} должно иметь block или flex: ${tokens.join(' ')}`,
       ).toBe(true)
+      const ancestorHits = hidingAncestorHits(descEl as FakeEl)
+      const ancestorReport = ancestorHits.map(
+        (hit) => `<${hit.tag} class="${hit.classes.join(' ')}"> скрывает [${hit.hiding.join(' ')}]`,
+      )
       expect(
-        hidingTokensInChain(descEl as FakeEl),
-        `предки описания режима ${id} не должны содержать скрывающих классов: ${tokens.join(' ')}`,
+        ancestorReport,
+        `предок описания режима ${id} (${name}) не должен содержать скрывающих классов: ${ancestorReport.join('; ') || 'нет'}`,
       ).toEqual([])
     }
   })
