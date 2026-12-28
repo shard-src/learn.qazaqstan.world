@@ -136,8 +136,8 @@
     {
       "type": "table",
       "caption": {
-        "ru": "Чередование согласных: п → б, к → г, қ → ғ",
-        "en": "Consonant alternation: p → b, k → g, q → gh"
+        "ru": "Чередование согласных: п → б, к → г, қ → ғ; после гласной — без чередования",
+        "en": "Consonant alternation: p → b, k → g, q → gh; no alternation after a vowel"
       },
       "head": {
         "ru": [
