@@ -13,8 +13,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
+  preloadDialog,
+} from '@/components/ui/lazy-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -345,6 +345,8 @@ export function SettingsPage() {
   const [restoreOpen, setRestoreOpen] = useState(false)
   const [backup, setBackup] = useState<BackupInfo>(() => readBackupInfo())
   const fileRef = useRef<HTMLInputElement>(null)
+  const resetRef = useRef<HTMLButtonElement>(null)
+  const restoreRef = useRef<HTMLButtonElement>(null)
 
   // Разрешение могли выдать или отозвать в настройках браузера, пока страница открыта.
   useEffect(() => {
@@ -670,14 +672,26 @@ export function SettingsPage() {
               <Upload className="size-4" aria-hidden="true" />
               {t('progress.data.import')}
             </Button>
+            <Button
+              ref={resetRef}
+              variant="destructive"
+              aria-haspopup="dialog"
+              aria-expanded={confirmOpen}
+              onClick={() => setConfirmOpen(true)}
+              onPointerEnter={preloadDialog}
+              onFocus={preloadDialog}
+            >
+              <Trash className="size-4" aria-hidden="true" />
+              {t('progress.data.reset')}
+            </Button>
             <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-              <DialogTrigger asChild>
-                <Button variant="destructive">
-                  <Trash className="size-4" aria-hidden="true" />
-                  {t('progress.data.reset')}
-                </Button>
-              </DialogTrigger>
-              <DialogContent closeLabel={t('common.close')}>
+              <DialogContent
+                closeLabel={t('common.close')}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault()
+                  resetRef.current?.focus({ preventScroll: true })
+                }}
+              >
                 <DialogHeader>
                   <DialogTitle>{t('progress.reset.title')}</DialogTitle>
                   <DialogDescription>{t('progress.reset.description')}</DialogDescription>
@@ -718,6 +732,23 @@ export function SettingsPage() {
         <p className="mt-1 max-w-prose text-muted-foreground">{t('settings.backup.lead')}</p>
         <div className="clay mt-4 flex flex-col gap-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-center gap-3">
+            <Button
+              ref={restoreRef}
+              type="button"
+              variant="outline"
+              disabled={!backup.exists}
+              aria-haspopup="dialog"
+              aria-expanded={restoreOpen}
+              onClick={() => {
+                refreshBackup()
+                setRestoreOpen(true)
+              }}
+              onPointerEnter={preloadDialog}
+              onFocus={preloadDialog}
+            >
+              <RotateCcw className="size-4" aria-hidden="true" />
+              {t('settings.backup.restore')}
+            </Button>
             <Dialog
               open={restoreOpen}
               onOpenChange={(open) => {
@@ -725,18 +756,13 @@ export function SettingsPage() {
                 setRestoreOpen(open)
               }}
             >
-              <DialogTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!backup.exists}
-                  onClick={refreshBackup}
-                >
-                  <RotateCcw className="size-4" aria-hidden="true" />
-                  {t('settings.backup.restore')}
-                </Button>
-              </DialogTrigger>
-              <DialogContent closeLabel={t('common.close')}>
+              <DialogContent
+                closeLabel={t('common.close')}
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault()
+                  restoreRef.current?.focus({ preventScroll: true })
+                }}
+              >
                 <DialogHeader>
                   <DialogTitle>{t('settings.backup.dialogTitle')}</DialogTitle>
                   <DialogDescription>

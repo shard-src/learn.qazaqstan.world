@@ -1,4 +1,4 @@
-import { Component, useState, type ErrorInfo, type ReactNode } from 'react'
+import { Component, useRef, useState, type ErrorInfo, type ReactNode } from 'react'
 import { translate } from '@/app/i18n'
 import { downloadText, exportFileName } from '@/components/download'
 import { Button } from '@/components/ui/button'
@@ -10,16 +10,68 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog'
+} from '@/components/ui/lazy-dialog'
 import { removeBootSplash } from '@/lib/boot-splash'
 import { exportState, loadState, readRawState, resetStoredProgress } from '@/lib/store'
 import type { Lang } from '@/lib/types'
 
+/**
+ * Встроенное подтверждение сброса без Radix: показывается, если чанк диалога не загрузился.
+ * Действие остаётся доступным, даже когда ленивый чанк недоступен.
+ */
+export function ResetInlineConfirm({
+  title,
+  description,
+  cancelLabel,
+  confirmLabel,
+  onCancel,
+  onConfirm,
+}: {
+  title: string
+  description: string
+  cancelLabel: string
+  confirmLabel: string
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <div
+      role="alertdialog"
+      aria-labelledby="error-reset-title"
+      aria-describedby="error-reset-description"
+      className="flex w-full max-w-sm flex-col gap-3 rounded-lg border bg-card p-4 text-left shadow-lg"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation()
+          onCancel()
+        }
+      }}
+    >
+      <h2 id="error-reset-title" className="text-heading">
+        {title}
+      </h2>
+      <p id="error-reset-description" className="text-body text-muted-foreground">
+        {description}
+      </p>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="outline" autoFocus onClick={onCancel}>
+          {cancelLabel}
+        </Button>
+        <Button variant="destructive" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 /** Запасной экран при ошибке рендера: перезагрузка, скачивание прогресса и сброс с подтверждением. */
 function ErrorFallback() {
   const [confirmOpen, setConfirmOpen] = useState(false)
+  // Чанк диалога не загрузился: подтверждение сброса остаётся доступным без Radix.
+  const [inlineConfirm, setInlineConfirm] = useState(false)
   const [resetFailed, setResetFailed] = useState(false)
+  const resetButtonRef = useRef<HTMLButtonElement>(null)
   const lang: Lang = loadState().lang
   const t = (key: string) => translate(lang, key)
 
@@ -28,9 +80,15 @@ function ErrorFallback() {
 
   function handleReset() {
     setConfirmOpen(false)
+    setInlineConfirm(false)
     // Сброс кладёт валидное состояние в бэкап, а сырьё нераспознанного сохраняет отдельно.
     if (resetStoredProgress()) window.location.reload()
     else setResetFailed(true)
+  }
+
+  function cancelInline() {
+    setInlineConfirm(false)
+    resetButtonRef.current?.focus()
   }
 
   return (
@@ -51,26 +109,58 @@ function ErrorFallback() {
           <Button variant="outline" onClick={handleDownload}>
             {t('progress.data.export')}
           </Button>
-          <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-            <DialogTrigger asChild>
-              <Button variant="destructive">{t('progress.data.reset')}</Button>
-            </DialogTrigger>
-            <DialogContent closeLabel={t('common.close')}>
-              <DialogHeader>
-                <DialogTitle>{t('progress.reset.title')}</DialogTitle>
-                <DialogDescription>{t('progress.reset.description')}</DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button variant="outline">{t('progress.reset.cancel')}</Button>
-                </DialogClose>
-                <Button variant="destructive" onClick={handleReset}>
-                  {t('progress.data.reset')}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <Button
+            ref={resetButtonRef}
+            variant="destructive"
+            aria-haspopup="dialog"
+            aria-expanded={confirmOpen}
+            onClick={() => {
+              setInlineConfirm(false)
+              setConfirmOpen(true)
+            }}
+          >
+            {t('progress.data.reset')}
+          </Button>
         </div>
+        <Dialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          onLoadError={() => {
+            setConfirmOpen(false)
+            setInlineConfirm(true)
+          }}
+        >
+          <DialogContent
+            closeLabel={t('common.close')}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              resetButtonRef.current?.focus({ preventScroll: true })
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>{t('progress.reset.title')}</DialogTitle>
+              <DialogDescription>{t('progress.reset.description')}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline">{t('progress.reset.cancel')}</Button>
+              </DialogClose>
+              <Button variant="destructive" onClick={handleReset}>
+                {t('progress.data.reset')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        {inlineConfirm ? (
+          <ResetInlineConfirm
+            title={t('progress.reset.title')}
+            description={t('progress.reset.description')}
+            cancelLabel={t('progress.reset.cancel')}
+            confirmLabel={t('progress.data.reset')}
+            onCancel={cancelInline}
+            onConfirm={handleReset}
+          />
+        ) : null}
       </div>
     </div>
   )

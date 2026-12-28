@@ -1,9 +1,11 @@
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 const { removeBootSplash } = vi.hoisted(() => ({ removeBootSplash: vi.fn() }))
 vi.mock('@/lib/boot-splash', () => ({ removeBootSplash }))
 
-import { ErrorBoundary } from './ErrorBoundary'
+import { ErrorBoundary, ResetInlineConfirm } from './ErrorBoundary'
 
 describe('ErrorBoundary: ошибка рендера снимает заставку', () => {
   it('getDerivedStateFromError переводит границу в failed', () => {
@@ -20,5 +22,27 @@ describe('ErrorBoundary: ошибка рендера снимает застав
     expect(removeBootSplash).toHaveBeenCalledTimes(1)
     expect(removeBootSplash).toHaveBeenCalledWith()
     spy.mockRestore()
+  })
+})
+
+describe('ErrorBoundary: подтверждение сброса без Radix при сбое чанка', () => {
+  it('встроенное подтверждение содержит заголовок, описание и обе кнопки', () => {
+    const html = renderToStaticMarkup(
+      h(ResetInlineConfirm, {
+        title: 'Сбросить прогресс?',
+        description: 'Прогресс вернётся к началу.',
+        cancelLabel: 'Отмена',
+        confirmLabel: 'Сбросить прогресс',
+        onCancel: () => {},
+        onConfirm: () => {},
+      }),
+    )
+    expect(html).toContain('role="alertdialog"')
+    expect(html).toContain('aria-labelledby="error-reset-title"')
+    expect(html).toContain('aria-describedby="error-reset-description"')
+    expect(html).toContain('Сбросить прогресс?')
+    expect(html).toContain('Прогресс вернётся к началу.')
+    expect(html).toContain('Отмена')
+    expect((html.match(/<button/g) ?? []).length).toBe(2)
   })
 })
