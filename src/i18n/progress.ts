@@ -196,8 +196,8 @@ export const progress = {
 
   'progress.data.section': { ru: 'Данные', en: 'Data' },
   'progress.data.cardLead': {
-    ru: 'Прогресс хранится в этом браузере. В настройках можно скачать или загрузить файл прогресса, восстановить резервную копию браузера, а также изменить тему, язык, цель дня, знаки препинания и напоминания.',
-    en: 'Progress is stored in this browser. In settings you can download or upload a progress file, restore the browser backup, and change appearance, language, daily goal, punctuation and reminders.',
+    ru: 'Прогресс хранится в этом браузере. Скачайте файл, чтобы сохранить копию или перенести прогресс на другое устройство. Загрузить файл, восстановить резервную копию и изменить тему, язык, цель дня, знаки препинания и напоминания можно в настройках.',
+    en: 'Progress is stored in this browser. Download a file to keep a copy or move your progress to another device. You can upload a file, restore the backup and change appearance, language, daily goal, punctuation and reminders in settings.',
   },
   'progress.data.open': { ru: 'Открыть настройки', en: 'Open settings' },
   'progress.empty.title': { ru: 'Здесь появится ваш прогресс', en: 'Your progress will appear here' },

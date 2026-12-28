@@ -50,8 +50,8 @@ export const base = {
 
   'progress.reset.title': { ru: 'Сбросить весь прогресс?', en: 'Reset all progress?' },
   'progress.reset.description': {
-    ru: 'Исчезнут опыт, серия дней, история ответов, изученные слова и результаты уроков. Язык и тема оформления останутся прежними. Отменить это действие нельзя.',
-    en: 'XP, day streak, answer history, learned words and lesson results will be removed. Language and appearance will stay as they are. This cannot be undone.',
+    ru: 'Сбросятся опыт, серия дней с заморозкой, история ответов, слова, результаты уроков, тестов и игр, выбранный уровень и достижения. Цель дня вернётся к значению по умолчанию — 20 ответов в день, а знаки препинания в сборке предложений снова будут скрыты. Язык, тема оформления, напоминания и звук останутся прежними; вступление повторно не покажется, а незаконченные занятия (черновики) сохранятся. Текущий прогресс перед сбросом сохраняется в резервной копии — его можно восстановить в настройках.',
+    en: 'XP, day streak with freeze, answer history, words, lesson, level test and game results, your selected level and achievements will be reset. The daily goal will return to the default 20 answers a day, and punctuation in sentence building will be hidden again. Language, appearance, reminders and sound will stay as they are; the welcome tour will not show again, and unfinished sessions (drafts) will be kept. Your current progress is saved to a backup before the reset — you can restore it in settings.',
   },
   'progress.reset.cancel': { ru: 'Оставить прогресс', en: 'Keep progress' },
 
