@@ -147,6 +147,56 @@ export function getLazyEntries(): string[] {
   return [...entries].sort()
 }
 
+/**
+ * Предел глубины обхода динамических import() от ленивой точки входа:
+ * шаг 1 — модуль, который статический граф точки входа грузит динамически.
+ * Если на пределе остаются неразобранные динамические импорты, обход падает,
+ * а не пропускает модули молча.
+ */
+export const MAX_NESTED_DYNAMIC_DEPTH = 4
+
+/**
+ * Область проверки ленивой точки входа: её статический граф (collectStaticGraph(entryRel, stopAt))
+ * плюс модули, достижимые из него динамическими import(), рекурсивно до maxDepth шагов, вместе
+ * с их эксклюзивным статическим графом. stopAt (граф главного чанка) не обходится: его модули
+ * проверяет main-chunk.test.ts. Циклы отсекаются множеством уже посещённых модулей.
+ */
+export function collectLazyEntryScope(
+  entryRel: string,
+  stopAt: Iterable<string> = [],
+  maxDepth: number = MAX_NESTED_DYNAMIC_DEPTH,
+): Set<string> {
+  const stop = new Set(stopAt)
+  const scope = collectStaticGraph(entryRel, stop)
+  const visited = new Set(scope)
+  let frontier = new Set(scope)
+  for (let depth = 1; depth <= maxDepth && frontier.size > 0; depth += 1) {
+    const added = new Set<string>()
+    for (const rel of frontier) {
+      for (const target of dynamicImports(rel)) {
+        if (stop.has(target) || visited.has(target)) continue
+        const sub = collectStaticGraph(target, new Set([...stop, ...visited]))
+        for (const moduleRel of sub) {
+          if (visited.has(moduleRel)) continue
+          visited.add(moduleRel)
+          scope.add(moduleRel)
+          added.add(moduleRel)
+        }
+      }
+    }
+    frontier = added
+  }
+  for (const rel of frontier) {
+    for (const target of dynamicImports(rel)) {
+      if (stop.has(target) || visited.has(target)) continue
+      throw new Error(
+        `collectLazyEntryScope: динамический импорт ${rel} → ${target} превышает лимит глубины ${maxDepth} от ${entryRel}; увеличьте MAX_NESTED_DYNAMIC_DEPTH`,
+      )
+    }
+  }
+  return scope
+}
+
 export interface KeyLiteral {
   key: string
   plural: boolean

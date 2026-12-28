@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   LAZY_DYNAMIC_RULES,
   collectKeysForFiles,
+  collectLazyEntryScope,
   collectStaticGraph,
   getLazyEntries,
   matchDynamicRule,
@@ -9,7 +10,8 @@ import {
 
 // Для каждой ленивой точки входа проверяем её собственные модули (доступные только через неё):
 // стража импортирует страницу в чистом реестре модулей, поэтому забытый статический импорт
-// словаря в странице (или в её модуле) роняет тест.
+// словаря в странице (или в её модуле) роняет тест. Область точки входа включает и модули,
+// достижимые динамическими import() (например, GrammarSheet из Session), с их статическим графом.
 const LOADERS: Record<string, () => Promise<unknown>> = {
   'pages/Session.tsx': () => import('@/pages/Session'),
   'pages/LevelTest.tsx': () => import('@/pages/LevelTest'),
@@ -49,7 +51,7 @@ describe('словари ленивых точек входа', () => {
       const i18n = (await import('@/i18n')) as { messages: Record<string, unknown> }
       const registry = i18n.messages
 
-      const graph = collectStaticGraph(entry, mainGraph)
+      const graph = collectLazyEntryScope(entry, mainGraph)
       const { literals, dynamics } = collectKeysForFiles(graph)
       const missing: string[] = []
       for (const literal of literals) {
