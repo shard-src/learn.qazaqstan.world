@@ -2133,7 +2133,7 @@ a:hover { color: var(--fg); }
 .header-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 12px; padding-bottom: 12px; }
 .brand { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--fg); }
 .site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 0.95rem; }
-.site-nav a { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
+.site-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; white-space: nowrap; }
 main.wrap { padding-top: 20px; padding-bottom: 36px; }
 .breadcrumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0 0 14px; padding: 0; font-size: 0.875rem; color: var(--muted); }
 .breadcrumbs li { min-width: 0; }
@@ -2199,7 +2199,7 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 .site-footer { border-top: 1px solid var(--border); padding: 18px 0 28px; color: var(--muted); font-size: 0.9rem; }
 .footer-note { margin: 0; }
 .footer-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
-.footer-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 4px; }
+.footer-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 10px 4px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
 .button-secondary { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
 .button-secondary:hover { background: var(--accent); color: var(--primary); }
@@ -2220,7 +2220,7 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 .word-table td:nth-child(2) { min-width: 110px; }
 @media (max-width: 719px) {
   .breadcrumbs li { display: inline-flex; align-items: center; }
-  .breadcrumbs a { display: inline-flex; align-items: center; min-height: 44px; }
+  .breadcrumbs a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
   .word-list { overflow: visible; border: 0; border-radius: 0; }
   .word-table, .word-table tbody, .word-table tr, .word-table td { display: block; }
   .word-table thead { position: absolute; display: block; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
