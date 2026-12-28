@@ -2,7 +2,7 @@ import '@/i18n/progress'
 import '@/i18n/games'
 import '@/i18n/levels'
 import '@/i18n/practice'
-import { ArrowRight, Settings, Snowflake } from 'lucide-react'
+import { ArrowRight, CircleCheck, Download, Settings, Snowflake } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { dataClient, useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
@@ -10,6 +10,7 @@ import { Link } from '@/app/router'
 import { useStore } from '@/app/store'
 import { DayChart } from '@/components/DayChart'
 import { buildDictPath } from '@/components/dict/filter'
+import { downloadText, exportFileName } from '@/components/download'
 import { GAME_ICONS } from '@/components/Icon'
 import { AccuracyList, Bullet, Columns, Donut, type AccuracyItem, type ColumnItem, type DonutSlice } from '@/components/progress/Charts'
 import { Heatmap } from '@/components/progress/Heatmap'
@@ -41,7 +42,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { GAMES, gameRecord } from '@/lib/games'
 import { LEVEL_IDS } from '@/lib/levels'
-import { TEST_PASS, accuracy, currentStreak, freezeDaysLeft, todayCount, todayKey } from '@/lib/store'
+import { TEST_PASS, accuracy, currentStreak, exportState, freezeDaysLeft, todayCount, todayKey } from '@/lib/store'
 import type { Course, Lang } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -83,6 +84,7 @@ export function ProgressPage() {
   // dayKey обновляется в полночь и по возвращении на вкладку: иначе открытая всю ночь
   // страница держала бы «сегодня», серию и календарь на вчерашней дате.
   const [dayKey, setDayKey] = useState(() => todayKey())
+  const [exported, setExported] = useState(false)
   const now = useMemo(() => Date.now(), [state, lang, dayKey])
 
   useEffect(() => {
@@ -288,6 +290,12 @@ export function ProgressPage() {
     if (!target) return
     const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' })
+  }
+
+  /** Скачивает текущий прогресс тем же файлом, что и кнопка в «Настройках». */
+  const handleExport = () => {
+    downloadText(exportState(state), exportFileName())
+    setExported(true)
   }
 
   const levelText = state.level
@@ -770,12 +778,26 @@ export function ProgressPage() {
           <p className="min-w-0 flex-1 basis-56 text-caption text-muted-foreground">
             {t('progress.data.cardLead')}
           </p>
-          <Button asChild className="w-full sm:w-auto">
-            <Link to="/settings">
-              <Settings className="size-4" aria-hidden="true" />
-              {t('progress.data.open')}
-            </Link>
-          </Button>
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            <Button type="button" className="w-full sm:w-auto" onClick={handleExport}>
+              <Download className="size-4" aria-hidden="true" />
+              {t('progress.data.export')}
+            </Button>
+            <Button asChild variant="outline" className="w-full sm:w-auto">
+              <Link to="/settings">
+                <Settings className="size-4" aria-hidden="true" />
+                {t('progress.data.open')}
+              </Link>
+            </Button>
+          </div>
+          <div role="status" aria-live="polite" className="w-full empty:hidden">
+            {exported ? (
+              <p className="rise flex items-start gap-2 rounded-md border border-success/40 bg-success-soft px-4 py-3 text-caption">
+                <CircleCheck className="mt-1 size-4 shrink-0 text-success" aria-hidden="true" />
+                <span>{t('progress.data.exported')}</span>
+              </p>
+            ) : null}
+          </div>
         </div>
       </section>
     </div>
