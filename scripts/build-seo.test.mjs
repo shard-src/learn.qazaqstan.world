@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Resvg } from '@resvg/resvg-js'
 import {
   CSS_FILE,
   DESCRIPTION_MAX,
@@ -15,17 +16,29 @@ import {
   LANGS,
   LEVELS,
   OG_IMAGE,
+  OG_TOPIC_HEIGHT,
+  OG_TOPIC_MARGIN,
+  OG_TOPIC_MIN_TEXT_PIXELS,
+  OG_TOPIC_SAFE_BORDER,
+  OG_TOPIC_TEXT_RATIO,
+  OG_TOPIC_WIDTH,
+  OG_TOPICS_DIR,
   SEO_CSS,
   SHELL_WARM_ATTR,
   SITE_NAME,
   SITE_ORIGIN,
   TITLE_PAGE_MAX,
   appHref,
+  buildOgBackgroundSvg,
   buildSite,
+  buildTopicOgSvg,
   buildWordEntries,
+  checkTopicOgImagePixels,
   compareKazakhWords,
   coursePath,
+  defaultOgImageAlt,
   discoverShellAssets,
+  estimateOgTextWidth,
   parseShellAssets,
   escapeHtml,
   escapeXml,
@@ -37,13 +50,18 @@ import {
   cheatListPath,
   cheatPath,
   makeDescription,
+  ogTitleFontSize,
   pageTitleText,
   parseFrontMatter,
   renderCheatBlock,
   renderMarkdown,
   renderSitemap,
+  selectTopicOgExamples,
   siteStats,
   stripFrontMatter,
+  topicOgBadgeText,
+  topicOgImageFiles,
+  topicOgImageUrl,
   topicPath,
   topicsListPath,
   truncateText,
@@ -53,6 +71,7 @@ import {
   wordSlug,
   wordTitleText,
   wordsHubPath,
+  wrapOgTitle,
 } from './build-seo.mjs'
 
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url))
@@ -768,7 +787,8 @@ describe('страницы', () => {
       expect(meta(html, 'og:description')).toBe(description)
       expect(meta(html, 'og:type')).toBe(ARTICLE_KINDS.includes(page.kind) ? 'article' : 'website')
       expect(meta(html, 'og:url')).toBe(page.canonical)
-      expect(meta(html, 'og:image')).toBe(OG_IMAGE)
+      const expectedOgImage = page.kind === 'topic' ? topicOgImageUrl(page.lang, page.id) : OG_IMAGE
+      expect(meta(html, 'og:image')).toBe(expectedOgImage)
       expect(OG_IMAGE).toBe('https://learn.qazaqstan.world/og-image.png')
       expect(meta(html, 'og:image:width')).toBe('1200')
       expect(meta(html, 'og:image:height')).toBe('630')
@@ -776,7 +796,7 @@ describe('страницы', () => {
       expect(meta(html, 'twitter:card')).toBe('summary_large_image')
       expect(meta(html, 'twitter:title')).toBe(titleTag)
       expect(meta(html, 'twitter:description')).toBe(description)
-      expect(meta(html, 'twitter:image')).toBe(OG_IMAGE)
+      expect(meta(html, 'twitter:image')).toBe(expectedOgImage)
       expect(meta(html, 'theme-color')).toBeTruthy()
     }
   }, 60_000)
@@ -1435,6 +1455,294 @@ describe('страницы тем /topics/<id>/', () => {
       }
     }
   })
+})
+
+describe('OG-превью страниц тем /topics/<id>/', () => {
+  const topicPages = pagesOfKind('topic')
+  const topicOgFiles = topicOgImageFiles(site.data)
+
+  function decodeXml(value) {
+    return value
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, '&')
+  }
+
+  function titleLinesOf(svg) {
+    return [...svg.matchAll(/<text x="80" y="\d+" font-family="[^"]*" font-weight="700" font-size="(\d+)" fill="#ffffff">([^<]*)<\/text>/g)].map(
+      (match) => ({ size: Number(match[1]), text: decodeXml(match[2]) }),
+    )
+  }
+
+  it('у каждой страницы темы свой og:image и twitter:image в /og/topics/, RU и EN различаются, все 54 адреса уникальны', () => {
+    expect(topicPages.length).toBe(54)
+    const images = new Set()
+    for (const category of course.categories) {
+      for (const lang of LANGS) {
+        const page = pagesByPath.get(topicPath(lang, category.id))
+        const image = meta(page.html, 'og:image')
+        expect(image, page.urlPath).toBe(topicOgImageUrl(lang, category.id))
+        expect(image).toMatch(/^https:\/\/learn\.qazaqstan\.world\/og\/topics\/[a-z]+(?:-en)?\.png$/)
+        expect(image).not.toBe(OG_IMAGE)
+        expect(image).not.toContain('/assets/')
+        expect(meta(page.html, 'twitter:image'), page.urlPath).toBe(image)
+        expect(meta(page.html, 'og:image:width')).toBe('1200')
+        expect(meta(page.html, 'og:image:height')).toBe('630')
+        expect(meta(page.html, 'og:image:type')).toBe('image/png')
+        const alt = meta(page.html, 'og:image:alt')
+        expect(alt, page.urlPath).toBeTruthy()
+        expect(alt).toContain(escapeHtml(category.name[lang]))
+        const otherLang = lang === 'ru' ? 'en' : 'ru'
+        expect(image, 'адрес ' + lang + ' и ' + otherLang + ' совпал у ' + category.id).not.toBe(
+          topicOgImageUrl(otherLang, category.id),
+        )
+        expect(alt).not.toBe(meta(pagesByPath.get(topicPath(otherLang, category.id)).html, 'og:image:alt'))
+        images.add(image)
+      }
+    }
+    expect(images.size).toBe(54)
+  })
+
+  it('у остальных страниц og:image, twitter:image и alt остались общими', () => {
+    const others = site.pages.filter((page) => page.kind !== 'topic')
+    expect(others.length).toBeGreaterThan(0)
+    for (const page of others) {
+      expect(meta(page.html, 'og:image'), page.urlPath).toBe(OG_IMAGE)
+      expect(meta(page.html, 'twitter:image'), page.urlPath).toBe(OG_IMAGE)
+      expect(meta(page.html, 'og:image:alt'), page.urlPath).toBe(escapeHtml(defaultOgImageAlt(page.lang)))
+      expect(meta(page.html, 'og:image:width')).toBe('1200')
+      expect(meta(page.html, 'og:image:height')).toBe('630')
+      expect(meta(page.html, 'og:image:type')).toBe('image/png')
+    }
+  })
+
+  it('JSON-LD CollectionPage страницы темы: image совпадает с og:image', () => {
+    for (const page of topicPages) {
+      const blocks = extractJsonLd(page.html)
+      const collection = blocks.find((block) => block['@type'] === 'CollectionPage')
+      expect(collection.image, page.urlPath).toBe(meta(page.html, 'og:image'))
+    }
+  })
+
+  it('topicOgImageFiles: 54 картинки — по одной на тему и язык, пути в og/topics/, RU и EN различаются текстом', () => {
+    expect(topicOgFiles.length).toBe(54)
+    expect(topicOgFiles.length).toBe(course.categories.length * LANGS.length)
+    const files = new Set(topicOgFiles.map((item) => item.file))
+    expect(files.size).toBe(54)
+    for (const item of topicOgFiles) {
+      expect(item.file.startsWith(OG_TOPICS_DIR + '/')).toBe(true)
+      expect(item.file).toMatch(/^og\/topics\/[a-z]+(?:-en)?\.png$/)
+      expect(item.file).not.toContain('assets/')
+      expect(item.svg).toContain('width="1200" height="630" viewBox="0 0 1200 630"')
+    }
+    for (const category of course.categories) {
+      const ru = topicOgFiles.find((item) => item.id === category.id && item.lang === 'ru')
+      const en = topicOgFiles.find((item) => item.id === category.id && item.lang === 'en')
+      expect(ru.file).toBe('og/topics/' + category.id + '.png')
+      expect(en.file).toBe('og/topics/' + category.id + '-en.png')
+      expect(ru.svg, 'RU и EN картинка темы ' + category.id + ' совпали').not.toBe(en.svg)
+      expect(titleLinesOf(ru.svg).map((line) => line.text).join(' ')).toBe(category.name.ru)
+      expect(titleLinesOf(en.svg).map((line) => line.text).join(' ')).toBe(category.name.en)
+      expect(ru.svg).toContain('>' + escapeXml(category.kk) + '<')
+      expect(en.svg).toContain('>' + escapeXml(category.kk) + '<')
+      const wordCount = wordsByTopic.get(category.id).length
+      const ruBadge = topicOgBadgeText('ru', category.level, wordCount)
+      const enBadge = topicOgBadgeText('en', category.level, wordCount)
+      expect(ruBadge).toContain(category.level.toUpperCase())
+      expect(enBadge).toContain(category.level.toUpperCase())
+      expect(ruBadge).toContain(String(wordCount))
+      expect(enBadge).toContain(String(wordCount))
+      expect(ru.svg).toContain(ruBadge)
+      expect(en.svg).toContain(enBadge)
+    }
+  })
+
+  it('buildTopicOgSvg: экранирует XML в названии, казахском названии и примерах', () => {
+    const svg = buildTopicOgSvg({
+      lang: 'ru',
+      name: 'A&B<C>"D\'E',
+      kk: 'Қазақ & <тілі>',
+      level: 'b1',
+      wordCount: 100,
+      examples: [{ kk: 'сүт & "нан"', tr: 'молоко <еда>' }],
+    })
+    expect(svg).toContain('width="1200" height="630" viewBox="0 0 1200 630"')
+    expect(svg).toContain('A&amp;B&lt;C&gt;&quot;D&apos;E')
+    expect(svg).toContain('Қазақ &amp; &lt;тілі&gt;')
+    expect(svg).toContain('сүт &amp; &quot;нан&quot; — молоко &lt;еда&gt;')
+    expect(svg).not.toContain('<C>')
+    expect(svg).not.toContain('<тілі>')
+    expect(svg).not.toContain('<еда>')
+    expect(svg).toContain('B1 · 100 слов')
+  })
+
+  it('buildTopicOgSvg: длинное название переносится максимум на две строки, уменьшает кегль и остаётся в полях', () => {
+    const shortSvg = buildTopicOgSvg({ lang: 'ru', name: 'Глаголы', kk: 'Етістіктер', level: 'a1', wordCount: 100 })
+    const shortLines = titleLinesOf(shortSvg)
+    expect(shortLines.length).toBe(1)
+    expect(shortLines[0].size).toBe(84)
+
+    const longName =
+      'Очень длинное название темы курса казахского языка для проверки переноса строк и подобранного кегля'
+    const longSvg = buildTopicOgSvg({ lang: 'ru', name: longName, kk: 'Ұзын атау', level: 'c1', wordCount: 100 })
+    const longLines = titleLinesOf(longSvg)
+    expect(longLines.length).toBe(2)
+    expect(longLines.map((line) => line.text).join(' ')).toBe(longName)
+    const maxLineWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+    for (const line of longLines) {
+      expect(line.size).toBeLessThan(84)
+      expect(line.size * line.text.length * OG_TOPIC_TEXT_RATIO).toBeLessThanOrEqual(maxLineWidth)
+    }
+
+    // Одно длинное слово без пробелов делится по символам, а не ужимается до 14 px одной строкой.
+    const hugeWord = 'а'.repeat(120)
+    const hugeLines = titleLinesOf(buildTopicOgSvg({ lang: 'ru', name: hugeWord, kk: '', level: 'a1', wordCount: 100 }))
+    expect(hugeLines.length).toBe(2)
+    expect(hugeLines.map((line) => line.text).join('')).toBe(hugeWord)
+    for (const line of hugeLines) {
+      expect(line.size).toBeGreaterThanOrEqual(20)
+      expect(line.size * line.text.length * OG_TOPIC_TEXT_RATIO).toBeLessThanOrEqual(maxLineWidth)
+    }
+  })
+
+  it('buildTopicOgSvg: длинное слово после короткого делится по символам, длинное kk ужимается до 24 px с многоточием', () => {
+    const name = 'Тема ' + 'ы'.repeat(120)
+    const svg = buildTopicOgSvg({ lang: 'ru', name, kk: 'қ'.repeat(120), level: 'a1', wordCount: 100 })
+    const lines = titleLinesOf(svg)
+    expect(lines.length).toBe(2)
+    expect(lines.map((line) => line.text).join('')).toBe(name)
+    const maxLineWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+    for (const line of lines) {
+      expect(line.size, line.text).toBeGreaterThanOrEqual(20)
+      expect(line.size * line.text.length * OG_TOPIC_TEXT_RATIO).toBeLessThanOrEqual(maxLineWidth)
+    }
+    const kkMatch =
+      /<text x="80" y="\d+" font-family="[^"]*" font-weight="500" font-size="(\d+)" fill="#e4f6fa">([^<]*)<\/text>/.exec(svg)
+    expect(kkMatch).toBeTruthy()
+    const kkSize = Number(kkMatch[1])
+    const kkText = decodeXml(kkMatch[2])
+    expect(kkSize).toBeGreaterThanOrEqual(24)
+    expect(kkText.endsWith('…')).toBe(true)
+    expect(kkSize * kkText.length * OG_TOPIC_TEXT_RATIO).toBeLessThanOrEqual(maxLineWidth)
+  })
+
+  it('примеры слов на картинке: до трёх, каждый — казахское слово с переводом на язык страницы, все чипы помещаются в строку', () => {
+    const maxLineWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
+    for (const category of course.categories) {
+      for (const lang of LANGS) {
+        const words = wordsByTopic.get(category.id)
+        const examples = selectTopicOgExamples(words, lang)
+        expect(examples.length, category.id + '/' + lang).toBeGreaterThan(0)
+        expect(examples.length).toBeLessThanOrEqual(3)
+        let width = 0
+        for (const [i, example] of examples.entries()) {
+          const word = words.find((item) => item.kk === example.kk)
+          expect(word, 'нет слова ' + example.kk + ' в ' + category.id).toBeTruthy()
+          expect(example.tr).toBe(word[lang].w)
+          width += Math.round(estimateOgTextWidth(example.kk + ' — ' + example.tr, 26) + 48) + (i ? 12 : 0)
+        }
+        expect(width, 'чипы не помещаются: ' + category.id + '/' + lang).toBeLessThanOrEqual(maxLineWidth)
+      }
+    }
+  })
+
+  it('проверка растра: синтетика — фон без текста и пиксель в защитном поле ловятся, текст в центре проходит', () => {
+    const width = OG_TOPIC_WIDTH
+    const height = OG_TOPIC_HEIGHT
+    const background = Buffer.alloc(width * height * 4)
+    for (let i = 0; i < background.length; i += 4) {
+      background[i] = 14
+      background[i + 1] = 143
+      background[i + 2] = 168
+      background[i + 3] = 255
+    }
+    const paintWhite = (buffer, x, y) => {
+      const i = (y * width + x) * 4
+      buffer[i] = 255
+      buffer[i + 1] = 255
+      buffer[i + 2] = 255
+      buffer[i + 3] = 255
+    }
+
+    const empty = Buffer.from(background)
+    const emptyResult = checkTopicOgImagePixels(empty, background)
+    expect(emptyResult.ok).toBe(false)
+    expect(emptyResult.problems.join(' ')).toContain('текст не найден')
+    expect(emptyResult.textPixels).toBeLessThan(OG_TOPIC_MIN_TEXT_PIXELS)
+
+    const good = Buffer.from(background)
+    for (let i = 0; i < OG_TOPIC_MIN_TEXT_PIXELS + 50; i++) {
+      paintWhite(good, 300 + (i % 200), 300 + Math.floor(i / 200))
+    }
+    const goodResult = checkTopicOgImagePixels(good, background)
+    expect(goodResult.ok, goodResult.problems.join('; ')).toBe(true)
+    expect(goodResult.textPixels).toBeGreaterThanOrEqual(OG_TOPIC_MIN_TEXT_PIXELS)
+    expect(goodResult.borderPixels).toBe(0)
+
+    const edgePoints = [
+      [0, 0],
+      [width - 1, 300],
+      [width - OG_TOPIC_SAFE_BORDER, 300],
+      [600, 0],
+      [600, height - 1],
+      [OG_TOPIC_SAFE_BORDER - 1, 400],
+    ]
+    for (const [x, y] of edgePoints) {
+      const bad = Buffer.from(good)
+      paintWhite(bad, x, y)
+      const badResult = checkTopicOgImagePixels(bad, background)
+      expect(badResult.ok, 'пиксель на краю x=' + x + ' y=' + y).toBe(false)
+      expect(badResult.problems.join(' '), 'пиксель на краю x=' + x + ' y=' + y).toContain('защитном поле')
+    }
+
+    // Битый буфер и отсутствие эталонного фона — понятная ошибка, а не исключение.
+    expect(checkTopicOgImagePixels(good.subarray(0, 4000), background).ok).toBe(false)
+    expect(checkTopicOgImagePixels(good, null).ok).toBe(false)
+  })
+
+  it('реальный рендер: выборка самых широких заголовков в полях и с текстом (страж коэффициента)', () => {
+    // Коэффициент обязан быть консервативным: при 0.6 заголовки DejaVu Sans Bold вылезали
+    // за безопасное поле 80 px (greetings.png доходил до x=1199 из 1200 и обрезался краем).
+    expect(OG_TOPIC_TEXT_RATIO).toBeGreaterThanOrEqual(0.72)
+    const ranked = topicOgFiles
+      .map((item) => {
+        const category = course.categories.find((entry) => entry.id === item.id)
+        const lines = wrapOgTitle(category.name[item.lang])
+        const size = ogTitleFontSize(lines)
+        const widest = Math.max(...lines.map((line) => estimateOgTextWidth(line, size)))
+        return { ...item, widest }
+      })
+      .sort((a, b) => b.widest - a.widest || a.file.localeCompare(b.file))
+    const sample = ranked.slice(0, 6)
+    expect(sample.length).toBe(6)
+    const render = (svg) =>
+      new Resvg(svg, {
+        fitTo: { mode: 'width', value: OG_TOPIC_WIDTH },
+        font: { fontFiles: [], loadSystemFonts: true, defaultFontFamily: 'Onest' },
+      }).render()
+    const background = render(buildOgBackgroundSvg()).pixels
+    const safeRight = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN
+    for (const item of sample) {
+      const image = render(item.svg)
+      // pixels — геттер, отдающий копию буфера: читаем один раз, иначе цикл по пикселям копирует 3 МБ на каждый пиксель.
+      const pixels = image.pixels
+      const check = checkTopicOgImagePixels(pixels, background, { width: image.width, height: image.height })
+      expect(check.problems, item.file).toEqual([])
+      expect(check.textPixels, item.file).toBeGreaterThanOrEqual(OG_TOPIC_MIN_TEXT_PIXELS)
+      let maxBrightX = -1
+      for (let y = 0; y < image.height; y++) {
+        for (let x = 0; x < image.width; x++) {
+          const i = (y * image.width + x) * 4
+          if (pixels[i] >= 210 && pixels[i + 1] >= 220 && pixels[i + 2] >= 220 && x > maxBrightX) {
+            maxBrightX = x
+          }
+        }
+      }
+      expect(maxBrightX, item.file + ': правый край светлых пикселей').toBeLessThanOrEqual(safeRight)
+    }
+  }, 30_000)
 })
 
 describe('слаги и страницы слов /words/<тема>/<слаг>/', () => {
