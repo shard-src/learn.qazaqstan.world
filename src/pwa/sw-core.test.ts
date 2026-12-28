@@ -311,6 +311,57 @@ describe('shouldCacheResponse: чужие ответы не портят кэш'
     expect(shouldCacheResponse({ ok: true, type: 'cors', contentType: 'audio/mpeg' }, 'audio')).toBe(false)
   })
 
+  it('аудио — только audio/mpeg и audio/mp3: похожие чужие MIME, пустые значения и параметры', () => {
+    // Положительные: оба типа MP3 с параметрами, пробелами по краям и в разном регистре.
+    for (const contentType of [
+      'audio/mpeg; charset=binary',
+      'audio/mp3; charset=binary',
+      'audio/mp3;charset=binary',
+      'audio/mp3 ; charset=binary',
+      '  audio/mp3  ',
+      '  audio/mpeg  ',
+      'Audio/MP3',
+      'AUDIO/MPEG',
+      'Audio/Mpeg; charset=binary',
+    ]) {
+      expect(shouldCacheResponse({ ok: true, type: 'basic', contentType }, 'audio'), contentType).toBe(true)
+    }
+    // Отрицательные: «похожие, но чужие» аудио-типы в AUDIO_CACHE не попадают.
+    for (const contentType of [
+      'audio/wav',
+      'audio/ogg',
+      'audio/aac',
+      'audio/mp4',
+      'audio/x-mpeg',
+      'audio/mp3a',
+      'audio/*',
+      'audio/',
+      'audio',
+      'audio/mp3x',
+      'audio/mpeg-3',
+      'audio/wav; charset=binary',
+      'audio/ogg; charset=binary',
+      ' audio/ogg ',
+      'Audio/WAV',
+      'AUDIO/OGG',
+      'Audio/MP4; charset=binary',
+      'application/octet-stream',
+      'text/html',
+      'text/html; charset=utf-8',
+      'application/json',
+      '',
+      '   ',
+    ]) {
+      expect(shouldCacheResponse({ ok: true, type: 'basic', contentType }, 'audio'), contentType).toBe(false)
+    }
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: null }, 'audio')).toBe(false)
+    expect(shouldCacheResponse({ ok: true, type: 'basic', contentType: undefined }, 'audio')).toBe(false)
+    // Манифест — только JSON: аудио-типы в ветке manifest отклоняются.
+    for (const contentType of ['audio/mp3', 'audio/mpeg', 'audio/ogg', 'audio/mp3; charset=binary']) {
+      expect(shouldCacheResponse({ ok: true, type: 'basic', contentType }, 'manifest'), contentType).toBe(false)
+    }
+  })
+
   it('тип ответа audio/**: клипы .mp3 — audio, манифест — JSON', () => {
     expect(audioResponseKind('https://learn.example/sub/audio/animals/b0dc8829a7.mp3')).toBe('audio')
     expect(audioResponseKind('https://learn.example/sub/audio/animals/b0dc8829a7.MP3?v=1')).toBe('audio')
