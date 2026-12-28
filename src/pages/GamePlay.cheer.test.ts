@@ -21,6 +21,19 @@ function classesOfTag(tag: string): string[] {
   return match ? classTokens(match[1] ?? '') : []
 }
 
+/** Инлайновый style в JSX-теге: обходит проверки классов раскладки, поэтому запрещён (fail closed). */
+function hasInlineStyle(tag: string): boolean {
+  return /\bstyle\s*=/.test(tag)
+}
+
+/**
+ * Произвольные свойства и CSS-переменные в классах (квадратные скобки со свойством и значением)
+ * с любыми префиксами и важностью; обходят именованные утилиты и потому запрещены.
+ */
+function arbitraryClasses(classes: string[]): string[] {
+  return classes.filter((c) => /\[[^\]]*:[^\]]*\]/.test(c))
+}
+
 /** Все открывающие теги элемента с данным именем в исходнике. */
 function tagsOf(name: string, source = src): string[] {
   return source.match(new RegExp('<' + name + '\\b[^>]*>', 'g')) ?? []
@@ -62,6 +75,8 @@ describe('GamePlay: тост цели дня в постоянном слоте 
     const slotCls = classesOfTag(slot.tag)
     expect(slotCls).not.toContain('fixed')
     expect(slotCls).not.toContain('absolute')
+    expect(arbitraryClasses(slotCls), 'слот не должен использовать произвольные CSS-свойства').toEqual([])
+    expect(hasInlineStyle(slot.tag), 'слот не должен задавать инлайновый style').toBe(false)
     expect(slotCls).toEqual(
       expect.arrayContaining(['h-12', 'shrink-0', 'pointer-events-none', 'w-full', 'max-w-3xl', 'mx-auto', 'items-center', 'justify-center']),
     )
@@ -98,6 +113,8 @@ describe('GamePlay: тост цели дня в постоянном слоте 
     expect(statusCls).not.toContain('fixed')
     expect(statusCls).not.toContain('absolute')
     expect(statusCls).not.toContain('bottom-4')
+    expect(arbitraryClasses(statusCls), 'тост не должен использовать произвольные CSS-свойства').toEqual([])
+    expect(hasInlineStyle(statusTag), 'тост не должен задавать инлайновый style').toBe(false)
 
     // Иконка Flame и текст тоста из i18n.
     expect(inside).toMatch(/<Flame\b[^>]*className="size-4 text-gold"[^>]*aria-hidden="true"[^>]*\/>/)
@@ -107,6 +124,8 @@ describe('GamePlay: тост цели дня в постоянном слоте 
     const pillTag = tagsOf('p', inside).find((tag) => classesOfTag(tag).includes('clay')) ?? ''
     expect(pillTag, 'плашка тоста (p.clay) не найдена').not.toBe('')
     const pillCls = classesOfTag(pillTag)
+    expect(arbitraryClasses(pillCls), 'плашка не должна использовать произвольные CSS-свойства').toEqual([])
+    expect(hasInlineStyle(pillTag), 'плашка не должна задавать инлайновый style').toBe(false)
     expect(pillCls).toEqual(
       expect.arrayContaining(['clay', 'flex', 'items-center', 'gap-2', 'rounded-full', 'px-4', 'py-2', 'text-sm']),
     )
@@ -124,6 +143,8 @@ describe('GamePlay: тост цели дня в постоянном слоте 
       expect(cls, 'роль status не должна быть у fixed/absolute оверлея: ' + tag).not.toContain('fixed')
       expect(cls, 'роль status не должна быть у fixed/absolute оверлея: ' + tag).not.toContain('absolute')
       expect(cls).not.toEqual(expect.arrayContaining(['inset-x-0', 'bottom-4']))
+      expect(arbitraryClasses(cls), 'роль status не должна использовать произвольные CSS-свойства: ' + tag).toEqual([])
+      expect(hasInlineStyle(tag), 'роль status не должна задавать инлайновый style: ' + tag).toBe(false)
     }
     // Полосы старого оверлея нет ни у одного элемента.
     expect(flat(src)).not.toContain('pointer-events-none fixed inset-x-0 bottom-4')
@@ -132,13 +153,17 @@ describe('GamePlay: тост цели дня в постоянном слоте 
       expect(cls.includes('fixed') && cls.includes('inset-x-0') && cls.includes('bottom-4')).toBe(false)
     }
 
-    // Верхний отступ main убран (py-6 → pb-6), чтобы слот занимал место под шапкой.
+    // Верхний отступ main убран (остался только нижний, pb-6), чтобы слот занимал место под шапкой.
     const mainAt = src.indexOf('<main id="main"', slotOf().end)
     const mainTagEnd = src.indexOf('>', mainAt)
     const mainTag = mainAt >= 0 && mainTagEnd > mainAt ? src.slice(mainAt, mainTagEnd + 1) : ''
     expect(mainTag, 'main не найден').not.toBe('')
     const mainCls = classesOfTag(mainTag)
     expect(mainCls).toContain('pb-6')
-    expect(mainCls).not.toContain('py-6')
+    expect(arbitraryClasses(mainCls), 'main не должен использовать произвольные CSS-свойства').toEqual([])
+    expect(hasInlineStyle(mainTag), 'main не должен задавать инлайновый style').toBe(false)
+    // Токен собирается из частей, чтобы Tailwind-скан не видел его в тесте и не плодил мёртвое правило.
+    const verticalPadding = ['py', '6'].join('-')
+    expect(mainCls).not.toContain(verticalPadding)
   })
 })

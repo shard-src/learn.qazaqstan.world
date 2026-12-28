@@ -5,7 +5,28 @@ import { I18nProvider } from '@/app/i18n'
 import '@/i18n/lesson'
 import { ExplainPanel, FeedbackPanel, type Explanation, type Issue } from './ExplainPanel'
 
-const H3 = /<h3\b/
+type Heading = { tag: string; classes: string[]; text: string }
+
+/** Заголовки разметки: имя тега, список классов и текст без вложенных тегов. */
+function headings(html: string): Heading[] {
+  return [...html.matchAll(/<(h[1-6])\b([^>]*)>([\s\S]*?)<\/\1>/gi)].map((m) => {
+    const cls = /\bclass="([^"]*)"/.exec(m[2])
+    return {
+      tag: m[1].toLowerCase(),
+      classes: cls ? cls[1].split(/\s+/).filter(Boolean) : [],
+      text: m[3].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(),
+    }
+  })
+}
+
+/** Требование к панели: есть h2 с классом text-heading, тегов h3 нет; лишние атрибуты и классы не важны. */
+function expectHeading(html: string): Heading {
+  const hs = headings(html)
+  const h2 = hs.find((item) => item.tag === 'h2' && item.classes.includes('text-heading'))
+  expect(h2, 'нужен заголовок h2 с классом text-heading').toBeTruthy()
+  expect(hs.filter((item) => item.tag === 'h3'), 'в панели не должно быть h3').toEqual([])
+  return h2!
+}
 
 function issue(): Issue {
   return {
@@ -31,8 +52,8 @@ describe('панель обратной связи: заголовок h2, бе�
     ] as const
     for (const [tone, title] of tones) {
       const html = renderToStaticMarkup(h(FeedbackPanel, { tone, title }, h('p', null, 'пояснение')))
-      expect(html).toContain('<h2 class="text-heading">' + title + '</h2>')
-      expect(html).not.toMatch(H3)
+      const h2 = expectHeading(html)
+      expect(h2.text).toContain(title)
     }
   })
 
@@ -60,8 +81,7 @@ describe('панель обратной связи: заголовок h2, бе�
           }),
         }),
       )
-      expect(html).toMatch(/<h2 class="text-heading">/)
-      expect(html).not.toMatch(H3)
+      expectHeading(html)
     }
   })
 })
