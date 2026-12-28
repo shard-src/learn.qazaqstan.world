@@ -1091,6 +1091,41 @@ function balancedSlice(text: string, openIndex: number): string {
   return text.slice(openIndex)
 }
 
+interface ManifestPrefetchEffect {
+  body: string
+  deps: string[]
+}
+
+/**
+ * Эффект Course.tsx, вызывающий scheduleAudioManifestPrefetch(): тело внутри фигурных
+ * скобок (с учётом вложенных блоков и строк) и зависимости массива useEffect. Разбор
+ * brace-aware: переформатирование тела эффекта и вложенные `{ ... }` его не ломают.
+ */
+function manifestPrefetchEffect(code: string): ManifestPrefetchEffect {
+  const re = /useEffect\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code))) {
+    const open = code.indexOf('(', match.index)
+    const call = balancedSlice(code, open)
+    if (!/\bscheduleAudioManifestPrefetch\b/.test(call)) continue
+    const arrow = /=>\s*\{/.exec(call)
+    expect(arrow, 'эффект манифеста должен быть стрелочной функцией с телом в фигурных скобках').not.toBeNull()
+    const braceAt = call.indexOf('{', (arrow as RegExpExecArray).index)
+    const bodySlice = balancedSlice(call, braceAt)
+    const rest = call.slice(braceAt + bodySlice.length)
+    const depsOpen = rest.indexOf('[')
+    expect(depsOpen, 'у эффекта манифеста не найдены зависимости').toBeGreaterThanOrEqual(0)
+    const depsSlice = balancedSlice(rest, depsOpen)
+    const deps = depsSlice
+      .slice(1, -1)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    return { body: bodySlice.slice(1, -1), deps }
+  }
+  throw new Error('в Course.tsx не найден useEffect с scheduleAudioManifestPrefetch')
+}
+
 interface PreloadEffect {
   body: string
   deps: string[]
@@ -1222,18 +1257,15 @@ describe('главная: подключение предзагрузки без
     // Звук берётся из настроек: выключенная озвучка эффект не запускает.
     expect(courseFlat).toMatch(/const\s+soundEnabled\s*=\s*useSoundPrefs\s*\(\s*\)\s*\.\s*enabled/)
     expect(courseFlat).toMatch(/from\s*'@\/lib\/audio'/)
-    const effect = /useEffect\s*\(\s*\(\s*\)\s*=>\s*\{([^}]*scheduleAudioManifestPrefetch[^}]*)\}\s*,\s*\[([^\]]*)\]\s*\)/.exec(
-      courseFlat,
-    )
-    expect(effect, 'эффект ранней загрузки манифеста не найден').not.toBeNull()
-    const body = effect?.[1] ?? ''
-    const deps = (effect?.[2] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+    const { body, deps } = manifestPrefetchEffect(courseCode)
     expect(deps).toContain('soundEnabled')
-    const returnAt = body.indexOf('return scheduleAudioManifestPrefetch')
-    expect(returnAt, 'эффект не возвращает отмену scheduleAudioManifestPrefetch()').toBeGreaterThanOrEqual(0)
-    const before = body.slice(0, returnAt)
-    expect(before).toMatch(/if\s*\(\s*!\s*soundEnabled\s*\)\s*return\b/)
-    expect(body).toMatch(/return\s+scheduleAudioManifestPrefetch\s*\(\s*\)/)
+    const flatBody = flat(body)
+    const returnMatch = /return\s+scheduleAudioManifestPrefetch\s*\(\s*\)/.exec(flatBody)
+    expect(returnMatch, 'эффект не возвращает отмену scheduleAudioManifestPrefetch()').not.toBeNull()
+    const before = flatBody.slice(0, (returnMatch as RegExpExecArray).index)
+    // Ранний выход без звука: `if (!soundEnabled) return` или блочная форма `{ return }`.
+    expect(before).toMatch(/\bif\s*\(\s*!\s*soundEnabled\s*\)\s*(?:\{\s*)?return\b/)
+    expect(flatBody).toMatch(/return\s+scheduleAudioManifestPrefetch\s*\(\s*\)/)
     // Данные курса к моменту рендера главной уже загружены (DataProvider), эффект — после кадра.
     expect(courseFlat).toMatch(/const\s+course\s*=\s*useCourse\s*\(\s*\)/)
     // Манифест на главной грузится только через планировщик простоя, а не напрямую в рендере/эффекте.
