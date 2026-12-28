@@ -68,9 +68,9 @@ const HINT = 'Голос пропал — показываем слово'
 
 const noop = () => {}
 
-function view() {
+function view(task: ListenTask = TASK) {
   return h(ListenView, {
-    task: TASK,
+    task,
     checked: false,
     ok: false,
     grade: noop,
@@ -82,8 +82,13 @@ function view() {
   })
 }
 
-function tree() {
-  return h(I18nProvider, { lang: 'ru', children: view() })
+function tree(task: ListenTask = TASK) {
+  return h(I18nProvider, { lang: 'ru', children: view(task) })
+}
+
+/** То же задание «на слух», но с другим словом (другой word.id и kk). */
+function taskWith(id: string, kk: string): ListenTask {
+  return { ...TASK, key: 'listen-test-' + id, word: { ...WORD, id, kk } }
 }
 
 function resetMocks() {
@@ -139,21 +144,111 @@ describe('задание «на слух»: подсказка вместо не
     expect(mocks.playAudioClip).not.toHaveBeenCalled()
   })
 
-  it('клип пришёл до истечения ожидания: подсказка не показывается и через 10 с', async () => {
+  it('клип пришёл до истечения ожидания: таймер отменяется, подсказки нет и через 10 с', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const client = await mountClient()
     await client.render(tree())
+    expect(vi.getTimerCount(), 'таймер ожидания подсказки запущен').toBe(1)
 
     mocks.clip = '/audio/greetings/clip.mp3'
     await client.act(async () => {
       await vi.advanceTimersByTimeAsync(2000)
     })
     await client.render(tree())
+    expect(vi.getTimerCount(), 'клип пришёл — таймер ожидания отменён').toBe(0)
     await client.act(async () => {
       await vi.advanceTimersByTimeAsync(10000)
     })
     expect(client.text()).not.toContain(HINT)
     expect(mocks.playAudioClip).toHaveBeenCalledWith('/audio/greetings/clip.mp3')
+  })
+
+  it('смена слова до истечения 4,5 с: таймер нового слова стартует заново, подсказка раньше своих 4,5 с не появляется', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const client = await mountClient()
+    await client.render(tree())
+    await client.act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(client.text()).not.toContain(HINT)
+
+    const next = taskWith('greetings:kk2', 'рахмет')
+    await client.render(tree(next))
+    expect(client.text()).not.toContain(HINT)
+
+    // 3 с после смены слова (5 с от первого рендера): старый таймер сработал бы уже здесь
+    await client.act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(client.text(), 'подсказка не показывается раньше 4,5 с от смены слова').not.toContain(HINT)
+
+    await client.act(async () => {
+      await vi.advanceTimersByTimeAsync(1600)
+    })
+    expect(client.text()).toContain(next.word.kk)
+    expect(client.text()).toContain(HINT)
+  })
+
+  it('смена слова после показанной подсказки: waited сбрасывается, новое слово ждёт свои 4,5 с', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const client = await mountClient()
+    await client.render(tree())
+    await client.act(async () => {
+      await vi.advanceTimersByTimeAsync(4600)
+    })
+    expect(client.text()).toContain(HINT)
+
+    const next = taskWith('greetings:kk2', 'рахмет')
+    await client.render(tree(next))
+    expect(client.text(), 'подсказка сбрасывается при смене слова').not.toContain(HINT)
+
+    await client.act(async () => {
+      await vi.advanceTimersByTimeAsync(4000)
+    })
+    expect(client.text(), 'новое слово не получает подсказку раньше 4,5 с').not.toContain(HINT)
+
+    await client.act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+    expect(client.text()).toContain(next.word.kk)
+    expect(client.text()).toContain(HINT)
+  })
+
+  it('размонтирование до истечения 4,5 с: таймер очищен, после размонтирования обновлений состояния нет', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const client = await mountClient()
+      await client.render(tree())
+      await client.act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+      expect(vi.getTimerCount(), 'таймер ожидания подсказки запущен').toBe(1)
+
+      await client.unmount()
+      expect(vi.getTimerCount(), 'таймер ожидания очищен при размонтировании').toBe(0)
+
+      // Если таймер утёк, он сработает здесь и обновит состояние размонтированного компонента
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(errorSpy, 'предупреждений/ошибок после размонтирования нет').not.toHaveBeenCalled()
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
+  it('манифест отказал уже при открытом задании (settled false → true): подсказка появляется сразу, без ожидания 4,5 с', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const client = await mountClient()
+    await client.render(tree())
+    await client.act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(client.text()).not.toContain(HINT)
+
+    mocks.settled = true
+    await client.render(tree())
+    expect(client.text(), 'при отказе манифеста ждать 4,5 с не нужно').toContain(HINT)
+    expect(client.text()).toContain(WORD.kk)
   })
 
   it('системный голос есть: слово произносится голосом, подсказки нет даже без клипа', async () => {
