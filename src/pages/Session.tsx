@@ -4,9 +4,8 @@ import { ACHIEVEMENTS, collectNewAchievements, unlockedAchievements, type Achiev
 import { answerHintText, explanationReason } from '@/lib/answer-reason'
 import { explainAnswer, type AnswerExplanation } from '@/lib/answer-check'
 import { hasAudioClips, waitForAudioManifest, playAudioClip, resolveClipUrl, useAudioManifest } from '@/lib/audio'
-import { dataKindsFor, dataTopicIdsFor } from '@/lib/data'
 import { createExplainer } from '@/lib/explain.js'
-import { dataClient, useAsync, useCourse } from '@/app/data'
+import { useAsync, useCourse } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link, navigate, useRoute } from '@/app/router'
 import { useStore } from '@/app/store'
@@ -62,36 +61,25 @@ import { cn } from '@/lib/utils'
 import { sessionXp } from '@/lib/xp'
 import { REPEAT_ATTEMPTS, addSeenTasks, draftForSave, freshTasks, orderByStages, restoreSeenInto } from './session/repeat'
 import { levelMixPool } from './session/level'
+import { loadSessionData } from './session/data'
+import { hashQuery, specFromRoute, type Spec } from './session/spec'
+
+export { specFromRoute } from './session/spec'
+export type { Spec } from './session/spec'
 import { summaryActions } from './session-summary'
 
 type Explainer = ReturnType<typeof createExplainer>
 type EndingsDict = Pick<Endings, 'groups'>
 
-const MODE_IDS: PracticeMode[] = ['quick', 'cards', 'choice', 'type', 'sentence', 'morph', 'quiz', 'context', 'mix', 'weak']
-
 /**
  * Что просит адрес занятия: показать вступление урока (?intro=1) или сразу первое задание (?start=1).
  * Так онбординг ведёт к первому заданию в один клик, а вступление остаётся отдельной кнопкой.
  */
-function hashQuery(): string {
-  return window.location.hash.split('?')[1] ?? ''
-}
-
 function startIntent(): 'intro' | 'start' | null {
   const params = new URLSearchParams(hashQuery())
   if (params.get('intro') === '1') return 'intro'
   if (params.get('start') === '1') return 'start'
   return null
-}
-
-export interface Spec {
-  kind: 'lesson' | 'practice'
-  catId: string
-  lessonIndex: number
-  number: number
-  mode: PracticeMode | null
-  /** «Повторить» с главной: «Карточки» только из слов к повторению, без добора новых. */
-  due?: boolean
 }
 
 interface Session {
@@ -115,32 +103,6 @@ interface Session {
   intro: boolean
   finished: boolean
   pct: number
-}
-
-/**
- * Описание занятия по маршруту и строке параметров адреса (всё после ? в хеше).
- * Признак «Повторить» с главной (?due=1) учитывается только у «Карточек»:
- * у урока и остальных режимов он игнорируется, старые адреса работают как раньше.
- */
-export function specFromRoute(
-  kind: 'lesson' | 'practice',
-  segments: readonly string[],
-  course: Pick<Course, 'categories' | 'lessonsPerCategory'>,
-  query = '',
-): Spec | null {
-  if (kind === 'lesson') {
-    const catId = segments[1] ?? ''
-    const number = Number(segments[2])
-    const exists = course.categories.some((c) => c.id === catId)
-    if (!exists || !Number.isInteger(number) || number < 1 || number > course.lessonsPerCategory) return null
-    return { kind, catId, lessonIndex: number - 1, number, mode: null }
-  }
-  const mode = segments[1] as PracticeMode | undefined
-  const catId = segments[2] ?? 'all'
-  if (!mode || !MODE_IDS.includes(mode)) return null
-  if (catId !== 'all' && !course.categories.some((c) => c.id === catId)) return null
-  const review = mode === 'cards' && new URLSearchParams(query).get('due') === '1'
-  return { kind, catId, lessonIndex: -1, number: 0, mode, ...(review ? { due: true } : {}) }
 }
 
 /** Описание занятия для черновика; признак «Повторить» с главной отличает его от обычных «Карточек». */
@@ -201,23 +163,17 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
 
   const { data, loading, error, retry } = useAsync(async (signal) => {
     if (!spec) return null
-    const dicts = dataClient.explainDictionaries(signal)
-    // Виды данных и темы — по режиму: словарным режимам morph и quiz не нужны,
-    // а «Тренировке дня» хватает тем уровня ученика (см. dataKindsFor, dataTopicIdsFor).
-    const kinds = dataKindsFor(spec.mode)
-    const topicIds = spec.catId === 'all' ? dataTopicIdsFor(course, spec.mode, state.level) : null
-    const content =
-      spec.catId !== 'all'
-        ? dataClient.category(spec.catId, signal, kinds)
-        : topicIds
-          ? dataClient.categories(topicIds, signal, kinds)
-          : dataClient.allCategories(signal, kinds)
+    // Данные и манифест озвучки стартуют параллельно. Ранняя загрузка при разрешении
+    // маршрута уже запросила те же данные по тем же ключам — этот вызов присоединится к ней.
     // Манифест озвучки ждём ограниченно (не дольше AUDIO_MANIFEST_WAIT_MS): медленная или
     // зависшая сеть не задерживает старт занятия. Не успел — занятие начнётся без заданий
     // «на слух», а загрузка продолжится и кнопки озвучки появятся, когда манифест придёт.
     // При выключенной озвучке манифест не запрашивается вовсе.
-    const [d, c] = await Promise.all([dicts, content, waitForAudioManifest()])
-    return { ...d, content: c }
+    const [loaded] = await Promise.all([
+      loadSessionData(course, spec, state.level, signal),
+      waitForAudioManifest(),
+    ])
+    return loaded
   }, [spec?.kind, spec?.catId, spec?.lessonIndex, spec?.mode])
 
   const explainer = useMemo<Explainer | null>(
