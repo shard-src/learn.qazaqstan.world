@@ -1,28 +1,45 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { createElement as h } from 'react'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '@/app/i18n'
 import { cleanupTestClients, mountClient, type TestClient } from '@/components/ui/test-dom'
-import type { Course, LevelsData } from '@/lib/types'
+import type { Course, Lang, LevelId, LevelsData } from '@/lib/types'
 import { LevelsPage } from './Levels'
 
-// Страница уровней монтируется в DOM-шиммер test-dom с фикстурой (2 темы и 2 правила A1).
-// Страж работает на allowlist-контракте: всё, что не разрешено явно, — нарушение.
-// - Списки находятся по структуре (ближайший общий контейнер ссылок /dict/ и /grammar/);
-//   при отсутствии ссылок страж падает в beforeAll, а не проходит молча.
-// - Токены классов контейнера и всех элементов поддерева — только из TOKEN_ALLOWLIST,
-//   собранного с реальной страницы (таблица «элемент → токены» ниже); любой другой токен,
-//   в любом варианте и с маркером важности, — нарушение.
-// - Инлайновый style — только свойства из STYLE_ALLOWLIST (color, opacity, background-color,
-//   text-decoration, cursor), без CSS-переменных и значений var/calc/env/min/max/clamp.
-// - Атрибуты hidden, inert и aria-hidden=true запрещены на контейнере и элементах поддерева;
-//   исключение — декоративная svg-иконка, которой NamedIcon в реальной разметке ставит
-//   aria-hidden=true.
-// - Предки контейнера до корня документа: без произвольных CSS-переменных в токенах классов,
-//   без инлайнового style вне STYLE_ALLOWLIST и без атрибута hidden.
+// Страница уровней монтируется в DOM-шиммер test-dom; страж работает на allowlist-контракте:
+// всё, что не разрешено явно, — нарушение.
+// - Списки находятся по структуре (ближайший общий предок ссылок /dict/ и /grammar/); при
+//   отсутствии ссылок страж падает в beforeAll. Ссылки распознаются только по тегу A
+//   (реальная разметка — Link); элемент с href на другом теге ссылкой не считается, и при
+//   отсутствии настоящих ссылок страж падает в beforeAll — fail closed.
+// - Токены классов контейнера и всех элементов поддерева — только из TOKEN_ALLOWLIST;
+//   сравнение точное (полный токен с вариантным префиксом и маркером важности).
+//   Allowlist иконок собран по реальным данным всех уровней a1…c1 (data/course.json).
+// - Инлайновый style контейнера и элементов поддерева — только безопасные свойства из
+//   STYLE_ALLOWLIST; всё остальное, любая CSS-переменная и динамическое значение — нарушение.
+// - Атрибуты контейнера и поддерева: hidden и inert запрещены всем; aria-hidden=true
+//   запрещён всем, кроме декоративной svg-иконки (реальная разметка NamedIcon ставит ей
+//   aria-hidden=true).
+// - Предки контейнера до корня документа: allowlist классов привязан к позиции (номеру от
+//   контейнера вверх) и тегу предка; любой неизвестный токен, вариант, маркер важности или
+//   произвольное значение — нарушение. Атрибуты предков — только из ANCESTOR_ATTRIBUTE_ALLOWLIST
+//   (hidden, inert, aria-hidden и прочие — нарушение). Инлайновый style предков — по тому же
+//   STYLE_ALLOWLIST.
 // - Независимо сохраняются проверки вертикальности (flex и flex-col без вариантных префиксов)
 //   и зазора >= 8 px по нормализованному токену с обязательным базовым зазором >= 8 px.
 
-const course: Course = {
+/** Реальные данные курса и уровней для проверки стражи на всех уровнях a1…c1 и обеих локалях. */
+const REAL_COURSE = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../data/course.json', import.meta.url)), 'utf8'),
+) as unknown as Course
+const REAL_LEVELS = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../data/levels.json', import.meta.url)), 'utf8'),
+) as unknown as LevelsData
+const REAL_LEVEL_IDS: readonly LevelId[] = ['a1', 'a2', 'b1', 'b2', 'c1']
+const REAL_LANGS: readonly Lang[] = ['ru', 'en']
+
+const fixtureCourse: Course = {
   version: 1,
   lessonSize: 2,
   lessonsPerCategory: 1,
@@ -50,7 +67,7 @@ const course: Course = {
   ],
 }
 
-const levelsData: LevelsData = {
+const fixtureLevels: LevelsData = {
   version: 1,
   note: { ru: 'Примечание', en: 'Note' },
   kaztest: { ru: 'Описание КАЗТЕСТ', en: 'KAZTEST description' },
@@ -74,28 +91,76 @@ const levelsData: LevelsData = {
   ],
 }
 
+const mocked: { course: Course; levels: LevelsData; level: LevelId } = {
+  course: fixtureCourse,
+  levels: fixtureLevels,
+  level: 'a1',
+}
+
 vi.mock('@/app/data', () => ({
-  useCourse: () => course,
-  useAsync: () => ({ data: levelsData, loading: false, error: false, retry: () => {} }),
-  dataClient: { levels: async () => levelsData },
+  useCourse: () => mocked.course,
+  useAsync: () => ({ data: mocked.levels, loading: false, error: false, retry: () => {} }),
+  dataClient: { levels: async () => mocked.levels },
 }))
 
 vi.mock('@/app/store', async () => {
   const { blankState } = await import('@/lib/store')
   return {
-    useStore: () => ({ state: blankState({ level: 'a1' }), update: () => {} }),
+    useStore: () => ({ state: blankState({ level: mocked.level }), update: () => {} }),
   }
 })
 
 /**
- * Allowlist токенов классов, собранный с реальной отрендеренной страницы (фикстура — 2 темы
- * с иконками book/compass и 2 правила A1). Таблица «элемент → токены»:
+ * Allowlist иконок: все 27 иконок тем курса (data/course.json, уровни a1…c1) плюс два
+ * алиаса lucide-react, которые рендерятся на реальной странице (lucide-home для house,
+ * lucide-fork-knife для utensils) — собрано прогоном страницы на реальных данных всех
+ * уровней и обеих локалей; покрытие проверяется тестом ниже.
+ */
+const ICON_ALLOWLIST = [
+  'lucide',
+  'lucide-book',
+  'lucide-book-open',
+  'lucide-briefcase',
+  'lucide-bus',
+  'lucide-clock',
+  'lucide-compass',
+  'lucide-dumbbell',
+  'lucide-footprints',
+  'lucide-fork-knife',
+  'lucide-graduation-cap',
+  'lucide-hand',
+  'lucide-heart',
+  'lucide-home',
+  'lucide-hospital',
+  'lucide-house',
+  'lucide-landmark',
+  'lucide-languages',
+  'lucide-laptop',
+  'lucide-list-music',
+  'lucide-mountain',
+  'lucide-newspaper',
+  'lucide-paw-print',
+  'lucide-scale',
+  'lucide-shirt',
+  'lucide-shopping-cart',
+  'lucide-stethoscope',
+  'lucide-trending-up',
+  'lucide-users',
+  'lucide-utensils',
+  'mt-1',
+  'size-4',
+  'shrink-0',
+  'text-muted-foreground',
+] as const
+
+/**
+ * Allowlist токенов классов, собранный с реальной страницы (реальные данные a1…c1, ru и en).
+ * Таблица «элемент → токены»:
  * - контейнер списка (тег не важен): flex, flex-col, gap-2;
  * - li: классов нет;
  * - ссылка темы (/dict/...): flex, items-start, gap-2, rounded-md, py-1, hover:text-primary;
  * - ссылка правила (/grammar/...): flex, flex-col, rounded-md, py-1, hover:text-primary;
- * - svg-иконка NamedIcon: lucide, lucide-book, lucide-compass, mt-1, size-4, shrink-0,
- *   text-muted-foreground;
+ * - svg-иконка NamedIcon: ICON_ALLOWLIST (все 27 иконок курса, их алиасы и общие классы);
  * - span: min-w-0, block, kk, text-caption, text-muted-foreground;
  * - прочие элементы (дети svg, незнакомые теги): классов нет.
  */
@@ -103,13 +168,71 @@ const TOKEN_ALLOWLIST = {
   container: ['flex', 'flex-col', 'gap-2'],
   linkTopics: ['flex', 'items-start', 'gap-2', 'rounded-md', 'py-1', 'hover:text-primary'],
   linkGrammar: ['flex', 'flex-col', 'rounded-md', 'py-1', 'hover:text-primary'],
-  icon: ['lucide', 'lucide-book', 'lucide-compass', 'mt-1', 'size-4', 'shrink-0', 'text-muted-foreground'],
+  icon: ICON_ALLOWLIST,
   span: ['min-w-0', 'block', 'kk', 'text-caption', 'text-muted-foreground'],
   empty: [] as readonly string[],
 } as const
 
-/** Короткий allowlist свойств инлайнового style: только безвредные для раскладки. */
-const STYLE_ALLOWLIST = new Set(['color', 'opacity', 'background-color', 'text-decoration', 'cursor'])
+/**
+ * Короткий allowlist свойств инлайнового style: только безопасные для видимости и раскладки.
+ * Свойства, способные скрыть элемент или вывести его из потока (opacity, visibility, clip,
+ * clip-path, mask, filter, transform, position, content-visibility), не разрешены.
+ */
+const STYLE_ALLOWLIST = new Set(['color', 'background-color', 'text-decoration', 'cursor'])
+
+interface AncestorRule {
+  /** Ожидаемый тег предка (nodeName в верхнем регистре). */
+  tag: string
+  /** Роль предка на реальной странице (для сообщений). */
+  role: string
+  /** Точные токены классов, допустимые у этого предка. */
+  tokens: readonly string[]
+}
+
+/**
+ * Allowlist предков: привязан к позиции (0 — родитель контейнера, далее вверх до корня
+ * документа) и тегу предка. Токен, разрешённый одному предку, у другого — нарушение.
+ * Собран с реальной страницы (одинаков для уровней a1…c1 и обеих локалей):
+ * 0 — section карточки списка: clay flex min-w-0 flex-col gap-3 p-5;
+ * 1 — div сетки карточек: grid gap-4 md:grid-cols-2;
+ * 2 — article карточки уровня: flex min-w-0 flex-col gap-4;
+ * 3 — div сетки страницы: grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start;
+ * 4 — div страницы «Уровни»: flex flex-col gap-6;
+ * 5 — div контейнера монтирования, 6 — body, 7 — html: классов нет.
+ */
+const ANCESTOR_ALLOWLIST: Readonly<Record<string, readonly AncestorRule[]>> = {
+  '/dict/': [
+    { tag: 'SECTION', role: 'секция карточки тем', tokens: ['clay', 'flex', 'min-w-0', 'flex-col', 'gap-3', 'p-5'] },
+    { tag: 'DIV', role: 'сетка карточек тем и правил', tokens: ['grid', 'gap-4', 'md:grid-cols-2'] },
+    { tag: 'ARTICLE', role: 'карточка уровня', tokens: ['flex', 'min-w-0', 'flex-col', 'gap-4'] },
+    {
+      tag: 'DIV',
+      role: 'сетка страницы (навигация уровней и карточка)',
+      tokens: ['grid', 'gap-6', 'lg:grid-cols-[15rem_minmax(0,1fr)]', 'lg:items-start'],
+    },
+    { tag: 'DIV', role: 'обёртка страницы «Уровни»', tokens: ['flex', 'flex-col', 'gap-6'] },
+    { tag: 'DIV', role: 'контейнер монтирования', tokens: [] },
+    { tag: 'BODY', role: 'body', tokens: [] },
+    { tag: 'HTML', role: 'html', tokens: [] },
+  ],
+  '/grammar/': [
+    { tag: 'SECTION', role: 'секция карточки правил', tokens: ['clay', 'flex', 'min-w-0', 'flex-col', 'gap-3', 'p-5'] },
+    { tag: 'DIV', role: 'сетка карточек тем и правил', tokens: ['grid', 'gap-4', 'md:grid-cols-2'] },
+    { tag: 'ARTICLE', role: 'карточка уровня', tokens: ['flex', 'min-w-0', 'flex-col', 'gap-4'] },
+    {
+      tag: 'DIV',
+      role: 'сетка страницы (навигация уровней и карточка)',
+      tokens: ['grid', 'gap-6', 'lg:grid-cols-[15rem_minmax(0,1fr)]', 'lg:items-start'],
+    },
+    { tag: 'DIV', role: 'обёртка страницы «Уровни»', tokens: ['flex', 'flex-col', 'gap-6'] },
+    { tag: 'DIV', role: 'контейнер монтирования', tokens: [] },
+    { tag: 'BODY', role: 'body', tokens: [] },
+    { tag: 'HTML', role: 'html', tokens: [] },
+  ],
+}
+
+/** Атрибуты предков: только class; style разбирается отдельно по STYLE_ALLOWLIST. */
+const ANCESTOR_ATTRIBUTE_ALLOWLIST: readonly string[] = ['class']
 
 interface FakeStyleLike {
   cssText?: unknown
@@ -122,12 +245,19 @@ interface FakeEl {
   textContent: string
   parentNode?: FakeEl | null
   style?: FakeStyleLike
+  attributes?: Map<string, string>
   getAttribute?(name: string): string | null
 }
 
 const body = () => (globalThis as unknown as { document: { body: FakeEl } }).document.body
 const attr = (el: FakeEl, name: string) => (el.getAttribute ? el.getAttribute(name) : null)
 const isElement = (node: FakeEl) => typeof node.getAttribute === 'function'
+
+/** Имена атрибутов элемента (в test-dom атрибуты хранятся в Map attributes). */
+function attributeNamesOf(el: FakeEl): string[] {
+  const map = el.attributes
+  return map && typeof map.keys === 'function' ? [...map.keys()] : []
+}
 
 function describeElement(el: FakeEl): string {
   const href = attr(el, 'href')
@@ -172,6 +302,7 @@ function commonAncestor(links: FakeEl[]): FakeEl {
   return node
 }
 
+/** Ссылки списка: реальная разметка — Link (тег A); элемент с href на другом теге не ссылка. */
 function linksIn(root: FakeEl, path: string): FakeEl[] {
   return all(root, (el) => el.nodeName === 'A' && (attr(el, 'href') ?? '').includes(path))
 }
@@ -429,7 +560,7 @@ function styleViolationsOf(el: FakeEl): string[] {
 }
 
 /**
- * Нарушения атрибутов: hidden и inert запрещены всем элементам поддерева; aria-hidden="true"
+ * Нарушения атрибутов поддерева: hidden и inert запрещены всем элементам; aria-hidden="true"
  * запрещён всем, кроме декоративной svg-иконки (в реальной разметке NamedIcon ставит ей
  * aria-hidden="true").
  */
@@ -446,30 +577,76 @@ function attributeViolationsOf(el: FakeEl): string[] {
 }
 
 /**
- * Предки контейнера: обход идёт до корня документа (пока есть parentNode) — включая секцию
- * карточки, сетку, статью, корень страницы, контейнер монтирования, BODY и HTML. У каждого
- * предка запрещены токены с произвольной CSS-переменной (в любом варианте и с маркером
- * важности), инлайновый style вне STYLE_ALLOWLIST (включая переменные и динамические значения)
- * и атрибут hidden.
+ * Нарушения предков контейнера: обход идёт до корня документа (пока есть parentNode) — включая
+ * секцию карточки, сетку, статью, корень страницы, контейнер монтирования, BODY и HTML.
+ * Allowlist привязан к позиции и тегу предка: у каждого предка допустимы только его точные
+ * токены классов, только разрешённые атрибуты (class; style — по STYLE_ALLOWLIST) и только
+ * безопасные свойства инлайнового style. Лишний предок, несовпадение тега, любой неизвестный
+ * токен (в том числе вариантный, с маркером важности или в квадратных скобках), любой другой
+ * атрибут (hidden, inert, aria-hidden и т.п.) — нарушение.
  */
-function ancestorViolationsOf(container: FakeEl): string[] {
+function ancestorViolationsOf(container: FakeEl, path: string): string[] {
+  const rules = ANCESTOR_ALLOWLIST[path] ?? []
   const violations: string[] = []
+  const ancestors: FakeEl[] = []
   let node: FakeEl | null | undefined = container.parentNode
   while (node) {
-    if (isElement(node)) {
-      const tag = describeElement(node)
-      for (const token of splitClassTokens(attr(node, 'class') ?? '')) {
-        const clean = stripImportant(splitVariants(token).utility)
-        if (clean.startsWith('[--')) {
-          violations.push(tag + ': у предка токен с произвольной CSS-переменной «' + token + '»')
-        }
-      }
-      if (attr(node, 'hidden') !== null) violations.push(tag + ': у предка атрибут hidden')
-      for (const message of styleViolationsOf(node)) violations.push('предок ' + message)
-    }
+    if (isElement(node)) ancestors.push(node)
     node = node.parentNode
   }
+  for (let i = 0; i < ancestors.length; i += 1) {
+    const el = ancestors[i]
+    const rule = rules[i]
+    const tag = describeElement(el)
+    if (!rule) {
+      violations.push('предок #' + i + ' ' + tag + ': лишний предок (в allowlist ' + rules.length + ' предков)')
+      continue
+    }
+    if (el.nodeName !== rule.tag) {
+      violations.push(
+        'предок #' + i + ' ' + tag + ': тег вне allowlist, ожидается <' + rule.tag.toLowerCase() + '> (' + rule.role + ')',
+      )
+    }
+    for (const token of splitClassTokens(attr(el, 'class') ?? '')) {
+      if (!rule.tokens.includes(token)) {
+        violations.push('предок #' + i + ' ' + tag + ': токен класса «' + token + '» вне allowlist (' + rule.role + ')')
+      }
+    }
+    const attrNames = new Set(attributeNamesOf(el))
+    for (const name of ['hidden', 'inert', 'aria-hidden']) {
+      if (attr(el, name) !== null) attrNames.add(name)
+    }
+    for (const name of attrNames) {
+      if (name === 'style') continue
+      if (!ANCESTOR_ATTRIBUTE_ALLOWLIST.includes(name)) {
+        violations.push('предок #' + i + ' ' + tag + ': атрибут «' + name + '» вне allowlist')
+      }
+    }
+    for (const message of styleViolationsOf(el)) violations.push('предок #' + i + ' ' + message)
+  }
+  for (let i = ancestors.length; i < rules.length; i += 1) {
+    violations.push('предок #' + i + ': не найден ожидаемый предок <' + rules[i].tag.toLowerCase() + '> (' + rules[i].role + ')')
+  }
   return violations
+}
+
+/** Полный набор нарушений списка (структура, зазор, классы, style, атрибуты, предки) — для реальных данных. */
+function listViolationsOf(list: FakeEl, path: string, label: string): string[] {
+  const violations: string[] = []
+  const cls = attr(list, 'class') ?? ''
+  const base = baseUtilities(cls)
+  if (!base.includes('flex')) violations.push('контейнер не flex: ' + cls)
+  if (!base.includes('flex-col')) violations.push('контейнер не flex-col: ' + cls)
+  const gap = verticalGapViolations(cls)
+  for (const v of gap.violations) violations.push(v)
+  if (gap.baseGaps.length === 0) violations.push('нет базового вертикального зазора >= 8 px: ' + cls)
+  for (const v of classNameViolations(list, path)) violations.push(v)
+  for (const el of subtreeElements(list)) {
+    for (const v of styleViolationsOf(el)) violations.push(v)
+    for (const v of attributeViolationsOf(el)) violations.push(v)
+  }
+  for (const v of ancestorViolationsOf(list, path)) violations.push(v)
+  return violations.map((v) => 'Levels (' + label + '): ' + v)
 }
 
 const LISTS = [
@@ -516,7 +693,7 @@ describe('уровни: список тем и правил грамматики
         expect(violations, 'Levels: в списке «' + target.label + '» есть токены классов вне allowlist (' + cls + ')').toEqual([])
       })
 
-      it('allowlist инлайнового style: только color, opacity, background-color, text-decoration, cursor', () => {
+      it('allowlist инлайнового style: только color, background-color, text-decoration, cursor', () => {
         const violations: string[] = []
         for (const el of subtreeElements(lists[target.key])) violations.push(...styleViolationsOf(el))
         expect(violations, 'Levels: в списке «' + target.label + '» есть инлайновый style вне allowlist').toEqual([])
@@ -528,10 +705,60 @@ describe('уровни: список тем и правил грамматики
         expect(violations, 'Levels: в списке «' + target.label + '» есть скрывающие атрибуты').toEqual([])
       })
 
-      it('предки до корня документа: без произвольных CSS-переменных, layout-стилей и hidden', () => {
-        const violations = ancestorViolationsOf(lists[target.key])
-        expect(violations, 'Levels: у предков списка «' + target.label + '» есть переменные, layout-стили или hidden').toEqual([])
+      it('предки до корня документа: allowlist классов по позиции и тегу, атрибутов и style', () => {
+        const violations = ancestorViolationsOf(lists[target.key], target.path)
+        expect(violations, 'Levels: у предков списка «' + target.label + '» есть нарушения allowlist').toEqual([])
       })
     })
   }
+})
+
+describe('уровни: стража на реальных данных всех уровней a1…c1 и обеих локалей', () => {
+  afterEach(async () => {
+    await cleanupTestClients()
+    mocked.course = fixtureCourse
+    mocked.levels = fixtureLevels
+    mocked.level = 'a1'
+  })
+
+  for (const levelId of REAL_LEVEL_IDS) {
+    for (const lang of REAL_LANGS) {
+      it('зелёная на реальных данных: уровень ' + levelId + ', локаль ' + lang, async () => {
+        mocked.course = REAL_COURSE
+        mocked.levels = REAL_LEVELS
+        mocked.level = levelId
+        const client = await mountClient()
+        await client.render(h(I18nProvider, { lang, children: h(LevelsPage) }))
+        const expectedCounts: Record<string, number> = {
+          '/dict/': REAL_COURSE.categories.filter((c) => c.level === levelId).length,
+          '/grammar/': REAL_COURSE.grammar.filter((g) => g.level === levelId).length,
+        }
+        for (const target of LISTS) {
+          const list = findList(target.path, target.label)
+          expect(
+            linksIn(list, target.path).length,
+            'Levels: список «' + target.label + '» уровня ' + levelId + ' (' + lang + ')',
+          ).toBe(expectedCounts[target.path])
+          expect(listViolationsOf(list, target.path, target.label + ', ' + levelId + ', ' + lang)).toEqual([])
+        }
+      })
+    }
+  }
+
+  it('allowlist иконок собран по реальным данным: все иконки тем курса a1…c1 в allowlist, лишних нет', () => {
+    const aliases = ['lucide-home', 'lucide-fork-knife']
+    const dataIcons = new Set(REAL_COURSE.categories.map((c) => 'lucide-' + c.icon))
+    expect(dataIcons.size, 'Levels: в data/course.json должно быть 27 иконок тем').toBe(27)
+    for (const token of dataIcons) {
+      expect(TOKEN_ALLOWLIST.icon, 'Levels: иконка данных ' + token + ' отсутствует в allowlist').toContain(token)
+    }
+    const allowIcons = TOKEN_ALLOWLIST.icon.filter((t) => t.startsWith('lucide-') && !aliases.includes(t))
+    expect(allowIcons.length, 'Levels: дубли в allowlist иконок').toBe(new Set(allowIcons).size)
+    expect(new Set(allowIcons), 'Levels: allowlist иконок должен точно совпадать с иконками data/course.json').toEqual(dataIcons)
+    for (const alias of aliases) {
+      expect(TOKEN_ALLOWLIST.icon, 'Levels: алиас ' + alias + ' отсутствует в allowlist иконок').toContain(alias)
+    }
+    // Уровень c2 в data/course.json тем не имеет: списков на нём нет, и стража падает в beforeAll (fail closed).
+    expect(REAL_COURSE.categories.some((c) => String(c.level) === 'c2')).toBe(false)
+  })
 })
