@@ -1,5 +1,8 @@
-// Следующий шаг на экране итога занятия: чистый выбор главного действия по виду занятия и курсу.
-// Модуль не использует React и DOM — поведение проверяется тестами отдельно от страницы.
+// Следующий шаг на экране итога занятия и «Слова для повторения»: чистые функции без React и DOM.
+// Поведение проверяется тестами отдельно от страницы.
+
+import type { Task } from '@/lib/tasks'
+import type { Lang } from '@/lib/types'
 
 /** Что предлагает главная кнопка итога. */
 export type SummaryStepAction = 'nextLesson' | 'nextTopic' | 'again' | 'exit'
@@ -90,4 +93,56 @@ export function summaryActions(
     exit: primary.action !== 'exit',
     noNewTasks,
   }
+}
+
+/** Строка «Слов для повторения»: казахский текст и перевод. */
+export interface ReviewLine {
+  kk: string
+  text: string
+}
+
+/** Что ошибочное задание показывает в «Словах для повторения»; quiz строки не даёт. */
+function mistakeLine(task: Task, lang: Lang): ReviewLine | null {
+  switch (task.kind) {
+    case 'card':
+    case 'choice':
+    case 'type':
+    case 'cloze':
+    case 'translate':
+    case 'listen':
+      return { kk: task.word.kk, text: task.word[lang].w }
+    case 'sentence':
+      return { kk: task.word.ex, text: task.word[lang].ex }
+    case 'morph':
+      return { kk: task.item.blocks.join(' '), text: task.item[lang].prompt }
+    case 'match':
+      return { kk: task.words.map((w) => w.kk).join(', '), text: task.words.map((w) => w[lang].w).join(', ') }
+    case 'quiz':
+      return null
+  }
+}
+
+/**
+ * «Слова для повторения» без дублей: одна строка на уникальную пару «каз. текст + перевод»,
+ * порядок — по первому появлению ошибки. Одно слово из разных заданий (карточка и выбор)
+ * даёт одну строку; разные строки одного слова (слово и его пример) остаются обе.
+ */
+export function reviewLines(mistakes: readonly Task[], lang: Lang): ReviewLine[] {
+  const lines: ReviewLine[] = []
+  const seen = new Set<string>()
+  for (const task of mistakes) {
+    const line = mistakeLine(task, lang)
+    if (!line) continue
+    const key = JSON.stringify([line.kk, line.text])
+    if (seen.has(key)) continue
+    seen.add(key)
+    lines.push(line)
+  }
+  return lines
+}
+
+/** Сколько уникальных строк всего, сколько из них показано и сколько скрыто за «и ещё N». */
+export function reviewCounts(lines: readonly ReviewLine[], limit: number): { total: number; shown: number; hidden: number } {
+  const shown = Math.min(lines.length, Math.max(0, limit))
+  return { total: lines.length, shown, hidden: lines.length - shown }
 }

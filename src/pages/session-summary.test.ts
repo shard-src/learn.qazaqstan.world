@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { summaryActions, summaryNextStep } from './session-summary'
+import type { MatchTask, MorphTask, QuizTask, SentenceTask, Task } from '@/lib/tasks'
+import type { Word } from '@/lib/types'
+import { reviewCounts, reviewLines, summaryActions, summaryNextStep } from './session-summary'
 
 const COURSE = {
   lessonsPerCategory: 4,
@@ -118,5 +120,117 @@ describe('итог занятия: главное и вторичные дейс
     expect(actions.again).toBe(false)
     expect(actions.exit).toBe(true)
     expect(actions.noNewTasks).toBe(true)
+  })
+})
+
+describe('итог занятия: «Слова для повторения» без дублей', () => {
+  const word = (kk: string, n: number, catId = 'greetings'): Word => ({
+    id: catId + ':' + kk.toLowerCase(),
+    catId,
+    kk,
+    ex: kk + ' мысалы ' + n,
+    ru: { w: 'перевод ' + n, ex: 'пример перевода ' + n },
+    en: { w: 'translation ' + n, ex: 'example ' + n },
+  })
+  const w1 = word('сәлем', 1)
+  const w2 = word('рақмет', 2)
+  const cardTask = (key: string, w: Word): Task => ({ key, stage: 'words', kind: 'card', word: w })
+  const choiceTask = (key: string, w: Word): Task => ({
+    key,
+    stage: 'check',
+    kind: 'choice',
+    word: w,
+    dir: 'fromKk',
+    options: [w],
+    correct: 0,
+  })
+  const sentenceTask = (key: string, w: Word): SentenceTask => {
+    const part = { text: w.ex, punct: '.' }
+    return { key, stage: 'sentences', kind: 'sentence', word: w, parts: [part], bank: [part] }
+  }
+  const matchTask = (key: string, words: Word[]): MatchTask => ({ key, stage: 'words', kind: 'match', words })
+  const morphTask = (key: string, blocks: string[], prompt: string): MorphTask => ({
+    key,
+    stage: 'morph',
+    kind: 'morph',
+    item: { blocks, wrong: [], ru: { prompt, hint: '' }, en: { prompt: 'prompt ' + prompt, hint: '' } },
+    bank: blocks,
+  })
+  const quizTask = (key: string): QuizTask => ({
+    key,
+    stage: 'grammar',
+    kind: 'quiz',
+    item: {
+      options: { kk: ['а', 'ә'] },
+      correct: 0,
+      ru: { q: 'сұрақ', why: 'себеп' },
+      en: { q: 'question', why: 'why' },
+    },
+  })
+
+  it('два ошибочных задания одного слова (карточка и выбор) дают одну строку', () => {
+    const lines = reviewLines([cardTask('c1', w1), choiceTask('c2', w1)], 'ru')
+    expect(lines).toEqual([{ kk: 'сәлем', text: 'перевод 1' }])
+  })
+
+  it('разные слова дают две строки, порядок — по первому появлению ошибки', () => {
+    const lines = reviewLines([cardTask('c1', w2), cardTask('c2', w1), choiceTask('c3', w2)], 'ru')
+    expect(lines).toEqual([
+      { kk: 'рақмет', text: 'перевод 2' },
+      { kk: 'сәлем', text: 'перевод 1' },
+    ])
+  })
+
+  it('разные строки одного слова (слово и его пример из предложения) не считаются дублем', () => {
+    const lines = reviewLines([cardTask('c1', w1), sentenceTask('s1', w1)], 'ru')
+    expect(lines).toEqual([
+      { kk: 'сәлем', text: 'перевод 1' },
+      { kk: w1.ex, text: w1.ru.ex },
+    ])
+  })
+
+  it('match и morph дедуплицируются по своей отображаемой строке', () => {
+    const m1 = matchTask('m1', [w1, w2])
+    const m2 = matchTask('m2', [w1, w2])
+    expect(reviewLines([m1, m2], 'ru')).toEqual([{ kk: 'сәлем, рақмет', text: 'перевод 1, перевод 2' }])
+    // Другой порядок слов в «Парах» — другая отображаемая строка, её оставляем.
+    expect(reviewLines([m1, matchTask('m3', [w2, w1])], 'ru')).toEqual([
+      { kk: 'сәлем, рақмет', text: 'перевод 1, перевод 2' },
+      { kk: 'рақмет, сәлем', text: 'перевод 2, перевод 1' },
+    ])
+    const p1 = morphTask('p1', ['сәлем', 'де'], 'Приветствие')
+    const p2 = morphTask('p2', ['сәлем', 'де'], 'Приветствие')
+    expect(reviewLines([p1, p2, morphTask('p3', ['сәлем', 'де'], 'Прощание')], 'ru')).toEqual([
+      { kk: 'сәлем де', text: 'Приветствие' },
+      { kk: 'сәлем де', text: 'Прощание' },
+    ])
+  })
+
+  it('quiz исключается из списка', () => {
+    expect(reviewLines([quizTask('q1'), cardTask('c1', w1), quizTask('q2')], 'ru')).toEqual([
+      { kk: 'сәлем', text: 'перевод 1' },
+    ])
+  })
+
+  it('перевод берётся на языке интерфейса', () => {
+    expect(reviewLines([cardTask('c1', w1), sentenceTask('s1', w1)], 'en')).toEqual([
+      { kk: 'сәлем', text: 'translation 1' },
+      { kk: w1.ex, text: w1.en.ex },
+    ])
+  })
+
+  it('число для кнопки и «и ещё N» считаются по уникальным строкам', () => {
+    const words = Array.from({ length: 10 }, (_, i) => word('сөз' + i, i + 1))
+    const mistakes: Task[] = [
+      cardTask('c0', words[0]),
+      choiceTask('c0b', words[0]),
+      ...words.slice(1).map((w, i) => cardTask('c' + (i + 1), w)),
+      cardTask('c0c', words[0]),
+    ]
+    const lines = reviewLines(mistakes, 'ru')
+    expect(lines).toHaveLength(10)
+    expect(lines.map((line) => line.kk)).toEqual(words.map((w) => w.kk))
+    expect(reviewCounts(lines, 8)).toEqual({ total: 10, shown: 8, hidden: 2 })
+    expect(reviewCounts(lines.slice(0, 3), 8)).toEqual({ total: 3, shown: 3, hidden: 0 })
   })
 })
