@@ -26,6 +26,7 @@ import {
   generateSite,
   grammarIdsOf,
   grammarListPath,
+  injectShellWarm,
   cheatListPath,
   cheatPath,
   makeDescription,
@@ -135,9 +136,35 @@ function warmScriptOf(html) {
 function warmDataOf(html) {
   const script = warmScriptOf(html)
   expect(script, 'нет инлайн-скрипта прогрева').toBeTruthy()
-  const match = /var a = (\{[^\n]*\});/.exec(script)
-  expect(match, 'нет данных прогрева в скрипте').toBeTruthy()
-  return JSON.parse(match[1])
+  // Данные прогрева — JSON-объект в первом присваивании var/let/const:
+  // не зависим от имени переменной и от однострочного форматирования.
+  const assignment = /\b(?:var|let|const)\s+[A-Za-z_$][\w$]*\s*=\s*(?=\{)/.exec(script)
+  expect(assignment, 'нет данных прогрева в скрипте').toBeTruthy()
+  const start = assignment.index + assignment[0].length
+  let depth = 0
+  let inString = false
+  let escaped = false
+  let end = -1
+  for (let i = start; i < script.length; i++) {
+    const ch = script[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === '{') depth++
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) {
+        end = i
+        break
+      }
+    }
+  }
+  expect(end, 'JSON данных прогрева не закрыт').toBeGreaterThan(-1)
+  return JSON.parse(script.slice(start, end + 1))
 }
 
 function makeAnchor(href) {
@@ -153,7 +180,18 @@ function makeAnchor(href) {
 }
 
 /** Мини-окружение для инлайн-скрипта прогрева: документ, ссылки, события и Network Information API. */
-function makeWarmHarness(html, { saveData = false, hoverNone = false, matchMedia = true, connection = true } = {}) {
+function makeWarmHarness(
+  html,
+  {
+    saveData = false,
+    hoverNone = false,
+    matchMedia = true,
+    connection = true,
+    appendChildThrows = false,
+    matchMediaThrows = false,
+    connectionThrows = false,
+  } = {},
+) {
   const script = warmScriptOf(html)
   if (!script) throw new Error('нет скрипта прогрева')
   const links = []
@@ -173,6 +211,7 @@ function makeWarmHarness(html, { saveData = false, hoverNone = false, matchMedia
   }
   const head = {
     appendChild(node) {
+      if (appendChildThrows) throw new Error('appendChild failed')
       links.push(node)
     },
   }
@@ -195,13 +234,29 @@ function makeWarmHarness(html, { saveData = false, hoverNone = false, matchMedia
       documentListeners.push({ type, fn, capture })
     },
   }
+  let matchMediaImpl
+  if (matchMedia) {
+    matchMediaImpl = matchMediaThrows
+      ? () => {
+          throw new Error('matchMedia failed')
+        }
+      : (query) => ({ matches: query === '(hover: none)' ? hoverNone : false })
+  }
   const windowObj = {
-    matchMedia: matchMedia ? (query) => ({ matches: query === '(hover: none)' ? hoverNone : false }) : undefined,
+    matchMedia: matchMediaImpl,
     addEventListener(type, fn, options) {
       windowListeners.push({ type, fn, options })
     },
   }
-  const navigatorObj = connection ? { connection: { saveData } } : {}
+  const navigatorObj = connectionThrows
+    ? {
+        get connection() {
+          throw new Error('connection denied')
+        },
+      }
+    : connection
+      ? { connection: { saveData } }
+      : {}
   runInNewContext(script, { document, window: windowObj, navigator: navigatorObj })
   const fireDocument = (type, event) => {
     for (const listener of documentListeners) if (listener.type === type) listener.fn(event)
@@ -1789,6 +1844,27 @@ describe('прогрев оболочки приложения с SEO-стран
     return page
   }
 
+  it('warmDataOf читает данные прогрева при другом имени переменной и многострочном JSON', () => {
+    const html = [
+      '<html><body>',
+      '<script data-shell-warm>',
+      '(function () {',
+      '  var cfg = {',
+      '    "doc": "../../",',
+      '    "js": "../../assets/index-test.js",',
+      '    "css": "../../assets/index-test.css"',
+      '  };',
+      '})();',
+      '</script>',
+      '</body></html>',
+    ].join('\n')
+    expect(warmDataOf(html)).toEqual({
+      doc: '../../',
+      js: '../../assets/index-test.js',
+      css: '../../assets/index-test.css',
+    })
+  })
+
   it('инлайн-скрипт есть на каждой странице: без src, module и статических prefetch', () => {
     const warmTag = '<script ' + SHELL_WARM_ATTR + '>'
     for (const page of site.pages) {
@@ -1833,6 +1909,42 @@ describe('прогрев оболочки приложения с SEO-стран
     }
     expect(() => discoverShellAssets(path.join(tmpdir(), 'kazakh-seo-missing-dist-' + Date.now()))).toThrow(/не найден/)
   }, 60_000)
+
+  it('parseShellAssets пропускает <script src> без type="module" и без module-скрипта даёт понятную ошибку', () => {
+    const plainFirst = [
+      '<html><head>',
+      '  <script src="./assets/legacy.js"></script>',
+      '  <script type="module" crossorigin src="./assets/index-module.js"></script>',
+      '  <link rel="preload" as="style" crossorigin href="./assets/index-module.css">',
+      '</head><body></body></html>',
+    ].join('\n')
+    expect(parseShellAssets(plainFirst)).toEqual({
+      script: 'assets/index-module.js',
+      style: 'assets/index-module.css',
+    })
+
+    const noModule = [
+      '<html><head>',
+      '  <script src="./assets/legacy.js"></script>',
+      '  <link rel="preload" as="style" crossorigin href="./assets/index-module.css">',
+      '</head><body></body></html>',
+    ].join('\n')
+    expect(() => parseShellAssets(noModule)).toThrow(/главный JS-чанк/)
+  })
+
+  it('parseShellAssets из нескольких module-скриптов выбирает первый', () => {
+    const twoModules = [
+      '<html><head>',
+      '  <script type="module" crossorigin src="./assets/index-first.js"></script>',
+      '  <script type="module" crossorigin src="./assets/index-second.js"></script>',
+      '  <link rel="preload" as="style" crossorigin href="./assets/index-first.css">',
+      '</head><body></body></html>',
+    ].join('\n')
+    expect(parseShellAssets(twoModules)).toEqual({
+      script: 'assets/index-first.js',
+      style: 'assets/index-first.css',
+    })
+  })
 
   it('пути относительные и верные для разной глубины: темы, слова, грамматика, шпаргалки и en-страницы', () => {
     const checks = [
@@ -1964,5 +2076,57 @@ describe('прогрев оболочки приложения с SEO-стран
     const bareTouch = makeWarmHarness(html, { connection: false, matchMedia: false, hoverNone: true })
     expect(bareTouch.windowListeners.filter((listener) => listener.type === 'scroll').length).toBe(0)
     expect(bareTouch.links.length).toBe(0)
+  })
+
+  it('скрипт прогрева переживает исключения appendChild, matchMedia и navigator.connection', () => {
+    const html = pageOf('/topics/greetings/').html
+    const appLink = () => makeAnchor('../../#/lesson/greetings/1')
+
+    // appendChild бросает: исключение не всплывает, обработчики остаются рабочими.
+    const appendFail = makeWarmHarness(html, { appendChildThrows: true })
+    expect(() => appendFail.fireDocument('pointerenter', { target: appLink() })).not.toThrow()
+    expect(() => appendFail.fireDocument('focusin', { target: appLink() })).not.toThrow()
+    expect(appendFail.links.length).toBe(0)
+    expect(appendFail.documentListeners.map((listener) => listener.type)).toEqual(['pointerenter', 'focusin'])
+
+    // matchMedia бросает: скрипт загружается целиком, прогрев по намерению работает.
+    let mediaFail
+    expect(() => {
+      mediaFail = makeWarmHarness(html, { matchMediaThrows: true })
+    }).not.toThrow()
+    expect(mediaFail.windowListeners.filter((listener) => listener.type === 'scroll').length).toBe(0)
+    mediaFail.fireDocument('pointerenter', { target: appLink() })
+    expect(mediaFail.links.length).toBe(3)
+
+    // Геттер navigator.connection бросает: это не блокирует прогрев и не роняет обработчик.
+    const connectionFail = makeWarmHarness(html, { connectionThrows: true })
+    connectionFail.fireDocument('pointerenter', { target: appLink() })
+    expect(connectionFail.links.length).toBe(3)
+  })
+
+  it('опасные имена ассетов (</script>, <!--, U+2028, U+2029) не ломают инлайн-скрипт прогрева', () => {
+    const hostileAssets = {
+      script: 'assets/</script><script>window.__pwned=1</script>\u2028\u2029<!--.js',
+      style: 'assets/</script>\u2028\u2029<!--.css',
+    }
+    const template =
+      '<!doctype html><html lang="ru"><head><link rel="stylesheet" href="./seo.css"></head><body><main>ok</main></body></html>'
+    const html = injectShellWarm(template, { urlPath: '/topics/greetings/', shellAssets: hostileAssets })
+
+    expect(html.match(/<script\b/gi) || []).toHaveLength(1)
+    expect(html.match(/<script data-shell-warm>/g) || []).toHaveLength(1)
+    expect(html.match(/<\/script\s*>/gi) || []).toHaveLength(1)
+
+    const script = warmScriptOf(html)
+    expect(script).toBeTruthy()
+    expect(script).not.toMatch(/<\/script/i)
+    expect(script).not.toMatch(/<!--/)
+    expect(script).not.toMatch(/[\u2028\u2029]/)
+    expect(() => new Function(script)).not.toThrow()
+
+    const data = warmDataOf(html)
+    expect(data.js).toBe('../../' + hostileAssets.script)
+    expect(data.css).toBe('../../' + hostileAssets.style)
+    expect(data.doc).toBe('../../')
   })
 })
