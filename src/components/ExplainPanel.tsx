@@ -47,10 +47,10 @@ export function ExplainPanel({
         <div className="flex items-start gap-3">
           <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden="true" />
           <div className="min-w-0">
-            <h3 className="text-heading">
+            <h2 className="text-heading">
               {t('lesson.correct')}{' '}
               <span className="num text-caption font-medium text-muted-foreground">{t('lesson.xp', { n: 10 })}</span>
-            </h3>
+            </h2>
             <p className="kk mt-1 text-lg" lang="kk">{result.solution}</p>
             {result.prompt ? <p className="text-muted-foreground">{result.prompt}</p> : null}
           </div>
@@ -63,7 +63,7 @@ export function ExplainPanel({
     <section className="rise rounded-lg border border-destructive/40 bg-danger-soft/50 p-4" aria-label={result.title}>
       <div className="flex items-start gap-3">
         <CircleX className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
-        <h3 className="text-heading">{result.title || t('lesson.why')}</h3>
+        <h2 className="text-heading">{result.title || t('lesson.why')}</h2>
       </div>
 
       <ol className="mt-3 flex flex-col gap-3">
@@ -257,7 +257,7 @@ export function FeedbackPanel({
           aria-hidden="true"
         />
         <div className="min-w-0 break-words">
-          <h3 className="text-heading">{title}</h3>
+          <h2 className="text-heading">{title}</h2>
           {children}
         </div>
       </div>
