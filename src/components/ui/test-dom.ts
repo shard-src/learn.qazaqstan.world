@@ -35,18 +35,8 @@ class FakeStyle {
   get cssText(): string {
     return [...this.props].map(([key, value]) => key + ':' + value).join(';')
   }
-  set cssText(value: string) {
-    // Как в браузере: присваивание cssText заменяет все объявления разобранными из строки.
+  set cssText(_value: string) {
     this.props.clear()
-    for (const chunk of String(value).split(';')) {
-      const text = chunk.trim()
-      if (!text) continue
-      const colon = text.indexOf(':')
-      if (colon <= 0) continue
-      const name = text.slice(0, colon).trim()
-      const val = text.slice(colon + 1).trim()
-      if (name && val) this.props.set(name, val)
-    }
   }
 }
 
