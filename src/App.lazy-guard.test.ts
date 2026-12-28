@@ -414,6 +414,41 @@ function guardAppSource(source: string): AppGuardResult {
   return { wrapperLocal, lazyCalls, wrapped, violations }
 }
 
+/**
+ * Переименовывает импорт обёртки в alias по разбору исходника: меняет спецификатор
+ * keepPendingOnReload в импорте из @/lib/chunk-reload (с as-алиасом или без) и все вызовы
+ * её локального имени. Форматирование не важно: переносы строк в импорте, кавычки,
+ * пробелы перед скобкой и в списке имён, висячая запятая и порядок имён сохраняются.
+ */
+function aliasWrapperImport(source: string, alias: string): string {
+  const code = stripComments(source)
+  const masked = maskLiterals(code, literalRanges(code))
+  const edits: { start: number; end: number; text: string }[] = []
+  let localName: string | null = null
+  const importRe = /\bimport\s*(?:type\s*)?\{([^}]*)\}\s*from\s*(['"])([^'"]+)\2/g
+  for (const match of code.matchAll(importRe)) {
+    if (match[3] !== WRAPPER_MODULE) continue
+    const spec = new RegExp('\\b' + WRAPPER_EXPORT + '\\b(?:\\s+as\\s+([A-Za-z_$][\\w$]*))?').exec(match[1] ?? '')
+    if (!spec) continue
+    const start = (match.index ?? 0) + match[0].indexOf('{') + 1 + spec.index
+    edits.push({ start, end: start + spec[0].length, text: WRAPPER_EXPORT + ' as ' + alias })
+    localName = spec[1] ?? WRAPPER_EXPORT
+    break
+  }
+  if (localName === null) return source
+  const escaped = localName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const callRe = new RegExp('(?<![.\\w$])' + escaped + '(?=\\s*\\()', 'g')
+  for (const match of masked.matchAll(callRe)) {
+    const start = match.index ?? 0
+    edits.push({ start, end: start + localName.length, text: alias })
+  }
+  let out = source
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    out = out.slice(0, edit.start) + edit.text + out.slice(edit.end)
+  }
+  return out
+}
+
 const IMPORT_HEAD = "import { lazy } from 'react'\nimport { keepPendingOnReload } from '@/lib/chunk-reload'\n"
 
 function routeSource(name: string, target: string, component: string, wrap = true): string {
@@ -433,15 +468,12 @@ describe('App.tsx: каждый ленивый маршрут обёрнут в 
   })
 
   it('алиас импорта обёртки (keepPendingOnReload as keepReload) на реальном App.tsx — чисто', () => {
-    const aliased = source
-      .replace(
-        "import { keepPendingOnReload } from '@/lib/chunk-reload'",
-        "import { keepPendingOnReload as keepReload } from '@/lib/chunk-reload'",
-      )
-      .replace(/\bkeepPendingOnReload\(/g, 'keepReload(')
-    expect(aliased).toContain('keepPendingOnReload as keepReload')
+    const aliased = aliasWrapperImport(source, 'keepReload')
     const aliasedResult = guardAppSource(aliased)
-    expect(aliasedResult.wrapperLocal).toBe('keepReload')
+    // Локальное имя обёртки разобрано из импорта @/lib/chunk-reload (as-алиас), а не найдено подстрокой.
+    expect(aliasedResult.wrapperLocal, 'алиас импорта должен стать локальным именем обёртки').toBe('keepReload')
+    // Обёртка применена к каждому маршруту: иначе checkLazyCallback вернул бы нарушение в violations.
+    expect(aliasedResult.lazyCalls).toBe(result.lazyCalls)
     expect(aliasedResult.violations).toEqual([])
     expect(aliasedResult.wrapped).toBe(aliasedResult.lazyCalls)
   })

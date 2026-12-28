@@ -67,20 +67,145 @@ function utilityPart(token: string): string {
   return token.slice(cut).replace(/^!+/, '').replace(/!+$/, '')
 }
 
-/** CSS-число равно нулю: 0, 00, .0, 0.0, 0.00%, +0, -0; также экспонента (0e0, 0e+0) и calc(0). */
-function isZeroCssNumber(raw: string): boolean {
+interface CssNumber {
+  value: number
+  percent: boolean
+}
+
+/** Токены calc()-выражения: числа (с экспонентой и %), знаки, скобки и вложенный calc(). */
+function calcTokens(expression: string): string[] | null {
+  const tokens: string[] = []
+  let i = 0
+  while (i < expression.length) {
+    const ch = expression[i] as string
+    if (/\s/.test(ch)) {
+      i += 1
+      continue
+    }
+    if ('+-*/()'.includes(ch)) {
+      tokens.push(ch)
+      i += 1
+      continue
+    }
+    const rest = expression.slice(i)
+    const number = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?/i.exec(rest)
+    if (number) {
+      tokens.push(number[0])
+      i += number[0].length
+      continue
+    }
+    const calc = /^calc(?=\s*\()/i.exec(rest)
+    if (calc) {
+      tokens.push('calc')
+      i += calc[0].length
+      continue
+    }
+    return null
+  }
+  return tokens
+}
+
+/**
+ * Значение calc()-выражения по правилам CSS: + и - только для однотипных операндов (число или %),
+ * * и / — на число, поддерживаются унарный знак, скобки и вложенный calc(). null — выражение
+ * не разобрано или невалидно (например, смешение числа и процента: Chromium его отбрасывает).
+ */
+function evaluateCalc(expression: string): CssNumber | null {
+  const parsed = calcTokens(expression)
+  if (!parsed) return null
+  const tokens: string[] = parsed
+  let pos = 0
+  function parseFactor(): CssNumber | null {
+    const token = tokens[pos]
+    if (token === '+') {
+      pos += 1
+      return parseFactor()
+    }
+    if (token === '-') {
+      pos += 1
+      const operand = parseFactor()
+      return operand && { value: -operand.value, percent: operand.percent }
+    }
+    if (token === '(') {
+      pos += 1
+      const inner = parseSum()
+      if (!inner || tokens[pos] !== ')') return null
+      pos += 1
+      return inner
+    }
+    if (token !== undefined && token.toLowerCase() === 'calc' && tokens[pos + 1] === '(') {
+      pos += 2
+      const inner = parseSum()
+      if (!inner || tokens[pos] !== ')') return null
+      pos += 1
+      return inner
+    }
+    if (token === undefined || !/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(token)) return null
+    pos += 1
+    return { value: Number(token.replace(/%$/, '')), percent: token.endsWith('%') }
+  }
+  function parseProduct(): CssNumber | null {
+    let left = parseFactor()
+    if (!left) return null
+    while (tokens[pos] === '*' || tokens[pos] === '/') {
+      const operator = tokens[pos]
+      pos += 1
+      const right = parseFactor()
+      if (!right) return null
+      if (operator === '*') {
+        if (left.percent && right.percent) return null
+        left = { value: left.value * right.value, percent: left.percent || right.percent }
+      } else {
+        if (right.percent) return null
+        left = { value: left.value / right.value, percent: left.percent }
+      }
+    }
+    return left
+  }
+  function parseSum(): CssNumber | null {
+    let left = parseProduct()
+    if (!left) return null
+    while (tokens[pos] === '+' || tokens[pos] === '-') {
+      const operator = tokens[pos]
+      pos += 1
+      const right = parseProduct()
+      if (!right) return null
+      if (left.percent !== right.percent) return null
+      left = { value: operator === '+' ? left.value + right.value : left.value - right.value, percent: left.percent }
+    }
+    return left
+  }
+  const result = parseSum()
+  return result && pos === tokens.length ? result : null
+}
+
+/** CSS-число или calc()-выражение: значение и признак процента; null — не число. */
+function parseCssNumber(raw: string): CssNumber | null {
   const value = raw.trim()
   const fn = /^calc\(([\s\S]+)\)$/i.exec(value)
-  if (fn) return isZeroCssNumber(fn[1])
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(value)) return false
-  return Number(value.replace(/%$/, '')) === 0
+  if (fn) return evaluateCalc(fn[1] as string)
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?$/i.test(value)) return null
+  return { value: Number(value.replace(/%$/, '')), percent: value.endsWith('%') }
+}
+
+/**
+ * Значение opacity скрывает элемент, если после ограничения [0, 1] оно равно нулю.
+ * Так же ведёт себя Chromium: отрицательные значения и подмашинные числа дают 0,
+ * деление 0/0 (NaN) — тоже 0, а положительная бесконечность (деление на 0) — 1 (видимо).
+ */
+function isHidingOpacityValue(raw: string): boolean {
+  const parsed = parseCssNumber(raw)
+  if (!parsed) return false
+  const value = parsed.percent ? parsed.value / 100 : parsed.value
+  const opacity = Number.isNaN(value) ? 0 : Math.min(1, Math.max(0, value))
+  return opacity === 0
 }
 
 /** Произвольное значение opacity-[…] с нулём: opacity-[0], opacity-[0%], opacity-[.0], opacity-[0.0]. Подчёркивания — как пробелы. */
 function isZeroArbitraryOpacity(utility: string): boolean {
   const match = /^opacity-\[([\s\S]+)\]$/.exec(utility)
   // В произвольных значениях Tailwind 4 подчёркивание означает пробел.
-  return match !== null && isZeroCssNumber(match[1].replace(/_/g, ' '))
+  return match !== null && isHidingOpacityValue(match[1].replace(/_/g, ' '))
 }
 
 /** Произвольное свойство, скрывающее элемент: [display:none], [visibility:hidden], [opacity:0.0] — с !important, пробелами и любым регистром. */
@@ -95,7 +220,7 @@ function isHidingArbitraryProperty(utility: string): boolean {
   const value = inner.slice(colon + 1).replace(/\s*!\s*important\s*$/i, '').trim().toLowerCase()
   if (property === 'display') return value === 'none'
   if (property === 'visibility') return value === 'hidden' || value === 'collapse'
-  if (property === 'opacity') return isZeroCssNumber(value)
+  if (property === 'opacity') return isHidingOpacityValue(value)
   return false
 }
 
@@ -275,15 +400,31 @@ describe('стража скрывающих классов: экзотическ
     join('opacity-[', 'calc(', '0)]'),
     join('[opacity:', 'calc(', '0)]'),
     join('[opacity:0', 'e0', ']'),
+    // Арифметика в calc(): Tailwind нормализует запись, Chromium даёт opacity 0.
+    join('opacity-[', 'calc(', '1-1', ')]'),
+    join('opacity-[', 'calc(', '0+0', ')]'),
+    join('opacity-[', 'calc(', '0*1', ')]'),
+    join('opacity-[', 'calc(', '0.5-0.5', ')]'),
+    join('opacity-[', 'calc(', '0/0', ')]'),
+    join('opacity-[', 'calc(', '1_-_1', ')]'),
+    join('[opacity:', 'calc(', '1-1', ')]'),
+    join('opacity-[', 'calc(', '-1', ')]'),
   ]
   const visibleTokens = [
     join('opacity-', '50'),
     join('opacity-[', '0.5', ']'),
     join('opacity-', '100'),
     join('opacity-[', '1', ']'),
+    // Ненулевая арифметика, подчёркивания-пробелы и невалидное смешение единиц: элемент видим.
+    join('opacity-[', 'calc(', '0.5+0.5', ')]'),
+    join('opacity-[', 'calc(', '1*0.5', ')]'),
+    join('opacity-[', 'calc(', '50%+10%', ')]'),
+    join('opacity-[', 'calc(', '1_-_0.5', ')]'),
+    join('opacity-[', 'calc(', '1_-_100%', ')]'),
+    join('opacity-[', 'calc(', '2/0', ')]'),
   ]
 
-  it('нулевой opacity в экзотической записи считается скрывающим, в том числе с вариантом и !important', () => {
+  it('нулевой opacity и арифметика calc() считаются скрывающими, в том числе с вариантом и !important', () => {
     for (const token of hidingTokens) {
       expect(isHidingToken(token), token + ' должен считаться скрывающим').toBe(true)
       expect(isHidingToken('sm:' + token), 'sm:' + token).toBe(true)
@@ -291,7 +432,7 @@ describe('стража скрывающих классов: экзотическ
     }
   })
 
-  it('видимые значения opacity не считаются скрывающими', () => {
+  it('видимые значения opacity и ненулевая арифметика calc() не считаются скрывающими', () => {
     for (const token of visibleTokens) {
       expect(isHidingToken(token), token + ' не должен считаться скрывающим').toBe(false)
     }
