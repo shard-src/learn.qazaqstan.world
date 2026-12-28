@@ -22,6 +22,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  preloadDialog,
 } from '@/components/ui/lazy-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -244,6 +245,7 @@ export function LevelTestPage() {
         goal={goal}
         streak={streak}
         onExit={requestExit}
+        exitConfirms={phase === 'run'}
         heading={!error && phase !== 'intro' && !(phase === 'done' && result)}
       />
 
@@ -329,6 +331,7 @@ function TestHeader({
   goal,
   streak,
   onExit,
+  exitConfirms,
   heading,
 }: {
   title: string
@@ -338,6 +341,8 @@ function TestHeader({
   goal: number
   streak: number
   onExit: () => void
+  /** Клик по выходу откроет диалог подтверждения (идёт тест): греем чанк по намерению. */
+  exitConfirms: boolean
   /**
    * Заголовок активного теста (фаза run) — h1. В интро, ошибке и на итоге h1 рисует тело
    * экрана, а во время загрузки (Skeleton) заголовков h1 на экране нет вовсе.
@@ -373,6 +378,9 @@ function TestHeader({
           onClick={onExit}
           aria-label={t('test.exit')}
           title={t('test.exit')}
+          onPointerEnter={exitConfirms ? preloadDialog : undefined}
+          onFocus={exitConfirms ? preloadDialog : undefined}
+          onTouchStart={exitConfirms ? preloadDialog : undefined}
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>

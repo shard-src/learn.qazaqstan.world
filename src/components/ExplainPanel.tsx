@@ -6,6 +6,7 @@ import type { GrammarRef, Lang } from '@/lib/types'
 import { useI18n } from '@/app/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { preloadGrammarSheet } from '@/components/ui/lazy-grammar-sheet'
 import { cn } from '@/lib/utils'
 
 type Explainer = ReturnType<typeof createExplainer>
@@ -103,6 +104,9 @@ export function ExplainPanel({
                     size="sm"
                     className="h-auto max-w-full shrink whitespace-normal break-words p-0 text-left"
                     onClick={() => onOpenGrammar(id)}
+                    onPointerEnter={preloadGrammarSheet}
+                    onFocus={preloadGrammarSheet}
+                    onTouchStart={preloadGrammarSheet}
                   >
                     {t('lesson.seeGrammar', { title: titleOf(id) })}
                   </Button>
@@ -209,6 +213,9 @@ export function AnswerHint({
             size="sm"
             className="h-auto max-w-full shrink whitespace-normal break-words p-0 text-left"
             onClick={() => onOpenGrammar(grammarId)}
+            onPointerEnter={preloadGrammarSheet}
+            onFocus={preloadGrammarSheet}
+            onTouchStart={preloadGrammarSheet}
           >
             {t('lesson.seeGrammar', { title: grammarTitle })}
           </Button>

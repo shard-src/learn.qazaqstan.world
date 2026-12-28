@@ -16,7 +16,7 @@ import { useStore } from '@/app/store'
 import { SUMMARY_OPEN_EVENT } from '@/components/AchievementsToast'
 import { Blocks, type BlockItem } from '@/components/Blocks'
 import { AnswerHint, ExplainPanel, FeedbackPanel, explainPanelSummary, type Explanation } from '@/components/ExplainPanel'
-import { LazyGrammarSheet } from '@/components/ui/lazy-grammar-sheet'
+import { LazyGrammarSheet, preloadGrammarSheet } from '@/components/ui/lazy-grammar-sheet'
 import { grammarRefsOf } from '@/components/grammar/list'
 import { KazakhKeyboard } from '@/components/KazakhKeyboard'
 import { Ring } from '@/components/Ring'
@@ -34,6 +34,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  preloadDialog,
 } from '@/components/ui/lazy-dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -585,6 +586,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
         goal={goal}
         streak={streak}
         onExit={requestExit}
+        exitConfirms={needsExitConfirm}
         grammar={grammarSections}
         onGrammar={setGrammarId}
       />
@@ -625,6 +627,8 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
             onStart={requestRestart}
             onResume={closeIntro}
             onExit={requestExit}
+            startConfirms={!!session && session.ok + session.bad > 0}
+            exitConfirms={needsExitConfirm}
           />
         ) : (
           <Stage
@@ -738,6 +742,7 @@ function SessionHeader({
   goal,
   streak,
   onExit,
+  exitConfirms,
   grammar,
   onGrammar,
 }: {
@@ -750,6 +755,8 @@ function SessionHeader({
   goal: number
   streak: number
   onExit: () => void
+  /** Клик по выходу откроет диалог подтверждения (есть что терять): греем чанк по намерению. */
+  exitConfirms: boolean
   /** Разделы грамматики темы; у тренировки их нет. */
   grammar: readonly GrammarRef[]
   onGrammar: (id: string) => void
@@ -799,6 +806,9 @@ function SessionHeader({
           onClick={onExit}
           aria-label={t('lesson.exit')}
           title={t('lesson.exit')}
+          onPointerEnter={exitConfirms ? preloadDialog : undefined}
+          onFocus={exitConfirms ? preloadDialog : undefined}
+          onTouchStart={exitConfirms ? preloadDialog : undefined}
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>
@@ -840,6 +850,9 @@ function SessionHeader({
             onClick={() => onGrammar(only.id)}
             aria-label={t('lesson.grammar')}
             title={t('lesson.grammar')}
+            onPointerEnter={preloadGrammarSheet}
+            onFocus={preloadGrammarSheet}
+            onTouchStart={preloadGrammarSheet}
           >
             <BookOpen className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">{t('lesson.grammar')}</span>
@@ -857,6 +870,9 @@ function SessionHeader({
               aria-expanded={menu}
               aria-controls={menuId}
               onClick={() => setMenu((v) => !v)}
+              onPointerEnter={preloadGrammarSheet}
+              onFocus={preloadGrammarSheet}
+              onTouchStart={preloadGrammarSheet}
             >
               <BookOpen className="size-4" aria-hidden="true" />
               <span className="hidden sm:inline">{t('lesson.grammar')}</span>
@@ -886,6 +902,9 @@ function SessionHeader({
                     to={'/grammar/' + section.id}
                     role="menuitem"
                     onClick={() => setMenu(false)}
+                    onPointerEnter={preloadGrammarSheet}
+                    onFocus={preloadGrammarSheet}
+                    onTouchStart={preloadGrammarSheet}
                     className="flex min-h-11 items-center rounded-sm px-2 py-1.5 text-label hover:bg-accent focus-visible:bg-accent"
                   >
                     {section.title[lang]}
@@ -1026,7 +1045,15 @@ function Stage({
           <div className="flex flex-wrap items-center gap-2">
             {/* «Вступление» — вторичная кнопка урока: видимая рамка outline и тач-цель 44 px. */}
             {onIntro ? (
-              <Button variant="outline" size="sm" className="min-h-11" onClick={onIntro}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                onClick={onIntro}
+                onPointerEnter={session.ok + session.bad > 0 ? preloadDialog : undefined}
+                onFocus={session.ok + session.bad > 0 ? preloadDialog : undefined}
+                onTouchStart={session.ok + session.bad > 0 ? preloadDialog : undefined}
+              >
                 <ListOrdered className="size-4" aria-hidden="true" />
                 {t('lesson.intro.open')}
               </Button>

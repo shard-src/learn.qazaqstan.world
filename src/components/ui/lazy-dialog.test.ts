@@ -277,7 +277,10 @@ describe('статический страж: Radix Dialog вне главног�
     expect(wrapper).toContain('<LazyBoundary')
     // Имя обработчика не важно — важна проводка onError к локальной границе.
     expect(wrapper).toMatch(/<LazyBoundary\b[^>]*\bonError=\{/)
-    expect(wrapper).toContain('<Suspense fallback={null}>')
+    // Вместо тишины (fallback={null}) — видимый индикатор status.
+    expect(wrapper).toContain('<Suspense fallback={<LazyLoadingStatus />}>')
+    expect(wrapper).not.toContain('<Suspense fallback={null}>')
+    expect(wrapper).toContain('preloadGrammarSheet')
   })
 
   it('лёгкая обёртка диалога импортирует тяжёлый рантайм динамически и содержит локальную границу ошибок', () => {
@@ -286,9 +289,22 @@ describe('статический страж: Radix Dialog вне главног�
     expect(src).toContain("import('./dialog-runtime')")
     expect(staticImports(wrapperFile).some((item) => item.resolved === DIALOG)).toBe(false)
     expect(src).toContain('<LazyBoundary')
-    expect(src).toContain('<Suspense fallback={null}>')
+    expect(src).toContain('<Suspense fallback={<LazyLoadingStatus />}>')
+    expect(src).not.toContain('<Suspense fallback={null}>')
     expect(src).toContain('preloadDialog')
     expect(src).toContain('CLOSE_ANIMATION_MS')
+  })
+
+  it('индикатор загрузки доступен и минимален: role=status, sr-only common.loading, без иконок и блокировки фокуса', () => {
+    const src = sourceOf(path.join(ROOT, 'src/components/ui/lazy-dialog.tsx'))
+    expect(src).toContain('role="status"')
+    expect(src).toContain('sr-only')
+    expect(src).toContain("translate(lang, 'common.loading')")
+    expect(src).toContain('pointer-events-none')
+    expect(src).toContain('motion-reduce:animate-none')
+    // Иконка из lucide не тянется в главный чанк ради спиннера: он набран классами токенов.
+    expect(src).not.toMatch(/from ['"]lucide-react['"]/)
+    expect(src).not.toContain('tabIndex')
   })
 
   it('граница ошибок диалога пересоздаётся при новой попытке (key у LazyBoundary)', () => {
@@ -306,6 +322,115 @@ describe('статический страж: Radix Dialog вне главног�
     expect(boundary, 'LazyBoundary в разметке шторки').not.toBeNull()
     expect(boundary?.[0] ?? '', 'LazyBoundary шторки должен иметь key, чтобы после сбоя монтировалась новая граница').toMatch(
       /\bkey=\{/,
+    )
+  })
+})
+
+/** Открывающие теги <name …> с учётом вложенных фигурных скобок (стрелки и объекты в атрибутах). */
+function tagsOf(text: string, name: string): string[] {
+  const tags: string[] = []
+  const re = new RegExp('<' + name + '\\b', 'g')
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text))) {
+    let depth = 0
+    let i = m.index + m[0].length
+    for (; i < text.length; i++) {
+      const ch = text[i]
+      if (ch === '{') depth += 1
+      else if (ch === '}' && depth > 0) depth -= 1
+      else if (ch === '>' && depth === 0) break
+    }
+    tags.push(text.slice(m.index, i + 1))
+  }
+  return tags
+}
+
+/** Тег триггера должен прогревать чанк на наведение, фокус и касание. */
+function expectIntentHandlers(tag: string, symbol: string, label: string): void {
+  for (const handler of ['onPointerEnter', 'onFocus', 'onTouchStart']) {
+    expect(tag, label + ': ' + handler).toMatch(
+      new RegExp(handler + '=\\{[^}]*\\b' + symbol + '\\b[^}]*\\}'),
+    )
+  }
+}
+
+function tagWith(tags: string[], needle: string, label: string): string {
+  const tag = tags.find((item) => item.includes(needle))
+  expect(tag, label + ': не найден тег с ' + needle).toBeTruthy()
+  return tag as string
+}
+
+describe('прогрев по намерению: триггеры диалога и шторки просят чанк на наведение, фокус и касание', () => {
+  it('Session: выход из шапки и «Вступление» греют диалог; «Грамматика», меню разделов и пункты — шторку', () => {
+    const src = sourceOf(path.join(ROOT, 'src/pages/Session.tsx'))
+    const buttons = tagsOf(src, 'Button')
+    expectIntentHandlers(
+      tagWith(buttons, "aria-label={t('lesson.exit')}", 'SessionHeader exit'),
+      'preloadDialog',
+      'SessionHeader exit',
+    )
+    expectIntentHandlers(
+      tagWith(buttons, 'onClick={() => onGrammar(only.id)}', 'SessionHeader grammar'),
+      'preloadGrammarSheet',
+      'SessionHeader grammar',
+    )
+    expectIntentHandlers(
+      tagWith(buttons, 'onClick={() => setMenu((v) => !v)}', 'SessionHeader menu'),
+      'preloadGrammarSheet',
+      'SessionHeader menu',
+    )
+    expectIntentHandlers(tagWith(buttons, 'onClick={onIntro}', 'Stage intro'), 'preloadDialog', 'Stage intro')
+    const links = tagsOf(src, 'Link').filter((tag) => tag.includes('role="menuitem"'))
+    expect(links.length).toBeGreaterThanOrEqual(1)
+    for (const link of links) expectIntentHandlers(link, 'preloadGrammarSheet', 'SessionHeader menu item')
+  })
+
+  it('LevelTest: выход из теста (фаза run) греет диалог', () => {
+    const buttons = tagsOf(sourceOf(path.join(ROOT, 'src/pages/LevelTest.tsx')), 'Button')
+    expectIntentHandlers(
+      tagWith(buttons, "aria-label={t('test.exit')}", 'TestHeader exit'),
+      'preloadDialog',
+      'TestHeader exit',
+    )
+  })
+
+  it('GamePlay: выход, настройки и выбор уровня/раундов греют диалог', () => {
+    const src = sourceOf(path.join(ROOT, 'src/pages/GamePlay.tsx'))
+    const buttons = tagsOf(src, 'Button')
+    expectIntentHandlers(tagWith(buttons, 'onClick={requestExit}', 'GamePlay exit'), 'preloadDialog', 'GamePlay exit')
+    expectIntentHandlers(
+      tagWith(buttons, 'onClick={() => setSettingsOpen(true)}', 'GamePlay settings'),
+      'preloadDialog',
+      'GamePlay settings',
+    )
+    const triggers = tagsOf(src, 'SelectTrigger')
+    expectIntentHandlers(tagWith(triggers, 'id="game-rounds"', 'game-rounds'), 'preloadDialog', 'game-rounds')
+    expectIntentHandlers(tagWith(triggers, 'id="game-level"', 'game-level'), 'preloadDialog', 'game-level')
+  })
+
+  it('LessonIntro: «Начать заново» и выход в черновике греют диалог, «Продолжить» — нет', () => {
+    const buttons = tagsOf(sourceOf(path.join(ROOT, 'src/components/LessonIntro.tsx')), 'Button')
+    const starts = buttons.filter((tag) => tag.includes('onClick={onStart}'))
+    const exits = buttons.filter((tag) => tag.includes('onClick={onExit}'))
+    expect(starts).toHaveLength(2)
+    expect(exits).toHaveLength(2)
+    for (const tag of starts) expectIntentHandlers(tag, 'preloadDialog', 'LessonIntro onStart')
+    for (const tag of exits) expectIntentHandlers(tag, 'preloadDialog', 'LessonIntro onExit')
+    const resume = tagWith(buttons, 'onClick={onResume}', 'LessonIntro onResume')
+    expect(resume).not.toContain('preloadDialog')
+  })
+
+  it('ExplainPanel и AnswerHint: ссылки «См. раздел» греют шторку', () => {
+    const buttons = tagsOf(sourceOf(path.join(ROOT, 'src/components/ExplainPanel.tsx')), 'Button')
+    expectIntentHandlers(
+      tagWith(buttons, 'onClick={() => onOpenGrammar(id)}', 'ExplainPanel grammar'),
+      'preloadGrammarSheet',
+      'ExplainPanel grammar',
+    )
+    expectIntentHandlers(
+      tagWith(buttons, 'onClick={() => onOpenGrammar(grammarId)}', 'AnswerHint grammar'),
+      'preloadGrammarSheet',
+      'AnswerHint grammar',
     )
   })
 })
@@ -339,12 +464,19 @@ async function drainQueue(ms = 60): Promise<void> {
 }
 
 /** Свежий экземпляр обёртки с подменённым чанком рантайма; считать вызовы загрузчика. */
-async function freshLazyDialog(options: { failNext?: boolean } = {}) {
+async function freshLazyDialog(options: { failNext?: boolean; hold?: boolean } = {}) {
   vi.resetModules()
   let calls = 0
   let failNext = options.failNext ?? false
+  let releaseGate: (() => void) | null = null
+  const gate = options.hold
+    ? new Promise<void>((resolve) => {
+        releaseGate = resolve
+      })
+    : null
   vi.doMock('./dialog-runtime', async () => {
     calls += 1
+    if (gate) await gate
     if (failNext) {
       failNext = false
       throw new Error('сбой загрузки чанка диалога')
@@ -356,16 +488,23 @@ async function freshLazyDialog(options: { failNext?: boolean } = {}) {
     }
   })
   const module = await import('./lazy-dialog')
-  return { ...module, calls: () => calls }
+  return { ...module, calls: () => calls, release: () => releaseGate?.() }
 }
 
 /** Свежий экземпляр шторки с подменённым тяжёлым чанком GrammarSheet; считать вызовы загрузчика. */
-async function freshLazyGrammarSheet(options: { failNext?: boolean } = {}) {
+async function freshLazyGrammarSheet(options: { failNext?: boolean; hold?: boolean } = {}) {
   vi.resetModules()
   let calls = 0
   let failNext = options.failNext ?? false
+  let releaseGate: (() => void) | null = null
+  const gate = options.hold
+    ? new Promise<void>((resolve) => {
+        releaseGate = resolve
+      })
+    : null
   vi.doMock('@/components/GrammarSheet', async () => {
     calls += 1
+    if (gate) await gate
     if (failNext) {
       failNext = false
       throw new Error('сбой загрузки чанка шторки')
@@ -377,7 +516,7 @@ async function freshLazyGrammarSheet(options: { failNext?: boolean } = {}) {
     }
   })
   const module = await import('./lazy-grammar-sheet')
-  return { ...module, calls: () => calls }
+  return { ...module, calls: () => calls, release: () => releaseGate?.() }
 }
 
 describe('поведение: чанк диалога не запрашивается закрытым и запрашивается после открытия', () => {
@@ -413,6 +552,27 @@ describe('поведение: чанк диалога не запрашивае�
     const opened = await renderAll(h(Dialog, { open: true, onOpenChange: () => {} }, h('span', null, 'тело')))
     expect(calls()).toBeGreaterThanOrEqual(2)
     expect(opened).toContain('dialog-runtime')
+  })
+
+  it('preloadGrammarSheet по намерению грузит чанк шторки заранее и не дублирует загрузку при открытии', async () => {
+    const { LazyGrammarSheet, preloadGrammarSheet, calls } = await freshLazyGrammarSheet()
+    preloadGrammarSheet()
+    await vi.waitFor(() => expect(calls()).toBe(1))
+    const opened = await renderAll(h(LazyGrammarSheet, { grammarId: 'a1', onClose: () => {} }))
+    expect(calls()).toBe(1)
+    expect(opened).toContain('grammar-sheet')
+    expect(opened).toContain('a1')
+  })
+
+  it('сбой прогрева шторки не всплывает unhandled rejection; следующее открытие пробует загрузить чанк снова', async () => {
+    const { LazyGrammarSheet, preloadGrammarSheet, calls } = await freshLazyGrammarSheet({ failNext: true })
+    expect(() => preloadGrammarSheet()).not.toThrow()
+    await vi.waitFor(() => expect(calls()).toBe(1))
+    await drainQueue()
+    // Неудачная попытка не кэшируется: открытие шторки снова идёт за чанком.
+    const opened = await renderAll(h(LazyGrammarSheet, { grammarId: 'a1', onClose: () => {} }))
+    expect(calls()).toBeGreaterThanOrEqual(2)
+    expect(opened).toContain('grammar-sheet')
   })
 })
 
@@ -602,4 +762,138 @@ describe('поведение в DOM: закрытый диалог и шторк
     expect(closeCalls).toBe(1)
     expect(consoleError).toHaveBeenCalled()
   })
+
+  it('наведение, фокус и касание триггера прогревают чанк диалога без открытия; без намерения чанк не грузится', async () => {
+    for (const intent of ['pointerEnter', 'focus', 'touchStart'] as const) {
+      const { Dialog, preloadDialog, calls } = await freshLazyDialog()
+      const client = await mountClient()
+      const create = client.React.createElement
+      await client.render(
+        create(
+          'div',
+          null,
+          create(
+            'button',
+            {
+              type: 'button',
+              onClick: () => {},
+              onPointerEnter: preloadDialog,
+              onFocus: preloadDialog,
+              onTouchStart: preloadDialog,
+            },
+            'Выйти',
+          ),
+          create(Dialog, { open: false, onOpenChange: () => {} }, create('span', null, 'тело')),
+        ),
+      )
+      const mark = client.insertMark()
+      await client.settle(30)
+      expect(calls(), intent + ': без намерения чанк не грузится').toBe(0)
+      if (intent === 'pointerEnter') await client.pointerEnter('Выйти')
+      else if (intent === 'focus') await client.focus('Выйти')
+      else await client.touchStart('Выйти')
+      expect(await client.waitFor(() => calls() === 1), intent + ': прогрев по намерению').toBe(true)
+      await client.settle(20)
+      expect(calls(), intent + ': одна загрузка на вкладку').toBe(1)
+      expect(client.hasTestId('dialog-runtime'), intent + ': диалог остаётся закрытым').toBe(false)
+      expect(client.rolesInsertedSince(mark), intent + ': индикатор без открытия не показывается').not.toContain(
+        'status',
+      )
+      await client.unmount()
+    }
+  })
+
+  it('пока чанк диалога грузится, виден индикатор role=status с подписью common.loading, а после монтирования он исчезает', async () => {
+    const { Dialog, calls, release } = await freshLazyDialog({ hold: true })
+    const client = await mountClient()
+    const create = client.React.createElement
+    const activeTag = () =>
+      (globalThis as unknown as { document: { activeElement: { nodeName: string } } }).document.activeElement.nodeName
+    const activeBefore = activeTag()
+    await client.render(create(Dialog, { open: true, onOpenChange: () => {} }, create('span', null, 'тело')))
+    expect(calls()).toBe(1)
+    expect(client.hasRole('status'), 'индикатор виден, пока чанк грузится').toBe(true)
+    expect(client.text()).toContain('Загрузка…')
+    expect(client.hasTestId('dialog-runtime')).toBe(false)
+    expect(activeTag(), 'индикатор не перехватывает фокус').toBe(activeBefore)
+
+    await client.act(async () => {
+      release()
+    })
+    expect(await client.waitFor(() => client.hasTestId('dialog-runtime'))).toBe(true)
+    expect(client.hasRole('status'), 'индикатор исчез после монтирования').toBe(false)
+    expect(client.text()).not.toContain('Загрузка…')
+    expect(client.text()).toContain('тело')
+  })
+
+  it('подпись индикатора следует языку документа: в EN — Loading…', async () => {
+    const { Dialog, release } = await freshLazyDialog({ hold: true })
+    const client = await mountClient()
+    const doc = (globalThis as unknown as {
+      document: { documentElement: { setAttribute(name: string, value: string): void; removeAttribute(name: string): void } }
+    }).document
+    doc.documentElement.setAttribute('lang', 'en')
+    try {
+      const create = client.React.createElement
+      await client.render(create(Dialog, { open: true, onOpenChange: () => {} }, create('span', null, 'тело')))
+      expect(client.hasRole('status')).toBe(true)
+      expect(client.text()).toContain('Loading…')
+      await client.act(async () => {
+        release()
+      })
+      expect(await client.waitFor(() => client.hasTestId('dialog-runtime'))).toBe(true)
+      expect(client.hasRole('status')).toBe(false)
+    } finally {
+      doc.documentElement.removeAttribute('lang')
+    }
+  })
+
+  it('пока чанк шторки грузится, виден индикатор, после монтирования шторки он исчезает', async () => {
+    const { LazyGrammarSheet, calls, release } = await freshLazyGrammarSheet({ hold: true })
+    const client = await mountClient()
+    const create = client.React.createElement
+    await client.render(create(LazyGrammarSheet, { grammarId: 'a1', onClose: () => {} }))
+    expect(calls()).toBe(1)
+    expect(client.hasRole('status')).toBe(true)
+    expect(client.text()).toContain('Загрузка…')
+    expect(client.hasTestId('grammar-sheet')).toBe(false)
+    await client.act(async () => {
+      release()
+    })
+    expect(await client.waitFor(() => client.hasTestId('grammar-sheet'))).toBe(true)
+    expect(client.hasRole('status')).toBe(false)
+    expect(client.text()).toContain('a1')
+  })
+
+  it('при уже загруженном чанке диалог открывается без индикатора даже на один коммит', async () => {
+    const { Dialog, preloadDialog, calls } = await freshLazyDialog()
+    const client = await mountClient()
+    const create = client.React.createElement
+    preloadDialog()
+    expect(await client.waitFor(() => calls() === 1)).toBe(true)
+    await client.settle(20)
+    const mark = client.insertMark()
+    await client.render(create(Dialog, { open: true, onOpenChange: () => {} }, create('span', null, 'тело')))
+    expect(client.hasTestId('dialog-runtime')).toBe(true)
+    expect(client.rolesInsertedSince(mark), 'роль status не должна появляться при прогретом чанке').not.toContain('status')
+    expect(client.hasRole('status')).toBe(false)
+    expect(client.text()).toContain('тело')
+    expect(calls()).toBe(1)
+  })
+
+  it('при уже загруженном чанке шторка открывается без индикатора', async () => {
+    const { LazyGrammarSheet, preloadGrammarSheet, calls } = await freshLazyGrammarSheet()
+    const client = await mountClient()
+    const create = client.React.createElement
+    preloadGrammarSheet()
+    expect(await client.waitFor(() => calls() === 1)).toBe(true)
+    await client.settle(20)
+    const mark = client.insertMark()
+    await client.render(create(LazyGrammarSheet, { grammarId: 'a1', onClose: () => {} }))
+    expect(client.hasTestId('grammar-sheet')).toBe(true)
+    expect(client.rolesInsertedSince(mark), 'роль status не должна появляться при прогретом чанке').not.toContain('status')
+    expect(client.hasRole('status')).toBe(false)
+    expect(calls()).toBe(1)
+  })
 })
+

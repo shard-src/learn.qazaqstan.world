@@ -267,7 +267,15 @@ export function GamePlayPage() {
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-20 h-header border-b bg-background/85 backdrop-blur-md">
         <div className="mx-auto flex h-full max-w-3xl items-center gap-2 px-4 sm:px-6">
-          <Button variant="ghost" size="sm" className="shrink-0" onClick={requestExit}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            onClick={requestExit}
+            onPointerEnter={playing ? preloadDialog : undefined}
+            onFocus={playing ? preloadDialog : undefined}
+            onTouchStart={playing ? preloadDialog : undefined}
+          >
             <ArrowLeft className="size-4" aria-hidden="true" />
             {t('games.exit')}
           </Button>
@@ -310,6 +318,7 @@ export function GamePlayPage() {
                 onClick={() => setSettingsOpen(true)}
                 onPointerEnter={preloadDialog}
                 onFocus={preloadDialog}
+                onTouchStart={preloadDialog}
               >
                 <SlidersHorizontal className="size-4" aria-hidden="true" />
               </Button>
@@ -337,7 +346,13 @@ export function GamePlayPage() {
                           requestRounds(Number(value))
                         }}
                       >
-                        <SelectTrigger id="game-rounds" className="h-9 w-full">
+                        <SelectTrigger
+                          id="game-rounds"
+                          className="h-9 w-full"
+                          onPointerEnter={playing ? preloadDialog : undefined}
+                          onFocus={playing ? preloadDialog : undefined}
+                          onTouchStart={playing ? preloadDialog : undefined}
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -361,7 +376,13 @@ export function GamePlayPage() {
                             requestLevel(value)
                           }}
                         >
-                          <SelectTrigger id="game-level" className="h-9 w-full">
+                          <SelectTrigger
+                            id="game-level"
+                            className="h-9 w-full"
+                            onPointerEnter={playing ? preloadDialog : undefined}
+                            onFocus={playing ? preloadDialog : undefined}
+                            onTouchStart={playing ? preloadDialog : undefined}
+                          >
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
