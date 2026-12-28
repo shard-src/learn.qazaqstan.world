@@ -16,7 +16,9 @@ export const LANGS = ['ru', 'en']
 export const LEVELS = ['a1', 'a2', 'b1', 'b2', 'c1']
 export const CSS_FILE = 'seo.css'
 export const TITLE_MAX = 60
+export const TITLE_PAGE_MAX = 65
 export const DESCRIPTION_MAX = 160
+export const DESCRIPTION_MIN = 70
 /** Страницы слов в sitemap: 5400 словарных статей закрывают длинный хвост запросов вида «слово перевод». */
 export const WORDS_IN_SITEMAP = true
 /** Атрибут инлайн-скрипта прогрева и создаваемых им prefetch-ссылок оболочки приложения. */
@@ -147,6 +149,12 @@ export function wordTitleText(kk, translation) {
   return kk + separator + truncateText(translation, budget) + suffix
 }
 
+/** Заголовок статьи или списка: название, ключевой суффикс и бренд; длинное название режется по границе слова. */
+export function pageTitleText(title, suffix) {
+  const tail = ' — ' + suffix + ' | ' + SITE_NAME
+  return truncateText(title, TITLE_PAGE_MAX - tail.length) + tail
+}
+
 export function truncateText(value, max = 160) {
   const text = String(value).replace(/\s+/g, ' ').trim()
   if (text.length <= max) return text
@@ -168,6 +176,14 @@ export function truncateText(value, max = 160) {
 /** Описание для meta: первый абзац статьи, ужатый до max знаков. */
 export function makeDescription(markdown, max = 160) {
   return truncateText(firstParagraphText(markdown), max)
+}
+
+/** Дополняет описание короче DESCRIPTION_MIN знаков хвостом и укладывает в DESCRIPTION_MAX. */
+export function extendDescription(base, tail, max = DESCRIPTION_MAX) {
+  const text = String(base).trim()
+  if (text.length >= DESCRIPTION_MIN) return text
+  const head = text.replace(/[\s.!?…]+$/, '')
+  return truncateText((head ? head + '. ' : '') + tail, max)
 }
 
 // --- Адреса ---
@@ -317,12 +333,16 @@ export function renderShellWarmScript({ urlPath, shellAssets }) {
   }
   function warm() {
     if (done || blocked()) return;
-    done = true;
+    var root;
+    var head;
+    var added = [];
     try {
-      var root = document.documentElement;
-      if (root.getAttribute('${SHELL_WARM_ATTR}') === '1') return;
-      root.setAttribute('${SHELL_WARM_ATTR}', '1');
-      var head = document.head || root;
+      root = document.documentElement;
+      if (root.getAttribute('${SHELL_WARM_ATTR}') === '1') {
+        done = true;
+        return;
+      }
+      head = document.head || root;
       var items = [
         [a.doc, 'document', false],
         [a.js, 'script', true],
@@ -336,8 +356,21 @@ export function renderShellWarmScript({ urlPath, shellAssets }) {
         if (items[i][2]) link.setAttribute('crossorigin', 'anonymous');
         link.setAttribute('${SHELL_WARM_ATTR}', '');
         head.appendChild(link);
+        added.push(link);
       }
-    } catch (e) {}
+      if (!added.length) return;
+      root.setAttribute('${SHELL_WARM_ATTR}', '1');
+      done = true;
+    } catch (e) {
+      for (var j = 0; j < added.length; j++) {
+        try {
+          head.removeChild(added[j]);
+        } catch (e2) {}
+      }
+      try {
+        root.removeAttribute('${SHELL_WARM_ATTR}');
+      } catch (e3) {}
+    }
   }
   function intent(e) {
     if (done) return;
@@ -402,13 +435,15 @@ const TEXT = {
     levelHeading: (level) => `Уровень ${level}`,
     grammarH1: 'Грамматика казахского языка',
     grammarListTitle: (n) =>
-      `Грамматика казахского языка: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} по уровням A1–C1 | ${SITE_NAME}`,
+      `Грамматика казахского языка: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} (A1–C1) | ${SITE_NAME}`,
     grammarListDescription: (n) =>
       `Справочник по грамматике казахского языка: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} с примерами и таблицами — падежи, времена, притяжательность, синтаксис и другие темы по уровням A1–C1.`,
     grammarListLead: (n) =>
       `Справочник по грамматике курса: ${n} ${pluralRu(n, 'раздел', 'раздела', 'разделов')} с примерами и таблицами, сгруппированные по уровням A1–C1. У каждого раздела есть краткое описание и ссылка на интерактивную версию.`,
     grammarOpenApp: 'Открыть интерактивную грамматику',
-    grammarDetailSuffix: 'грамматика казахского языка',
+    grammarDetailSuffix: 'грамматика',
+    grammarDescriptionTail: (title, level) =>
+      `Грамматика казахского языка, уровень ${String(level).toUpperCase()}: «${title}».`,
     grammarResourceType: 'Справочная статья',
     openGrammar: 'Открыть раздел в тренажёре',
     topicsTitle: 'Темы курса с этим разделом',
@@ -419,13 +454,14 @@ const TEXT = {
     pagerGrammar: 'Соседние разделы',
     cheatsH1: 'Шпаргалки по казахскому языку',
     cheatsListTitle: (n) =>
-      `Шпаргалки по казахскому языку: ${n} ${pluralRu(n, 'памятка', 'памятки', 'памяток')} по уровням A1–C1 | ${SITE_NAME}`,
+      `Шпаргалки по казахскому языку: ${n} ${pluralRu(n, 'памятка', 'памятки', 'памяток')} (A1–C1) | ${SITE_NAME}`,
     cheatsListDescription: (n) =>
       `Шпаргалки по казахскому языку: ${n} ${pluralRu(n, 'короткая памятка', 'короткие памятки', 'коротких памяток')} с таблицами, примерами и переводом — алфавит, падежи, времена, фразы и другие темы по уровням A1–C1.`,
     cheatsListLead: (n) =>
       `Короткие памятки по казахскому языку: ${n} ${pluralRu(n, 'шпаргалка', 'шпаргалки', 'шпаргалок')} с таблицами, списками и переводом, сгруппированные по уровням A1–C1.`,
     cheatsOpenApp: 'Открыть интерактивные шпаргалки',
-    cheatDetailSuffix: 'шпаргалка по казахскому языку',
+    cheatDetailSuffix: 'шпаргалка',
+    cheatDescriptionTail: (level) => `Шпаргалка по казахскому языку, уровень ${String(level).toUpperCase()}.`,
     cheatResourceType: 'Шпаргалка',
     openCheat: 'Открыть шпаргалку в тренажёре',
     prevCheat: 'Предыдущая шпаргалка',
@@ -568,6 +604,7 @@ const TEXT = {
     pagerTopics: 'Соседние темы',
     wordBadge: 'Слово',
     wordDescription: (kk, tr, ex, exTr) => `${kk} — «${tr}». Пример: ${ex} — ${exTr}`,
+    wordDescriptionTail: (topic, lesson, total) => `Тема «${topic}», урок ${lesson} из ${total}.`,
     wordInTopic: (name) => `Слово из темы „${name}“`,
     wordTranslationsH2: 'Переводы',
     wordLangRu: 'Русский',
@@ -605,7 +642,9 @@ const TEXT = {
     grammarListLead: (n) =>
       `Course grammar reference: ${n} ${pluralEn(n, 'section')} with examples and tables, grouped by levels A1–C1. Each section has a short summary and a link to the interactive version.`,
     grammarOpenApp: 'Open interactive grammar',
-    grammarDetailSuffix: 'Kazakh grammar',
+    grammarDetailSuffix: 'grammar',
+    grammarDescriptionTail: (title, level) =>
+      `Kazakh grammar, level ${String(level).toUpperCase()}: “${title}”.`,
     grammarResourceType: 'Grammar reference',
     openGrammar: 'Open this section in the trainer',
     topicsTitle: 'Course topics using this section',
@@ -615,13 +654,14 @@ const TEXT = {
     nextSection: 'Next section',
     pagerGrammar: 'Neighbouring sections',
     cheatsH1: 'Kazakh cheat sheets',
-    cheatsListTitle: (n) => `Kazakh cheat sheets: ${n} reference sheets by levels A1–C1 | ${SITE_NAME}`,
+    cheatsListTitle: (n) => `Kazakh cheat sheets: ${n} ${pluralEn(n, 'sheet')} by levels A1–C1 | ${SITE_NAME}`,
     cheatsListDescription: (n) =>
       `Kazakh cheat sheets: ${n} short reference pages with tables, examples and translations — alphabet, cases, tenses, phrases and more, by levels A1–C1.`,
     cheatsListLead: (n) =>
       `Short Kazakh reference sheets: ${n} ${pluralEn(n, 'cheat sheet')} with tables, lists and translations, grouped by levels A1–C1.`,
     cheatsOpenApp: 'Open interactive cheat sheets',
-    cheatDetailSuffix: 'Kazakh cheat sheet',
+    cheatDetailSuffix: 'cheat sheet',
+    cheatDescriptionTail: (level) => `Kazakh cheat sheet, level ${String(level).toUpperCase()}.`,
     cheatResourceType: 'Cheat sheet',
     openCheat: 'Open this cheat sheet in the trainer',
     prevCheat: 'Previous cheat sheet',
@@ -760,6 +800,7 @@ const TEXT = {
     pagerTopics: 'Neighbouring topics',
     wordBadge: 'Word',
     wordDescription: (kk, tr, ex, exTr) => `${kk} — “${tr}”. Example: ${ex} — ${exTr}`,
+    wordDescriptionTail: (topic, lesson, total) => `Topic “${topic}”, lesson ${lesson} of ${total}.`,
     wordInTopic: (name) => `A word from the topic “${name}”`,
     wordTranslationsH2: 'Translations',
     wordLangRu: 'Russian',
@@ -999,9 +1040,10 @@ export function buildGrammarPage(data, ref, lang) {
   const urlPath = grammarPath(lang, ref.id)
   const canonical = absoluteUrl(urlPath)
   const alternates = makeAlternates(grammarPath('ru', ref.id), grammarPath('en', ref.id))
-  const description = makeDescription(ref.body[lang])
-  if (!description) throw new Error(`build-seo: пустое описание у раздела грамматики ${ref.id} (${lang})`)
-  const title = `${ref.title[lang]} — ${t.grammarDetailSuffix} | ${SITE_NAME}`
+  const baseDescription = makeDescription(ref.body[lang])
+  if (!baseDescription) throw new Error(`build-seo: пустое описание у раздела грамматики ${ref.id} (${lang})`)
+  const description = extendDescription(baseDescription, t.grammarDescriptionTail(ref.title[lang], ref.level))
+  const title = pageTitleText(ref.title[lang], t.grammarDetailSuffix)
   const prefix = rootPrefix(urlPath)
 
   const topics = data.course.categories.filter((category) => grammarIdsOf(category).includes(ref.id))
@@ -1013,6 +1055,11 @@ export function buildGrammarPage(data, ref, lang) {
         )
         .join('')}</ul>`
     : `<p class="muted">${escapeHtml(t.noTopics)}</p>`
+
+  const primaryTopic = topics[0] ?? null
+  const actionsHtml = primaryTopic
+    ? `<p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/lesson/' + primaryTopic.id + '/1'))}">${escapeHtml(t.topicOpenLesson(1))}</a><a class="button button-secondary" href="${escapeHtml(appHref(urlPath, '/grammar/' + ref.id))}">${escapeHtml(t.openGrammar)}</a></p>`
+    : `<p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/grammar/' + ref.id))}">${escapeHtml(t.openGrammar)}</a></p>`
 
   const prev = index > 0 ? data.grammar[index - 1] : null
   const next = index + 1 < data.grammar.length ? data.grammar[index + 1] : null
@@ -1060,11 +1107,11 @@ export function buildGrammarPage(data, ref, lang) {
         <p class="badges"><span class="badge badge-level">${ref.level.toUpperCase()}</span><span class="badge">${escapeHtml(t.grammar)}</span></p>
         <h1>${escapeHtml(ref.title[lang])}</h1>
         <p class="kk" lang="kk">${escapeHtml(ref.kk)}</p>
+        ${actionsHtml}
       </header>
       <div class="prose">
 ${renderMarkdown(ref.body[lang])}
       </div>
-      <p class="cta"><a class="button" href="${escapeHtml(appHref(urlPath, '/grammar/' + ref.id))}">${escapeHtml(t.openGrammar)}</a></p>
     </article>
     <section class="topics" aria-labelledby="topics-title">
       <h2 id="topics-title">${escapeHtml(t.topicsTitle)}</h2>
@@ -1109,9 +1156,10 @@ export function buildCheatPage(data, sheet, lang) {
   const urlPath = cheatPath(lang, sheet.id)
   const canonical = absoluteUrl(urlPath)
   const alternates = makeAlternates(cheatPath('ru', sheet.id), cheatPath('en', sheet.id))
-  const description = String(sheet.summary?.[lang] ?? '').trim()
-  if (!description) throw new Error(`build-seo: пустое описание у шпаргалки ${sheet.id} (${lang})`)
-  const title = `${sheet.title[lang]} — ${t.cheatDetailSuffix} | ${SITE_NAME}`
+  const summary = String(sheet.summary?.[lang] ?? '').trim()
+  if (!summary) throw new Error(`build-seo: пустое описание у шпаргалки ${sheet.id} (${lang})`)
+  const description = extendDescription(summary, t.cheatDescriptionTail(sheet.level))
+  const title = pageTitleText(sheet.title[lang], t.cheatDetailSuffix)
   const prefix = rootPrefix(urlPath)
 
   const blocksHtml = sheet.blocks.map((block) => renderCheatBlock(block, lang)).join('\n')
@@ -1162,12 +1210,12 @@ export function buildCheatPage(data, sheet, lang) {
         <p class="badges"><span class="badge badge-level">${escapeHtml(sheet.level.toUpperCase())}</span><span class="badge">${escapeHtml(t.cheats)}</span></p>
         <h1>${escapeHtml(sheet.title[lang])}</h1>
         <p class="kk" lang="kk">${escapeHtml(sheet.kk)}</p>
-        <p class="summary">${escapeHtml(description)}</p>
+        <p class="summary">${escapeHtml(summary)}</p>
+        <p class="actions"><a class="button" href="${escapeHtml(appHref(urlPath, '/cheats/' + sheet.id))}">${escapeHtml(t.openCheat)}</a></p>
       </header>
       <div class="cheat-blocks">
 ${blocksHtml}
       </div>
-      <p class="cta"><a class="button" href="${escapeHtml(appHref(urlPath, '/cheats/' + sheet.id))}">${escapeHtml(t.openCheat)}</a></p>
     </article>
     ${pagerHtml}`
 
@@ -1866,7 +1914,10 @@ export function buildWordPage(data, category, entries, index, lang) {
   const alternates = makeAlternates(wordPath('ru', category.id, slug), wordPath('en', category.id, slug))
   const level = category.level.toUpperCase()
   const title = wordTitleText(word.kk, tr.w)
-  const description = truncateText(t.wordDescription(word.kk, tr.w, word.ex, tr.ex), DESCRIPTION_MAX)
+  const description = extendDescription(
+    truncateText(t.wordDescription(word.kk, tr.w, word.ex, tr.ex), DESCRIPTION_MAX),
+    t.wordDescriptionTail(category.name[lang], lesson, s.lessonsPerTopic),
+  )
   const prefix = rootPrefix(urlPath)
   const lessonHref = appHref(urlPath, '/lesson/' + category.id + '/' + lesson)
   const dictHref = appHref(urlPath, '/dict/all/all/' + encodeURIComponent(word.kk))
@@ -1916,6 +1967,7 @@ export function buildWordPage(data, category, entries, index, lang) {
         <p class="badges"><span class="badge badge-level">${escapeHtml(level)}</span><span class="badge">${escapeHtml(t.wordBadge)}</span></p>
         <h1><span lang="kk">${escapeHtml(word.kk)}</span> — ${escapeHtml(tr.w)}</h1>
         <p class="summary">${escapeHtml(t.wordInTopic(category.name[lang]))} · ${escapeHtml(t.wordLessonInfo(lesson, s.lessonsPerTopic))}</p>
+        <p class="actions"><a class="button" href="${escapeHtml(lessonHref)}">${escapeHtml(t.topicOpenLesson(lesson))}</a><a class="button button-secondary" href="${escapeHtml(dictHref)}">${escapeHtml(t.wordDictCta)}</a></p>
       </header>
       <section class="section">
         <h2>${escapeHtml(t.wordTranslationsH2)}</h2>
@@ -1932,7 +1984,6 @@ export function buildWordPage(data, category, entries, index, lang) {
       <section class="section">
         <h2>${escapeHtml(t.wordTopicH2)}</h2>
         <p class="list-links"><a href="${escapeHtml(topicHref)}">${escapeHtml(category.name[lang])}</a><span class="muted">${escapeHtml(t.wordLevel(level))} · ${escapeHtml(t.wordLessonInfo(lesson, s.lessonsPerTopic))}</span></p>
-        <p class="actions"><a class="button" href="${escapeHtml(lessonHref)}">${escapeHtml(t.topicOpenLesson(lesson))}</a><a class="button button-secondary" href="${escapeHtml(dictHref)}">${escapeHtml(t.wordDictCta)}</a></p>
         <p class="list-links"><a href="${escapeHtml(topicHref)}">${escapeHtml(t.wordTopicLink(category.name[lang]))}</a><a href="${escapeHtml(relativeUrl(urlPath, topicsListPath(lang)))}">${escapeHtml(t.topicAllTopics)}</a><a href="${escapeHtml(relativeUrl(urlPath, coursePath(lang)))}">${escapeHtml(t.topicAboutCourse)}</a></p>
       </section>
     </article>
@@ -2099,7 +2150,7 @@ a:hover { color: var(--fg); }
 .header-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-top: 12px; padding-bottom: 12px; }
 .brand { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--fg); }
 .site-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 0.95rem; }
-.site-nav a { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
+.site-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; white-space: nowrap; }
 main.wrap { padding-top: 20px; padding-bottom: 36px; }
 .breadcrumbs ol { list-style: none; display: flex; flex-wrap: wrap; margin: 0 0 14px; padding: 0; font-size: 0.875rem; color: var(--muted); }
 .breadcrumbs li { min-width: 0; }
@@ -2165,7 +2216,7 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 .site-footer { border-top: 1px solid var(--border); padding: 18px 0 28px; color: var(--muted); font-size: 0.9rem; }
 .footer-note { margin: 0; }
 .footer-nav { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
-.footer-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 4px; }
+.footer-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 10px 4px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0; }
 .button-secondary { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
 .button-secondary:hover { background: var(--accent); color: var(--primary); }
@@ -2186,7 +2237,7 @@ code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-si
 .word-table td:nth-child(2) { min-width: 110px; }
 @media (max-width: 719px) {
   .breadcrumbs li { display: inline-flex; align-items: center; }
-  .breadcrumbs a { display: inline-flex; align-items: center; min-height: 44px; }
+  .breadcrumbs a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
   .word-list { overflow: visible; border: 0; border-radius: 0; }
   .word-table, .word-table tbody, .word-table tr, .word-table td { display: block; }
   .word-table thead { position: absolute; display: block; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

@@ -1,6 +1,7 @@
 // Тесты генератора статических SEO-страниц: scripts/build-seo.mjs.
 // Работают в чистом клоне без dist: собирают модель из data/ и пишут во временный каталог.
 
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -10,11 +11,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   CSS_FILE,
   DESCRIPTION_MAX,
+  DESCRIPTION_MIN,
   LANGS,
   LEVELS,
   OG_IMAGE,
+  SEO_CSS,
   SHELL_WARM_ATTR,
   SITE_ORIGIN,
+  TITLE_PAGE_MAX,
   appHref,
   buildSite,
   buildWordEntries,
@@ -30,6 +34,7 @@ import {
   cheatListPath,
   cheatPath,
   makeDescription,
+  pageTitleText,
   parseFrontMatter,
   renderCheatBlock,
   renderMarkdown,
@@ -198,6 +203,7 @@ function makeWarmHarness(
   const rootAttrs = {}
   const documentListeners = []
   const windowListeners = []
+  let appendCalls = 0
   const root = {
     nodeType: 1,
     tagName: 'HTML',
@@ -207,12 +213,24 @@ function makeWarmHarness(
     setAttribute(name, value) {
       rootAttrs[name] = String(value)
     },
+    removeAttribute(name) {
+      delete rootAttrs[name]
+    },
     appendChild() {},
   }
   const head = {
     appendChild(node) {
-      if (appendChildThrows) throw new Error('appendChild failed')
+      appendCalls += 1
+      const fail =
+        appendChildThrows === true ||
+        (typeof appendChildThrows === 'number' && appendCalls <= appendChildThrows) ||
+        (Array.isArray(appendChildThrows) && appendChildThrows.includes(appendCalls))
+      if (fail) throw new Error('appendChild failed')
       links.push(node)
+    },
+    removeChild(node) {
+      const index = links.indexOf(node)
+      if (index !== -1) links.splice(index, 1)
     },
   }
   const document = {
@@ -1838,6 +1856,226 @@ describe('generateSite', () => {
   })
 })
 
+describe('SEO-стражи волны W10-07', () => {
+  const REFERENCE_PAGES = {
+    '/words/greetings/salem/': {
+      canonical: 'https://learn.qazaqstan.world/words/greetings/salem/',
+      alternates: {
+        ru: 'https://learn.qazaqstan.world/words/greetings/salem/',
+        en: 'https://learn.qazaqstan.world/en/words/greetings/salem/',
+        'x-default': 'https://learn.qazaqstan.world/words/greetings/salem/',
+      },
+      jsonLdSha256: '508484cca773d76ea14a93f32700d50953a1ca225bbdc6821db4450deecb424f',
+    },
+    '/en/words/greetings/salem/': {
+      canonical: 'https://learn.qazaqstan.world/en/words/greetings/salem/',
+      alternates: {
+        ru: 'https://learn.qazaqstan.world/words/greetings/salem/',
+        en: 'https://learn.qazaqstan.world/en/words/greetings/salem/',
+        'x-default': 'https://learn.qazaqstan.world/words/greetings/salem/',
+      },
+      jsonLdSha256: 'ad863b8c208d30b97406fbe542b2b94c3d0fa0c1a559d60bea4201ad1548275d',
+    },
+    '/grammar/harmony/': {
+      canonical: 'https://learn.qazaqstan.world/grammar/harmony/',
+      alternates: {
+        ru: 'https://learn.qazaqstan.world/grammar/harmony/',
+        en: 'https://learn.qazaqstan.world/en/grammar/harmony/',
+        'x-default': 'https://learn.qazaqstan.world/grammar/harmony/',
+      },
+      jsonLdSha256: 'ce373a7b7aa0fbf7d34068bee7b524ff5b965400925aacc8d00f5a9e1e1e94b5',
+    },
+    '/en/grammar/harmony/': {
+      canonical: 'https://learn.qazaqstan.world/en/grammar/harmony/',
+      alternates: {
+        ru: 'https://learn.qazaqstan.world/grammar/harmony/',
+        en: 'https://learn.qazaqstan.world/en/grammar/harmony/',
+        'x-default': 'https://learn.qazaqstan.world/grammar/harmony/',
+      },
+      jsonLdSha256: '3cf1d32c13e24728f59ff70ae2aa273a36fd3ea5f2e45b1b8a6245fce4b29381',
+    },
+    '/cheats/alphabet/': {
+      canonical: 'https://learn.qazaqstan.world/cheats/alphabet/',
+      alternates: {
+        ru: 'https://learn.qazaqstan.world/cheats/alphabet/',
+        en: 'https://learn.qazaqstan.world/en/cheats/alphabet/',
+        'x-default': 'https://learn.qazaqstan.world/cheats/alphabet/',
+      },
+      jsonLdSha256: '5aeb648439b8a72b73799b7159669855ca2b2b26132702c9c698b994ed0c2c5f',
+    },
+    '/en/cheats/alphabet/': {
+      canonical: 'https://learn.qazaqstan.world/en/cheats/alphabet/',
+      alternates: {
+        ru: 'https://learn.qazaqstan.world/cheats/alphabet/',
+        en: 'https://learn.qazaqstan.world/en/cheats/alphabet/',
+        'x-default': 'https://learn.qazaqstan.world/cheats/alphabet/',
+      },
+      jsonLdSha256: '7011b74123e5fa9814897a1d46e9f6c6da3238439b6d2d26d3b89a01068879fc',
+    },
+  }
+
+  it('title всех страниц не длиннее 65 знаков, с ключевым словом и уникальный', () => {
+    expect(TITLE_PAGE_MAX).toBe(65)
+    const over = site.pages
+      .filter((page) => page.title.length > TITLE_PAGE_MAX)
+      .map((page) => page.urlPath + ': ' + page.title.length + ' «' + page.title + '»')
+    expect(over, over.length + ' страниц длиннее 65 знаков').toEqual([])
+    for (const page of site.pages) {
+      expect(page.title, page.urlPath).toContain('Қазақ тілі')
+      if (page.kind === 'grammar') {
+        expect(page.title).toContain(page.lang === 'ru' ? 'грамматика' : 'grammar')
+        const ref = course.grammar.find((section) => section.id === page.id)
+        expect(page.title.startsWith(ref.title[page.lang].slice(0, 10)), page.urlPath + ': ' + page.title).toBe(true)
+      }
+      if (page.kind === 'cheat') {
+        expect(page.title).toContain(page.lang === 'ru' ? 'шпаргалка' : 'cheat sheet')
+        const sheet = sheetsById.get(page.id)
+        expect(page.title.startsWith(sheet.title[page.lang].slice(0, 10)), page.urlPath + ': ' + page.title).toBe(true)
+      }
+      if (page.kind === 'grammar-list') expect(page.title).toContain(page.lang === 'ru' ? 'Грамматика' : 'grammar')
+      if (page.kind === 'cheat-list') expect(page.title).toContain(page.lang === 'ru' ? 'Шпаргалки' : 'cheat sheets')
+    }
+    // Длинное название раздела обрезается по границе слова, суффикс и бренд остаются.
+    const longTitle = pageTitleText('Сложные предложения: причина, условие, уступка', 'грамматика')
+    expect(longTitle.length).toBeLessThanOrEqual(TITLE_PAGE_MAX)
+    expect(longTitle.startsWith('Сложные предложения')).toBe(true)
+    expect(longTitle.endsWith(' — грамматика | Қазақ тілі')).toBe(true)
+    expect(pageTitleText('Сингармонизм: как выбирать окончания', 'грамматика')).toBe(
+      'Сингармонизм: как выбирать окончания — грамматика | Қазақ тілі',
+    )
+    // Уникальность на всём сайте.
+    const titles = site.pages.map((page) => page.title)
+    expect(new Set(titles).size).toBe(titles.length)
+  })
+
+  it('description всех страниц 70–160 знаков и уникален', () => {
+    expect(DESCRIPTION_MIN).toBe(70)
+    const problems = []
+    for (const page of site.pages) {
+      const length = page.description.length
+      if (length < DESCRIPTION_MIN) problems.push('короткое (' + length + ') ' + page.urlPath + ': ' + page.description)
+      if (length > DESCRIPTION_MAX) problems.push('длинное (' + length + ') ' + page.urlPath + ': ' + page.description)
+    }
+    expect(problems, problems.slice(0, 10).join('\n')).toEqual([])
+    const descriptions = site.pages.map((page) => page.description)
+    expect(new Set(descriptions).size).toBe(descriptions.length)
+  })
+
+  it(
+    'word, grammar и cheat: главный CTA в шапке — до примера и основной статьи, грамматика ведёт в урок темы',
+    () => {
+      const problems = []
+      for (const page of site.pages) {
+        if (!['word', 'grammar', 'cheat'].includes(page.kind)) continue
+        const html = page.html
+        const headerMatch = /<header class="page-head">([\s\S]*?)<\/header>/.exec(html)
+        if (!headerMatch) {
+          problems.push('нет шапки страницы: ' + page.urlPath)
+          continue
+        }
+        const header = headerMatch[1]
+        const ctaMatch = /<a class="button" href="([^"]*)">([^<]*)<\/a>/.exec(header)
+        if (!ctaMatch) {
+          problems.push('нет главного CTA в шапке: ' + page.urlPath)
+          continue
+        }
+        const ctaIndex = html.indexOf(ctaMatch[0])
+        const headerStart = html.indexOf('<header class="page-head">')
+        const bodyMarker =
+          page.kind === 'word'
+            ? '<p class="word-ex-kk"'
+            : page.kind === 'grammar'
+              ? '<div class="prose">'
+              : '<div class="cheat-blocks">'
+        const bodyIndex = html.indexOf(bodyMarker)
+        if (!(headerStart < ctaIndex && bodyIndex > ctaIndex)) {
+          problems.push('CTA не до контента: ' + page.urlPath)
+          continue
+        }
+        // Главная кнопка — первая в разметке, а не вторичная.
+        const firstButton = /<a class="[^"]*\bbutton\b[^"]*" href="([^"]*)"/.exec(html)?.[1] ?? null
+        if (firstButton !== ctaMatch[1]) {
+          problems.push('первая кнопка не совпадает с CTA шапки: ' + page.urlPath)
+          continue
+        }
+        const url = resolveHref(page.urlPath, ctaMatch[1])
+        const expectedSearch = page.lang === 'en' ? '?lang=en' : ''
+        if (url.pathname !== '/' || url.search !== expectedSearch || !url.hash.startsWith('#/')) {
+          problems.push('CTA ведёт не в приложение на языке страницы: ' + page.urlPath + ' → ' + ctaMatch[1])
+          continue
+        }
+        if (page.kind === 'grammar') {
+          const ref = course.grammar.find((section) => section.id === page.id)
+          const topic = course.categories.find((category) => grammarIdsOf(category).includes(ref.id))
+          const expectedHash = '#/lesson/' + topic.id + '/1'
+          if (url.hash !== expectedHash) {
+            problems.push('CTA грамматики ' + page.urlPath + ': ' + url.hash + ', ожидался ' + expectedHash)
+          }
+          const secondary = /<a class="button button-secondary" href="([^"]*)">/.exec(header)?.[1] ?? null
+          if (!secondary || resolveHref(page.urlPath, secondary).hash !== '#/grammar/' + page.id) {
+            problems.push('нет второго действия в справочник на ' + page.urlPath)
+          }
+        }
+        if (page.kind === 'cheat') {
+          if (url.hash !== '#/cheats/' + page.id) {
+            problems.push('CTA шпаргалки ' + page.urlPath + ': ' + url.hash)
+          }
+        }
+        if (page.kind === 'word') {
+          const category = course.categories.find((item) => item.id === page.id)
+          const entries = buildWordEntries(wordsByTopic.get(category.id), course.lessonSize)
+          const entry = entries.find((item) => item.slug === page.slug)
+          const expectedHash = '#/lesson/' + category.id + '/' + entry.lesson
+          if (url.hash !== expectedHash) {
+            problems.push('CTA слова ' + page.urlPath + ': ' + url.hash + ', ожидался ' + expectedHash)
+          }
+        }
+      }
+      expect(problems, problems.slice(0, 10).join('\n')).toEqual([])
+    },
+    60_000,
+  )
+
+  it('тач-цели ссылок шапки, футера и крошек — не меньше 44×44', () => {
+    const base = baseCss(SEO_CSS)
+    const mobile = cssBlock(SEO_CSS, '@media (max-width: 719px)')
+    const targets = [
+      [base, '.site-nav a'],
+      [base, '.footer-nav a'],
+      [mobile, '.breadcrumbs a'],
+    ]
+    for (const [fragment, selector] of targets) {
+      const declarations = declarationsOf(fragment, [selector])
+      expect(declarations.display, selector).toBe('inline-flex')
+      expect(declarations['align-items'], selector).toBe('center')
+      expect(declarations['justify-content'], selector).toBe('center')
+      expect(declarations['min-height'], selector).toBe('44px')
+      expect(declarations['min-width'], selector).toBe('44px')
+    }
+  })
+
+  it('на индексируемых страницах нет noindex; canonical, hreflang и JSON-LD эталонных страниц не изменились', () => {
+    for (const page of site.pages) {
+      expect(page.html, page.urlPath).not.toMatch(/<meta[^>]+name="robots"/i)
+      expect(page.html, page.urlPath).not.toContain('noindex')
+    }
+    for (const [urlPath, reference] of Object.entries(REFERENCE_PAGES)) {
+      const page = pagesByPath.get(urlPath)
+      expect(page, urlPath).toBeTruthy()
+      expect(findLink(page.html, 'canonical'), urlPath).toBe(reference.canonical)
+      for (const lang of ['ru', 'en', 'x-default']) {
+        expect(findLink(page.html, 'alternate', lang), urlPath + ' ' + lang).toBe(reference.alternates[lang])
+      }
+      const jsonLd = [...page.html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+        .map((match) => match[1])
+        .join('\n')
+      expect(createHash('sha256').update(jsonLd).digest('hex'), urlPath + ': JSON-LD изменился').toBe(
+        reference.jsonLdSha256,
+      )
+    }
+  })
+})
+
 describe('прогрев оболочки приложения с SEO-страниц (W8-02)', () => {
   const pageOf = (urlPath) => {
     const page = pagesByPath.get(urlPath)
@@ -2088,6 +2326,7 @@ describe('прогрев оболочки приложения с SEO-стран
     expect(() => appendFail.fireDocument('pointerenter', { target: appLink() })).not.toThrow()
     expect(() => appendFail.fireDocument('focusin', { target: appLink() })).not.toThrow()
     expect(appendFail.links.length).toBe(0)
+    expect(appendFail.rootAttrs[SHELL_WARM_ATTR]).not.toBe('1')
     expect(appendFail.documentListeners.map((listener) => listener.type)).toEqual(['pointerenter', 'focusin'])
 
     // matchMedia бросает: скрипт загружается целиком, прогрев по намерению работает.
@@ -2103,6 +2342,39 @@ describe('прогрев оболочки приложения с SEO-стран
     const connectionFail = makeWarmHarness(html, { connectionThrows: true })
     connectionFail.fireDocument('pointerenter', { target: appLink() })
     expect(connectionFail.links.length).toBe(3)
+  })
+
+  it('после исключения прогрев не оставляет data-shell-warm="1", повторное намерение греет заново', () => {
+    const html = pageOf('/topics/greetings/').html
+    const appLink = () => makeAnchor('../../#/lesson/greetings/1')
+
+    // Первая попытка падает на первом же appendChild: ссылок 0, флаг не выставлен, прогрев не завершён.
+    const once = makeWarmHarness(html, { appendChildThrows: 1 })
+    expect(() => once.fireDocument('pointerenter', { target: appLink() })).not.toThrow()
+    expect(once.links.length).toBe(0)
+    expect(once.rootAttrs[SHELL_WARM_ATTR]).not.toBe('1')
+    // Повторное намерение срабатывает и доводит прогрев до трёх ссылок; дальше — идемпотентно.
+    once.fireDocument('pointerenter', { target: appLink() })
+    expect(once.links.length).toBe(3)
+    expect(once.rootAttrs[SHELL_WARM_ATTR]).toBe('1')
+    once.fireDocument('focusin', { target: appLink() })
+    expect(once.links.length).toBe(3)
+
+    // Частичное состояние: первый prefetch добавлен, второй бросает — добавленная ссылка убрана, флаг снят.
+    const partial = makeWarmHarness(html, { appendChildThrows: [2] })
+    expect(() => partial.fireDocument('focusin', { target: appLink() })).not.toThrow()
+    expect(partial.links.length).toBe(0)
+    expect(partial.rootAttrs[SHELL_WARM_ATTR]).not.toBe('1')
+    partial.fireDocument('focusin', { target: appLink() })
+    expect(partial.links.length).toBe(3)
+    expect(partial.rootAttrs[SHELL_WARM_ATTR]).toBe('1')
+
+    // Если прогрев уже отмечен флагом, повторное намерение ничего не добавляет.
+    const already = makeWarmHarness(html)
+    already.rootAttrs[SHELL_WARM_ATTR] = '1'
+    already.fireDocument('pointerenter', { target: appLink() })
+    expect(already.links.length).toBe(0)
+    expect(already.rootAttrs[SHELL_WARM_ATTR]).toBe('1')
   })
 
   it('опасные имена ассетов (</script>, <!--, U+2028, U+2029) не ломают инлайн-скрипт прогрева', () => {
