@@ -985,16 +985,19 @@ function resultProps(
 }
 
 /**
- * Рендер ResultView с подменёнными хуками и заранее заполненной ссылкой на h1:
+ * Монтирование ResultView с подменёнными хуками и заранее заполненной ссылкой на h1:
  * в настоящем React ref выставляется до эффектов, поэтому эффект фокуса видит узел заголовка.
+ * Рантайм хуков (ctx) сохраняется между вызовами rerender/act — это перерисовка уже
+ * смонтированного экрана: слоты и счётчик focus те же, а изменившиеся зависимости эффектов
+ * перезапускают их.
  */
-function renderResultWithHeading(
+function mountResultWithHeading(
   state: AppState,
   lang: Lang = 'ru',
   opts: { ok?: number; baseline?: ReadonlySet<AchievementId> } = {},
 ) {
   mocks.state = state
-  const props = resultProps(state, opts)
+  let props = resultProps(state, opts)
   // Первый проход находит ref заголовка в дереве и его слот в фейковом рантайме хуков.
   const probeCtx = createHooks(lang)
   const probeTree = renderStable(probeCtx, mod.ResultView, props)
@@ -1008,9 +1011,45 @@ function renderResultWithHeading(
   const headingNode = { focus: vi.fn() }
   const ctx = createHooks(lang)
   ctx.slots[slotAt] = { kind: 'ref', box: { current: headingNode } }
-  const tree = renderStable(ctx, mod.ResultView, props)
+  let tree = renderStable(ctx, mod.ResultView, props)
+  return {
+    ctx,
+    focus: headingNode.focus,
+    box,
+    get tree(): ReactNode {
+      return tree
+    },
+    get props(): ResultProps {
+      return props
+    },
+    /** Перерисовка экрана: новый state хранилища и/или новые пропсы на том же рантайме хуков. */
+    rerender(next: { state?: AppState; props?: Partial<ResultProps> } = {}): ReactNode {
+      if (next.state !== undefined) mocks.state = next.state
+      if (next.props !== undefined) props = { ...props, ...next.props }
+      tree = renderStable(ctx, mod.ResultView, props)
+      return tree
+    },
+    /** Действие пользователя: обработчик из дерева меняет состояние хуков, экран перерисовывается. */
+    act(fn: () => void): ReactNode {
+      activeHooks = ctx
+      fn()
+      ctx.dirty = true
+      tree = renderStable(ctx, mod.ResultView, props)
+      return tree
+    },
+  }
+}
+
+/** Рендер ResultView с хуками и заголовком: начальное дерево, h1, фокус и ссылка заголовка. */
+function renderResultWithHeading(
+  state: AppState,
+  lang: Lang = 'ru',
+  opts: { ok?: number; baseline?: ReadonlySet<AchievementId> } = {},
+) {
+  const mounted = mountResultWithHeading(state, lang, opts)
+  const tree = mounted.tree
   const heading = findElement(tree, (el) => el.type === 'h1') as ReactElement
-  return { tree, heading, focus: headingNode.focus, box, props }
+  return { tree, heading, focus: mounted.focus, box: mounted.box, props: mounted.props }
 }
 
 function summaryElement(tree: ReactNode): ReactElement {
@@ -1105,6 +1144,125 @@ describe('итог теста уровня: фокус на заголовке',
         expect(positiveTabIndex).toEqual([])
       }
     }
+  })
+})
+
+/** Кнопка раскрытия/сворачивания списка тем в дереве итога. */
+function topicsToggle(tree: ReactNode): ReactElement {
+  const el = findElement(
+    tree,
+    (item) => typeof (item.props as Record<string, unknown>)['aria-expanded'] === 'boolean' && hasFn(item, 'onClick'),
+  )
+  expect(el, 'кнопка раскрытия списка тем не найдена').toBeDefined()
+  return el as ReactElement
+}
+
+const listRowCount = (tree: ReactNode): number => flatten(tree).filter((el) => el.type === 'li').length
+
+/** Значение плитки опыта «+N» в дереве итога. */
+function xpTileValue(tree: ReactNode): string | undefined {
+  const el = findElement(tree, (item) => {
+    const value = (item.props as Record<string, unknown>).value
+    return typeof value === 'string' && value.startsWith('+')
+  })
+  return el ? String((el.props as Record<string, unknown>).value) : undefined
+}
+
+describe('итог теста уровня: фокус не перехватывается при перерисовках', () => {
+  it('новое состояние хранилища: экран перерисован, эффект достижений перезапущен, фокус всё ещё один', () => {
+    const { dispatchEvent } = stubResultEnv([])
+    const state = passesState(['a1'])
+    const baseline = unlockedAchievements(state)
+    const mounted = mountResultWithHeading(state, 'ru', { ok: 17, baseline })
+
+    expect(blockOf(mounted.tree)).toBeUndefined()
+    expect(xpTileValue(mounted.tree)).toBe('+20')
+    expect(mounted.focus).toHaveBeenCalledTimes(1)
+    const effectRunsAtMount = dispatchEvent.mock.calls.length
+
+    // Другой объект состояния — как перерисовка после обновления хранилища (xp вырос).
+    const nextState = { ...state, xp: state.xp + 25 }
+    expect(nextState).not.toBe(state)
+    const tree = mounted.rerender({ state: nextState })
+
+    // Перерисовка видна в разметке, а эффект с зависимостями [state, baseline] перезапущен.
+    expect(xpTileValue(tree)).toBe('+45')
+    expect(dispatchEvent.mock.calls.length).toBe(effectRunsAtMount + 1)
+    expect(blockOf(tree)).toBeUndefined()
+    expect(mounted.focus).toHaveBeenCalledTimes(1)
+    expect(mounted.focus).toHaveBeenCalledWith({ preventScroll: true })
+  })
+
+  it('новый baseline с тем же содержимым: эффект достижений перезапущен, фокус всё ещё один', () => {
+    const { dispatchEvent } = stubResultEnv([])
+    const state = passesState(['a1'])
+    const baseline = unlockedAchievements(blankState())
+    const mounted = mountResultWithHeading(state, 'ru', { ok: 17, baseline })
+
+    expect(blockPropsOf(mounted.tree).items.map((item) => item.id)).toEqual(['testA1'])
+    expect(mounted.focus).toHaveBeenCalledTimes(1)
+    const effectRunsAtMount = dispatchEvent.mock.calls.length
+    const treeBefore = mounted.tree
+
+    // Другой объект Set с тем же содержимым — как новый снимок достижений на старте попытки.
+    const nextBaseline = new Set(baseline)
+    expect(nextBaseline).not.toBe(baseline)
+    expect([...nextBaseline]).toEqual([...baseline])
+    const tree = mounted.rerender({ props: { baseline: nextBaseline } })
+
+    expect(tree).not.toBe(treeBefore)
+    expect(dispatchEvent.mock.calls.length).toBe(effectRunsAtMount + 1)
+    expect(blockPropsOf(tree).items.map((item) => item.id)).toEqual(['testA1'])
+    expect(mounted.focus).toHaveBeenCalledTimes(1)
+    expect(mounted.focus).toHaveBeenCalledWith({ preventScroll: true })
+  })
+
+  it('разворачивание списка тем: список раскрыт, фокус всё ещё один', () => {
+    stubResultEnv(['testA1'])
+    const state = passesState(['a1'])
+    const baseline = unlockedAchievements(state)
+    const mounted = mountResultWithHeading(state, 'ru', { ok: 17, baseline })
+
+    expect(blockOf(mounted.tree)).toBeUndefined()
+    expect(listRowCount(mounted.tree)).toBe(3)
+    expect(textOf(mounted.tree)).toContain('Показать все темы (5)')
+    const toggle = topicsToggle(mounted.tree)
+    expect((toggle.props as Record<string, unknown>)['aria-expanded']).toBe(false)
+    expect(mounted.focus).toHaveBeenCalledTimes(1)
+
+    const tree = mounted.act(() => {
+      ;(toggle.props as { onClick: () => void }).onClick()
+    })
+
+    // allTopics изменился: список тем раскрылся с трёх строк до пяти.
+    expect(listRowCount(tree)).toBe(5)
+    expect(textOf(tree)).toContain('Свернуть список тем')
+    expect((topicsToggle(tree).props as Record<string, unknown>)['aria-expanded']).toBe(true)
+    expect(mounted.focus).toHaveBeenCalledTimes(1)
+    expect(mounted.focus).toHaveBeenCalledWith({ preventScroll: true })
+  })
+
+  it('появление достижений (freshAchievements): блок достижений вырос, фокус всё ещё один', () => {
+    const { storage, dispatchEvent } = stubResultEnv(['testA1'])
+    const state = passesState(['a1'])
+    const baseline = unlockedAchievements(state)
+    const mounted = mountResultWithHeading(state, 'ru', { ok: 17, baseline })
+
+    expect(blockOf(mounted.tree)).toBeUndefined()
+    expect(mounted.focus).toHaveBeenCalledTimes(1)
+    const effectRunsAtMount = dispatchEvent.mock.calls.length
+
+    // Серия 7 дней открывает streak7: эффект достижений перезапускается и обновляет freshAchievements.
+    const nextState = { ...state, streak: 7, days: WEEK }
+    const tree = mounted.rerender({ state: nextState })
+
+    const props = blockPropsOf(tree)
+    expect(props.items.map((item) => item.id)).toEqual(['streak7'])
+    expect(props.total).toBe(1)
+    expect(announcedIds(storage)).toContain('streak7')
+    expect(dispatchEvent.mock.calls.length).toBe(effectRunsAtMount + 1)
+    expect(mounted.focus).toHaveBeenCalledTimes(1)
+    expect(mounted.focus).toHaveBeenCalledWith({ preventScroll: true })
   })
 })
 
