@@ -110,9 +110,11 @@ describe('тренажёр: читаемый выбор режима', () => {
     expect(practiceSrc).not.toContain('truncate')
   })
 
-  it('на мобильном режимы — компактная сетка 2 колонки, чтобы «Микс» был виден на первом экране', () => {
-    expect(practiceSrc).toContain('className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3"')
-    expect(practiceSrc).toContain('clay flex min-h-touch w-full min-w-0 items-center gap-1.5 px-2 py-1.5 text-left')
+  it('на мобильном режимы — одна колонка с описаниями, на sm+ — прежняя сетка 2/3 колонки', () => {
+    expect(practiceSrc).toContain('className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3"')
+    expect(practiceSrc).toContain('clay flex min-h-touch w-full min-w-0 items-start gap-3 p-4 text-left sm:min-h-0')
+    expect(practiceSrc).toContain('mt-1 block text-caption text-muted-foreground')
+    expect(practiceSrc).not.toContain('hidden text-caption text-muted-foreground sm:block')
     // Режим идёт первым шагом, тема — ниже; порядок режимов остаётся порядком MODES.
     const modesAt = practiceSrc.indexOf('practice-mode-title')
     const filterAt = practiceSrc.indexOf("t('practice.filter')")
