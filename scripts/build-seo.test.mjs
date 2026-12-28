@@ -154,6 +154,25 @@ function anchorByClassSet(html, expectedClasses) {
   return anchorRecords(html).find((anchor) => sameClassSet(anchor.classes, expectedClasses)) ?? null
 }
 
+/** Токены class из строки атрибутов: порядок атрибутов и пробелы/переносы не важны. */
+function classTokens(attrs) {
+  const className = /(?:^|\s)class="([^"]*)"/.exec(attrs)?.[1] ?? ''
+  return className.split(/\s+/).filter(Boolean)
+}
+
+/** Абзацы фрагмента: классы как множество и внутренний HTML. */
+function paragraphRecords(html) {
+  return [...html.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/gi)].map((match) => ({
+    classes: classTokens(match[1]),
+    inner: match[2],
+  }))
+}
+
+/** Наборы классов всех открывающих тегов фрагмента. */
+function elementClasses(html) {
+  return [...html.matchAll(/<[a-z][\w-]*\b([^>]*)>/gi)].map((match) => classTokens(match[1]))
+}
+
 function extractLinks(html) {
   return [...html.matchAll(/<link\b[^>]*>/g)].map((match) => match[0])
 }
@@ -2706,8 +2725,9 @@ describe('SEO-стражи волны W10-07', () => {
           problems.push('нет главного CTA в шапке: ' + page.urlPath)
           continue
         }
-        const ctaIndex = headerMatch.index + ctaMatch.index
-        const headerStart = html.indexOf('<header class="page-head">')
+        // ctaMatch.index отсчитывается от внутренности шапки, а не от открывающего тега.
+        const headerStart = headerMatch.index
+        const ctaIndex = headerStart + '<header class="page-head">'.length + ctaMatch.index
         const bodyMarker =
           page.kind === 'word'
             ? '<p class="word-ex-kk"'
@@ -2782,6 +2802,23 @@ describe('SEO-стражи волны W10-07', () => {
         const cta = anchorByClassSet(header, ['button'])
         expect(cta, 'нет CTA-кнопки в page-head: ' + page.urlPath).toBeTruthy()
         expect(cta.text).toBe(text)
+        // CTA лежит именно в обёртке p.actions внутри page-head; блока list-links в шапке нет.
+        const actions = paragraphRecords(header).filter((paragraph) =>
+          sameClassSet(paragraph.classes, ['actions']),
+        )
+        expect(actions.length, 'ожидался один p.actions в page-head: ' + page.urlPath).toBe(1)
+        const actionsCta = anchorByClassSet(actions[0].inner, ['button'])
+        expect(actionsCta, 'CTA не внутри p.actions: ' + page.urlPath).toBeTruthy()
+        expect(actionsCta.href).toBe(cta.href)
+        expect(actionsCta.text).toBe(cta.text)
+        expect(
+          anchors.filter((anchor) => sameClassSet(anchor.classes, ['button'])).length,
+          'в page-head должен быть ровно один a.button: ' + page.urlPath,
+        ).toBe(1)
+        expect(
+          elementClasses(header).some((classes) => classes.includes('list-links')),
+          'блок list-links в page-head: ' + page.urlPath,
+        ).toBe(false)
         const url = resolveHref(page.urlPath, cta.href)
         expect(url.pathname).toBe('/')
         expect(url.search).toBe(page.lang === 'en' ? '?lang=en' : '')
