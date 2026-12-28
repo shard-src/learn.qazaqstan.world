@@ -250,7 +250,21 @@ export function LevelTestPage() {
         heading={!error && phase !== 'intro' && !(phase === 'done' && result)}
       />
 
-      <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 py-6 sm:px-6">
+      {/* Постоянный слот под тост цели дня: тост живёт в потоке под шапкой и не перекрывает
+          варианты, «Дальше» и текст задания. Слот зарезервирован всегда (h-12), поэтому
+          появление и исчезновение тоста не меняет высоту страницы и не сдвигает содержимое. */}
+      <div className="pointer-events-none mx-auto flex h-12 w-full max-w-3xl shrink-0 items-center justify-center px-4 sm:px-6">
+        {cheer ? (
+          <div role="status" aria-live="polite" className="flex justify-center">
+            <p className="clay flex items-center gap-2 rounded-full px-4 py-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+              <Flame className="size-4 text-gold" aria-hidden="true" />
+              {t('lesson.daily.cheer')}
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-6 sm:px-6">
         {error ? (
           <div className="clay flex flex-col items-start gap-4 p-6">
             <h1 className="text-title">{t('test.loadError')}</h1>
@@ -277,19 +291,6 @@ export function LevelTestPage() {
           />
         )}
       </main>
-
-      {cheer ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4"
-        >
-          <p className="clay flex items-center gap-2 rounded-full px-4 py-2 text-sm motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
-            <Flame className="size-4 text-gold" aria-hidden="true" />
-            {t('lesson.daily.cheer')}
-          </p>
-        </div>
-      ) : null}
 
       <Dialog open={confirmExit} onOpenChange={(open) => { if (!open) setConfirmExit(false) }}>
         <DialogContent
@@ -519,7 +520,12 @@ function Question({
     // Фокус остаётся на «Дальше» для клавиатуры. Прокручиваем, только если кнопка вне окна:
     // после длинного вопроса она иначе уходит под сгиб, и её приходится искать прокруткой.
     button.focus({ preventScroll: true })
-    button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    // Если кнопка уже целиком в окне (например, на 360×800 после слота тоста), страницу
+    // не двигаем: иначе слот цели дня уезжает под липкую шапку.
+    const rect = button.getBoundingClientRect()
+    if (rect.top < 0 || rect.bottom > window.innerHeight) {
+      button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
   }, [answered])
 
   return (
