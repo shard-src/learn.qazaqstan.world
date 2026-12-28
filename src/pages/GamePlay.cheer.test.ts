@@ -3,9 +3,17 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 // Страховка тоста цели дня в GamePlay: тост живёт в постоянном слоте в потоке под шапкой
-// (как в Session.tsx, PR #109), а не в fixed-оверлее поверх кнопок. Проверяется разметка
-// исходника без DOM: слот не условный, тост с role="status" рендерится внутри слота,
-// старый fixed-оверлей не вернулся, а main освободил верхний отступ под слот.
+// (как в Session.tsx, PR #109), а не в fixed-оверлее поверх кнопок.
+// Проверяется разметка исходника без DOM, и охраняемая зона (слот с тостом: сам слот, блок
+// role="status", плашка и иконка Flame) проверяется на allowlist-контракте:
+// - любой токен класса вне документированного allowlist роли — нарушение: без префикса,
+//   с вариантным префиксом, важностью, произвольным значением или свойством (fail closed);
+// - инлайновый style в любом теге слота и тоста запрещён;
+// - атрибуты hidden, inert и aria-hidden="true" запрещены (aria-hidden базовый только у Flame),
+//   лишние элементы внутри слота запрещены;
+// - корневая обёртка страницы (предок слота) без токенов CSS-переменных, скрытия и инлайн-стилей;
+// - сам слот постоянный, стоит после шапки и до main, вне условия; старый fixed-оверлей не вернулся.
+// Allowlist собран с реальных исходников страницы.
 const src = readFileSync(fileURLToPath(new URL('./GamePlay.tsx', import.meta.url)), 'utf8')
 
 /** Текст без привязки к форматированию: переводы строк и повторные пробелы схлопываются. */
@@ -21,17 +29,54 @@ function classesOfTag(tag: string): string[] {
   return match ? classTokens(match[1] ?? '') : []
 }
 
-/** Инлайновый style в JSX-теге: обходит проверки классов раскладки, поэтому запрещён (fail closed). */
-function hasInlineStyle(tag: string): boolean {
-  return /\bstyle\s*=/.test(tag)
+/** Карта атрибутов JSX-тега: имя → сырое значение (строка, выражение или пусто для boolean-атрибута). */
+function attrMap(attrText: string): Record<string, string> {
+  const attrs: Record<string, string> = {}
+  const re = /([:\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*([^}]*)\}))?/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(attrText))) attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? ''
+  return attrs
 }
 
-/**
- * Произвольные свойства и CSS-переменные в классах (квадратные скобки со свойством и значением)
- * с любыми префиксами и важностью; обходят именованные утилиты и потому запрещены.
- */
-function arbitraryClasses(classes: string[]): string[] {
-  return classes.filter((c) => /\[[^\]]*:[^\]]*\]/.test(c))
+function isTruthyAttr(value: string | undefined): boolean {
+  if (value === undefined) return false
+  const clean = value.trim().replace(/^\{|\}$/g, '').trim().toLowerCase()
+  return clean !== 'false' && clean !== '0'
+}
+
+function isAriaHiddenTrue(value: string | undefined): boolean {
+  if (value === undefined) return false
+  const clean = value.trim().replace(/^\{|\}$/g, '').trim().toLowerCase()
+  return clean === '' || clean === 'true'
+}
+
+/** Скрывающие утилиты и произвольные свойства скрытия — токен в любом варианте и с важностью. */
+const HIDDEN_UTILITIES = new Set(['hid' + 'den', 'invis' + 'ible', 'sr' + '-only', 'coll' + 'apse'])
+
+function utilityOf(token: string): string {
+  let depth = 0
+  let lastColon = -1
+  for (let i = 0; i < token.length; i += 1) {
+    const ch = token[i]
+    if (ch === '[' || ch === '(') depth += 1
+    else if ((ch === ']' || ch === ')') && depth > 0) depth -= 1
+    else if (ch === ':' && depth === 0) lastColon = i
+  }
+  const utility = lastColon >= 0 ? token.slice(lastColon + 1) : token
+  return utility.replace(/^!+/, '').replace(/!+$/, '')
+}
+
+function isHidingToken(token: string): boolean {
+  const utility = utilityOf(token)
+  if (HIDDEN_UTILITIES.has(utility)) return true
+  const arbitrary = /^\[([A-Za-z-]+)\s*:\s*([\s\S]+)\]$/.exec(utility)
+  if (!arbitrary) return false
+  const property = arbitrary[1].toLowerCase()
+  const value = arbitrary[2].replace(/\s+/g, '').toLowerCase()
+  if (property === 'display' && value === 'none') return true
+  if (property === 'visibility' && value === 'hidden') return true
+  if (property === 'opacity' && (value === '0' || value === '0%')) return true
+  return false
 }
 
 /** Все открывающие теги элемента с данным именем в исходнике. */
@@ -69,17 +114,147 @@ function slotOf(source = src): { start: number; openEnd: number; end: number; ta
   throw new Error('постоянный слот тоста (h-12 shrink-0 pointer-events-none) не найден')
 }
 
-describe('GamePlay: тост цели дня в постоянном слоте под шапкой, без fixed-оверлея', () => {
-  it('слот зарезервирован всегда: стоит сразу после шапки и до main, вне условия, h-12 / shrink-0 / pointer-events-none', () => {
+/** Allowlist ролей охраняемой зоны: элемент → токены и обязательные токены. */
+interface RoleSpec {
+  tokens: string[]
+  required: string[]
+  /** Разрешён ли базовый aria-hidden="true" (иконка Flame). */
+  ariaHidden?: boolean
+}
+
+const CHEER_ROLES: Record<string, RoleSpec> = {
+  slot: {
+    tokens: ['pointer-events-none', 'mx-auto', 'flex', 'h-12', 'w-full', 'max-w-3xl', 'shrink-0', 'items-center', 'justify-center', 'px-4', 'sm:px-6'],
+    required: ['pointer-events-none', 'mx-auto', 'flex', 'h-12', 'w-full', 'max-w-3xl', 'shrink-0', 'items-center', 'justify-center', 'px-4', 'sm:px-6'],
+  },
+  status: { tokens: ['flex', 'justify-center'], required: ['flex', 'justify-center'] },
+  pill: {
+    tokens: [
+      'clay',
+      'flex',
+      'items-center',
+      'gap-2',
+      'rounded-full',
+      'px-4',
+      'py-2',
+      'text-sm',
+      'motion-safe:animate-in',
+      'motion-safe:fade-in-0',
+      'motion-safe:slide-in-from-bottom-2',
+    ],
+    required: [
+      'clay',
+      'flex',
+      'items-center',
+      'gap-2',
+      'rounded-full',
+      'px-4',
+      'py-2',
+      'text-sm',
+      'motion-safe:animate-in',
+      'motion-safe:fade-in-0',
+      'motion-safe:slide-in-from-bottom-2',
+    ],
+  },
+  flame: { tokens: ['size-4', 'text-gold'], required: ['size-4', 'text-gold'], ariaHidden: true },
+}
+
+const EXPECTED_CHEER_COUNTS: Record<string, number> = { slot: 1, status: 1, pill: 1, flame: 1 }
+
+interface CheerTag {
+  name: string
+  raw: string
+  attrs: Record<string, string>
+  tokens: string[]
+}
+
+/**
+ * Аудит слота с тостом: теги слота и его поддерева разбираются как JSX-открывающие теги,
+ * роль определяется по смыслу (слот, блок role="status", плашка p с clay, иконка Flame).
+ * Возвращает нарушения: посторонние элементы, токены вне allowlist, style, скрывающие атрибуты.
+ */
+function auditCheerSlot(source = src): string[] {
+  const violations: string[] = []
+  const slot = slotOf(source)
+  const markup = source.slice(slot.start, slot.end + '</div>'.length)
+  const tags: CheerTag[] = []
+  const tagRe = /<([A-Za-z][\w.]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g
+  let m: RegExpExecArray | null
+  while ((m = tagRe.exec(markup))) {
+    const attrs = attrMap(m[2])
+    tags.push({ name: m[1], raw: m[0], attrs, tokens: classTokens(attrs['classname'] ?? '') })
+  }
+  const counts = new Map<string, number>()
+  for (let i = 0; i < tags.length; i += 1) {
+    const tag = tags[i]
+    let role: string | null = null
+    if (i === 0) role = 'slot'
+    else if ((tag.attrs['role'] ?? '') === 'status') role = 'status'
+    else if (tag.name === 'p' && tag.tokens.includes('clay')) role = 'pill'
+    else if (tag.name === 'Flame') role = 'flame'
+    const where = 'слот/тост <' + tag.name + '>'
+    if (role === null) {
+      violations.push(where + ': посторонний элемент внутри слота с тостом')
+      continue
+    }
+    counts.set(role, (counts.get(role) ?? 0) + 1)
+    const spec = CHEER_ROLES[role]
+    const allowed = new Set(spec.tokens)
+    for (const token of tag.tokens) {
+      if (!allowed.has(token)) violations.push(where + ' (' + role + '): токен вне allowlist: ' + token)
+    }
+    for (const token of spec.required) {
+      if (!tag.tokens.includes(token)) violations.push(where + ' (' + role + '): нет обязательного токена: ' + token)
+    }
+    if ('style' in tag.attrs || /\bstyle\s*=/.test(tag.raw)) {
+      violations.push(where + ' (' + role + '): инлайновый style запрещён в слоте с тостом')
+    }
+    if (isTruthyAttr(tag.attrs['hidden'])) violations.push(where + ' (' + role + '): атрибут hidden')
+    if (isTruthyAttr(tag.attrs['inert'])) violations.push(where + ' (' + role + '): атрибут inert')
+    if (isAriaHiddenTrue(tag.attrs['aria-hidden']) && !(spec.ariaHidden ?? false)) {
+      violations.push(where + ' (' + role + '): атрибут aria-hidden="true"')
+    }
+  }
+  for (const [role, expected] of Object.entries(EXPECTED_CHEER_COUNTS)) {
+    const got = counts.get(role) ?? 0
+    if (got !== expected) violations.push('роль ' + role + ': ожидалось ' + expected + ', найдено ' + got)
+  }
+  return violations
+}
+
+/** Корневая обёртка страницы — предок слота (первый div после return, перед шапкой). */
+function rootWrapper(source = src): { raw: string; attrs: Record<string, string>; tokens: string[] } {
+  const m = /\n\s*(<div\b[^>]*>)\s*\n\s*<(?:header\b|TestHeader\b)/.exec(source)
+  if (!m) throw new Error('корневая обёртка страницы перед шапкой не найдена')
+  const raw = m[1]
+  const attrText = /^<div\b([^>]*)>$/.exec(raw)?.[1] ?? ''
+  const attrs = attrMap(attrText)
+  return { raw, attrs, tokens: classTokens(attrs['classname'] ?? '') }
+}
+
+/** Нарушения предка: CSS-переменные и скрытие в классах, инлайновый style, скрывающие атрибуты. */
+function auditRootWrapper(source = src): string[] {
+  const violations: string[] = []
+  const wrapper = rootWrapper(source)
+  for (const token of wrapper.tokens) {
+    if (token.includes('[--')) violations.push('предок: токен с CSS-переменной: ' + token)
+    else if (isHidingToken(token)) violations.push('предок: скрывающий токен: ' + token)
+  }
+  if ('style' in wrapper.attrs || /\bstyle\s*=/.test(wrapper.raw)) violations.push('предок: инлайновый style')
+  if (isTruthyAttr(wrapper.attrs['hidden'])) violations.push('предок: атрибут hidden')
+  if (isTruthyAttr(wrapper.attrs['inert'])) violations.push('предок: атрибут inert')
+  if (isAriaHiddenTrue(wrapper.attrs['aria-hidden'])) violations.push('предок: атрибут aria-hidden="true"')
+  return violations
+}
+
+describe('GamePlay: тост цели дня в постоянном слоте под шапкой, без fixed-оверлея (allowlist-контракт)', () => {
+  it('слот зарезервирован всегда: стоит сразу после шапки и до main, вне условия, обязательные токены на месте', () => {
     const slot = slotOf()
     const slotCls = classesOfTag(slot.tag)
     expect(slotCls).not.toContain('fixed')
     expect(slotCls).not.toContain('absolute')
+    expect(hasStyle(slot.tag), 'слот не должен задавать инлайновый style').toBe(false)
     expect(arbitraryClasses(slotCls), 'слот не должен использовать произвольные CSS-свойства').toEqual([])
-    expect(hasInlineStyle(slot.tag), 'слот не должен задавать инлайновый style').toBe(false)
-    // Инлайновый style в любом теге слота и тоста (включая вложенные) обходит классы раскладки.
-    const slotMarkup = src.slice(slot.start, slot.end + '</div>'.length)
-    expect(hasInlineStyle(slotMarkup), 'в слоте тоста не должно быть инлайновых стилей').toBe(false)
     expect(slotCls).toEqual(
       expect.arrayContaining(['h-12', 'shrink-0', 'pointer-events-none', 'w-full', 'max-w-3xl', 'mx-auto', 'items-center', 'justify-center']),
     )
@@ -116,8 +291,8 @@ describe('GamePlay: тост цели дня в постоянном слоте 
     expect(statusCls).not.toContain('fixed')
     expect(statusCls).not.toContain('absolute')
     expect(statusCls).not.toContain('bottom-4')
+    expect(hasStyle(statusTag), 'тост не должен задавать инлайновый style').toBe(false)
     expect(arbitraryClasses(statusCls), 'тост не должен использовать произвольные CSS-свойства').toEqual([])
-    expect(hasInlineStyle(statusTag), 'тост не должен задавать инлайновый style').toBe(false)
 
     // Иконка Flame и текст тоста из i18n.
     expect(inside).toMatch(/<Flame\b[^>]*className="size-4 text-gold"[^>]*aria-hidden="true"[^>]*\/>/)
@@ -127,8 +302,8 @@ describe('GamePlay: тост цели дня в постоянном слоте 
     const pillTag = tagsOf('p', inside).find((tag) => classesOfTag(tag).includes('clay')) ?? ''
     expect(pillTag, 'плашка тоста (p.clay) не найдена').not.toBe('')
     const pillCls = classesOfTag(pillTag)
+    expect(hasStyle(pillTag), 'плашка не должна задавать инлайновый style').toBe(false)
     expect(arbitraryClasses(pillCls), 'плашка не должна использовать произвольные CSS-свойства').toEqual([])
-    expect(hasInlineStyle(pillTag), 'плашка не должна задавать инлайновый style').toBe(false)
     expect(pillCls).toEqual(
       expect.arrayContaining(['clay', 'flex', 'items-center', 'gap-2', 'rounded-full', 'px-4', 'py-2', 'text-sm']),
     )
@@ -136,6 +311,14 @@ describe('GamePlay: тост цели дня в постоянном слоте 
     const motionUtilities = [j('animate', 'in'), j('fade', 'in', '0'), j('slide', 'in', 'from', 'bottom', '2')]
     expect(pillCls).toEqual(expect.arrayContaining(motionUtilities.map((name) => 'motion-safe:' + name)))
     for (const bareName of motionUtilities) expect(pillCls).not.toContain(bareName)
+  })
+
+  it('слот и тост — только из allowlist: токены, style и скрывающие атрибуты (fail closed)', () => {
+    expect(auditCheerSlot(), 'элементы слота с тостом нарушают allowlist-контракт').toEqual([])
+  })
+
+  it('корневая обёртка страницы (предок слота) без CSS-переменных, скрытия и инлайн-стилей', () => {
+    expect(auditRootWrapper(), 'предок слота (корневая обёртка) нарушает контракт').toEqual([])
   })
 
   it('старого fixed-оверлея тоста нет, а main освободил верхний отступ под слот', () => {
@@ -146,8 +329,8 @@ describe('GamePlay: тост цели дня в постоянном слоте 
       expect(cls, 'роль status не должна быть у fixed/absolute оверлея: ' + tag).not.toContain('fixed')
       expect(cls, 'роль status не должна быть у fixed/absolute оверлея: ' + tag).not.toContain('absolute')
       expect(cls).not.toEqual(expect.arrayContaining(['inset-x-0', 'bottom-4']))
+      expect(hasStyle(tag), 'роль status не должна задавать инлайновый style: ' + tag).toBe(false)
       expect(arbitraryClasses(cls), 'роль status не должна использовать произвольные CSS-свойства: ' + tag).toEqual([])
-      expect(hasInlineStyle(tag), 'роль status не должна задавать инлайновый style: ' + tag).toBe(false)
     }
     // Полосы старого оверлея нет ни у одного элемента.
     expect(flat(src)).not.toContain('pointer-events-none fixed inset-x-0 bottom-4')
@@ -164,9 +347,19 @@ describe('GamePlay: тост цели дня в постоянном слоте 
     const mainCls = classesOfTag(mainTag)
     expect(mainCls).toContain('pb-6')
     expect(arbitraryClasses(mainCls), 'main не должен использовать произвольные CSS-свойства').toEqual([])
-    expect(hasInlineStyle(mainTag), 'main не должен задавать инлайновый style').toBe(false)
+    expect(hasStyle(mainTag), 'main не должен задавать инлайновый style').toBe(false)
     // Токен собирается из частей, чтобы Tailwind-скан не видел его в тесте и не плодил мёртвое правило.
     const verticalPadding = ['py', '6'].join('-')
     expect(mainCls).not.toContain(verticalPadding)
   })
 })
+
+/** Инлайновый style в JSX-теге: обходит проверки классов раскладки, поэтому запрещён (fail closed). */
+function hasStyle(tag: string): boolean {
+  return /\bstyle\s*=/.test(tag)
+}
+
+/** Произвольные свойства и CSS-переменные в классах (скобки со свойством и значением) — обходят утилиты. */
+function arbitraryClasses(classes: string[]): string[] {
+  return classes.filter((c) => /\[[^\]]*:[^\]]*\]/.test(c))
+}
