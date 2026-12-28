@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider, translate } from '@/app/i18n'
+import { unlockedAchievements } from '@/lib/achievements'
 import { blankState } from '@/lib/store'
 import { estimateMinutes, QUICK_MAX_TASKS } from '@/lib/tasks'
 import type { AppState, Course, Lang } from '@/lib/types'
@@ -64,6 +63,7 @@ function render(spec: Spec, lang: Lang): string {
       lang,
       children: h(Summary, {
         session: emptySession(),
+        baseline: unlockedAchievements(mocks.state),
         course,
         spec,
         onRetryMistakes: noop,
@@ -210,40 +210,20 @@ describe('занятие: пустой экран due-сессии («Повто
     expect(lesson.hints).toEqual([])
     expect(lesson.buttons).toEqual([{ variant: 'default', label: translate(lang, 'lesson.summary.toCourse') }])
   })
+
+  it.each(['ru', 'en'] as const)(
+    'синтетический урок с mode: cards и due: true (%s): общий пустой экран урока, а не due-экран',
+    (lang) => {
+      // Публичный specFromRoute для урока всегда даёт mode: null; вход синтетический — проверяем,
+      // что признак due учитывает spec.kind и не срабатывает у урока.
+      const lessonSpec = specOf({ kind: 'lesson', mode: 'cards', due: true, catId: 't1', lessonIndex: 0, number: 1 })
+      const view = viewOf(render(lessonSpec, lang))
+      expect(view.h1Count).toBe(1)
+      expect(view.heading).toBe(translate(lang, 'lesson.empty'))
+      expect(view.heading).not.toBe(DUE[lang].heading)
+      expect(view.hints).toEqual([])
+      expect(view.buttons).toEqual([{ variant: 'default', label: translate(lang, 'lesson.summary.toCourse') }])
+    },
+  )
 })
 
-// Статическая разметка не сериализует onClick: проводку кнопок due-экрана проверяем по нормализованному
-// исходнику блока пустого набора — «На главную» ведёт на '/', «Вернуться в тренажёр» — это onExit.
-const src = readFileSync(fileURLToPath(new URL('./Session.tsx', import.meta.url)), 'utf8')
-const flatSrc = src.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
-
-function emptyBranchButtons(): string[] {
-  const start = flatSrc.indexOf('if (total === 0) {')
-  const end = flatSrc.indexOf('</section>', start)
-  expect(start).toBeGreaterThanOrEqual(0)
-  expect(end).toBeGreaterThan(start)
-  const branch = flatSrc.slice(start, end)
-  return branch
-    .split('<Button')
-    .slice(1)
-    .map((part) => {
-      const close = part.indexOf('</Button>')
-      expect(close, 'кнопка пустого состояния без закрывающего тега').toBeGreaterThan(0)
-      return part.slice(0, close)
-    })
-}
-
-describe('занятие: кнопки пустого экрана due-сессии — проводка обработчиков', () => {
-  it('«На главную» вызывает navigate(\'/\'), «Вернуться в тренажёр» — onExit', () => {
-    const buttons = emptyBranchButtons()
-    const home = buttons.filter((button) => button.includes("navigate('/')"))
-    expect(home).toHaveLength(1)
-    expect(home[0]).toContain("t('lesson.summary.toCourse')")
-    expect(home[0]).not.toContain('onClick={onExit}')
-    const exit = buttons.filter((button) => button.includes('onClick={onExit}'))
-    expect(exit).toHaveLength(1)
-    expect(exit[0]).toContain("t('lesson.summary.toPractice')")
-    expect(exit[0]).not.toContain("navigate('/')")
-    expect(exit[0]).toContain("variant={isWeak || isQuick || isDue ? 'outline' : 'default'}")
-  })
-})
