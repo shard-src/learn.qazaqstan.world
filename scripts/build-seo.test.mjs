@@ -1352,7 +1352,7 @@ describe('слаги и страницы слов /words/<тема>/<слаг>/'
     }
   })
 
-  it('все 5400 страниц слов есть в модели с уникальными адресами; в sitemap их нет, пока WORDS_IN_SITEMAP = false', () => {
+  it('все 5400 страниц слов есть в модели с уникальными адресами и входят в sitemap', () => {
     expect(pagesOfKind('word').length).toBe(totalWords * LANGS.length)
     for (const category of course.categories) {
       const entries = buildWordEntries(wordsByTopic.get(category.id), course.lessonSize)
@@ -1366,7 +1366,7 @@ describe('слаги и страницы слов /words/<тема>/<слаг>/'
           expect(page.level).toBe(category.level)
           expect(page.filePath).toBe(urlPath.slice(1) + 'index.html')
           expect(page.canonical).toBe(SITE_ORIGIN + urlPath)
-          // Слова доступны и индексируемы (без noindex), но в карту сайта пока не входят.
+          // Слова доступны и индексируемы (без noindex) и входят в карту сайта.
           expect(sitemapLocs.has(page.canonical), 'страница слова в sitemap: ' + urlPath).toBe(WORDS_IN_SITEMAP)
           expect(page.html).not.toContain('noindex')
         }
@@ -1525,12 +1525,12 @@ describe('sitemap.xml', () => {
 
     const urlBlocks = [...site.sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((match) => match[1])
     const locs = urlBlocks.map((block) => /<loc>([^<]+)<\/loc>/.exec(block)?.[1] ?? '')
-    // Слова пока не в sitemap: WORDS_IN_SITEMAP = false; в карте только главная, лендинг, темы и старые страницы.
-    expect(WORDS_IN_SITEMAP).toBe(false)
+    // Слова в sitemap: WORDS_IN_SITEMAP = true; в карте главная, лендинг, темы, старые страницы и 5400 страниц слов.
+    expect(WORDS_IN_SITEMAP).toBe(true)
     const wordLocPattern = new RegExp('^' + SITE_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/(?:en/)?words/.+')
-    expect(locs.length).toBe(159)
-    expect(new Set(locs).size).toBe(159)
-    expect(locs.filter((loc) => wordLocPattern.test(loc))).toEqual([])
+    expect(locs.length).toBe(5559)
+    expect(new Set(locs).size).toBe(5559)
+    expect(locs.filter((loc) => wordLocPattern.test(loc)).length).toBe(5400)
     expect(locs).toContain(SITE_ORIGIN + '/topics/words/')
     expect(locs).toContain(SITE_ORIGIN + '/course/')
     expect(locs).toContain(SITE_ORIGIN + '/en/course/')
@@ -1549,7 +1549,7 @@ describe('sitemap.xml', () => {
     const sitemapPages = site.pages.filter((page) => WORDS_IN_SITEMAP || page.kind !== 'word')
     const expected = new Set([SITE_ORIGIN + '/', ...sitemapPages.map((page) => page.canonical)])
     expect(new Set(locs)).toEqual(expected)
-    expect(sitemapPages.length).toBe(158)
+    expect(sitemapPages.length).toBe(5558)
 
     // Никакого lastmod: дата сборки не является датой изменения страницы.
     expect(site.sitemap).not.toContain('<lastmod')
@@ -1568,8 +1568,9 @@ describe('sitemap.xml', () => {
     }
   })
 
-  it('флаг WORDS_IN_SITEMAP включает слова одной строкой: renderSitemap(site.pages) даёт 5559 адресов', () => {
+  it('карта сайта — это полная отрисовка всех страниц: 5559 адресов, включая слова', () => {
     const withWords = renderSitemap(site.pages)
+    expect(withWords).toBe(site.sitemap)
     expect((withWords.match(/<loc>/g) || []).length).toBe(5559)
     expect(withWords).toContain('<loc>' + SITE_ORIGIN + '/words/family/adam/</loc>')
     expect(withWords).toContain('<loc>' + SITE_ORIGIN + '/en/words/family/adam/</loc>')
@@ -1605,7 +1606,7 @@ describe('generateSite', () => {
     expect(files.sort()).toEqual(['seo.css', 'sitemap.xml', ...site.pages.map((page) => page.filePath)].sort())
     expect(result.pages.length).toBe(5558)
     expect(result.files.length).toBe(5560)
-    expect(result.sitemapCount).toBe(159)
+    expect(result.sitemapCount).toBe(5559)
   })
 
   it('каждая страница не больше 60 КБ', () => {
@@ -1778,7 +1779,7 @@ describe('generateSite', () => {
     const xml = readFileSync(path.join(outDir, 'sitemap.xml'), 'utf8')
     expect(xml).toBe(site.sitemap)
     expect(() => assertWellFormedXml(xml)).not.toThrow()
-    expect((xml.match(/<loc>/g) || []).length).toBe(159)
+    expect((xml.match(/<loc>/g) || []).length).toBe(5559)
   })
 })
 

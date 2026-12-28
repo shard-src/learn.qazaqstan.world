@@ -389,21 +389,49 @@
         font-weight: 500;
         text-decoration: none;
       }
-      /* Текст для браузера без JS: заставка скрыта (нет класса js), показываем сообщение. */
+      /* Блок для браузера без JS: заставка скрыта (нет класса js), показываем сообщение и ссылки на статические разделы.
+         Значения — копии токенов src/index.css (--foreground, --primary, --ring, --text-title, --size-touch, --gutter):
+         без JS тема не переключается, блок остаётся светлым. */
       .bs-noscript {
-        position: fixed;
-        inset: 0;
-        z-index: 100;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 1.5rem;
-        text-align: center;
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 1.5rem 1rem;
         font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
         font-size: 1rem;
         line-height: 1.5;
-        background: oklch(0.975 0.004 240);
         color: oklch(0.225 0.02 245);
+      }
+      .bs-noscript h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+      }
+      .bs-noscript p {
+        margin: 0 0 1rem;
+      }
+      .bs-noscript ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .bs-noscript a {
+        display: flex;
+        align-items: center;
+        min-height: 2.75rem;
+        color: oklch(0.495 0.08 205);
+        text-underline-offset: 2px;
+      }
+      .bs-noscript a:focus-visible {
+        outline: 2px solid oklch(0.495 0.08 205);
+        outline-offset: 2px;
+      }
+      @media (min-width: 40rem) {
+        .bs-noscript {
+          padding: 1.5rem;
+        }
       }
     </style>
     <script>
@@ -493,7 +521,21 @@
     </script>
     <div id="root"></div>
     <noscript>
-      <div class="bs-noscript">Для работы тренажёра нужен JavaScript. / This trainer needs JavaScript.</div>
+      <main class="bs-noscript">
+        <h1><span lang="kk">Қазақ тілі</span> — тренажёр казахского языка</h1>
+        <p>Для работы тренажёра нужен JavaScript. / This trainer needs JavaScript.</p>
+        <p>Без JavaScript доступны справочные разделы: / Without JavaScript these reference sections are available:</p>
+        <ul>
+          <li><a href="./course/">Курс / Course</a></li>
+          <li><a href="./grammar/">Грамматика / Grammar</a></li>
+          <li><a href="./cheats/">Шпаргалки / Cheat sheets</a></li>
+          <li><a href="./topics/">Темы и слова / Topics and words</a></li>
+          <li><a href="./en/course/">Course (English)</a></li>
+          <li><a href="./en/grammar/">Grammar (English)</a></li>
+          <li><a href="./en/cheats/">Cheat sheets (English)</a></li>
+          <li><a href="./en/topics/">Topics and words (English)</a></li>
+        </ul>
+      </main>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
