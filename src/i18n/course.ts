@@ -87,6 +87,20 @@ export const course = {
   'course.today.quick': { ru: 'Тренировка дня · ~ {n} мин', en: 'Workout of the day · ~ {n} min' },
   'course.today.restart': { ru: 'Начать с тренировки · ~ {n} мин', en: 'Start with a workout · ~ {n} min' },
   'course.today.due': { ru: 'К повторению сегодня: {words}', en: 'To review today: {words}' },
+  // N > 20: в сессию «Повторить» попадут только 20 самых срочных слов — подпись не обещает лишнего.
+  // Формы нужны для родительного падежа: «20 из 21 слова» / «20 из 25 слов».
+  'course.today.dueMore.one': {
+    ru: 'К повторению сегодня: {shown} из {n} слова',
+    en: 'To review today: {shown} of {n} word',
+  },
+  'course.today.dueMore.few': {
+    ru: 'К повторению сегодня: {shown} из {n} слов',
+    en: 'To review today: {shown} of {n} words',
+  },
+  'course.today.dueMore.many': {
+    ru: 'К повторению сегодня: {shown} из {n} слов',
+    en: 'To review today: {shown} of {n} words',
+  },
   'course.today.review': { ru: 'Повторить', en: 'Review' },
   'course.lessonTime': { ru: '~ 10–15 мин', en: '~ 10–15 min' },
   'course.today.draftProgress': { ru: 'Задание {i} из {n}', en: 'Task {i} of {n}' },

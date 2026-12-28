@@ -71,20 +71,25 @@ const MODE_IDS: PracticeMode[] = ['quick', 'cards', 'choice', 'type', 'sentence'
  * Что просит адрес занятия: показать вступление урока (?intro=1) или сразу первое задание (?start=1).
  * Так онбординг ведёт к первому заданию в один клик, а вступление остаётся отдельной кнопкой.
  */
+function hashQuery(): string {
+  return window.location.hash.split('?')[1] ?? ''
+}
+
 function startIntent(): 'intro' | 'start' | null {
-  const query = window.location.hash.split('?')[1] ?? ''
-  const params = new URLSearchParams(query)
+  const params = new URLSearchParams(hashQuery())
   if (params.get('intro') === '1') return 'intro'
   if (params.get('start') === '1') return 'start'
   return null
 }
 
-interface Spec {
+export interface Spec {
   kind: 'lesson' | 'practice'
   catId: string
   lessonIndex: number
   number: number
   mode: PracticeMode | null
+  /** «Повторить» с главной: «Карточки» только из слов к повторению, без добора новых. */
+  due?: boolean
 }
 
 interface Session {
@@ -110,9 +115,36 @@ interface Session {
   pct: number
 }
 
-/** Описание занятия для черновика. */
-function toDraftSpec(spec: Spec): DraftSpec {
-  return { kind: spec.kind, catId: spec.catId, lessonIndex: spec.lessonIndex, mode: spec.mode }
+/**
+ * Описание занятия по маршруту и строке параметров адреса (всё после ? в хеше).
+ * Признак «Повторить» с главной (?due=1) учитывается только у «Карточек»:
+ * у урока и остальных режимов он игнорируется, старые адреса работают как раньше.
+ */
+export function specFromRoute(
+  kind: 'lesson' | 'practice',
+  segments: readonly string[],
+  course: Pick<Course, 'categories' | 'lessonsPerCategory'>,
+  query = '',
+): Spec | null {
+  if (kind === 'lesson') {
+    const catId = segments[1] ?? ''
+    const number = Number(segments[2])
+    const exists = course.categories.some((c) => c.id === catId)
+    if (!exists || !Number.isInteger(number) || number < 1 || number > course.lessonsPerCategory) return null
+    return { kind, catId, lessonIndex: number - 1, number, mode: null }
+  }
+  const mode = segments[1] as PracticeMode | undefined
+  const catId = segments[2] ?? 'all'
+  if (!mode || !MODE_IDS.includes(mode)) return null
+  if (catId !== 'all' && !course.categories.some((c) => c.id === catId)) return null
+  const review = mode === 'cards' && new URLSearchParams(query).get('due') === '1'
+  return { kind, catId, lessonIndex: -1, number: 0, mode, ...(review ? { due: true } : {}) }
+}
+
+/** Описание занятия для черновика; признак «Повторить» с главной отличает его от обычных «Карточек». */
+export function toDraftSpec(spec: Spec): DraftSpec {
+  const draft: DraftSpec = { kind: spec.kind, catId: spec.catId, lessonIndex: spec.lessonIndex, mode: spec.mode }
+  return spec.due === true ? { ...draft, due: true } : draft
 }
 
 /** Занятие: урок темы или тренировка в выбранном режиме. */
@@ -155,20 +187,10 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
     return () => window.clearTimeout(timer)
   }, [met])
 
-  const spec = useMemo<Spec | null>(() => {
-    if (kind === 'lesson') {
-      const catId = route.segments[1] ?? ''
-      const number = Number(route.segments[2])
-      const exists = course.categories.some((c) => c.id === catId)
-      if (!exists || !Number.isInteger(number) || number < 1 || number > course.lessonsPerCategory) return null
-      return { kind, catId, lessonIndex: number - 1, number, mode: null }
-    }
-    const mode = route.segments[1] as PracticeMode | undefined
-    const catId = route.segments[2] ?? 'all'
-    if (!mode || !MODE_IDS.includes(mode)) return null
-    if (catId !== 'all' && !course.categories.some((c) => c.id === catId)) return null
-    return { kind, catId, lessonIndex: -1, number: 0, mode }
-  }, [kind, route.segments, course])
+  const spec = useMemo<Spec | null>(
+    () => specFromRoute(kind, route.segments, course, kind === 'practice' ? hashQuery() : ''),
+    [kind, route.segments, course],
+  )
 
   const { data, loading, error, retry } = useAsync(async (signal) => {
     if (!spec) return null
@@ -281,7 +303,7 @@ export function SessionPage({ kind }: { kind: 'lesson' | 'practice' }) {
       }
       return spec.kind === 'lesson'
         ? lessonTasks(course, content as CategoryData, spec.lessonIndex, rng, { listen })
-        : practiceTasks(spec.mode as PracticeMode, pool, now, rng, { listen, nextLessonWords })
+        : practiceTasks(spec.mode as PracticeMode, pool, now, rng, { listen, nextLessonWords, due: spec.due === true })
     },
     [data, spec, course],
   )

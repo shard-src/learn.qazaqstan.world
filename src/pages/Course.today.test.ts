@@ -1,11 +1,22 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { course as courseMessages } from '@/i18n/course'
 import { progress as progressMessages } from '@/i18n/progress'
+import { REVIEW_MAX_TASKS } from '@/lib/tasks'
 import { blankState, DAY, LEARNED_LEVEL } from '@/lib/store'
 import type { AppState, Course, WordState } from '@/lib/types'
-import { daysSinceLastDay, dueCountOf, primaryActionOf, todayStateOf, wordProgressOf } from './Course'
+import {
+  daysSinceLastDay,
+  dueCountOf,
+  dueLabelOf,
+  msUntilNextDay,
+  practicePathOf,
+  primaryActionOf,
+  scheduleDayRefresh,
+  todayStateOf,
+  wordProgressOf,
+} from './Course'
 
 // Полдень местного времени: соседние дни не зависят от часового пояса.
 const at = (y: number, m: number, d: number, h = 12): number => new Date(y, m - 1, d, h, 0, 0, 0).getTime()
@@ -173,8 +184,9 @@ describe('главная: разметка и тексты состояний', 
 
   it('счётчик повторения показывается только при dueCount > 0 и даёт вторичное действие «Повторить»', () => {
     expect(courseSrc).toContain('{dueCount > 0 ? (')
-    expect(courseSrc).toContain("t('course.today.due', { words: plural(dueCount, 'common.words') })")
-    expect(courseSrc).toContain("onClick={() => navigate('/practice/cards/all')}")
+    expect(courseSrc).toContain('dueLabelOf(dueCount, lang)')
+    // «Повторить» открывает сессию ровно из слов к повторению, а не обычные «Карточки» с добором.
+    expect(courseSrc).toContain("onClick={() => navigate('/practice/cards/all?due=1')}")
     expect(courseSrc).toContain("t('course.today.review')")
   })
 
@@ -204,6 +216,14 @@ describe('главная: разметка и тексты состояний', 
   it('новые строки есть на обоих языках и в тоне проекта', () => {
     expect(courseMessages['course.today.due'].ru).toContain('К повторению сегодня')
     expect(courseMessages['course.today.due'].en).toContain('review today')
+    for (const form of ['one', 'few', 'many'] as const) {
+      const key = ('course.today.dueMore.' + form) as keyof typeof courseMessages
+      expect(courseMessages[key].ru).toContain('{shown} из {n}')
+      expect(courseMessages[key].en).toContain('{shown} of {n}')
+    }
+    expect(courseMessages['course.today.dueMore.one'].ru).toContain('слова')
+    expect(courseMessages['course.today.dueMore.many'].ru).toContain('слов')
+    expect(courseMessages['course.today.dueMore.many'].en).toContain('words')
     expect(courseMessages['course.today.review'].ru.length).toBeGreaterThan(0)
     expect(courseMessages['course.today.restart'].ru).toContain('{n}')
     expect(courseMessages['course.today.restart'].en).toContain('{n}')
@@ -264,5 +284,160 @@ describe('главная: правки пост-слиятельного рев�
     expect(courseSrc).toContain('const now = useMemo(() => Date.now(), [state, dayKey])')
     expect(courseSrc).toContain("document.addEventListener('visibilitychange', onVisibility)")
     expect(courseSrc).toContain('nextMidnight')
+  })
+})
+
+describe('главная: честная подпись счётчика повторения', () => {
+  it('N ≤ 20 — N слов, N > 20 — 20 из N слов (RU и EN)', () => {
+    expect(REVIEW_MAX_TASKS).toBe(20)
+    expect(dueLabelOf(1, 'ru')).toBe('К повторению сегодня: 1 слово')
+    expect(dueLabelOf(3, 'ru')).toBe('К повторению сегодня: 3 слова')
+    expect(dueLabelOf(5, 'ru')).toBe('К повторению сегодня: 5 слов')
+    expect(dueLabelOf(20, 'ru')).toBe('К повторению сегодня: 20 слов')
+    expect(dueLabelOf(21, 'ru')).toBe('К повторению сегодня: 20 из 21 слова')
+    expect(dueLabelOf(25, 'ru')).toBe('К повторению сегодня: 20 из 25 слов')
+    expect(dueLabelOf(1, 'en')).toBe('To review today: 1 word')
+    expect(dueLabelOf(3, 'en')).toBe('To review today: 3 words')
+    expect(dueLabelOf(20, 'en')).toBe('To review today: 20 words')
+    expect(dueLabelOf(25, 'en')).toBe('To review today: 20 of 25 words')
+  })
+
+  it('подпись совпадает с числом карточек сессии «Повторить»: 20 при N > 20, N при N ≤ 20', () => {
+    for (const n of [3, 5, 20, 25, 40]) {
+      const shown = Math.min(n, REVIEW_MAX_TASKS)
+      const label = dueLabelOf(n, 'ru')
+      const mentioned = Number(/(?:: (\d+))/.exec(label)?.[1])
+      expect(mentioned, 'N=' + n).toBe(shown)
+      if (n > REVIEW_MAX_TASKS) expect(label).toContain('20 из ' + n)
+      else expect(label).toContain(': ' + n + ' ')
+    }
+  })
+})
+
+describe('главная: маршрут черновика повторения', () => {
+  it('practicePathOf сохраняет признак due только у черновика повторения', () => {
+    expect(practicePathOf({ mode: 'cards', catId: 'all', due: true })).toBe('/practice/cards/all?due=1')
+    expect(practicePathOf({ mode: 'cards', catId: 'all' })).toBe('/practice/cards/all')
+    expect(practicePathOf({ mode: 'cards', catId: 'food' })).toBe('/practice/cards/food')
+    expect(practicePathOf({ mode: 'quick', catId: 'all' })).toBe('/practice/quick/all')
+    expect(practicePathOf({ mode: 'choice', catId: 'all' })).toBe('/practice/choice/all')
+  })
+
+  it('«Продолжить тренировку» с главной ведёт в сессию повторения, если черновик с due', () => {
+    expect(courseSrc).toContain('continueTo = practicePathOf(draft.spec)')
+  })
+})
+
+describe('главная: порядок фокуса в hero совпадает с визуальным (L1)', () => {
+  const hero = (() => {
+    const start = courseSrc.indexOf('<section className="clay clay-raised')
+    const end = courseSrc.indexOf('aria-labelledby="course-today-title"')
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(end).toBeGreaterThan(start)
+    return courseSrc.slice(start, end)
+  })()
+
+  const classesIn = (text: string): string[] =>
+    [...text.matchAll(/className="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/)).filter(Boolean)
+
+  it('контент-колонка первая в DOM, кольцо второе и встаёт слева на десктопе только через md:order-first', () => {
+    const contentAt = hero.indexOf('<div className="flex min-w-0 flex-col gap-4">')
+    const ringAt = hero.indexOf('<div className="flex flex-col items-center gap-2 md:order-first">')
+    expect(contentAt).toBeGreaterThanOrEqual(0)
+    expect(ringAt).toBeGreaterThan(contentAt)
+    // Кольцо — соседний блок после контент-колонки.
+    expect(hero.slice(ringAt)).toMatch(/^<div className="flex flex-col items-center gap-2 md:order-first"> <Ring\b/)
+    // В hero нет других order-*: ни на мобильном, ни на десктопе порядок не расходится с DOM.
+    expect(classesIn(hero).filter((c) => /(?:^|:)order-/.test(c))).toEqual(['md:order-first'])
+    // Внутри контент-колонки order-* нет вовсе: один порядок для мобильного и десктопа.
+    const content = hero.slice(contentAt, ringAt)
+    expect(classesIn(content).filter((c) => /(?:^|:)order-/.test(c))).toEqual([])
+    // В кольце нет интерактивных элементов, поэтому md:order-first не меняет порядок фокуса.
+    const ring = hero.slice(ringAt)
+    expect(ring).not.toMatch(/<(?:Button|Link|a|button)\b/)
+  })
+
+  it('внутри колонки один порядок: заголовок → сообщение → кнопки → счётчик → уровень → статистика', () => {
+    const contentAt = hero.indexOf('<div className="flex min-w-0 flex-col gap-4">')
+    const ringAt = hero.indexOf('<div className="flex flex-col items-center gap-2 md:order-first">')
+    const content = hero.slice(contentAt, ringAt)
+    const marks = {
+      heading: content.indexOf('<h1'),
+      threat: content.indexOf('{threat ? ('),
+      back: content.indexOf('{returnAfterBreak ? ('),
+      actions: content.indexOf('<div className="flex flex-col items-start gap-3">'),
+      due: content.indexOf('{dueCount > 0 ? ('),
+      level: content.indexOf("t('levels.current')"),
+      stats: content.indexOf('<div className="grid grid-cols-3 gap-3">'),
+    }
+    for (const [name, at] of Object.entries(marks)) expect(at, name).toBeGreaterThanOrEqual(0)
+    const order = Object.values(marks)
+    expect(order).toEqual(order.slice().sort((a, b) => a - b))
+    // Ссылка «Выбрать уровень» (level = null) идёт после кнопок и счётчика — Tab попадает на неё не первой.
+    const pickLevel = content.indexOf('<Link to="/levels"')
+    expect(pickLevel).toBeGreaterThan(marks.actions)
+    expect(pickLevel).toBeGreaterThan(marks.due)
+  })
+})
+
+describe('главная: таймер полуночи и очистка (L2)', () => {
+  it('msUntilNextDay считает время до следующей полуночи (на секунду позже)', () => {
+    const noon = new Date(2026, 0, 10, 12, 0, 0, 0).getTime()
+    expect(msUntilNextDay(noon)).toBe(12 * 60 * 60 * 1000 + 1000)
+    const nextDay = new Date(2026, 0, 11, 0, 0, 1, 0).getTime()
+    expect(msUntilNextDay(noon)).toBe(nextDay - noon)
+    // За полсекунды до полуночи ждём ещё полторы секунды, а не 1000 мс «по умолчанию».
+    expect(msUntilNextDay(new Date(2026, 0, 10, 23, 59, 59, 500).getTime())).toBe(1500)
+    expect(msUntilNextDay(new Date(2026, 0, 10, 23, 59, 59, 999).getTime())).toBe(1001)
+  })
+
+  it('scheduleDayRefresh ставит setTimeout на время до полуночи, слушает вкладку и снимает всё при очистке', () => {
+    const now = new Date(2026, 0, 10, 12, 0, 0, 0).getTime()
+    const expectedDelay = msUntilNextDay(now)
+    expect(expectedDelay).toBe(12 * 60 * 60 * 1000 + 1000)
+    const timerId = 4242
+    const setTimeoutSpy = vi.fn(() => timerId)
+    const clearTimeoutSpy = vi.fn()
+    const listeners = new Map<string, () => void>()
+    const addEventListener = vi.fn((type: string, fn: () => void) => {
+      listeners.set(type, fn)
+    })
+    const removeEventListener = vi.fn((type: string) => {
+      listeners.delete(type)
+    })
+    const fakeWindow = { setTimeout: setTimeoutSpy, clearTimeout: clearTimeoutSpy }
+    const fakeDocument = { visibilityState: 'visible', addEventListener, removeEventListener }
+    Object.defineProperty(globalThis, 'window', { value: fakeWindow, configurable: true, writable: true })
+    Object.defineProperty(globalThis, 'document', { value: fakeDocument, configurable: true, writable: true })
+    try {
+      const refresh = vi.fn()
+      const cleanup = scheduleDayRefresh(refresh, now)
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1)
+      expect(setTimeoutSpy).toHaveBeenCalledWith(refresh, expectedDelay)
+      expect(addEventListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+      const onVisibility = listeners.get('visibilitychange')
+      expect(typeof onVisibility).toBe('function')
+      // Скрытая вкладка не пересчитывает «сегодня», видимая — пересчитывает.
+      fakeDocument.visibilityState = 'hidden'
+      onVisibility?.()
+      expect(refresh).toHaveBeenCalledTimes(0)
+      fakeDocument.visibilityState = 'visible'
+      onVisibility?.()
+      expect(refresh).toHaveBeenCalledTimes(1)
+      cleanup()
+      expect(clearTimeoutSpy).toHaveBeenCalledTimes(1)
+      expect(clearTimeoutSpy).toHaveBeenCalledWith(timerId)
+      expect(removeEventListener).toHaveBeenCalledTimes(1)
+      expect(removeEventListener).toHaveBeenCalledWith('visibilitychange', onVisibility)
+      expect(listeners.size).toBe(0)
+    } finally {
+      delete (globalThis as { window?: unknown }).window
+      delete (globalThis as { document?: unknown }).document
+    }
+  })
+
+  it('эффект главной возвращает очистку scheduleDayRefresh при смене дня и размонтировании', () => {
+    expect(courseSrc).toContain('return scheduleDayRefresh(refresh)')
+    expect(courseSrc).toContain('}, [dayKey])')
   })
 })
