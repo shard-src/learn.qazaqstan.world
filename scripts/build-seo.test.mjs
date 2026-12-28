@@ -1,10 +1,11 @@
 // Тесты генератора статических SEO-страниц: scripts/build-seo.mjs.
 // Работают в чистом клоне без dist: собирают модель из data/ и пишут во временный каталог.
 
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   CSS_FILE,
@@ -12,11 +13,14 @@ import {
   LANGS,
   LEVELS,
   OG_IMAGE,
+  SHELL_WARM_ATTR,
   SITE_ORIGIN,
   appHref,
   buildSite,
   buildWordEntries,
   coursePath,
+  discoverShellAssets,
+  parseShellAssets,
   escapeHtml,
   escapeXml,
   generateSite,
@@ -69,7 +73,16 @@ const wordsByTopic = new Map(
 )
 const totalWords = [...wordsByTopic.values()].reduce((sum, list) => sum + list.length, 0)
 
-const site = buildSite({ dataDir })
+// Фикстура имён ассетов оболочки: тесты не зависят от dist/ и проверяют подстановку из сборки.
+const SHELL_ASSETS = { script: 'assets/index-TESTmain.js', style: 'assets/index-TEST.css' }
+const DIST_INDEX_FIXTURE = [
+  '<!doctype html><html lang="ru"><head>',
+  '  <script type="module" crossorigin src="./assets/index-TESTmain.js"></script>',
+  `  <link rel="preload" as="style" crossorigin href="./assets/index-TEST.css" onload="this.rel='stylesheet'">`,
+  '</head><body></body></html>',
+].join('\n')
+
+const site = buildSite({ dataDir, shellAssets: SHELL_ASSETS })
 const pagesByPath = new Map(site.pages.map((page) => [page.urlPath, page]))
 const pagePaths = new Set(site.pages.map((page) => page.urlPath))
 const OLD_KINDS = ['grammar-list', 'cheat-list', 'grammar', 'cheat']
@@ -113,6 +126,90 @@ function extractJsonLd(html) {
 function anchorByClass(html, cls) {
   const pattern = new RegExp('<a class="[^"]*\\b' + cls + '\\b[^"]*" href="([^"]*)"')
   return pattern.exec(html)?.[1] ?? null
+}
+
+function warmScriptOf(html) {
+  return new RegExp('<script ' + SHELL_WARM_ATTR + '>([\\s\\S]*?)<\\/script>').exec(html)?.[1] ?? null
+}
+
+function warmDataOf(html) {
+  const script = warmScriptOf(html)
+  expect(script, 'нет инлайн-скрипта прогрева').toBeTruthy()
+  const match = /var a = (\{[^\n]*\});/.exec(script)
+  expect(match, 'нет данных прогрева в скрипте').toBeTruthy()
+  return JSON.parse(match[1])
+}
+
+function makeAnchor(href) {
+  return {
+    nodeType: 1,
+    tagName: 'A',
+    href,
+    getAttribute(name) {
+      return name === 'href' ? this.href : null
+    },
+    parentNode: { nodeType: 1, tagName: 'BODY', parentNode: null },
+  }
+}
+
+/** Мини-окружение для инлайн-скрипта прогрева: документ, ссылки, события и Network Information API. */
+function makeWarmHarness(html, { saveData = false, hoverNone = false, matchMedia = true, connection = true } = {}) {
+  const script = warmScriptOf(html)
+  if (!script) throw new Error('нет скрипта прогрева')
+  const links = []
+  const rootAttrs = {}
+  const documentListeners = []
+  const windowListeners = []
+  const root = {
+    nodeType: 1,
+    tagName: 'HTML',
+    getAttribute(name) {
+      return Object.prototype.hasOwnProperty.call(rootAttrs, name) ? rootAttrs[name] : null
+    },
+    setAttribute(name, value) {
+      rootAttrs[name] = String(value)
+    },
+    appendChild() {},
+  }
+  const head = {
+    appendChild(node) {
+      links.push(node)
+    },
+  }
+  const document = {
+    documentElement: root,
+    head,
+    createElement(tag) {
+      return {
+        tagName: String(tag).toUpperCase(),
+        attrs: {},
+        setAttribute(name, value) {
+          this.attrs[name] = String(value)
+        },
+        getAttribute(name) {
+          return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null
+        },
+      }
+    },
+    addEventListener(type, fn, capture) {
+      documentListeners.push({ type, fn, capture })
+    },
+  }
+  const windowObj = {
+    matchMedia: matchMedia ? (query) => ({ matches: query === '(hover: none)' ? hoverNone : false }) : undefined,
+    addEventListener(type, fn, options) {
+      windowListeners.push({ type, fn, options })
+    },
+  }
+  const navigatorObj = connection ? { connection: { saveData } } : {}
+  runInNewContext(script, { document, window: windowObj, navigator: navigatorObj })
+  const fireDocument = (type, event) => {
+    for (const listener of documentListeners) if (listener.type === type) listener.fn(event)
+  }
+  const fireWindow = (type, event) => {
+    for (const listener of windowListeners) if (listener.type === type) listener.fn(event)
+  }
+  return { links, rootAttrs, documentListeners, windowListeners, fireDocument, fireWindow }
 }
 
 function resolveHref(pageUrlPath, href) {
@@ -602,14 +699,22 @@ describe('страницы', () => {
     }
   }, 60_000)
 
-  it('страницы без JavaScript и внешних запросов: только JSON-LD и относительные ассеты', () => {
+  it('страницы без JavaScript приложения и внешних запросов: JSON-LD, инлайн-прогрев и относительные ассеты', () => {
     for (const page of site.pages) {
       const html = page.html
       const scriptTags = html.match(/<script\b[^>]*>/g) || []
       const jsonLd = extractJsonLd(html)
-      expect(scriptTags.length, page.urlPath).toBe(jsonLd.length)
-      for (const tag of scriptTags) expect(tag).toBe('<script type="application/ld+json">')
+      const warmTag = '<script ' + SHELL_WARM_ATTR + '>'
+      expect(scriptTags.filter((tag) => tag === warmTag).length, page.urlPath).toBe(1)
+      expect(scriptTags.length, page.urlPath).toBe(jsonLd.length + 1)
+      for (const tag of scriptTags) expect(tag === '<script type="application/ld+json">' || tag === warmTag, page.urlPath).toBe(true)
       expect(html).not.toMatch(/<script[^>]+src=/i)
+      expect(html).not.toMatch(/<script[^>]+type="module"/i)
+      // Разметки прогрева нет, пока нет намерения: инлайн-скрипт только вешает обработчики.
+      expect(html).not.toMatch(/<link[^>]+rel="(?:prefetch|preload|modulepreload)"/i)
+      const warmCode = warmScriptOf(html)
+      expect(warmCode, page.urlPath).toBeTruthy()
+      expect(warmCode).not.toMatch(/fetch\(|XMLHttpRequest|import\(|new Image|\.src\s*=/)
       expect(html).not.toMatch(/<img\b/i)
       expect(html).not.toMatch(/<iframe\b/i)
       expect(html).not.toContain('@import')
@@ -1487,7 +1592,7 @@ describe('generateSite', () => {
 
   beforeAll(() => {
     outDir = mkdtempSync(path.join(tmpdir(), 'kazakh-seo-'))
-    result = generateSite({ dataDir, outDir })
+    result = generateSite({ dataDir, outDir, shellAssets: SHELL_ASSETS })
   })
 
   afterAll(() => {
@@ -1674,5 +1779,190 @@ describe('generateSite', () => {
     expect(xml).toBe(site.sitemap)
     expect(() => assertWellFormedXml(xml)).not.toThrow()
     expect((xml.match(/<loc>/g) || []).length).toBe(159)
+  })
+})
+
+describe('прогрев оболочки приложения с SEO-страниц (W8-02)', () => {
+  const pageOf = (urlPath) => {
+    const page = pagesByPath.get(urlPath)
+    expect(page, urlPath).toBeTruthy()
+    return page
+  }
+
+  it('инлайн-скрипт есть на каждой странице: без src, module и статических prefetch', () => {
+    const warmTag = '<script ' + SHELL_WARM_ATTR + '>'
+    for (const page of site.pages) {
+      const html = page.html
+      const scriptTags = html.match(/<script\b[^>]*>/g) || []
+      expect(scriptTags.filter((tag) => tag === warmTag).length, page.urlPath).toBe(1)
+      expect(html.match(/<script\b[^>]*data-shell-warm[^>]*>/g) || []).toEqual([warmTag])
+      expect(html).not.toMatch(/<script[^>]+src=/i)
+      expect(html).not.toMatch(/<script[^>]+type="module"/i)
+      expect(html).not.toMatch(/<link[^>]+rel="prefetch"/i)
+      // Скрипт стоит после контента, перед </body>: отрисовку не блокирует.
+      expect(html.lastIndexOf(warmTag)).toBeGreaterThan(html.lastIndexOf('</main>'))
+      expect(html.lastIndexOf(warmTag)).toBeLessThan(html.lastIndexOf('</body>'))
+    }
+  }, 60_000)
+
+  it('имена ассетов подставляются из сборки dist/index.html, а не хардкодятся', () => {
+    expect(parseShellAssets(DIST_INDEX_FIXTURE)).toEqual(SHELL_ASSETS)
+    expect(() => parseShellAssets('<html><head></head></html>')).toThrow(/главный JS-чанк/)
+    expect(() => parseShellAssets('<script type="module" src="./assets/index-a.js"></script>')).toThrow(/CSS-бандл/)
+    expect(() => parseShellAssets('<script type="module" src="./assets/index-a.js"></script><link rel="preload" as="style" href="./assets/index-a.css">')).not.toThrow()
+
+    const distDir = mkdtempSync(path.join(tmpdir(), 'kazakh-seo-dist-'))
+    const outDir = mkdtempSync(path.join(tmpdir(), 'kazakh-seo-out-'))
+    try {
+      writeFileSync(path.join(distDir, 'index.html'), DIST_INDEX_FIXTURE, 'utf8')
+      expect(discoverShellAssets(distDir)).toEqual(SHELL_ASSETS)
+      // generateSite без shellAssets берёт имена из готового dist/index.html в outDir.
+      writeFileSync(path.join(outDir, 'index.html'), DIST_INDEX_FIXTURE, 'utf8')
+      const built = generateSite({ dataDir, outDir })
+      for (const page of built.pages) {
+        expect(page.html, page.urlPath).toContain(SHELL_ASSETS.script)
+        expect(page.html, page.urlPath).toContain(SHELL_ASSETS.style)
+      }
+      const word = built.pages.find((page) => page.urlPath === '/words/greetings/salem/')
+      const data = warmDataOf(readFileSync(path.join(outDir, word.filePath), 'utf8'))
+      expect(data.js).toBe('../../../' + SHELL_ASSETS.script)
+      expect(data.css).toBe('../../../' + SHELL_ASSETS.style)
+    } finally {
+      rmSync(distDir, { recursive: true, force: true })
+      rmSync(outDir, { recursive: true, force: true })
+    }
+    expect(() => discoverShellAssets(path.join(tmpdir(), 'kazakh-seo-missing-dist-' + Date.now()))).toThrow(/не найден/)
+  }, 60_000)
+
+  it('пути относительные и верные для разной глубины: темы, слова, грамматика, шпаргалки и en-страницы', () => {
+    const checks = [
+      '/topics/greetings/',
+      '/words/greetings/salem/',
+      '/grammar/harmony/',
+      cheatPath('ru', cheatIndex.items[0].id),
+      '/en/topics/greetings/',
+      '/en/words/greetings/salem/',
+      '/en/grammar/harmony/',
+    ]
+    for (const urlPath of checks) {
+      const page = pageOf(urlPath)
+      const data = warmDataOf(page.html)
+      const prefix = '../'.repeat(urlPath.split('/').filter(Boolean).length)
+      const isEn = urlPath.startsWith('/en/')
+      expect(data.doc, urlPath).toBe(prefix + (isEn ? '?lang=en' : ''))
+      expect(data.js, urlPath).toBe(prefix + SHELL_ASSETS.script)
+      expect(data.css, urlPath).toBe(prefix + SHELL_ASSETS.style)
+      for (const key of ['doc', 'js', 'css']) {
+        expect(data[key].startsWith('/'), urlPath + ' ' + key).toBe(false)
+        expect(data[key].startsWith('//'), urlPath + ' ' + key).toBe(false)
+        expect(/^[a-z]+:/i.test(data[key]), urlPath + ' ' + key).toBe(false)
+      }
+      const doc = resolveHref(urlPath, data.doc)
+      expect(doc.pathname, urlPath).toBe('/')
+      expect(doc.search, urlPath).toBe(isEn ? '?lang=en' : '')
+      expect(doc.hash, urlPath).toBe('')
+      expect(resolveHref(urlPath, data.js).pathname, urlPath).toBe('/' + SHELL_ASSETS.script)
+      expect(resolveHref(urlPath, data.css).pathname, urlPath).toBe('/' + SHELL_ASSETS.style)
+      // Тот же документ приложения, что и у CTA, только без хеша.
+      const cta = anchorByClass(page.html, 'button')
+      if (cta) {
+        const ctaUrl = resolveHref(urlPath, cta)
+        expect(ctaUrl.pathname, urlPath).toBe(doc.pathname)
+        expect(ctaUrl.search, urlPath).toBe(doc.search)
+        expect(ctaUrl.hash.startsWith('#/'), urlPath).toBe(true)
+      }
+    }
+    for (const page of site.pages) {
+      const data = warmDataOf(page.html)
+      expect(data.doc.startsWith('../'), page.urlPath).toBe(true)
+      expect(data.js.startsWith('../') && data.js.endsWith('/' + SHELL_ASSETS.script), page.urlPath).toBe(true)
+      expect(data.css.startsWith('../') && data.css.endsWith('/' + SHELL_ASSETS.style), page.urlPath).toBe(true)
+      expect(resolveHref(page.urlPath, data.js).pathname, page.urlPath).toBe('/' + SHELL_ASSETS.script)
+      expect(resolveHref(page.urlPath, data.css).pathname, page.urlPath).toBe('/' + SHELL_ASSETS.style)
+      const doc = resolveHref(page.urlPath, data.doc)
+      expect(doc.pathname, page.urlPath).toBe('/')
+      expect(doc.hash, page.urlPath).toBe('')
+    }
+  }, 60_000)
+
+  it('без намерения прогрева нет; pointerenter/focusin на ссылке в приложение дают три prefetch, идемпотентно', () => {
+    const html = pageOf('/topics/greetings/').html
+    const harness = makeWarmHarness(html)
+    expect(harness.links.length).toBe(0)
+
+    // Статические ссылки и наведение на них прогрев не запускают.
+    const staticLink = makeAnchor('../../grammar/')
+    harness.fireDocument('pointerenter', { target: staticLink })
+    harness.fireDocument('focusin', { target: staticLink })
+    expect(harness.links.length).toBe(0)
+    // На десктопе (hover: hover) обработчика прокрутки нет.
+    expect(harness.windowListeners.filter((listener) => listener.type === 'scroll').length).toBe(0)
+    harness.fireWindow('scroll', {})
+    expect(harness.links.length).toBe(0)
+
+    // pointerenter на вложенном элементе ссылки в приложение.
+    const appLink = makeAnchor('../../#/lesson/greetings/1')
+    harness.fireDocument('pointerenter', { target: { nodeType: 1, tagName: 'SPAN', parentNode: appLink } })
+    expect(harness.links.length).toBe(3)
+    expect(harness.links.map((link) => link.rel)).toEqual(['prefetch', 'prefetch', 'prefetch'])
+    expect(harness.links.map((link) => link.attrs)).toEqual([
+      { href: '../../', as: 'document', [SHELL_WARM_ATTR]: '' },
+      { href: '../../assets/index-TESTmain.js', as: 'script', crossorigin: 'anonymous', [SHELL_WARM_ATTR]: '' },
+      { href: '../../assets/index-TEST.css', as: 'style', crossorigin: 'anonymous', [SHELL_WARM_ATTR]: '' },
+    ])
+    expect(harness.rootAttrs[SHELL_WARM_ATTR]).toBe('1')
+
+    // Повторные события не дублируют ссылки.
+    harness.fireDocument('pointerenter', { target: appLink })
+    harness.fireDocument('focusin', { target: appLink })
+    expect(harness.links.length).toBe(3)
+
+    // focusin на ссылке в приложение — такой же запуск.
+    const focus = makeWarmHarness(html)
+    focus.fireDocument('focusin', { target: appLink })
+    expect(focus.links.length).toBe(3)
+
+    // На английской странице документ прогревается с ?lang=en.
+    const en = makeWarmHarness(pageOf('/en/topics/greetings/').html)
+    en.fireDocument('pointerenter', { target: makeAnchor('../../../?lang=en#/lesson/greetings/1') })
+    expect(en.links.map((link) => link.attrs.href)).toEqual([
+      '../../../?lang=en',
+      '../../../assets/index-TESTmain.js',
+      '../../../assets/index-TEST.css',
+    ])
+  })
+
+  it('сенсорные устройства: первая прокрутка (пассивный обработчик, один раз) запускает прогрев', () => {
+    const html = pageOf('/topics/greetings/').html
+    const touch = makeWarmHarness(html, { hoverNone: true })
+    expect(touch.links.length).toBe(0)
+    const scrollListeners = touch.windowListeners.filter((listener) => listener.type === 'scroll')
+    expect(scrollListeners.length).toBe(1)
+    expect(scrollListeners[0].options).toEqual({ passive: true, once: true })
+    touch.fireWindow('scroll', {})
+    expect(touch.links.length).toBe(3)
+    touch.fireWindow('scroll', {})
+    expect(touch.links.length).toBe(3)
+  })
+
+  it('saveData запрещает прогрев для любого намерения', () => {
+    const html = pageOf('/topics/greetings/').html
+    const save = makeWarmHarness(html, { saveData: true })
+    save.fireDocument('pointerenter', { target: makeAnchor('../../#/lesson/greetings/1') })
+    save.fireDocument('focusin', { target: makeAnchor('../../#/lesson/greetings/1') })
+    expect(save.links.length).toBe(0)
+    const saveTouch = makeWarmHarness(html, { saveData: true, hoverNone: true })
+    saveTouch.fireWindow('scroll', {})
+    expect(saveTouch.links.length).toBe(0)
+  })
+
+  it('работает без Network Information и matchMedia', () => {
+    const html = pageOf('/topics/greetings/').html
+    const bare = makeWarmHarness(html, { connection: false, matchMedia: false })
+    bare.fireDocument('pointerenter', { target: makeAnchor('../../#/lesson/greetings/1') })
+    expect(bare.links.length).toBe(3)
+    const bareTouch = makeWarmHarness(html, { connection: false, matchMedia: false, hoverNone: true })
+    expect(bareTouch.windowListeners.filter((listener) => listener.type === 'scroll').length).toBe(0)
+    expect(bareTouch.links.length).toBe(0)
   })
 })
