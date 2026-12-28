@@ -65,6 +65,30 @@ function inlineStyle(tag: { attrs: string }): string | null {
 }
 
 /**
+ * Инлайновый style в любом теге сводки (секция, кольцо, ряд, плитки, вложенные подписи и значения):
+ * перекрывает классы раскладки, поэтому запрещён (fail closed). Allowlist — только собственное
+ * оформление кольца Ring (компонент, не страница): квадрат-обёртка фиксированного размера до 320 px
+ * и его svg с width:min(100%, Npx) до 320 px; они не шире секции.
+ */
+function inlineStyleOffenders(tags: { tag: string; attrs: string }[]): string[] {
+  const RING_BOX = /^width:(\d+(?:\.\d+)?)px;height:(\d+(?:\.\d+)?)px$/
+  const RING_SVG = /^width:min\(100%, (\d+(?:\.\d+)?)px\);aspect-ratio:1 \/ 1$/
+  const MAX_RING_PX = 320
+  return tags
+    .map((tag) => ({ tag: tag.tag, style: inlineStyle(tag) }))
+    .filter((item): item is { tag: string; style: string } => item.style !== null)
+    .filter((item) => {
+      const style = item.style.trim()
+      const box = item.tag === 'div' ? RING_BOX.exec(style) : null
+      if (box) return Number(box[1]) > MAX_RING_PX || Number(box[2]) > MAX_RING_PX
+      const svg = item.tag === 'svg' ? RING_SVG.exec(style) : null
+      if (svg) return Number(svg[1]) > MAX_RING_PX
+      return true
+    })
+    .map((item) => item.tag + ' style="' + item.style + '"')
+}
+
+/**
  * Произвольные свойства Tailwind в классах (квадратные скобки со свойством и значением),
  * включая произвольные CSS-переменные и любые варианты с префиксами и важностью. Такие
  * классы задают стили в обход именованных утилит, поэтому в сводке запрещены (fail closed).
@@ -136,6 +160,7 @@ describe('прогресс: сводка и плитки не дают гори�
     expect(scrollXTokens(tags.flatMap((t) => t.classes)), 'сводка не должна прокручивать содержимое по горизонтали').toEqual([])
     expect(arbitraryProperties(tags.flatMap((t) => t.classes)), 'в сводке не должно быть произвольных CSS-свойств в классах').toEqual([])
     expect(inlineStyle(sections[0]), 'у секции сводки не должно быть инлайновых стилей').toBeNull()
+    expect(inlineStyleOffenders(tags), 'в сводке не должно быть инлайновых стилей (кроме кольца Ring)').toEqual([])
   })
 
   it('кольцо не шире секции, колонка плиток растёт от базиса и переносится', () => {

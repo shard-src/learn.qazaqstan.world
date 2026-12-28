@@ -77,6 +77,9 @@ describe('GamePlay: тост цели дня в постоянном слоте 
     expect(slotCls).not.toContain('absolute')
     expect(arbitraryClasses(slotCls), 'слот не должен использовать произвольные CSS-свойства').toEqual([])
     expect(hasInlineStyle(slot.tag), 'слот не должен задавать инлайновый style').toBe(false)
+    // Инлайновый style в любом теге слота и тоста (включая вложенные) обходит классы раскладки.
+    const slotMarkup = src.slice(slot.start, slot.end + '</div>'.length)
+    expect(hasInlineStyle(slotMarkup), 'в слоте тоста не должно быть инлайновых стилей').toBe(false)
     expect(slotCls).toEqual(
       expect.arrayContaining(['h-12', 'shrink-0', 'pointer-events-none', 'w-full', 'max-w-3xl', 'mx-auto', 'items-center', 'justify-center']),
     )

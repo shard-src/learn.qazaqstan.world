@@ -68,6 +68,39 @@ function inlineStyle(attrs: string): string | null {
   return m ? m[1] : null
 }
 
+/** Разметка блока фильтров: section вокруг ряда (включая подписи, поля и кнопки внутри). */
+function filtersMarkup(html: string): string {
+  for (const m of html.matchAll(/<div\b[^>]*>/g)) {
+    const tokens = (/\bclass="([^"]*)"/.exec(m[0])?.[1] ?? '').split(/\s+/).filter(Boolean)
+    // Ряд опознаётся по набору классов, а не по их порядку: перестановка токенов не должна ломать стражу.
+    if (!tokens.includes('grid') || !tokens.includes('lg:flex') || !tokens.includes('lg:flex-wrap')) continue
+    const rowAt = m.index ?? -1
+    const start = html.lastIndexOf('<section', rowAt)
+    const end = html.indexOf('</section>', rowAt)
+    return start >= 0 && end > start ? html.slice(start, end) : ''
+  }
+  return ''
+}
+
+/**
+ * Инлайновый style в любом теге блока фильтров (ряд, колонки, подписи, поля, кнопки и вложенные узлы):
+ * перекрывает классы раскладки, поэтому запрещён (fail closed). Allowlist — только служебные стили
+ * Radix Select, которые не влияют на раскладку ряда: метка-заглушка и скрытый нативный select 1×1.
+ */
+function inlineStyleOffenders(markup: string): string[] {
+  const SELECT_VALUE = /^pointer-events:\s*none$/
+  const VISUALLY_HIDDEN =
+    /^position:absolute;border:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect\(0, 0, 0, 0\);white-space:nowrap;word-wrap:normal$/
+  return [...markup.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)>/gi)]
+    .map((m) => ({ tag: m[1].toLowerCase(), style: inlineStyle(m[2]) }))
+    .filter((t): t is { tag: string; style: string } => t.style !== null)
+    .filter((t) => {
+      const style = t.style.trim()
+      return !(SELECT_VALUE.test(style) || VISUALLY_HIDDEN.test(style))
+    })
+    .map((t) => t.tag + ' style="' + t.style + '"')
+}
+
 /** Произвольные CSS-переменные в классах (квадратные скобки с именем через два дефиса) с любыми префиксами и важностью. */
 function arbitraryVars(classes: string[]): string[] {
   return classes.filter((c) => /\[--[^\]]*\]/.test(c))
@@ -162,6 +195,10 @@ describe('словарь: ряд фильтров переносится и сж
     for (const lang of ['ru', 'en'] as const) {
       const markup = render(lang)
       expect(markup).not.toMatch(/overflow-x-(?:auto|scroll)/)
+      // Инлайновый style в любом теге блока фильтров (подписи, поиск, списки, кнопки) обходит классы раскладки.
+      const filters = filtersMarkup(markup)
+      expect(filters, lang + ': блок фильтров должен быть найден').not.toBe('')
+      expect(inlineStyleOffenders(filters), lang + ': блок фильтров не должен содержать инлайновых стилей').toEqual([])
       const labels = [...markup.matchAll(/<label\b[^>]*>/g)].map((m) => m[0])
       expect(labels, lang + ': в фильтрах должны быть подписи полей').toHaveLength(4)
       for (const tag of labels) {
