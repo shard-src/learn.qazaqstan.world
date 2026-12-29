@@ -217,10 +217,16 @@ export function DictionaryPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="num text-caption text-muted-foreground">
-            {!loading && !error ? plural(total, 'dict.found') : null}
-          </p>
+        {/* На мобильном счётчик и сброс идут столбцом, с sm — строкой; во время загрузки вместо
+            счётчика скелетон той же высоты, чтобы панель не меняла высоту после прихода данных. */}
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          {loading ? (
+            <Skeleton className="h-5 w-24" aria-hidden="true" />
+          ) : (
+            <p className="num min-h-5 text-caption text-muted-foreground">
+              {!error ? plural(total, 'dict.found') : null}
+            </p>
+          )}
           <Button variant="ghost" size="sm" onClick={resetFilters} disabled={!hasActiveFilters}>
             <RotateCcw className="size-4" aria-hidden="true" />
             {t('dict.reset')}
@@ -232,7 +238,7 @@ export function DictionaryPage() {
         <div role="status" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           <span className="sr-only">{t('common.loading')}</span>
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-40 w-full rounded-xl" />
+            <Skeleton key={i} className="h-40 w-full rounded-xl" aria-hidden="true" />
           ))}
         </div>
       ) : error ? (

@@ -458,10 +458,10 @@ const ROLES: Record<string, RoleSpec> = {
   },
   'select-native': { tokens: [], required: [], ariaHidden: true, style: 'radix-select' },
   footer: {
-    tokens: ['flex', 'flex-wrap', 'items-center', 'justify-between', 'gap-2'],
-    required: ['flex', 'flex-wrap', 'items-center', 'justify-between', 'gap-2'],
+    tokens: ['flex', 'flex-col', 'items-start', 'gap-2', 'sm:flex-row', 'sm:flex-wrap', 'sm:items-center', 'sm:justify-between'],
+    required: ['flex', 'flex-col', 'items-start', 'gap-2', 'sm:flex-row', 'sm:flex-wrap', 'sm:items-center', 'sm:justify-between'],
   },
-  'footer-count': { tokens: ['num', 'text-caption', 'text-muted-foreground'], required: ['num', 'text-caption', 'text-muted-foreground'] },
+  'footer-count': { tokens: ['num', 'min-h-5', 'text-caption', 'text-muted-foreground'], required: ['num', 'min-h-5', 'text-caption', 'text-muted-foreground'] },
   'reset-button': {
     tokens: RESET_BUTTON_TOKENS,
     required: ['inline-flex', 'items-center', 'justify-center', 'text-label', 'h-9', 'gap-1.5', 'rounded-md', 'px-3'],
