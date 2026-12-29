@@ -19,7 +19,9 @@ import {
   OG_TOPIC_HEIGHT,
   OG_TOPIC_MARGIN,
   OG_TOPIC_MIN_TEXT_PIXELS,
+  OG_TOPIC_MIN_TITLE_PIXELS,
   OG_TOPIC_SAFE_BORDER,
+  OG_TOPIC_SAFE_X,
   OG_TOPIC_TEXT_RATIO,
   OG_TOPIC_WIDTH,
   OG_TOPICS_DIR,
@@ -51,6 +53,7 @@ import {
   cheatPath,
   makeDescription,
   ogTitleFontSize,
+  ogTitleLayout,
   pageTitleText,
   parseFrontMatter,
   renderCheatBlock,
@@ -1629,6 +1632,51 @@ describe('OG-превью страниц тем /topics/<id>/', () => {
     )
   }
 
+  // Синтетическая полоса заголовка для буферов checkTopicOgImagePixels: пиксели «текста» в [300..499]×[300..302] попадают в неё.
+  const SYNTH_TITLE_BAND = { left: OG_TOPIC_MARGIN, top: 280, right: OG_TOPIC_WIDTH - OG_TOPIC_MARGIN, bottom: 340 }
+
+  function makeOgBuffers() {
+    const width = OG_TOPIC_WIDTH
+    const height = OG_TOPIC_HEIGHT
+    const background = Buffer.alloc(width * height * 4)
+    for (let i = 0; i < background.length; i += 4) {
+      background[i] = 14
+      background[i + 1] = 143
+      background[i + 2] = 168
+      background[i + 3] = 255
+    }
+    const paintWhite = (buffer, x, y) => {
+      const i = (y * width + x) * 4
+      buffer[i] = 255
+      buffer[i + 1] = 255
+      buffer[i + 2] = 255
+      buffer[i + 3] = 255
+    }
+    const good = Buffer.from(background)
+    for (let i = 0; i < OG_TOPIC_MIN_TEXT_PIXELS + 50; i++) {
+      paintWhite(good, 300 + (i % 200), 300 + Math.floor(i / 200))
+    }
+    return { width, height, background, paintWhite, good }
+  }
+
+  // Шрифтовой конфиг как в renderTopicOgImages: Onest из node_modules + системные шрифты (или отключённые для И-1).
+  function renderOgSvg(svg, { systemFonts = true, onest = true } = {}) {
+    const fontDir = path.join(rootDir, 'node_modules', '@fontsource-variable', 'onest', 'files')
+    const fontFiles = onest
+      ? [
+          'onest-cyrillic-wght-normal.woff2',
+          'onest-cyrillic-ext-wght-normal.woff2',
+          'onest-latin-wght-normal.woff2',
+        ]
+          .map((name) => path.join(fontDir, name))
+          .filter((file) => existsSync(file))
+      : []
+    return new Resvg(svg, {
+      fitTo: { mode: 'width', value: OG_TOPIC_WIDTH },
+      font: { fontFiles, loadSystemFonts: systemFonts, defaultFontFamily: 'Onest' },
+    }).render()
+  }
+
   it('у каждой страницы темы свой og:image и twitter:image в /og/topics/, RU и EN различаются, все 54 адреса уникальны', () => {
     expect(topicPages.length).toBe(54)
     const images = new Set()
@@ -1823,36 +1871,20 @@ describe('OG-превью страниц тем /topics/<id>/', () => {
   })
 
   it('проверка растра: синтетика — фон без текста и пиксель в защитном поле ловятся, текст в центре проходит', () => {
-    const width = OG_TOPIC_WIDTH
-    const height = OG_TOPIC_HEIGHT
-    const background = Buffer.alloc(width * height * 4)
-    for (let i = 0; i < background.length; i += 4) {
-      background[i] = 14
-      background[i + 1] = 143
-      background[i + 2] = 168
-      background[i + 3] = 255
-    }
-    const paintWhite = (buffer, x, y) => {
-      const i = (y * width + x) * 4
-      buffer[i] = 255
-      buffer[i + 1] = 255
-      buffer[i + 2] = 255
-      buffer[i + 3] = 255
-    }
+    const { width, height, background, paintWhite, good } = makeOgBuffers()
+    const opts = { titleBand: SYNTH_TITLE_BAND }
 
     const empty = Buffer.from(background)
-    const emptyResult = checkTopicOgImagePixels(empty, background)
+    const emptyResult = checkTopicOgImagePixels(empty, background, opts)
     expect(emptyResult.ok).toBe(false)
     expect(emptyResult.problems.join(' ')).toContain('текст не найден')
+    expect(emptyResult.problems.join(' ')).toContain('в полосе заголовка')
     expect(emptyResult.textPixels).toBeLessThan(OG_TOPIC_MIN_TEXT_PIXELS)
 
-    const good = Buffer.from(background)
-    for (let i = 0; i < OG_TOPIC_MIN_TEXT_PIXELS + 50; i++) {
-      paintWhite(good, 300 + (i % 200), 300 + Math.floor(i / 200))
-    }
-    const goodResult = checkTopicOgImagePixels(good, background)
+    const goodResult = checkTopicOgImagePixels(good, background, opts)
     expect(goodResult.ok, goodResult.problems.join('; ')).toBe(true)
     expect(goodResult.textPixels).toBeGreaterThanOrEqual(OG_TOPIC_MIN_TEXT_PIXELS)
+    expect(goodResult.titlePixels).toBeGreaterThanOrEqual(OG_TOPIC_MIN_TITLE_PIXELS)
     expect(goodResult.borderPixels).toBe(0)
 
     const edgePoints = [
@@ -1866,14 +1898,78 @@ describe('OG-превью страниц тем /topics/<id>/', () => {
     for (const [x, y] of edgePoints) {
       const bad = Buffer.from(good)
       paintWhite(bad, x, y)
-      const badResult = checkTopicOgImagePixels(bad, background)
+      const badResult = checkTopicOgImagePixels(bad, background, opts)
       expect(badResult.ok, 'пиксель на краю x=' + x + ' y=' + y).toBe(false)
       expect(badResult.problems.join(' '), 'пиксель на краю x=' + x + ' y=' + y).toContain('защитном поле')
     }
 
     // Битый буфер и отсутствие эталонного фона — понятная ошибка, а не исключение.
-    expect(checkTopicOgImagePixels(good.subarray(0, 4000), background).ok).toBe(false)
-    expect(checkTopicOgImagePixels(good, null).ok).toBe(false)
+    expect(checkTopicOgImagePixels(good.subarray(0, 4000), background, opts).ok).toBe(false)
+    expect(checkTopicOgImagePixels(good, null, opts).ok).toBe(false)
+  })
+
+  it('проверка растра: безопасное поле 80 px и полоса заголовка ловятся по отдельности (L1/L2)', () => {
+    expect(OG_TOPIC_SAFE_X).toBe(OG_TOPIC_MARGIN)
+    expect(OG_TOPIC_SAFE_X).toBeGreaterThanOrEqual(80)
+    expect(OG_TOPIC_MIN_TITLE_PIXELS).toBeGreaterThan(0)
+    const { width, background, paintWhite, good } = makeOgBuffers()
+    const opts = { titleBand: SYNTH_TITLE_BAND }
+    const safeRight = width - OG_TOPIC_MARGIN
+
+    // Светлый пиксель в зоне 1120..1176 (за полем 80 px, но внутри старых внешних 24 px):
+    // старый контроль границы его не видит (borderPixels=0), а контроль безопасного поля ловит.
+    const beyond = Buffer.from(good)
+    paintWhite(beyond, safeRight + 10, 300)
+    const beyondResult = checkTopicOgImagePixels(beyond, background, opts)
+    expect(beyondResult.ok).toBe(false)
+    expect(beyondResult.borderPixels).toBe(0)
+    expect(beyondResult.maxLightX).toBe(safeRight + 10)
+    expect(beyondResult.problems.join(' ')).toContain('безопасным полем ' + OG_TOPIC_SAFE_X + ' px')
+    expect(beyondResult.problems.join(' ')).toContain('maxLightX=' + (safeRight + 10))
+
+    // Граница поля справа: maxLightX = 1120 допустим, 1121 — уже нарушение.
+    const atRightLimit = Buffer.from(good)
+    paintWhite(atRightLimit, safeRight, 300)
+    const atRightResult = checkTopicOgImagePixels(atRightLimit, background, opts)
+    expect(atRightResult.maxLightX).toBe(safeRight)
+    expect(atRightResult.ok, atRightResult.problems.join('; ')).toBe(true)
+    const overRight = Buffer.from(good)
+    paintWhite(overRight, safeRight + 1, 300)
+    const overRightResult = checkTopicOgImagePixels(overRight, background, opts)
+    expect(overRightResult.ok).toBe(false)
+    expect(overRightResult.maxLightX).toBe(safeRight + 1)
+    expect(overRightResult.problems.join(' ')).toContain('maxLightX=' + (safeRight + 1))
+
+    // Граница поля слева: minLightX = 80 допустим, 79 — нарушение с фактическим значением.
+    const atLeftLimit = Buffer.from(good)
+    paintWhite(atLeftLimit, OG_TOPIC_MARGIN, 300)
+    const atLeftResult = checkTopicOgImagePixels(atLeftLimit, background, opts)
+    expect(atLeftResult.minLightX).toBe(OG_TOPIC_MARGIN)
+    expect(atLeftResult.ok, atLeftResult.problems.join('; ')).toBe(true)
+    const overLeft = Buffer.from(good)
+    paintWhite(overLeft, OG_TOPIC_MARGIN - 1, 300)
+    const overLeftResult = checkTopicOgImagePixels(overLeft, background, opts)
+    expect(overLeftResult.ok).toBe(false)
+    expect(overLeftResult.minLightX).toBe(OG_TOPIC_MARGIN - 1)
+    expect(overLeftResult.problems.join(' ')).toContain('minLightX=' + (OG_TOPIC_MARGIN - 1))
+
+    // Светлых пикселей достаточно (старый порог «текст найден» пройден), но все вне полосы заголовка — L2.
+    const noTitle = Buffer.from(background)
+    for (let i = 0; i < OG_TOPIC_MIN_TEXT_PIXELS + 50; i++) {
+      paintWhite(noTitle, 300 + (i % 200), 450 + Math.floor(i / 200))
+    }
+    const noTitleResult = checkTopicOgImagePixels(noTitle, background, opts)
+    expect(noTitleResult.textPixels).toBeGreaterThanOrEqual(OG_TOPIC_MIN_TEXT_PIXELS)
+    expect(noTitleResult.titlePixels).toBe(0)
+    expect(noTitleResult.ok).toBe(false)
+    expect(noTitleResult.borderPixels).toBe(0)
+    expect(noTitleResult.problems.join(' ')).toContain('в полосе заголовка светлых пикселей 0')
+    expect(noTitleResult.problems.join(' ')).toContain('заголовок не отрисован')
+
+    // Без полосы заголовка проверка не отключается молча (fail closed).
+    const missingBand = checkTopicOgImagePixels(good, background)
+    expect(missingBand.ok).toBe(false)
+    expect(missingBand.problems.join(' ')).toContain('не задана полоса заголовка')
   })
 
   it('реальный рендер: выборка самых широких заголовков в полях и с текстом (страж коэффициента)', () => {
@@ -1902,9 +1998,16 @@ describe('OG-превью страниц тем /topics/<id>/', () => {
       const image = render(item.svg)
       // pixels — геттер, отдающий копию буфера: читаем один раз, иначе цикл по пикселям копирует 3 МБ на каждый пиксель.
       const pixels = image.pixels
-      const check = checkTopicOgImagePixels(pixels, background, { width: image.width, height: image.height })
+      const check = checkTopicOgImagePixels(pixels, background, {
+        width: image.width,
+        height: image.height,
+        titleBand: item.titleBand,
+      })
       expect(check.problems, item.file).toEqual([])
       expect(check.textPixels, item.file).toBeGreaterThanOrEqual(OG_TOPIC_MIN_TEXT_PIXELS)
+      expect(check.titlePixels, item.file).toBeGreaterThanOrEqual(OG_TOPIC_MIN_TITLE_PIXELS)
+      expect(check.minLightX, item.file + ': левый край светлых пикселей').toBeGreaterThanOrEqual(OG_TOPIC_MARGIN)
+      expect(check.maxLightX, item.file + ': правый край светлых пикселей').toBeLessThanOrEqual(safeRight)
       let maxBrightX = -1
       for (let y = 0; y < image.height; y++) {
         for (let x = 0; x < image.width; x++) {
@@ -1916,6 +2019,87 @@ describe('OG-превью страниц тем /topics/<id>/', () => {
       }
       expect(maxBrightX, item.file + ': правый край светлых пикселей').toBeLessThanOrEqual(safeRight)
     }
+  }, 30_000)
+
+  it('реальный рендер: синтетический заголовок из широких букв отвергается проверкой растра (L3)', () => {
+    const background = renderOgSvg(buildOgBackgroundSvg()).pixels
+    const safeRight = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN
+    // «М» в Onest Bold фактически шире оценки 0.75 em: 13 букв в одной строке 84 px
+    // проходят оценку ширины (819 ≤ 1120), но реально доходят до x ≈ 1158 — за поле 80 px.
+    const name = 'М'.repeat(13)
+    const lines = wrapOgTitle(name)
+    const size = ogTitleFontSize(lines)
+    expect(lines.length).toBe(1)
+    expect(size).toBe(84)
+    expect(estimateOgTextWidth(lines[0], size)).toBeLessThanOrEqual(safeRight - OG_TOPIC_MARGIN)
+    const svg = buildTopicOgSvg({ lang: 'ru', name, kk: '', level: 'a1', wordCount: 100, examples: [] })
+    const image = renderOgSvg(svg)
+    const check = checkTopicOgImagePixels(image.pixels, background, {
+      width: image.width,
+      height: image.height,
+      titleBand: ogTitleLayout(name).titleBand,
+    })
+    expect(check.ok).toBe(false)
+    expect(check.maxLightX).toBeGreaterThan(safeRight)
+    expect(check.maxLightX).toBeLessThanOrEqual(OG_TOPIC_WIDTH - OG_TOPIC_SAFE_BORDER)
+    // Старый контроль внешних 24 px переполнение в полосе 80 px не видит.
+    expect(check.borderPixels, 'внешние 24 px чисты').toBe(0)
+    expect(check.problems.join(' ')).toContain('безопасным полем ' + OG_TOPIC_SAFE_X + ' px')
+    expect(check.problems.join(' ')).toContain('maxLightX=' + check.maxLightX)
+    expect(check.titlePixels).toBeGreaterThanOrEqual(OG_TOPIC_MIN_TITLE_PIXELS)
+
+    // Заголовок из 16 «Ш» доходит до правого края холста (x=1199) и тоже отвергается.
+    const clippedName = 'Ш'.repeat(16)
+    const clippedSvg = buildTopicOgSvg({ lang: 'ru', name: clippedName, kk: '', level: 'a1', wordCount: 100, examples: [] })
+    const clippedImage = renderOgSvg(clippedSvg)
+    const clippedCheck = checkTopicOgImagePixels(clippedImage.pixels, background, {
+      width: clippedImage.width,
+      height: clippedImage.height,
+      titleBand: ogTitleLayout(clippedName).titleBand,
+    })
+    expect(clippedCheck.ok).toBe(false)
+    expect(clippedCheck.maxLightX).toBeGreaterThan(safeRight)
+    expect(clippedCheck.problems.join(' ')).toContain('безопасным полем ' + OG_TOPIC_SAFE_X + ' px')
+  }, 30_000)
+
+  it('реальный рендер без шрифтов (loadSystemFonts: false) ловится проверкой, как сборкой (И-1)', () => {
+    const [item] = topicOgFiles
+    const background = renderOgSvg(buildOgBackgroundSvg()).pixels
+    const image = renderOgSvg(item.svg, { systemFonts: false, onest: false })
+    const check = checkTopicOgImagePixels(image.pixels, background, {
+      width: image.width,
+      height: image.height,
+      titleBand: item.titleBand,
+    })
+    expect(check.ok).toBe(false)
+    expect(check.textPixels).toBeLessThan(OG_TOPIC_MIN_TEXT_PIXELS)
+    expect(check.titlePixels).toBeLessThan(OG_TOPIC_MIN_TITLE_PIXELS)
+    expect(check.problems.join(' ')).toContain('текст не найден')
+    expect(check.problems.join(' ')).toContain('в полосе заголовка')
+  }, 30_000)
+
+  it('реальный рендер: плашка без заголовка проходит порог «текст найден», но ловится полосой заголовка (L2)', () => {
+    const item = topicOgFiles.find((entry) => entry.lang === 'ru')
+    const category = course.categories.find((entry) => entry.id === item.id)
+    // Убираем только строки заголовка (<text ... font-weight="700" ...>), плашка, подзаголовок и чипы остаются.
+    const titlePattern = /  <text x="80" y="\d+" font-family="[^"]*" font-weight="700" font-size="\d+" fill="#ffffff">[^<]*<\/text>\n?/g
+    const stripped = item.svg.replace(titlePattern, '')
+    expect(stripped).not.toContain('font-weight="700"')
+    expect(stripped).toContain('fill-opacity="0.16"')
+    expect(stripped.length).toBeLessThan(item.svg.length)
+    const background = renderOgSvg(buildOgBackgroundSvg()).pixels
+    const image = renderOgSvg(stripped)
+    const check = checkTopicOgImagePixels(image.pixels, background, {
+      width: image.width,
+      height: image.height,
+      titleBand: ogTitleLayout(category.name.ru).titleBand,
+    })
+    expect(check.textPixels, 'старый порог «текст найден» пройден').toBeGreaterThanOrEqual(OG_TOPIC_MIN_TEXT_PIXELS)
+    expect(check.titlePixels).toBeLessThan(OG_TOPIC_MIN_TITLE_PIXELS)
+    expect(check.ok).toBe(false)
+    expect(check.borderPixels).toBe(0)
+    expect(check.problems.join(' ')).toContain('в полосе заголовка светлых пикселей ' + check.titlePixels)
+    expect(check.problems.join(' ')).toContain('заголовок не отрисован')
   }, 30_000)
 })
 
