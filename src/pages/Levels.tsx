@@ -299,7 +299,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
                 </Button>
               </div>
             ) : (
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col gap-2">
                 {topics.map((cat) => (
                   <li key={cat.id}>
                     <Link to={'/dict/' + cat.id} className="flex items-start gap-2 rounded-md py-1 hover:text-primary">
@@ -325,7 +325,7 @@ function LevelDetail({ level }: { level: LevelInfo }) {
                 </Button>
               </div>
             ) : (
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col gap-2">
                 {rules.map((rule) => (
                   <li key={rule.id}>
                     <Link to={'/grammar/' + rule.id} className="flex flex-col rounded-md py-1 hover:text-primary">
