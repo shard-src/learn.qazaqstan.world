@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { dataClient, useAsync } from '@/app/data'
 import { useI18n } from '@/app/i18n'
 import { Link } from '@/app/router'
@@ -28,6 +29,27 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
     [section.id, lang],
   )
 
+  // Тело статьи (Markdown) догружает marked отдельным чанком уже после данных и до этого показывает
+  // свой скелетон. Пагинация появляется только когда тело отрисовано: иначе рост статьи при
+  // подстановке текста сдвигает её вниз (CLS).
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const [bodyReady, setBodyReady] = useState(false)
+  useEffect(() => {
+    setBodyReady(false)
+  }, [section.id, lang])
+  useEffect(() => {
+    if (bodyReady || loading || error || !data) return
+    const node = bodyRef.current
+    if (!node) return
+    const check = () => {
+      if (!node.querySelector('[role="status"]')) setBodyReady(true)
+    }
+    check()
+    const observer = new MutationObserver(check)
+    observer.observe(node, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [bodyReady, loading, error, data, section.id, lang])
+
   // Один сосед (первый или последний раздел) занимает всю строку, два — делят её по 48%.
   const single = !prev || !next
 
@@ -45,11 +67,11 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
         {loading ? (
           <div role="status" className="flex flex-col gap-3">
             <span className="sr-only">{t('common.loading')}</span>
-            <Skeleton className="h-6 w-2/3" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-4/5" />
-            <Skeleton className="h-32 w-full rounded-xl" />
+            <Skeleton className="h-6 w-2/3" aria-hidden="true" />
+            <Skeleton className="h-4 w-full" aria-hidden="true" />
+            <Skeleton className="h-4 w-full" aria-hidden="true" />
+            <Skeleton className="h-4 w-4/5" aria-hidden="true" />
+            <Skeleton className="h-32 w-full rounded-xl" aria-hidden="true" />
           </div>
         ) : error ? (
           <div className="flex flex-col items-start gap-3">
@@ -58,11 +80,14 @@ export function GrammarArticle({ section, number, categories, prev, next, onBack
             <Button onClick={retry}>{t('common.retry')}</Button>
           </div>
         ) : data ? (
-          <Markdown text={data} className="max-w-none" />
+          <div ref={bodyRef}>
+            <Markdown text={data} className="max-w-none" />
+          </div>
         ) : null}
       </article>
 
-      {prev || next ? (
+      {/* Пагинация появляется только вместе со статьёй: скелетон не занимает её место, и при подстановке текста блок не сдвигается. */}
+      {!loading && data && bodyReady && (prev || next) ? (
         <nav
           aria-label={t('grammar.pagerLabel')}
           className="flex w-full flex-col gap-3 sm:flex-row sm:items-stretch sm:justify-between"
