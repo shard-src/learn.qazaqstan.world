@@ -645,7 +645,7 @@ function TopicCard({
       </div>
 
       {grammar.length > 0 ? (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted-foreground">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-caption text-muted-foreground">
           <span>{t('nav.grammar')}:</span>
           {grammar.map((section) => (
             <Link
