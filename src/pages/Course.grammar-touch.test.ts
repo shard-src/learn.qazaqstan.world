@@ -253,13 +253,37 @@ function parseToken(token: string): ParsedToken {
   return { raw: token, hasVariant: prefix.length > 0, base, important }
 }
 
+/** HTML делит атрибут class только по ASCII whitespace: U+0020, U+0009, U+000A, U+000C, U+000D. */
+const isAsciiWhitespace = (ch: string): boolean =>
+  ch === ' ' || ch === '\t' || ch === '\n' || ch === '\f' || ch === '\r'
+
+/** Обрезает только ASCII whitespace (HTML/CSS), не трогая NBSP и прочие неASCII-пробелы. */
+function trimAsciiWhitespace(value: string): string {
+  let start = 0
+  let end = value.length
+  while (start < end && isAsciiWhitespace(value[start] as string)) start += 1
+  while (end > start && isAsciiWhitespace(value[end - 1] as string)) end -= 1
+  return value.slice(start, end)
+}
+
 function classTokens(el: El): string[] {
-  return (el.attrs.class ?? '').split(/\s+/).filter(Boolean)
+  const tokens: string[] = []
+  let current = ''
+  for (const ch of el.attrs.class ?? '') {
+    if (isAsciiWhitespace(ch)) {
+      if (current) tokens.push(current)
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+  if (current) tokens.push(current)
+  return tokens
 }
 
 /** px/rem/0 в пикселях; остальные единицы (em, pt, %, calc, var) не доказываются — null. */
 function parseCssLengthPx(value: string): number | null {
-  const v = value.trim()
+  const v = trimAsciiWhitespace(value)
   if (v === '0') return 0
   const px = /^(-?\d+(?:\.\d+)?)px$/.exec(v)
   if (px) return Number(px[1])
@@ -306,11 +330,11 @@ function parseInlineStyle(style: string): InlineDecl[] | null {
   parts.push(style.slice(start))
   const decls: InlineDecl[] = []
   for (const part of parts) {
-    const raw = part.trim()
+    const raw = trimAsciiWhitespace(part)
     if (raw === '') continue
     const idx = raw.indexOf(':')
     if (idx <= 0) return null
-    decls.push({ prop: raw.slice(0, idx).trim().toLowerCase(), value: raw.slice(idx + 1).trim() })
+    decls.push({ prop: trimAsciiWhitespace(raw.slice(0, idx)).toLowerCase(), value: trimAsciiWhitespace(raw.slice(idx + 1)) })
   }
   return decls
 }
@@ -340,7 +364,7 @@ function hasHideAttr(el: El): string | null {
   if ('hidden' in el.attrs) return 'hidden'
   if ('inert' in el.attrs) return 'inert'
   const ariaHidden = el.attrs['aria-hidden']
-  if (ariaHidden !== undefined && ariaHidden.trim().toLowerCase() !== 'false') {
+  if (ariaHidden !== undefined && trimAsciiWhitespace(ariaHidden).toLowerCase() !== 'false') {
     return 'aria-hidden="' + ariaHidden + '"'
   }
   return null

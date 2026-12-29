@@ -29,7 +29,11 @@ function all(root: FakeEl, predicate: (el: FakeEl) => boolean): FakeEl[] {
   return found
 }
 
-/** Делит class на токены по пробелам вне квадратных и круглых скобок: [display: none] остаётся одним токеном. */
+/** HTML делит атрибут class только по ASCII whitespace: U+0020, U+0009, U+000A, U+000C, U+000D. */
+const isAsciiWhitespace = (ch: string) =>
+  ch === ' ' || ch === '\t' || ch === '\n' || ch === '\f' || ch === '\r'
+
+/** Делит class на токены по ASCII whitespace вне квадратных и круглых скобок: [display: none] остаётся одним токеном. */
 function splitClassTokens(raw: string): string[] {
   const tokens: string[] = []
   let current = ''
@@ -37,7 +41,7 @@ function splitClassTokens(raw: string): string[] {
   for (const ch of raw) {
     if (ch === '[' || ch === '(') depth += 1
     else if ((ch === ']' || ch === ')') && depth > 0) depth -= 1
-    if (/\s/.test(ch) && depth === 0) {
+    if (isAsciiWhitespace(ch) && depth === 0) {
       if (current) tokens.push(current)
       current = ''
     } else {
@@ -49,7 +53,23 @@ function splitClassTokens(raw: string): string[] {
 }
 
 const classesOf = (el: FakeEl) => splitClassTokens(attr(el, 'class') ?? '')
-const checkIcons = (root: FakeEl) => all(root, (el) => (attr(el, 'class') ?? '').includes('lucide-check'))
+const checkIcons = (root: FakeEl) => all(root, (el) => classesOf(el).includes('lucide-check'))
+
+/** Токен с неASCII-пробелом (или ZWSP) HTML считает одним именем класса — утилита не применяется. */
+const isMalformedToken = (token: string) =>
+  [...token].some((ch) => ch === '\u200B' || (/\s/.test(ch) && !isAsciiWhitespace(ch)))
+
+/** Предки элемента с токенами классов, содержащими неASCII-пробел: HTML не делит по нему class. */
+function malformedAncestors(el: FakeEl): string[] {
+  const hits: string[] = []
+  let current: FakeEl | null | undefined = el.parentNode
+  while (current) {
+    const bad = classesOf(current).filter(isMalformedToken)
+    if (bad.length > 0) hits.push(`<${current.nodeName.toLowerCase()}>: [${bad.join(' ')}]`)
+    current = current.parentNode
+  }
+  return hits
+}
 
 /** Утилиты, которые скрывают элемент на какой-либо ширине или визуально. */
 const HIDING_UTILITIES = ['hidden', 'sr-only', 'invisible', 'opacity-0']
@@ -289,6 +309,7 @@ describe('тренажёр: список режимов на мобильном'
       expect(descEl, 'элемент описания режима ' + id).toBeDefined()
       const cls = classesOf(descEl as FakeEl)
       expect(cls, 'классы описания ' + id).toEqual(expect.arrayContaining(['mt-1', 'block', 'text-caption', 'text-muted-foreground']))
+      expect(cls.filter(isMalformedToken), 'классы описания без неASCII-пробелов: ' + id).toEqual([])
       expect(cls, 'описание не скрыто на мобильном: ' + id).not.toContain('hidden')
       expect(cls, 'описание не показывается только с sm: ' + id).not.toContain('sm:block')
     }
@@ -306,6 +327,7 @@ describe('тренажёр: список режимов на мобильном'
       const descEl = all(button, (el) => el.textContent === desc)[0]
       expect(descEl, 'элемент описания режима ' + id).toBeDefined()
       const tokens = classesOf(descEl as FakeEl)
+      expect(tokens.filter(isMalformedToken), 'классы описания без неASCII-пробелов: ' + id).toEqual([])
       expect(
         tokens.filter(isHidingToken),
         `описание режима ${id} не должно скрываться ни на одной ширине: ${tokens.join(' ')}`,
@@ -321,6 +343,11 @@ describe('тренажёр: список режимов на мобильном'
       expect(
         ancestorReport,
         `предок описания режима ${id} (${name}) не должен содержать скрывающих классов: ${ancestorReport.join('; ') || 'нет'}`,
+      ).toEqual([])
+      const malformedReport = malformedAncestors(descEl as FakeEl)
+      expect(
+        malformedReport,
+        `предок описания режима ${id} (${name}) не должен содержать классов с неASCII-пробелами: ${malformedReport.join('; ') || 'нет'}`,
       ).toEqual([])
     }
   })
@@ -348,6 +375,7 @@ describe('тренажёр: список режимов на мобильном'
     const group = all(body(), (el) => attr(el, 'role') === 'group')[0]
     expect(group, 'группа режимов').toBeDefined()
     const cls = classesOf(group as FakeEl)
+    expect(cls.filter(isMalformedToken), 'классы группы без неASCII-пробелов').toEqual([])
     expect(cls).toContain('grid')
     expect(cls.filter((token) => /^grid-cols-\d+$/.test(token)), 'колонки по умолчанию (мобильный)').toEqual(['grid-cols-1'])
     expect(cls).toContain('sm:grid-cols-2')
@@ -360,6 +388,7 @@ describe('тренажёр: список режимов на мобильном'
     const { buttons } = await mount('ru')
     for (const button of buttons()) {
       const cls = classesOf(button)
+      expect(cls.filter(isMalformedToken), 'классы кнопки без неASCII-пробелов').toEqual([])
       expect(cls).toContain('min-h-touch')
       expect(cls).not.toContain('min-h-0')
       expect(cls).not.toContain('hidden')
