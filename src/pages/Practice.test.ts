@@ -53,7 +53,19 @@ function splitClassTokens(raw: string): string[] {
 }
 
 const classesOf = (el: FakeEl) => splitClassTokens(attr(el, 'class') ?? '')
-const checkIcons = (root: FakeEl) => all(root, (el) => classesOf(el).includes('lucide-check'))
+/**
+ * Галочка — настоящий <svg> с токеном lucide-check и фигурой (path): span с тем же токеном
+ * (как и пустой svg без фигур) галочку не рисует. В Chromium 1255 подмена на
+ * <span class="lucide-check size-4"> даёт svg.lucide-check: 0 и пустой бокс 16×16 без штриха.
+ */
+const isCheckIcon = (el: FakeEl) =>
+  el.nodeName === 'SVG' &&
+  classesOf(el).includes('lucide-check') &&
+  el.childNodes.some((child) => child.nodeName === 'PATH')
+const checkIcons = (root: FakeEl) => all(root, isCheckIcon)
+/** Элементы с токеном галочки, не являющиеся настоящим svg (подделка: галочки нет). */
+const checkIconImpostors = (root: FakeEl) =>
+  all(root, (el) => classesOf(el).includes('lucide-check') && !isCheckIcon(el))
 
 /** Токен с неASCII-пробелом (или ZWSP) HTML считает одним именем класса — утилита не применяется. */
 const isMalformedToken = (token: string) =>
@@ -326,6 +338,16 @@ describe('тренажёр: список режимов на мобильном'
       expect(button, 'кнопка режима ' + id).toBeDefined()
       const descEl = all(button, (el) => el.textContent === desc)[0]
       expect(descEl, 'элемент описания режима ' + id).toBeDefined()
+      // Соседний span заголовка («название + галочка»): NBSP/ZWSP внутри токена ломает его flex-раскладку.
+      const nameText = all(button, (el) => el.nodeName === '#text' && el.textContent === name)[0]
+      expect(nameText, 'текст названия режима ' + id).toBeDefined()
+      const titleEl = nameText?.parentNode?.parentNode
+      expect(titleEl?.nodeName, 'span заголовка режима ' + id).toBe('SPAN')
+      const titleTokens = classesOf(titleEl as FakeEl)
+      expect(
+        titleTokens.filter(isMalformedToken),
+        'классы заголовка режима без неASCII-пробелов: ' + id,
+      ).toEqual([])
       const tokens = classesOf(descEl as FakeEl)
       expect(tokens.filter(isMalformedToken), 'классы описания без неASCII-пробелов: ' + id).toEqual([])
       expect(
@@ -401,10 +423,12 @@ describe('тренажёр: список режимов на мобильном'
     const mix = buttonFor('mix') as FakeEl
     expect(attr(mix, 'aria-pressed')).toBe('true')
     expect(checkIcons(mix)).toHaveLength(1)
+    expect(checkIconImpostors(mix), 'поддельная галочка выбранного режима mix').toEqual([])
     for (const { id } of MODES.filter((item) => item.id !== 'mix')) {
       const button = buttonFor(id) as FakeEl
       expect(attr(button, 'aria-pressed'), 'aria-pressed режима ' + id).toBe('false')
       expect(checkIcons(button), 'галочка режима ' + id).toHaveLength(0)
+      expect(checkIconImpostors(button), 'поддельная галочка режима ' + id).toEqual([])
     }
 
     await client.clickButton(translate('ru', 'practice.mode.cards'))
@@ -412,8 +436,10 @@ describe('тренажёр: список режимов на мобильном'
     const mixAfter = buttonFor('mix') as FakeEl
     expect(attr(cards, 'aria-pressed')).toBe('true')
     expect(checkIcons(cards)).toHaveLength(1)
+    expect(checkIconImpostors(cards), 'поддельная галочка выбранного режима cards').toEqual([])
     expect(attr(mixAfter, 'aria-pressed')).toBe('false')
     expect(checkIcons(mixAfter)).toHaveLength(0)
+    expect(checkIconImpostors(mixAfter), 'поддельная галочка снятого режима mix').toEqual([])
   })
 })
 

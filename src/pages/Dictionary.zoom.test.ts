@@ -31,6 +31,11 @@ import { DictionaryPage } from './Dictionary'
 //     поэтому роль не входит в счётчик EXPECTED_ROLE_COUNTS, но каждый такой узел проверяется,
 //     а тест ниже требует ровно 3 в SSR-рендере;
 // - атрибуты hidden, inert и aria-hidden="true" запрещены, кроме служебных иконок и скрытого select;
+// - атрибуты disabled и type="hidden" запрещены на ролях input и select-trigger (Chromium 1255:
+//   disabled отключает поле/триггер — фокус и ввод/клик не работают, opacity 0.5, у input ещё
+//   pointer-events: none; type="hidden" (без учёта ASCII-регистра, без trim) убирает поле из
+//   раскладки: display:none, прямоугольник 0×0; у reset-button disabled легален — им управляет
+//   пустое состояние фильтров, поэтому роль reset-button не ограничена);
 // - предки секции: вся цепочка до body (корень страницы, main#main, каркас AppShell, #root, body)
 //   на allowlist по позиции и тегу: только точные токены, атрибуты только class/style/id/tabindex
 //   с точными id=main, tabindex=-1, id=root; hidden, inert, aria-hidden в любом регистре,
@@ -274,6 +279,10 @@ interface RoleSpec {
   ariaHidden?: boolean
   /** Роль-специфичная форма инлайнового style. */
   style?: 'radix-select' | 'radix-value'
+  /** Запрещён атрибут disabled (Chromium 1255: элемент недоступен, opacity 0.5). */
+  forbidDisabled?: boolean
+  /** Запрещён type="hidden" (Chromium 1255: display:none, поле исчезает из раскладки). */
+  forbidHiddenType?: boolean
 }
 
 const INPUT_TOKENS = [
@@ -430,10 +439,16 @@ const ROLES: Record<string, RoleSpec> = {
     required: ['lucide-search', 'pointer-events-none', 'absolute'],
     ariaHidden: true,
   },
-  input: { tokens: INPUT_TOKENS, required: ['h-control', 'w-full', 'min-w-0', 'h-10', 'pl-9'] },
+  input: {
+    tokens: INPUT_TOKENS,
+    required: ['h-control', 'w-full', 'min-w-0', 'h-10', 'pl-9'],
+    forbidDisabled: true,
+    forbidHiddenType: true,
+  },
   'select-trigger': {
     tokens: SELECT_TRIGGER_TOKENS,
     required: ['flex', 'items-center', 'justify-between', 'gap-2', 'h-10', 'w-full'],
+    forbidDisabled: true,
   },
   'select-value': { tokens: [], required: [], style: 'radix-value' },
   'select-chevron': {
@@ -619,12 +634,24 @@ function isAllowedStyle(spec: RoleSpec, raw: string, decls: StyleDecl[]): boolea
 
 const HIDDEN_ATTR = ['hid', 'den'].join('')
 
+/** ASCII-нижний регистр для перечисляемых ключевых слов HTML: только A–Z, без Unicode-нормализации и trim. */
+const asciiLower = (value: string) => value.replace(/[A-Z]/g, (ch) => ch.toLowerCase())
+
+/** type="hidden" в HTML — ключевое слово без учёта ASCII-регистра; пробелы по краям делают значение другим. */
+const isHiddenInputType = (value: string) => asciiLower(value) === 'hidden'
+
 function attrViolations(el: El, spec: RoleSpec | null, where: string): string[] {
   const violations: string[] = []
   if (HIDDEN_ATTR in el.attrs) violations.push(where + ': атрибут ' + HIDDEN_ATTR)
   if ('inert' in el.attrs) violations.push(where + ': атрибут inert')
   if ((el.attrs['aria-hidden'] ?? '').toLowerCase() === 'true' && !(spec?.ariaHidden ?? false)) {
     violations.push(where + ': атрибут aria-hidden="true"')
+  }
+  if (spec?.forbidDisabled && 'disabled' in el.attrs) {
+    violations.push(where + ': атрибут disabled запрещён для роли')
+  }
+  if (spec?.forbidHiddenType && 'type' in el.attrs && isHiddenInputType(el.attrs['type'])) {
+    violations.push(where + ': type="hidden" запрещён для роли')
   }
   return violations
 }
