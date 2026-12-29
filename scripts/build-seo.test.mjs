@@ -1671,13 +1671,34 @@ describe('OG-превью страниц тем /topics/<id>/', () => {
     }
   })
 
-  it('JSON-LD CollectionPage страницы темы: image совпадает с og:image', () => {
+  it('JSON-LD CollectionPage страницы темы: image совпадает с og:image; у страниц без og:image и остальных типов полей image нет', () => {
+    let withImage = 0
     for (const page of topicPages) {
       const blocks = extractJsonLd(page.html)
       const collection = blocks.find((block) => block['@type'] === 'CollectionPage')
-      expect(collection.image, page.urlPath).toBe(meta(page.html, 'og:image'))
+      const ogImage = meta(page.html, 'og:image')
+      if (!ogImage) {
+        expect(collection.image, page.urlPath).toBeUndefined()
+        continue
+      }
+      expect(collection.image, page.urlPath).toBe(ogImage)
+      expect(collection.image, page.urlPath).toBe(topicOgImageUrl(page.lang, page.id))
+      expect(collection.image, page.urlPath).toMatch(/^https:\/\/learn\.qazaqstan\.world\/og\/topics\/[a-z]+(?:-en)?\.png$/)
+      for (const block of blocks) {
+        if (block === collection) continue
+        expect(block.image, page.urlPath + ' ' + block['@type']).toBeUndefined()
+      }
+      withImage += 1
     }
-  })
+    expect(withImage, 'страниц тем с image').toBe(54)
+    const otherPages = site.pages.filter((page) => page.kind !== 'topic')
+    expect(otherPages.length).toBeGreaterThan(0)
+    for (const page of otherPages) {
+      for (const block of extractJsonLd(page.html)) {
+        expect(block.image, page.urlPath + ' ' + block['@type']).toBeUndefined()
+      }
+    }
+  }, 60_000)
 
   it('topicOgImageFiles: 54 картинки — по одной на тему и язык, пути в og/topics/, RU и EN различаются текстом', () => {
     expect(topicOgFiles.length).toBe(54)
