@@ -13,15 +13,30 @@
       /* Значения ролей — из DESIGN.md / src/index.css (светлая и тёмная темы). */
       :root {
         color-scheme: light dark;
-        --background: oklch(0.975 0.004 240);
-        --foreground: oklch(0.225 0.02 245);
-        --primary: oklch(0.495 0.08 205);
+        --background: #f4f7f9;
+        --foreground: #141d25;
+        --primary: #126f77;
+      }
+      /* Цвета в OKLCH — только для браузеров с поддержкой (Safari 15.4+); старые берут hex выше. */
+      @supports (color: oklch(0% 0 0)) {
+        :root {
+          --background: oklch(0.975 0.004 240);
+          --foreground: oklch(0.225 0.02 245);
+          --primary: oklch(0.495 0.08 205);
+        }
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --background: oklch(0.17 0.016 245);
-          --foreground: oklch(0.95 0.006 240);
-          --primary: oklch(0.7 0.11 205);
+          --background: #0a1016;
+          --foreground: #ebeff2;
+          --primary: #2cb2bf;
+        }
+        @supports (color: oklch(0% 0 0)) {
+          :root {
+            --background: oklch(0.17 0.016 245);
+            --foreground: oklch(0.95 0.006 240);
+            --primary: oklch(0.7 0.11 205);
+          }
         }
       }
       body {

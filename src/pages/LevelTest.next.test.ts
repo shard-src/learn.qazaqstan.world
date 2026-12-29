@@ -49,7 +49,7 @@ describe('тест уровня: кнопка «Дальше» видна пос
 
   it('следующий вопрос и итог открываются с начала страницы, а не с места автопрокрутки', () => {
     const nextFn = between('const next = () => {', 'const exit = () =>')
-    const scroll = "window.scrollTo({ top: 0, behavior: 'instant' })"
+    const scroll = 'scrollToTop()'
     expect(nextFn).toContain(scroll)
     expect(nextFn.indexOf(scroll)).toBeLessThan(nextFn.indexOf('if (index + 1 < questions.length)'))
   })
