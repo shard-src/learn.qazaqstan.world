@@ -12,7 +12,7 @@ import type { LevelId } from '@/lib/types'
 const NO_NEIGHBOURS = { prev: null, next: null }
 
 /** Страница «Грамматика»: список разделов или текст выбранного раздела. */
-export function GrammarPage({ onRouteScrollHandled }: { onRouteScrollHandled?: () => void }) {
+export function GrammarPage({ onRouteScrollHandled }: { onRouteScrollHandled?: (path: string) => void }) {
   const course = useCourse()
   const route = useRoute()
   const { lang, t, plural } = useI18n()
@@ -37,8 +37,8 @@ export function GrammarPage({ onRouteScrollHandled }: { onRouteScrollHandled?: (
     [course.grammar, selected],
   )
 
-  // Список и статья — разные экраны: при переходе показываем начало статьи,
-  // а при возврате — карточку раздела, который только что читали.
+  // Список и статья — разные экраны: при переходе к статье прокручивает эффект маршрута App
+  // (один вызов на переход), а при возврате — карточку раздела, который только что читали.
   const articleRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const prevSelected = useRef<string | null>(selectedId)
@@ -48,7 +48,6 @@ export function GrammarPage({ onRouteScrollHandled }: { onRouteScrollHandled?: (
     prevSelected.current = selectedId
     if (selectedId) {
       articleRef.current?.focus({ preventScroll: true })
-      scrollToTop()
     } else if (prev) {
       listRef.current?.focus({ preventScroll: true })
       const card = document.getElementById('grammar-' + prev)
@@ -61,7 +60,7 @@ export function GrammarPage({ onRouteScrollHandled }: { onRouteScrollHandled?: (
         scrollToTop()
       }
       // Возврат к списку уже прокручен: родительский эффект маршрута не должен сбрасывать прокрутку.
-      onRouteScrollHandled?.()
+      onRouteScrollHandled?.(route.path)
     }
   }, [selectedId, onRouteScrollHandled])
 
