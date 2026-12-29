@@ -62,7 +62,22 @@ function styleSheet(source: string): string {
 type CssDeclaration = { property: string; value: string; important: boolean }
 type CssRule = { selector: string; declarations: CssDeclaration[]; context: string[] }
 
-// Свойства, которыми можно уменьшить тач-цель ссылки или сделать ссылку строчной.
+// Что охраняет стража (только встроенный <style> public/404.html):
+// - ссылки <nav>: единственное каноническое верхнеуровневое правило nav a обязано иметь блочный display
+//   и min-height ≥ 44 px; любые другие правила, чей селектор может адресовать <a> (включая @media/@supports,
+//   :hover, более специфичные и глобальные селекторы), не могут задавать display, размеры блока/строки
+//   (height/width/min-*/max-*), all, transform/zoom/scale/translate, visibility/pointer-events/clip-path/clip/
+//   content-visibility; !important у тач-свойств запрещён;
+// - цепочка навигации nav / nav ul / nav li: запрещены display: none/contents, visibility: hidden/collapse,
+//   all, zoom, transform, scale, translate, content-visibility; обычная раскладка (display: flex/grid, gap,
+//   margin) разрешена;
+// - неоднозначные селекторы/at-rule и неразобранный CSS — fail-closed.
+// Что НЕ охраняется (осознанные границы статической стражи):
+// - предки выше nav (body, main, html) и обрезка/размеры на предках (overflow/height на nav и выше);
+// - opacity, margin (включая отрицательные поля), font-size, line-height, padding при живом min-height,
+//   каскадная специфичность вне перечисленных свойств и поведение вне Chromium/статического CSS.
+
+// Свойства размера/display самой ссылки; каноническое nav a задаёт display и min-height.
 const TOUCH_PROPERTIES = new Set([
   'display',
   'min-height',
@@ -72,6 +87,31 @@ const TOUCH_PROPERTIES = new Set([
   'max-height',
   'max-block-size',
 ])
+
+// Запрещённые свойства в любом правиле, чей селектор может адресовать <a> внутри nav:
+// прежние тач-свойства + all, визуальное уменьшение/скрытие и размеры ширины/строки.
+const ANCHOR_FORBIDDEN_PROPERTIES = new Set([
+  ...TOUCH_PROPERTIES,
+  'all',
+  'transform',
+  'zoom',
+  'scale',
+  'translate',
+  'visibility',
+  'pointer-events',
+  'clip-path',
+  'clip',
+  'content-visibility',
+  'width',
+  'min-width',
+  'max-width',
+  'inline-size',
+  'min-inline-size',
+  'max-inline-size',
+])
+
+// Свойства, скрывающие/уменьшающие цепочку навигации (nav / nav ul / nav li).
+const NAV_CHAIN_PROPERTIES = new Set(['all', 'zoom', 'transform', 'scale', 'translate', 'content-visibility']);
 
 /** Индекс первой открывающей скобки вне строк; -1, если её нет. */
 function nextOpenBrace(css: string, from: number): number {
@@ -275,6 +315,29 @@ function selectorMayMatchAnchor(selector: string): boolean {
   return type === 'a'
 }
 
+const NAV_MENTION = /(^|[\s>+~,(])nav(?=$|[\s>+~,.#:[)])/i
+
+/** Может ли селектор адресовать элемент цепочки навигации (nav / nav ul / nav li) при упоминании nav. */
+function selectorMayMatchNavChain(selector: string): boolean {
+  if (!NAV_MENTION.test(selector)) return false
+  const subject = subjectCompound(selector)
+  if (!subject) return true
+  if (subject.startsWith('*') || !/^[a-zA-Z]/.test(subject)) return true
+  const type = /^([a-zA-Z][a-zA-Z0-9-]*)/.exec(subject)?.[1]?.toLowerCase()
+  return type === 'nav' || type === 'ul' || type === 'li'
+}
+
+/** Объявления, скрывающие/уменьшающие цепочку навигации (display: none/contents, visibility: hidden/collapse и т. п.). */
+function navChainViolations(declarations: CssDeclaration[]): CssDeclaration[] {
+  return declarations.filter((declaration) => {
+    if (NAV_CHAIN_PROPERTIES.has(declaration.property)) return true
+    const first = declaration.value.split(' ')[0]?.toLowerCase() ?? ''
+    if (declaration.property === 'display') return first === 'none' || first === 'contents'
+    if (declaration.property === 'visibility') return first === 'hidden' || first === 'collapse'
+    return false
+  })
+}
+
 /** CSS-длина в px: только px и rem (1rem = 16px); неизвестные единицы — null (fail-closed). */
 function lengthInPx(value: string): number | null {
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|rem)$/i.exec(value.trim())
@@ -346,9 +409,13 @@ function violations(source: string): string[] {
   if (!/<main>/i.test(source) || !/<h1>/i.test(source)) errors.push('нет <main> с <h1>')
   if (!/Страница не найдена/.test(source) || !/Page not found/.test(source)) errors.push('нет текста 404 на ru/en')
 
-  // 7. Тач-цели навигационных ссылок: в <nav> три ссылки, у nav a блочный display и min-height ≥ 44 px.
-  //    Любые другие правила таблицы стилей (включая @media/@supports и более специфичные селекторы)
-  //    не могут переопределять размер/display ссылок nav; неоднозначные правила и !important — fail-closed.
+  // 7. Тач-цели навигационных ссылок: в <nav> три ссылки, у канонического nav a блочный display и min-height ≥ 44 px.
+  //    Любое другое правило, чей селектор может адресовать <a> (включая @media/@supports и :hover), не может задавать
+  //    тач-свойства, all, transform/zoom/scale/translate, visibility/pointer-events/clip-path/clip/content-visibility
+  //    и ширины (width/min-width/max-width/inline-size/min-inline-size/max-inline-size); каноническое nav a не может
+  //    задавать эти сверх тач-свойств. Правила цепочки nav/nav ul/nav li не могут скрывать или уменьшать её
+  //    (display: none/contents, visibility: hidden/collapse, all, zoom, transform, scale, translate, content-visibility).
+  //    Неоднозначные правила и !important у тач-свойств — fail-closed.
   let navLinks = 0
   for (const match of source.matchAll(/<nav\b[^>]*>([\s\S]*?)<\/nav>/gi)) {
     navLinks += [...(match[1] as string).matchAll(/<a\b[^>]*\bhref="[^"]+"/gi)].length
@@ -357,28 +424,47 @@ function violations(source: string): string[] {
   const parsed = parseStyleRules(source)
   for (const error of parsed.errors) errors.push(error)
   const navStyle = new Map<string, string>()
-  let canonicalTouchRule = false
+  let canonicalNavRule = false
   for (const rule of parsed.rules) {
     const selectors = splitSelectors(rule.selector)
     const touchesAnchor = selectors.some(selectorMayMatchAnchor)
-    const touchDeclarations = rule.declarations.filter((declaration) => TOUCH_PROPERTIES.has(declaration.property))
+    const touchesChain = selectors.some(selectorMayMatchNavChain)
+    const where = (rule.context.length > 0 ? rule.context.join(' > ') + ' > ' : '') + rule.selector
     const exactTopNavA = rule.context.length === 0 && selectors.length === 1 && selectors[0] === 'nav a'
     if (exactTopNavA) {
       for (const declaration of rule.declarations) navStyle.set(declaration.property, declaration.value)
     }
-    if (!touchesAnchor || touchDeclarations.length === 0) continue
-    const where = (rule.context.length > 0 ? rule.context.join(' > ') + ' > ' : '') + rule.selector
-    if (exactTopNavA && !canonicalTouchRule) {
-      canonicalTouchRule = true
-    } else {
-      errors.push(
-        'CSS: правило «' + where + '» переопределяет тач-цель ссылок nav (' +
-          touchDeclarations.map((declaration) => declaration.property).join(', ') + ')',
-      )
+    const forbiddenAnchor = touchesAnchor
+      ? rule.declarations.filter((declaration) => ANCHOR_FORBIDDEN_PROPERTIES.has(declaration.property))
+      : []
+    if (forbiddenAnchor.length > 0) {
+      const isCanonical = exactTopNavA && !canonicalNavRule
+      if (isCanonical) canonicalNavRule = true
+      const reported = isCanonical
+        ? forbiddenAnchor.filter((declaration) => !TOUCH_PROPERTIES.has(declaration.property))
+        : forbiddenAnchor
+      if (reported.length > 0) {
+        errors.push(
+          (isCanonical ? 'CSS: каноническое правило «' : 'CSS: правило «') +
+            where +
+            (isCanonical ? '» задаёт запрещённые свойства тач-цели ссылок nav (' : '» переопределяет тач-цель ссылок nav (') +
+            reported.map((declaration) => declaration.property).join(', ') +
+            ')',
+        )
+      }
+      for (const declaration of forbiddenAnchor) {
+        if (declaration.important) {
+          errors.push('CSS: !important у ' + declaration.property + ' в правиле «' + where + '» — тач-цель nav не гарантирована')
+        }
+      }
     }
-    for (const declaration of touchDeclarations) {
-      if (declaration.important) {
-        errors.push('CSS: !important у ' + declaration.property + ' в правиле «' + where + '» — тач-цель nav не гарантирована')
+    if (touchesChain) {
+      const chain = navChainViolations(rule.declarations)
+      if (chain.length > 0) {
+        errors.push(
+          'CSS: правило «' + where + '» скрывает или уменьшает цепочку навигации nav (' +
+            chain.map((declaration) => declaration.property + ': ' + declaration.value).join('; ') + ')',
+        )
       }
     }
   }
@@ -606,6 +692,36 @@ describe('public/404.html: мутации ловятся, безобидные �
     const mediaColor = insertCss(html, '      @media (max-width: 480px) { nav a { color: var(--primary); } }')
     expect(mediaColor).not.toBe(html)
     expect(violations(mediaColor)).toEqual([])
+  })
+
+  it('обходы тач-целей nav (all, transform, pointer-events, visibility, width, clip-path, zoom, display: none) — красные', () => {
+    const cases: Array<{ css: string; property: string }> = [
+      { css: 'nav a { all: unset; }', property: 'all' },
+      { css: 'nav a { transform: scale(0.5); }', property: 'transform' },
+      { css: 'nav a { pointer-events: none; }', property: 'pointer-events' },
+      { css: 'nav a { visibility: hidden; }', property: 'visibility' },
+      { css: 'nav a { width: 2rem; }', property: 'width' },
+      { css: 'nav a { clip-path: inset(100%); }', property: 'clip-path' },
+      { css: 'nav ul { zoom: 0.5; }', property: 'zoom' },
+      { css: 'nav { display: none; }', property: 'display' },
+      { css: 'nav ul { display: none; }', property: 'display' },
+      { css: 'nav li { visibility: hidden; }', property: 'visibility' },
+    ]
+    for (const { css, property } of cases) {
+      const mutated = insertCss(html, '      ' + css)
+      expect(mutated, css).not.toBe(html)
+      expect(violations(mutated).some((error) => error.includes(property)), css).toBe(true)
+    }
+  })
+
+  it('безобидная раскладка цепочки nav (nav ul display: flex, nav li margin) — зелёная', () => {
+    const navUl = insertCss(html, '      nav ul { display: flex; gap: 0.5rem; }')
+    expect(navUl).not.toBe(html)
+    expect(violations(navUl)).toEqual([])
+
+    const navLi = insertCss(html, '      nav li { margin: 0; }')
+    expect(navLi).not.toBe(html)
+    expect(violations(navLi)).toEqual([])
   })
 
   it('безобидные правки (комментарий в скрипте, перестановка ссылок) — зелёные', () => {
