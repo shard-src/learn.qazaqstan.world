@@ -924,6 +924,8 @@ export const OG_TOPICS_DIR = 'og/topics'
 export const OG_TOPIC_WIDTH = 1200
 export const OG_TOPIC_HEIGHT = 630
 export const OG_TOPIC_MARGIN = 80
+/** Безопасное поле по горизонтали (слева и справа): совпадает с полем раскладки заголовка и плашек. */
+export const OG_TOPIC_SAFE_X = OG_TOPIC_MARGIN
 /**
  * Средняя ширина глифа относительно кегля с запасом: у DejaVu Sans Bold (WSL/Ubuntu) фактическая
  * средняя ширина кириллицы и латиницы ~0.66–0.68 em, у Liberation Sans ~0.55 em. Коэффициент 0.75
@@ -934,6 +936,8 @@ export const OG_TOPIC_TEXT_RATIO = 0.75
 export const OG_TOPIC_SAFE_BORDER = 24
 /** Минимум светлых пикселей вне логотипа: без найденного шрифта resvg молча рисует картинку без текста. */
 export const OG_TOPIC_MIN_TEXT_PIXELS = 400
+/** Минимум светлых пикселей в полосе заголовка: плашка без заголовка проходит порог «текст найден», но не этот. */
+export const OG_TOPIC_MIN_TITLE_PIXELS = 400
 const OG_BORDER_DIFF_THRESHOLD = 24
 const OG_LOGO_BOX = { left: 64, top: 64, right: 200, bottom: 200 }
 const OG_TITLE_BASE_SIZE = 84
@@ -1008,6 +1012,26 @@ export function ogTitleFontSize(lines) {
   const maxWidth = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN * 2
   const fitted = Math.floor(maxWidth / (longest * OG_TOPIC_TEXT_RATIO))
   return Math.max(1, Math.min(OG_TITLE_BASE_SIZE, fitted))
+}
+
+/**
+ * Геометрия заголовка по константам раскладки buildTopicOgSvg: строки, кегль, базовые линии
+ * и полоса заголовка (от верха первой строки до низа последней, без плашки и подзаголовка).
+ */
+export function ogTitleLayout(name) {
+  const lines = wrapOgTitle(name)
+  const size = ogTitleFontSize(lines)
+  const twoLines = lines.length > 1
+  const titleY = twoLines ? [274, 274 + Math.round(size * 1.08)] : [326]
+  const barY = twoLines ? titleY[1] + 34 : 360
+  const kkY = twoLines ? barY + 84 : 442
+  const titleBand = {
+    left: OG_TOPIC_MARGIN,
+    top: titleY[0] - size,
+    right: OG_TOPIC_WIDTH - OG_TOPIC_MARGIN,
+    bottom: Math.round(titleY[titleY.length - 1] + size * 0.35),
+  }
+  return { lines, size, titleY, barY, kkY, titleBand }
 }
 
 /** Казахское название темы: 44 px, при длине больше строки — уменьшение до 24 px, дальше многоточие. */
@@ -1110,12 +1134,7 @@ ${ogBackgroundMarkup()}</svg>
 export function buildTopicOgSvg({ lang, name, kk = '', level = '', wordCount = 0, examples = [] }) {
   const maxX = OG_TOPIC_WIDTH - OG_TOPIC_MARGIN
 
-  const lines = wrapOgTitle(name)
-  const titleSize = ogTitleFontSize(lines)
-  const twoLines = lines.length > 1
-  const titleY = twoLines ? [274, 274 + Math.round(titleSize * 1.08)] : [326]
-  const barY = twoLines ? titleY[1] + 34 : 360
-  const kkY = twoLines ? barY + 84 : 442
+  const { lines, size: titleSize, titleY, barY, kkY } = ogTitleLayout(name)
 
   const subtitle = fitOgSubtitle(kk)
   const badgeText = topicOgBadgeText(lang, level, wordCount)
@@ -1184,11 +1203,13 @@ export function topicOgImageFiles(data) {
   const files = []
   for (const category of data.course.categories) {
     for (const lang of LANGS) {
+      const model = topicOgImageModel(data, category, lang)
       files.push({
         lang,
         id: category.id,
         file: topicOgImagePath(lang, category.id).replace(/^\//, ''),
-        svg: buildTopicOgSvg(topicOgImageModel(data, category, lang)),
+        svg: buildTopicOgSvg(model),
+        titleBand: ogTitleLayout(model.name).titleBand,
       })
     }
   }
@@ -1196,14 +1217,24 @@ export function topicOgImageFiles(data) {
 }
 
 /**
- * Проверяет реальный растр OG-превью темы: в защитном поле по краям холста только фон
- * (сравнение с эталонным фоном), а вне логотипа есть светлые пиксели текста — иначе resvg
- * при отсутствии шрифта молча отрисовал бы картинку без текста.
+ * Проверяет реальный растр OG-превью темы:
+ * - во внешнем защитном поле border только фон (сравнение с эталонным фоном);
+ * - светлые пиксели не выходят за безопасное поле по горизонтали safeX (80 px, как OG_TOPIC_MARGIN);
+ * - вне логотипа есть светлые пиксели текста — иначе resvg без шрифта молча рисует пустую картинку;
+ * - в полосе заголовка titleBand есть светлые пиксели — плашка без заголовка порог «текст найден» проходит.
  */
 export function checkTopicOgImagePixels(
   pixels,
   background,
-  { width = OG_TOPIC_WIDTH, height = OG_TOPIC_HEIGHT, border = OG_TOPIC_SAFE_BORDER, minTextPixels = OG_TOPIC_MIN_TEXT_PIXELS } = {},
+  {
+    width = OG_TOPIC_WIDTH,
+    height = OG_TOPIC_HEIGHT,
+    border = OG_TOPIC_SAFE_BORDER,
+    safeX = OG_TOPIC_SAFE_X,
+    minTextPixels = OG_TOPIC_MIN_TEXT_PIXELS,
+    titleBand = null,
+    minTitlePixels = OG_TOPIC_MIN_TITLE_PIXELS,
+  } = {},
 ) {
   const problems = []
   const expectedLength = width * height * 4
@@ -1212,7 +1243,7 @@ export function checkTopicOgImagePixels(
   }
   if (!pixels || pixels.length !== expectedLength) {
     problems.push(`буфер пикселей ${pixels?.length ?? 0} Б не соответствует размеру ${width}×${height}`)
-    return { ok: false, problems, textPixels: 0, borderPixels: 0, worstX: -1, worstY: -1 }
+    return { ok: false, problems, textPixels: 0, borderPixels: 0, worstX: -1, worstY: -1, titlePixels: 0, minLightX: -1, maxLightX: -1 }
   }
   let borderPixels = 0
   let worstX = -1
@@ -1245,17 +1276,40 @@ export function checkTopicOgImagePixels(
     }
   }
   let textPixels = 0
+  let titlePixels = 0
+  let minLightX = -1
+  let maxLightX = -1
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       if (x >= OG_LOGO_BOX.left && x < OG_LOGO_BOX.right && y >= OG_LOGO_BOX.top && y < OG_LOGO_BOX.bottom) continue
       const i = (y * width + x) * 4
-      if (pixels[i] >= 210 && pixels[i + 1] >= 220 && pixels[i + 2] >= 220) textPixels++
+      if (pixels[i] >= 210 && pixels[i + 1] >= 220 && pixels[i + 2] >= 220) {
+        textPixels++
+        if (minLightX === -1 || x < minLightX) minLightX = x
+        if (x > maxLightX) maxLightX = x
+        if (titleBand && x >= titleBand.left && x < titleBand.right && y >= titleBand.top && y < titleBand.bottom) {
+          titlePixels++
+        }
+      }
     }
   }
   if (textPixels < minTextPixels) {
     problems.push(`текст не найден: светлых пикселей ${textPixels} < ${minTextPixels} (рендерер не нашёл шрифт?)`)
   }
-  return { ok: problems.length === 0, problems, textPixels, borderPixels, worstX, worstY }
+  const safeRight = width - safeX
+  if ((minLightX !== -1 && minLightX < safeX) || maxLightX > safeRight) {
+    problems.push(
+      `светлые пиксели за безопасным полем ${safeX} px: minLightX=${minLightX}, maxLightX=${maxLightX}, допустимо ${safeX}..${safeRight}`,
+    )
+  }
+  if (!titleBand) {
+    problems.push('не задана полоса заголовка для проверки «заголовок нарисован»')
+  } else if (titlePixels < minTitlePixels) {
+    problems.push(
+      `в полосе заголовка светлых пикселей ${titlePixels} < ${minTitlePixels} (заголовок не отрисован?)`,
+    )
+  }
+  return { ok: problems.length === 0, problems, textPixels, borderPixels, worstX, worstY, titlePixels, minLightX, maxLightX }
 }
 
 /**
@@ -1282,9 +1336,9 @@ export function renderTopicOgImages({ data, outDir, rootDir = path.resolve(fileU
   mkdirSync(path.join(outDir, OG_TOPICS_DIR), { recursive: true })
   const failures = []
   const written = []
-  for (const { file, svg } of files) {
+  for (const { file, svg, titleBand } of files) {
     const image = render(svg)
-    const check = checkTopicOgImagePixels(image.pixels, background, { width: image.width, height: image.height })
+    const check = checkTopicOgImagePixels(image.pixels, background, { width: image.width, height: image.height, titleBand })
     if (!check.ok) {
       failures.push(`${file}: ${check.problems.join('; ')}`)
       continue
