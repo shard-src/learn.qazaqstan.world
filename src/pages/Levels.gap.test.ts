@@ -16,6 +16,13 @@ import { LevelsPage } from './Levels'
 // - Токены классов контейнера и всех элементов поддерева — только из TOKEN_ALLOWLIST;
 //   сравнение точное (полный токен с вариантным префиксом и маркером важности).
 //   Allowlist иконок собран по реальным данным всех уровней a1…c1 (data/course.json).
+// - Строка class делится на токены строго по HTML ASCII whitespace (U+0020, U+0009, U+000A,
+//   U+000C, U+000D) вне квадратных и круглых скобок — ровно так же, как атрибут class разбирает
+//   HTML-парсер; нормализации нет (ни trim, ни lower-case, ни замены пробелов, ни Unicode-
+//   нормализации). Любой неASCII-символ (VT U+000B, NBSP U+00A0, BOM U+FEFF, U+2028, U+2029,
+//   U+2009, U+3000, ZWSP U+200B, U+1680, U+202F, U+205F и т.п.) остаётся внутри токена → токен не
+//   совпадает с allowlist → нарушение (fail closed) у предков, контейнера, охраняемых элементов
+//   и в поддереве: страж видит ровно те токены, которые видит браузер.
 // - Инлайновый style контейнера и элементов поддерева — только безопасные свойства из
 //   STYLE_ALLOWLIST; всё остальное, любая CSS-переменная и динамическое значение — нарушение.
 // - Атрибуты контейнера и поддерева: hidden и inert запрещены всем; aria-hidden=true
@@ -321,9 +328,11 @@ function findList(path: string, label: string): FakeEl {
   let container = commonAncestor(links)
   // При единственной ссылке общий предок — её обёртка без класса (пункт списка):
   // поднимаемся, пока элемент без собственного класса содержит ровно одну ссылку списка.
+  // Пустой class — строго по ASCII-разбору (splitClassTokens): класс из одних неASCII-пробелов
+  // (NBSP, BOM, U+2028 и т.п.) считается непустым и остаётся на своей позиции — fail closed.
   while (
     linksIn(container, path).length === 1 &&
-    (attr(container, 'class') ?? '').trim() === '' &&
+    splitClassTokens(attr(container, 'class') ?? '').length === 0 &&
     container.parentNode
   ) {
     container = container.parentNode
@@ -332,7 +341,29 @@ function findList(path: string, label: string): FakeEl {
   return container
 }
 
-/** Делит class на токены по пробелам вне квадратных и круглых скобок. */
+/** HTML ASCII whitespace: только эти пять символов делят атрибут class на токены (HTML §2.4.4). */
+function isAsciiWhitespace(ch: string): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\n' || ch === '\f' || ch === '\r'
+}
+
+/** Обрезка только ASCII whitespace (без JS trim, который снимает NBSP, BOM, U+2028 и т.п.). */
+function trimAsciiWhitespace(raw: string): string {
+  let start = 0
+  let end = raw.length
+  while (start < end && isAsciiWhitespace(raw[start])) start += 1
+  while (end > start && isAsciiWhitespace(raw[end - 1])) end -= 1
+  return raw.slice(start, end)
+}
+
+/**
+ * Делит class на токены строго по HTML ASCII whitespace (U+0020, U+0009, U+000A, U+000C,
+ * U+000D) вне квадратных и круглых скобок — так же, как атрибут class разбирает HTML-парсер.
+ * Нормализации нет (ни trim(), ни lower-case, ни замены пробелов, ни Unicode-нормализации):
+ * любой символ, не являющийся ASCII whitespace (VT U+000B, NBSP U+00A0, BOM U+FEFF, U+2028,
+ * U+2029, U+2009, U+3000, ZWSP U+200B, U+1680, U+202F, U+205F и т.п.), остаётся внутри токена.
+ * Такой токен не совпадает с allowlist → нарушение (fail closed) у предков, контейнера,
+ * охраняемых элементов и в поддереве.
+ */
 function splitClassTokens(raw: string): string[] {
   const tokens: string[] = []
   let current = ''
@@ -340,7 +371,7 @@ function splitClassTokens(raw: string): string[] {
   for (const ch of raw) {
     if (ch === '[' || ch === '(') depth += 1
     else if ((ch === ']' || ch === ')') && depth > 0) depth -= 1
-    if (/\s/.test(ch) && depth === 0) {
+    if (isAsciiWhitespace(ch) && depth === 0) {
       if (current) tokens.push(current)
       current = ''
     } else {
@@ -386,7 +417,7 @@ function baseUtilities(className: string): string[] {
 
 /** Длина CSS (px или rem) в пикселях; null — значение не разобрано. */
 function cssLengthPx(raw: string): number | null {
-  const value = raw.trim()
+  const value = trimAsciiWhitespace(raw)
   if (value === '0') return 0
   const px = /^(-?\d+(?:\.\d+)?)px$/i.exec(value)
   if (px) return Number(px[1])
