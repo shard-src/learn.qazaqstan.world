@@ -59,43 +59,220 @@ function styleSheet(source: string): string {
     .replace(/\/\*[\s\S]*?\*\//g, '')
 }
 
-/** Объявления CSS-правил верхнего уровня с указанным селектором (последнее правило выигрывает). */
-function declarations(source: string, selector: string): Map<string, string> {
-  const css = styleSheet(source)
-  const wanted = selector.replace(/\s+/g, ' ').trim()
-  const result = new Map<string, string>()
+type CssDeclaration = { property: string; value: string; important: boolean }
+type CssRule = { selector: string; declarations: CssDeclaration[]; context: string[] }
+
+// Свойства, которыми можно уменьшить тач-цель ссылки или сделать ссылку строчной.
+const TOUCH_PROPERTIES = new Set([
+  'display',
+  'min-height',
+  'min-block-size',
+  'height',
+  'block-size',
+  'max-height',
+  'max-block-size',
+])
+
+/** Индекс первой открывающей скобки вне строк; -1, если её нет. */
+function nextOpenBrace(css: string, from: number): number {
+  let quote: string | null = null
+  for (let index = from; index < css.length; index += 1) {
+    const char = css[index] as string
+    if (quote) {
+      if (char === '\\') index += 1
+      else if (char === quote) quote = null
+      continue
+    }
+    if (char === '"' || char === "'") quote = char
+    else if (char === '{') return index
+  }
+  return -1
+}
+
+/** Индекс парной закрывающей скобки блока; -1 при незакрытом блоке. */
+function closingBrace(css: string, open: number): number {
+  let depth = 0
+  let quote: string | null = null
+  for (let index = open; index < css.length; index += 1) {
+    const char = css[index] as string
+    if (quote) {
+      if (char === '\\') index += 1
+      else if (char === quote) quote = null
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '{') {
+      depth += 1
+    } else if (char === '}') {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
+/** Разбор объявлений CSS-блока (значения и !important); ошибки — fail-closed. */
+function parseDeclarations(body: string, where: string, errors: string[]): CssDeclaration[] {
+  const chunks: string[] = []
+  let start = 0
+  let depth = 0
+  let quote: string | null = null
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body[index] as string
+    if (quote) {
+      if (char === '\\') index += 1
+      else if (char === quote) quote = null
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '(') {
+      depth += 1
+    } else if (char === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (char === ';' && depth === 0) {
+      chunks.push(body.slice(start, index))
+      start = index + 1
+    }
+  }
+  chunks.push(body.slice(start))
+
+  const declarations: CssDeclaration[] = []
+  for (const chunk of chunks) {
+    const part = chunk.trim()
+    if (!part) continue
+    const colon = part.indexOf(':')
+    if (colon <= 0) {
+      errors.push('CSS: не разобрано объявление «' + part.slice(0, 60) + '» в правиле «' + where + '»')
+      continue
+    }
+    const property = part.slice(0, colon).trim().toLowerCase()
+    const raw = part.slice(colon + 1).replace(/\s+/g, ' ').trim()
+    const important = /\s*!important$/i.test(raw)
+    const value = raw.replace(/\s*!important$/i, '').trim()
+    if (!property || !value) {
+      errors.push('CSS: пустое объявление в правиле «' + where + '»')
+      continue
+    }
+    declarations.push({ property, value, important })
+  }
+  return declarations
+}
+
+/** Сбор всех правил таблицы, включая вложенные @media/@supports/@layer/@container/@scope. */
+function collectRules(css: string, context: string[], rules: CssRule[], errors: string[]): void {
   let index = 0
   while (index < css.length) {
-    const open = css.indexOf('{', index)
-    if (open === -1) break
+    while (index < css.length && /[\s;]/.test(css[index] as string)) index += 1
+    if (index >= css.length) break
+    const open = nextOpenBrace(css, index)
+    if (open === -1) {
+      errors.push('CSS: не разобран фрагмент «' + css.slice(index).trim().slice(0, 60) + '»')
+      break
+    }
     const prelude = css.slice(index, open).replace(/\s+/g, ' ').trim()
-    // Закрывающая скобка блока с учётом вложенности (@media/@supports пропускаются целиком).
-    let depth = 1
-    let cursor = open + 1
-    while (cursor < css.length && depth > 0) {
-      const char = css[cursor]
-      if (char === '{') depth += 1
-      else if (char === '}') depth -= 1
-      cursor += 1
+    const close = closingBrace(css, open)
+    if (close === -1) {
+      errors.push('CSS: незакрытый блок «' + prelude.slice(0, 60) + '»')
+      break
     }
-    const selectors = prelude.split(',').map((part) => part.trim())
-    if (selectors.includes(wanted)) {
-      const body = css.slice(open + 1, cursor - 1)
-      for (const part of body.split(';')) {
-        const colon = part.indexOf(':')
-        if (colon <= 0) continue
-        const property = part.slice(0, colon).trim().toLowerCase()
-        const value = part
-          .slice(colon + 1)
-          .replace(/\s+/g, ' ')
-          .trim()
-          .replace(/\s*!important$/i, '')
-        if (property) result.set(property, value)
+    const body = css.slice(open + 1, close)
+    if (prelude.startsWith('@')) {
+      if (!/^@(media|supports|layer|container|scope)\b/i.test(prelude)) {
+        errors.push('CSS: неоднозначный at-rule «' + prelude.slice(0, 60) + '»')
+      } else if (!body.includes('{')) {
+        errors.push('CSS: неоднозначный at-rule без вложенных правил «' + prelude.slice(0, 60) + '»')
+      } else {
+        collectRules(body, [...context, prelude], rules, errors)
       }
+    } else if (/[{}]/.test(body)) {
+      errors.push('CSS: вложенный блок в правиле «' + prelude.slice(0, 60) + '»')
+    } else {
+      rules.push({ selector: prelude, declarations: parseDeclarations(body, prelude.slice(0, 60), errors), context })
     }
-    index = cursor
+    index = close + 1
   }
-  return result
+}
+
+function parseStyleRules(source: string): { rules: CssRule[]; errors: string[] } {
+  const rules: CssRule[] = []
+  const errors: string[] = []
+  collectRules(styleSheet(source), [], rules, errors)
+  return { rules, errors }
+}
+
+/** Селекторы правила без запятых внутри :is()/:not()/[]; пробелы нормализованы. */
+function splitSelectors(selector: string): string[] {
+  const parts: string[] = []
+  let start = 0
+  let paren = 0
+  let bracket = 0
+  let quote: string | null = null
+  for (let index = 0; index < selector.length; index += 1) {
+    const char = selector[index] as string
+    if (quote) {
+      if (char === '\\') index += 1
+      else if (char === quote) quote = null
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '(') {
+      paren += 1
+    } else if (char === ')') {
+      paren = Math.max(0, paren - 1)
+    } else if (char === '[') {
+      bracket += 1
+    } else if (char === ']') {
+      bracket = Math.max(0, bracket - 1)
+    } else if (char === ',' && paren === 0 && bracket === 0) {
+      parts.push(selector.slice(start, index))
+      start = index + 1
+    }
+  }
+  parts.push(selector.slice(start))
+  return parts.map((part) => part.replace(/\s+/g, ' ').trim()).filter(Boolean)
+}
+
+/** Правый составной селектор (subject) без учёта вложенных скобок. */
+function subjectCompound(selector: string): string {
+  let paren = 0
+  let bracket = 0
+  let quote: string | null = null
+  let lastCombinator = -1
+  for (let index = 0; index < selector.length; index += 1) {
+    const char = selector[index] as string
+    if (quote) {
+      if (char === '\\') index += 1
+      else if (char === quote) quote = null
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+    } else if (char === '(') {
+      paren += 1
+    } else if (char === ')') {
+      paren = Math.max(0, paren - 1)
+    } else if (char === '[') {
+      bracket += 1
+    } else if (char === ']') {
+      bracket = Math.max(0, bracket - 1)
+    } else if (paren === 0 && bracket === 0 && /[\s>+~]/.test(char)) {
+      lastCombinator = index
+    }
+  }
+  return selector.slice(lastCombinator + 1).trim()
+}
+
+/** Может ли селектор адресовать ссылку <a> (в т. ч. внутри <nav>); неоднозначные — true (fail-closed). */
+function selectorMayMatchAnchor(selector: string): boolean {
+  const subject = subjectCompound(selector)
+  if (!subject) return true
+  if (subject.startsWith('*')) return true
+  if (!/^[a-zA-Z]/.test(subject)) return true
+  const type = /^([a-zA-Z][a-zA-Z0-9-]*)/.exec(subject)?.[1]?.toLowerCase()
+  return type === 'a'
 }
 
 /** CSS-длина в px: только px и rem (1rem = 16px); неизвестные единицы — null (fail-closed). */
@@ -111,6 +288,12 @@ function mutateNavRule(source: string, edit: (body: string) => string): string {
   const navRule = /(nav\s+a\s*\{)([^}]*)(\})/
   if (!navRule.test(source)) return source
   return source.replace(navRule, (_match, open: string, body: string, close: string) => open + edit(body) + close)
+}
+
+/** Вставка дополнительного CSS-правила в конец встроенного <style>. */
+function insertCss(source: string, css: string): string {
+  if (!source.includes('</style>')) return source
+  return source.replace('</style>', css + '\n    </style>')
 }
 
 /** Контракт 404.html: список нарушений (пусто — страница соответствует). */
@@ -164,12 +347,41 @@ function violations(source: string): string[] {
   if (!/Страница не найдена/.test(source) || !/Page not found/.test(source)) errors.push('нет текста 404 на ru/en')
 
   // 7. Тач-цели навигационных ссылок: в <nav> три ссылки, у nav a блочный display и min-height ≥ 44 px.
+  //    Любые другие правила таблицы стилей (включая @media/@supports и более специфичные селекторы)
+  //    не могут переопределять размер/display ссылок nav; неоднозначные правила и !important — fail-closed.
   let navLinks = 0
   for (const match of source.matchAll(/<nav\b[^>]*>([\s\S]*?)<\/nav>/gi)) {
     navLinks += [...(match[1] as string).matchAll(/<a\b[^>]*\bhref="[^"]+"/gi)].length
   }
   if (navLinks < LINKS.length) errors.push('в навигации меньше ' + LINKS.length + ' ссылок: ' + navLinks)
-  const navStyle = declarations(source, 'nav a')
+  const parsed = parseStyleRules(source)
+  for (const error of parsed.errors) errors.push(error)
+  const navStyle = new Map<string, string>()
+  let canonicalTouchRule = false
+  for (const rule of parsed.rules) {
+    const selectors = splitSelectors(rule.selector)
+    const touchesAnchor = selectors.some(selectorMayMatchAnchor)
+    const touchDeclarations = rule.declarations.filter((declaration) => TOUCH_PROPERTIES.has(declaration.property))
+    const exactTopNavA = rule.context.length === 0 && selectors.length === 1 && selectors[0] === 'nav a'
+    if (exactTopNavA) {
+      for (const declaration of rule.declarations) navStyle.set(declaration.property, declaration.value)
+    }
+    if (!touchesAnchor || touchDeclarations.length === 0) continue
+    const where = (rule.context.length > 0 ? rule.context.join(' > ') + ' > ' : '') + rule.selector
+    if (exactTopNavA && !canonicalTouchRule) {
+      canonicalTouchRule = true
+    } else {
+      errors.push(
+        'CSS: правило «' + where + '» переопределяет тач-цель ссылок nav (' +
+          touchDeclarations.map((declaration) => declaration.property).join(', ') + ')',
+      )
+    }
+    for (const declaration of touchDeclarations) {
+      if (declaration.important) {
+        errors.push('CSS: !important у ' + declaration.property + ' в правиле «' + where + '» — тач-цель nav не гарантирована')
+      }
+    }
+  }
   if (navStyle.size === 0) errors.push('нет CSS-правила nav a')
   const display = (navStyle.get('display') ?? '').split(' ')[0]?.toLowerCase() ?? ''
   if (!display) errors.push('nav a без display: ссылка остаётся inline, min-height не действует')
@@ -181,6 +393,13 @@ function violations(source: string): string[] {
     const px = lengthInPx(raw)
     if (px === null || px < MIN_TOUCH_TARGET_PX) {
       errors.push('nav a ' + property + ': ' + raw + ' — меньше ' + MIN_TOUCH_TARGET_PX + ' px или не в px/rem')
+    }
+  }
+  for (const property of ['max-height', 'max-block-size'].filter((name) => navStyle.has(name))) {
+    const raw = navStyle.get(property) as string
+    const px = lengthInPx(raw)
+    if (px === null || px < MIN_TOUCH_TARGET_PX) {
+      errors.push('nav a ' + property + ': ' + raw + ' — ограничивает тач-цель меньше ' + MIN_TOUCH_TARGET_PX + ' px или не в px/rem')
     }
   }
 
@@ -289,10 +508,104 @@ describe('public/404.html: мутации ловятся, безобидные �
     expect(commented).not.toBe(html)
     expect(violations(commented)).toEqual([])
 
-    const inPx = mutateNavRule(html, (body) =>
+    const narrowed = mutateNavRule(html, (body) =>
+      body.replace(/(\bmin-height\s*:\s*)[^;]+/, (_match, prefix: string) => prefix + '2rem'),
+    )
+    expect(narrowed).not.toBe(html)
+    expect(violations(narrowed).some((error) => error.includes('min-height'))).toBe(true)
+    const inPx = mutateNavRule(narrowed, (body) =>
       body.replace(/(\bmin-height\s*:\s*)[^;]+/, (_match, prefix: string) => prefix + '44px'),
     )
-    if (inPx !== html) expect(violations(inPx)).toEqual([])
+    expect(inPx).not.toBe(narrowed)
+    expect(violations(inPx)).toEqual([])
+  })
+
+  it('другое правило nav ul a с display: inline и min-height: 0 — красный', () => {
+    const mutated = insertCss(html, '      nav ul a { display: inline; min-height: 0; }')
+    expect(mutated).not.toBe(html)
+    expect(violations(mutated).some((error) => error.includes('nav ul a'))).toBe(true)
+  })
+
+  it('@media с nav a { min-height: 2rem } — красный', () => {
+    const mutated = insertCss(html, '      @media (max-width: 480px) { nav a { min-height: 2rem; } }')
+    expect(mutated).not.toBe(html)
+    expect(
+      violations(mutated).some((error) => error.includes('@media') && error.includes('min-height')),
+    ).toBe(true)
+  })
+
+  it('@supports с nav a { display: inline } — красный', () => {
+    const mutated = insertCss(html, '      @supports (display: grid) { nav a { display: inline; } }')
+    expect(mutated).not.toBe(html)
+    expect(
+      violations(mutated).some((error) => error.includes('@supports') && error.includes('display')),
+    ).toBe(true)
+  })
+
+  it('nav a:hover с min-height: 1rem — красный', () => {
+    const mutated = insertCss(html, '      nav a:hover { min-height: 1rem; }')
+    expect(mutated).not.toBe(html)
+    expect(violations(mutated).some((error) => error.includes('nav a:hover') && error.includes('min-height'))).toBe(true)
+  })
+
+  it('глобальный селектор a[href] с min-height — красный', () => {
+    const mutated = insertCss(html, '      a[href] { min-height: 1rem; }')
+    expect(mutated).not.toBe(html)
+    expect(violations(mutated).some((error) => error.includes('a[href]'))).toBe(true)
+  })
+
+  it('!important у тач-свойств nav a — красный', () => {
+    const baseImportant = mutateNavRule(html, (body) =>
+      body.replace(/(\bmin-height\s*:\s*[^;]+)/, (_match, declaration: string) => declaration + ' !important'),
+    )
+    expect(baseImportant).not.toBe(html)
+    expect(violations(baseImportant).some((error) => error.includes('!important'))).toBe(true)
+
+    const mediaImportant = insertCss(
+      baseImportant,
+      '      @media (max-width: 480px) { nav a { min-height: 2rem !important; } }',
+    )
+    expect(mediaImportant).not.toBe(baseImportant)
+    expect(violations(mediaImportant).some((error) => error.includes('@media'))).toBe(true)
+    expect(violations(mediaImportant).some((error) => error.includes('!important'))).toBe(true)
+  })
+
+  it('безобидные значения (3rem, display: inline-flex) — зелёные', () => {
+    const narrowed = mutateNavRule(html, (body) =>
+      body.replace(/(\bmin-height\s*:\s*)[^;]+/, (_match, prefix: string) => prefix + '2rem'),
+    )
+    expect(narrowed).not.toBe(html)
+    expect(violations(narrowed).some((error) => error.includes('min-height'))).toBe(true)
+    const taller = mutateNavRule(narrowed, (body) =>
+      body.replace(/(\bmin-height\s*:\s*)[^;]+/, (_match, prefix: string) => prefix + '3rem'),
+    )
+    expect(taller).not.toBe(narrowed)
+    expect(violations(taller)).toEqual([])
+
+    const inline = mutateNavRule(html, (body) =>
+      body.replace(/(\bdisplay\s*:\s*)[^;]+/, (_match, prefix: string) => prefix + 'inline'),
+    )
+    expect(inline).not.toBe(html)
+    expect(violations(inline).some((error) => error.includes('display: inline'))).toBe(true)
+    const inlineFlex = mutateNavRule(inline, (body) =>
+      body.replace(/(\bdisplay\s*:\s*)[^;]+/, (_match, prefix: string) => prefix + 'inline-flex'),
+    )
+    expect(inlineFlex).not.toBe(inline)
+    expect(violations(inlineFlex)).toEqual([])
+  })
+
+  it('правила nav без размеров и display (hover color, focus outline, @media color) — зелёные', () => {
+    const hover = insertCss(html, '      nav a:hover { color: var(--primary); }')
+    expect(hover).not.toBe(html)
+    expect(violations(hover)).toEqual([])
+
+    const focus = insertCss(html, '      nav a:focus-visible { outline: 2px solid var(--primary); }')
+    expect(focus).not.toBe(html)
+    expect(violations(focus)).toEqual([])
+
+    const mediaColor = insertCss(html, '      @media (max-width: 480px) { nav a { color: var(--primary); } }')
+    expect(mediaColor).not.toBe(html)
+    expect(violations(mediaColor)).toEqual([])
   })
 
   it('безобидные правки (комментарий в скрипте, перестановка ссылок) — зелёные', () => {
