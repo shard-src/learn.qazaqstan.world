@@ -6,16 +6,27 @@ import '@/i18n/lesson'
 import { ExplainPanel, FeedbackPanel, type Explanation, type Issue } from './ExplainPanel'
 
 // Страж заголовка панели обратной связи: h2 с классом text-heading, без пропуска уровня h3.
-// Дополнительно (L5) заголовок не должен быть скрыт: ни токенами классов (скрывающие утилиты
-// и произвольные свойства display/visibility/opacity), ни инлайновым style, ни атрибутами
-// hidden / inert / aria-hidden="true". Лишние не скрывающие атрибуты и классы допустимы,
-// маркер важности у text-heading не ломает опознание заголовка.
+// Дополнительно (L5) заголовок не должен быть скрыт: ни токенами классов (скрывающие и скрывающие
+// обрезающие утилиты hidden/invisible/sr-only/collapse/opacity-0/h-0/max-h-0/overflow-hidden/
+// overflow-clip/scale-0 и их варианты/важность, произвольные свойства display/visibility/opacity/
+// color/background/height/max-height/width/clip/clip-path/mask/filter/transform/position/
+// content-visibility и произвольные нулевые значения), ни инлайновым style (только безопасные
+// свойства color, background-color, text-decoration, cursor; без CSS-переменных, динамики,
+// transparent и нулевой альфы; opacity/visibility/display/pointer-events и прочие — нарушение),
+// ни атрибутами hidden / inert / aria-hidden="true".
+// Предки h2 внутри панели — на allowlist по позиции и тегу: обёртки и секция (по тону
+// FeedbackPanel и по ветке ExplainPanel) с точными токенами; любой неизвестный/вариантный/
+// произвольный токен, дубль, пропуск токена, атрибут вне allowlist (hidden, inert, aria-hidden
+// в любом регистре) и небезопасный style — нарушение. Лишние не скрывающие атрибуты и классы
+// у самого h2 и маркер важности у text-heading допустимы (M5/M8/M9/M11/M13/M28/M29/M30/M31).
 
-interface Heading {
+// --- Разбор разметки в дерево элементов ---
+
+interface El {
   tag: string
-  classes: string[]
   attrs: Record<string, string>
-  text: string
+  children: El[]
+  parent?: El
 }
 
 function decodeEntities(text: string): string {
@@ -27,12 +38,53 @@ function decodeEntities(text: string): string {
     .replace(/&amp;/g, '&')
 }
 
-function attrMap(raw: string): Record<string, string> {
-  const attrs: Record<string, string> = {}
-  const re = /([:\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g
-  let m: RegExpExecArray | null
-  while ((m = re.exec(raw))) attrs[m[1].toLowerCase()] = decodeEntities(m[2] ?? m[3] ?? '')
-  return attrs
+function parseHtml(html: string): El {
+  const root: El = { tag: '#root', attrs: {}, children: [] }
+  const stack: El[] = [root]
+  const source = html.replace(/<!--[\s\S]*?-->/g, '')
+  const tagRe = /<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g
+  let match: RegExpExecArray | null
+  while ((match = tagRe.exec(source))) {
+    const tag = match[2].toLowerCase()
+    if (match[1] === '/') {
+      for (let i = stack.length - 1; i > 0; i -= 1) {
+        if (stack[i].tag === tag) {
+          stack.length = i
+          break
+        }
+      }
+      continue
+    }
+    const attrs: Record<string, string> = {}
+    const attrRe = /(:[\w-]+|[\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g
+    let attr: RegExpExecArray | null
+    while ((attr = attrRe.exec(match[3]))) {
+      attrs[attr[1].toLowerCase()] = decodeEntities(attr[2] ?? attr[3] ?? '')
+    }
+    const parent = stack[stack.length - 1]
+    const el: El = { tag, attrs, children: [], parent }
+    parent.children.push(el)
+    if (match[4] !== '/') stack.push(el)
+  }
+  return root
+}
+
+function walk(root: El, visit: (el: El) => void): void {
+  for (const child of root.children) {
+    visit(child)
+    walk(child, visit)
+  }
+}
+
+function classTokens(el: El): string[] {
+  return (el.attrs['class'] ?? '').split(/\s+/).filter(Boolean)
+}
+
+interface Heading {
+  tag: string
+  classes: string[]
+  attrs: Record<string, string>
+  text: string
 }
 
 /** Заголовки разметки: имя тега, классы, атрибуты и текст без вложенных тегов. */
@@ -46,6 +98,14 @@ function headings(html: string): Heading[] {
       text: m[3].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(),
     }
   })
+}
+
+function attrMap(raw: string): Record<string, string> {
+  const attrs: Record<string, string> = {}
+  const re = /(:[\w-]+|[\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(raw))) attrs[m[1].toLowerCase()] = decodeEntities(m[2] ?? m[3] ?? '')
+  return attrs
 }
 
 /** Утилита токена без вариантных префиксов и маркеров важности. */
@@ -62,24 +122,111 @@ function utilityOf(token: string): string {
   return utility.replace(/^!+/, '').replace(/!+$/, '')
 }
 
-const HIDING_UTILITIES = new Set(['hid' + 'den', 'invis' + 'ible', 'sr' + '-only', 'coll' + 'apse'])
+// --- Скрытие токенами классов и style (включая визуальное и обрезание) ---
 
-/** Токен скрывает заголовок: скрывающая утилита (в любом варианте) или произвольное свойство скрытия. */
+const HIDING_UTILITIES = new Set([
+  ['hid', 'den'].join(''),
+  ['invis', 'ible'].join(''),
+  ['sr', '-only'].join(''),
+  ['coll', 'apse'].join(''),
+  ['opac', 'ity-0'].join(''),
+  ['h', '-0'].join(''),
+  ['max', '-h-0'].join(''),
+  ['w', '-0'].join(''),
+  ['overflow', '-hidden'].join(''),
+  ['overflow', '-clip'].join(''),
+  ['scale', '-0'].join(''),
+])
+
+/** Значение, делающее элемент невидимым: transparent или цвет с нулевой альфой. */
+function isInvisibleValue(value: string): boolean {
+  const v = value.toLowerCase().replace(/\s+/g, ' ').trim()
+  if (v.includes('transparent')) return true
+  if (/^#[0-9a-f]{4}$/.test(v) && /0$/.test(v)) return true
+  if (/^#[0-9a-f]{8}$/.test(v) && /00$/.test(v)) return true
+  const fn = /^(rgba?|hsla?|oklch|oklab|lab|lch|color)\(([^)]*)\)$/.exec(v)
+  if (!fn) return false
+  const body = fn[2]
+  let alpha: string | undefined
+  if (body.includes('/')) alpha = body.split('/').pop()?.trim()
+  else if (/^(rgba|hsla)\(/.test(v)) {
+    const parts = body.split(',')
+    if (parts.length === 4) alpha = parts[3].trim()
+  }
+  if (alpha === undefined) return false
+  const num = Number.parseFloat(alpha)
+  return Number.isFinite(num) && num === 0
+}
+
+function isZeroLength(value: string): boolean {
+  const v = value.toLowerCase().replace(/\s+/g, '')
+  return /^0+(?:\.0+)?(?:px|rem|em|%|vh|vw)?$/.test(v)
+}
+
+const HIDING_ARBITRARY_PROPERTIES = new Set([
+  'clip',
+  'clip-path',
+  'mask',
+  'mask-image',
+  'filter',
+  'transform',
+  'position',
+  'content-visibility',
+  'scale',
+  'zoom',
+])
+
+/** Токен скрывает или обрезает заголовок: утилита (в любом варианте) или произвольное значение. */
 function isHidingToken(token: string): boolean {
   const utility = utilityOf(token)
   if (HIDING_UTILITIES.has(utility)) return true
   const arbitrary = /^\[([A-Za-z-]+)\s*:\s*([\s\S]+)\]$/.exec(utility)
-  if (!arbitrary) return false
-  const property = arbitrary[1].toLowerCase()
-  const value = arbitrary[2].replace(/\s+/g, '').toLowerCase()
-  if (property === 'display' && value === 'none') return true
-  if (property === 'visibility' && value === 'hidden') return true
-  if (property === 'opacity' && (value === '0' || value === '0%')) return true
+  if (arbitrary) {
+    const property = arbitrary[1].toLowerCase()
+    if (property.startsWith('--')) return false
+    const value = arbitrary[2].replace(/\s+/g, '').toLowerCase()
+    if (property === 'display' && value === 'none') return true
+    if (property === 'visibility' && (value === 'hidden' || value === 'collapse')) return true
+    if (property === 'opacity') {
+      const num = Number.parseFloat(value)
+      if (Number.isFinite(num) && num <= 0) return true
+    }
+    if (property === 'color' || property === 'background' || property === 'background-color') {
+      if (isInvisibleValue(arbitrary[2])) return true
+    }
+    if (property === 'height' || property === 'max-height' || property === 'width' || property === 'max-width') {
+      if (isZeroLength(value)) return true
+    }
+    if (HIDING_ARBITRARY_PROPERTIES.has(property)) return true
+    return false
+  }
+  const arbitraryValue = /^(opacity|h|max-h|w|max-w|scale)-\[([^\]]+)\]$/.exec(utility)
+  if (arbitraryValue) {
+    const kind = arbitraryValue[1]
+    const value = arbitraryValue[2].replace(/\s+/g, '').toLowerCase()
+    if (kind === 'opacity' || kind === 'scale') {
+      const num = Number.parseFloat(value)
+      if (Number.isFinite(num) && num <= 0) return true
+    } else if (isZeroLength(value)) return true
+  }
   return false
 }
 
-/** Инлайновый style скрывает заголовок или не разобран (fail closed). */
-function styleHides(raw: string): boolean {
+/** Безопасные свойства инлайнового style (единый allowlist с #135/#137): без скрытия и раскладки. */
+const STYLE_ALLOWLIST = new Set(['color', 'background-color', 'text-decoration', 'cursor'])
+
+function hasDynamicValue(value: string): boolean {
+  return /(?:var|calc|env|min|max|clamp)\s*\(/i.test(value)
+}
+
+interface StyleDecl {
+  property: string
+  value: string
+}
+
+/** Разбор инлайнового style на объявления; null — синтаксис не разобран (fail closed). */
+function parseStyle(raw: string): StyleDecl[] | null {
+  const decls: StyleDecl[] = []
   let depth = 0
   let start = 0
   const parts: string[] = []
@@ -97,18 +244,155 @@ function styleHides(raw: string): boolean {
     const text = part.trim()
     if (text === '') continue
     const colon = text.indexOf(':')
-    if (colon <= 0) return true
+    if (colon <= 0) return null
     const property = text.slice(0, colon).trim().toLowerCase()
-    const value = text.slice(colon + 1).trim().toLowerCase()
-    if (property === 'display' && value.includes('none')) return true
-    if (property === 'visibility' && value === 'hidden') return true
-    if (property === 'opacity' && (value === '0' || value === '0%')) return true
+    const value = text.slice(colon + 1).trim()
+    if (property === '' || value === '') return null
+    decls.push({ property, value })
   }
-  return false
+  return decls
 }
 
-/** Требование к панели: есть видимый h2 с классом text-heading, тегов h3 нет; не скрывающие детали не важны. */
-function expectHeading(html: string): Heading {
+function isSafeStyle(decls: StyleDecl[]): boolean {
+  return decls.every(
+    (decl) =>
+      !decl.property.startsWith('--') &&
+      STYLE_ALLOWLIST.has(decl.property) &&
+      !hasDynamicValue(decl.value) &&
+      !isInvisibleValue(decl.value),
+  )
+}
+
+/** Инлайновый style заголовка вне allowlist (fail closed). */
+function styleViolation(raw: string): boolean {
+  const decls = parseStyle(raw)
+  return decls === null || !isSafeStyle(decls)
+}
+
+// --- Предки h2: allowlist по позиции и тегу ---
+
+interface AncestorSpec {
+  tag: string
+  role: string
+  tokens: string[]
+  attrs: string[]
+}
+
+const FEEDBACK_SECTION_BASE = ['rise', 'rounded-lg', 'border', 'p-4']
+
+const FEEDBACK_STACKS: Record<'ok' | 'bad' | 'neutral', AncestorSpec[]> = {
+  ok: [
+    { tag: 'div', role: 'обёртка текста', tokens: ['min-w-0', 'break-words'], attrs: ['class'] },
+    { tag: 'div', role: 'строка иконки и текста', tokens: ['flex', 'items-start', 'gap-3'], attrs: ['class'] },
+    {
+      tag: 'section',
+      role: 'секция FeedbackPanel (тон ok)',
+      tokens: [...FEEDBACK_SECTION_BASE, 'border-success/40', 'bg-success-soft/60'],
+      attrs: ['class', 'aria-label'],
+    },
+  ],
+  bad: [
+    { tag: 'div', role: 'обёртка текста', tokens: ['min-w-0', 'break-words'], attrs: ['class'] },
+    { tag: 'div', role: 'строка иконки и текста', tokens: ['flex', 'items-start', 'gap-3'], attrs: ['class'] },
+    {
+      tag: 'section',
+      role: 'секция FeedbackPanel (тон bad)',
+      tokens: [...FEEDBACK_SECTION_BASE, 'border-destructive/40', 'bg-danger-soft/50'],
+      attrs: ['class', 'aria-label'],
+    },
+  ],
+  neutral: [
+    { tag: 'div', role: 'обёртка текста', tokens: ['min-w-0', 'break-words'], attrs: ['class'] },
+    { tag: 'div', role: 'строка иконки и текста', tokens: ['flex', 'items-start', 'gap-3'], attrs: ['class'] },
+    {
+      tag: 'section',
+      role: 'секция FeedbackPanel (тон neutral)',
+      tokens: [...FEEDBACK_SECTION_BASE, 'border-border', 'bg-sunken/60'],
+      attrs: ['class', 'aria-label'],
+    },
+  ],
+}
+
+const EXPLAIN_OK_STACK: AncestorSpec[] = [
+  { tag: 'div', role: 'обёртка текста (ExplainPanel ok)', tokens: ['min-w-0'], attrs: ['class'] },
+  { tag: 'div', role: 'строка иконки и текста', tokens: ['flex', 'items-start', 'gap-3'], attrs: ['class'] },
+  {
+    tag: 'section',
+    role: 'секция ExplainPanel (ok)',
+    tokens: ['rise', 'rounded-lg', 'border', 'border-success/40', 'bg-success-soft/60', 'p-4'],
+    attrs: ['class', 'aria-label'],
+  },
+]
+
+const EXPLAIN_ERROR_STACK: AncestorSpec[] = [
+  { tag: 'div', role: 'строка иконки и заголовка (ExplainPanel error)', tokens: ['flex', 'items-start', 'gap-3'], attrs: ['class'] },
+  {
+    tag: 'section',
+    role: 'секция ExplainPanel (error)',
+    tokens: ['rise', 'rounded-lg', 'border', 'border-destructive/40', 'bg-danger-soft/50', 'p-4'],
+    attrs: ['class', 'aria-label'],
+  },
+]
+
+const HIDDEN_ATTR = ['hid', 'den'].join('')
+
+/** Нарушения предков h2: точный allowlist по позиции и тегу, атрибуты и style. */
+function auditAncestors(h2: El, expected: AncestorSpec[]): string[] {
+  const violations: string[] = []
+  const chain: El[] = []
+  let node = h2.parent
+  while (node && node.tag !== '#root') {
+    chain.push(node)
+    node = node.parent
+  }
+  if (chain.length !== expected.length) {
+    violations.push('предков у h2: ожидалось ' + expected.length + ', найдено ' + chain.length)
+  }
+  const total = Math.max(chain.length, expected.length)
+  for (let i = 0; i < total; i += 1) {
+    const el = chain[i]
+    const spec = expected[i]
+    if (!el) {
+      violations.push('предок #' + i + ': не найден ожидаемый <' + (spec?.tag ?? '?') + '>')
+      continue
+    }
+    const where = 'предок #' + i + ' <' + el.tag + '>'
+    if (!spec) {
+      violations.push(where + ': лишний предок')
+      continue
+    }
+    if (el.tag !== spec.tag) {
+      violations.push(where + ': тег ' + el.tag + ', ожидался ' + spec.tag + ' (' + spec.role + ')')
+      continue
+    }
+    const tokens = classTokens(el)
+    const counts = new Map<string, number>()
+    for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + 1)
+    for (const [token, count] of counts) {
+      if (!spec.tokens.includes(token)) violations.push(where + ': токен вне allowlist: ' + token)
+      else if (count > 1) violations.push(where + ': дубль токена: ' + token)
+    }
+    for (const token of spec.tokens) {
+      if (!counts.has(token)) violations.push(where + ': нет обязательного токена: ' + token)
+    }
+    for (const name of Object.keys(el.attrs)) {
+      if (name === HIDDEN_ATTR || name === 'inert' || name === 'aria-hidden') {
+        violations.push(where + ': скрывающий атрибут ' + name)
+        continue
+      }
+      if (name === 'style') {
+        const raw = el.attrs['style']
+        if (styleViolation(raw)) violations.push(where + ': style вне allowlist: ' + raw)
+        continue
+      }
+      if (!spec.attrs.includes(name)) violations.push(where + ': атрибут вне allowlist: ' + name)
+    }
+  }
+  return violations
+}
+
+/** Требование к панели: есть видимый h2 с классом text-heading, тегов h3 нет; предки — по allowlist. */
+function expectHeading(html: string, expectedAncestors: AncestorSpec[]): Heading {
   const hs = headings(html)
   const h2 = hs.find((item) => item.tag === 'h2' && item.classes.some((token) => utilityOf(token) === 'text-heading'))
   expect(h2, 'нужен заголовок h2 с классом text-heading').toBeTruthy()
@@ -116,13 +400,23 @@ function expectHeading(html: string): Heading {
   const heading = h2!
   const hiding = heading.classes.filter(isHidingToken)
   expect(hiding, 'заголовок h2 не должен содержать скрывающих токенов: ' + hiding.join(', ')).toEqual([])
-  expect(heading.attrs['hid' + 'den'], 'у заголовка h2 не должно быть атрибута hidden').toBeUndefined()
+  expect(heading.attrs[HIDDEN_ATTR], 'у заголовка h2 не должно быть атрибута hidden').toBeUndefined()
   expect(heading.attrs['inert'], 'у заголовка h2 не должно быть атрибута inert').toBeUndefined()
   expect(heading.attrs['aria-hidden'] ?? '', 'у заголовка h2 не должно быть aria-hidden="true"').not.toBe('true')
   const style = heading.attrs['style']
   if (style !== undefined) {
-    expect(styleHides(style), 'инлайновый style заголовка h2 не должен его скрывать: ' + style).toBe(false)
+    expect(styleViolation(style), 'инлайновый style заголовка h2 вне allowlist: ' + style).toBe(false)
   }
+  const tree = parseHtml(html)
+  const candidates: El[] = []
+  walk(tree, (el) => {
+    if (el.tag === 'h2' && classTokens(el).some((token) => utilityOf(token) === 'text-heading')) candidates.push(el)
+  })
+  expect(candidates.length, 'в дереве должен быть ровно один h2.text-heading').toBe(1)
+  expect(
+    auditAncestors(candidates[0], expectedAncestors),
+    'предки h2 нарушают allowlist-контракт',
+  ).toEqual([])
   return heading
 }
 
@@ -150,7 +444,7 @@ describe('панель обратной связи: заголовок h2, бе�
     ] as const
     for (const [tone, title] of tones) {
       const html = renderToStaticMarkup(h(FeedbackPanel, { tone, title }, h('p', null, 'пояснение')))
-      const h2 = expectHeading(html)
+      const h2 = expectHeading(html, FEEDBACK_STACKS[tone])
       expect(h2.text).toContain(title)
     }
   })
@@ -165,7 +459,11 @@ describe('панель обратной связи: заголовок h2, бе�
       prompt: 'ребёнку',
     }
     const right: Explanation = { ok: true, title: '', issues: [], hint: '', solution: 'сәлем', prompt: '' }
-    for (const result of [error, right]) {
+    const branches: [Explanation, AncestorSpec[]][] = [
+      [error, EXPLAIN_ERROR_STACK],
+      [right, EXPLAIN_OK_STACK],
+    ]
+    for (const [result, stack] of branches) {
       const html = renderToStaticMarkup(
         h(I18nProvider, {
           lang: 'ru',
@@ -179,7 +477,7 @@ describe('панель обратной связи: заголовок h2, бе�
           }),
         }),
       )
-      expectHeading(html)
+      expectHeading(html, stack)
     }
   })
 })

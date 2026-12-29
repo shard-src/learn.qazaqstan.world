@@ -11,7 +11,13 @@ import { describe, expect, it } from 'vitest'
 // - инлайновый style в любом теге слота и тоста запрещён;
 // - атрибуты hidden, inert и aria-hidden="true" запрещены (aria-hidden базовый только у Flame),
 //   лишние элементы внутри слота запрещены;
-// - корневая обёртка страницы (предок слота) без токенов CSS-переменных, скрытия и инлайн-стилей;
+// - корневая обёртка страницы (предок слота) на allowlist по позиции и тегу: только точные
+//   токены flex, min-h-dvh, flex-col и только атрибут className; любой неизвестный токен (в том
+//   числе вариантный, с маркером важности, произвольным значением и дубль), пропуск токена,
+//   любой другой атрибут (style, hidden, inert, aria-hidden в любом регистре, data-*, id) —
+//   нарушение; выше корневой обёртки в исходнике предков нет (App.tsx монтирует focused-страницы
+//   без AppShell, а div#root и body из index.html без классов и вне исходника — ограничение
+//   области, описано в отчёте);
 // - сам слот постоянный, стоит после шапки и до main, вне условия; старый fixed-оверлей не вернулся.
 // Allowlist собран с реальных исходников страницы.
 const src = readFileSync(fileURLToPath(new URL('./GamePlay.tsx', import.meta.url)), 'utf8')
@@ -48,35 +54,6 @@ function isAriaHiddenTrue(value: string | undefined): boolean {
   if (value === undefined) return false
   const clean = value.trim().replace(/^\{|\}$/g, '').trim().toLowerCase()
   return clean === '' || clean === 'true'
-}
-
-/** Скрывающие утилиты и произвольные свойства скрытия — токен в любом варианте и с важностью. */
-const HIDDEN_UTILITIES = new Set(['hid' + 'den', 'invis' + 'ible', 'sr' + '-only', 'coll' + 'apse'])
-
-function utilityOf(token: string): string {
-  let depth = 0
-  let lastColon = -1
-  for (let i = 0; i < token.length; i += 1) {
-    const ch = token[i]
-    if (ch === '[' || ch === '(') depth += 1
-    else if ((ch === ']' || ch === ')') && depth > 0) depth -= 1
-    else if (ch === ':' && depth === 0) lastColon = i
-  }
-  const utility = lastColon >= 0 ? token.slice(lastColon + 1) : token
-  return utility.replace(/^!+/, '').replace(/!+$/, '')
-}
-
-function isHidingToken(token: string): boolean {
-  const utility = utilityOf(token)
-  if (HIDDEN_UTILITIES.has(utility)) return true
-  const arbitrary = /^\[([A-Za-z-]+)\s*:\s*([\s\S]+)\]$/.exec(utility)
-  if (!arbitrary) return false
-  const property = arbitrary[1].toLowerCase()
-  const value = arbitrary[2].replace(/\s+/g, '').toLowerCase()
-  if (property === 'display' && value === 'none') return true
-  if (property === 'visibility' && value === 'hidden') return true
-  if (property === 'opacity' && (value === '0' || value === '0%')) return true
-  return false
 }
 
 /** Все открывающие теги элемента с данным именем в исходнике. */
@@ -200,8 +177,11 @@ function auditCheerSlot(source = src): string[] {
     counts.set(role, (counts.get(role) ?? 0) + 1)
     const spec = CHEER_ROLES[role]
     const allowed = new Set(spec.tokens)
+    const seenTokens = new Map<string, number>()
     for (const token of tag.tokens) {
+      seenTokens.set(token, (seenTokens.get(token) ?? 0) + 1)
       if (!allowed.has(token)) violations.push(where + ' (' + role + '): токен вне allowlist: ' + token)
+      else if ((seenTokens.get(token) ?? 0) > 1) violations.push(where + ' (' + role + '): дубль токена: ' + token)
     }
     for (const token of spec.required) {
       if (!tag.tokens.includes(token)) violations.push(where + ' (' + role + '): нет обязательного токена: ' + token)
@@ -232,18 +212,46 @@ function rootWrapper(source = src): { raw: string; attrs: Record<string, string>
   return { raw, attrs, tokens: classTokens(attrs['classname'] ?? '') }
 }
 
-/** Нарушения предка: CSS-переменные и скрытие в классах, инлайновый style, скрывающие атрибуты. */
+/**
+ * Allowlist корневой обёртки страницы (предок слота), собран с реального исходника:
+ * тег div, точный набор токенов flex min-h-dvh flex-col, единственный атрибут className.
+ */
+const ROOT_WRAPPER_ALLOWLIST = {
+  tag: 'div',
+  tokens: ['flex', 'min-h-dvh', 'flex-col'],
+  attrs: ['classname'],
+}
+
+/**
+ * Нарушения предка по allowlist-контракту (никакого денилиста): чужой тег, неизвестный токен
+ * (в том числе вариантный, с важностью или произвольным значением), дубль токена, пропуск
+ * обязательного токена, любой атрибут вне allowlist (style, hidden, inert, aria-hidden в любом
+ * регистре, data-*, id и т.п.) — нарушение.
+ */
 function auditRootWrapper(source = src): string[] {
   const violations: string[] = []
   const wrapper = rootWrapper(source)
-  for (const token of wrapper.tokens) {
-    if (token.includes('[--')) violations.push('предок: токен с CSS-переменной: ' + token)
-    else if (isHidingToken(token)) violations.push('предок: скрывающий токен: ' + token)
+  const tagName = /^<([A-Za-z][\w.]*)\b/.exec(wrapper.raw)?.[1].toLowerCase()
+  if (tagName !== ROOT_WRAPPER_ALLOWLIST.tag) {
+    violations.push('предок: тег <' + (tagName ?? '?') + '>, ожидался <' + ROOT_WRAPPER_ALLOWLIST.tag + '>')
   }
-  if ('style' in wrapper.attrs || /\bstyle\s*=/.test(wrapper.raw)) violations.push('предок: инлайновый style')
-  if (isTruthyAttr(wrapper.attrs['hidden'])) violations.push('предок: атрибут hidden')
-  if (isTruthyAttr(wrapper.attrs['inert'])) violations.push('предок: атрибут inert')
-  if (isAriaHiddenTrue(wrapper.attrs['aria-hidden'])) violations.push('предок: атрибут aria-hidden="true"')
+  const counts = new Map<string, number>()
+  for (const token of wrapper.tokens) counts.set(token, (counts.get(token) ?? 0) + 1)
+  for (const [token, count] of counts) {
+    if (!ROOT_WRAPPER_ALLOWLIST.tokens.includes(token)) violations.push('предок: токен вне allowlist: ' + token)
+    else if (count > 1) violations.push('предок: дубль токена: ' + token)
+  }
+  for (const token of ROOT_WRAPPER_ALLOWLIST.tokens) {
+    if (!counts.has(token)) violations.push('предок: нет обязательного токена: ' + token)
+  }
+  for (const name of Object.keys(wrapper.attrs)) {
+    const lower = name.toLowerCase()
+    if (lower === 'hidden' || lower === 'inert' || lower === 'aria-hidden') {
+      violations.push('предок: скрывающий атрибут ' + lower)
+    } else if (!ROOT_WRAPPER_ALLOWLIST.attrs.includes(lower)) {
+      violations.push('предок: атрибут вне allowlist: ' + lower)
+    }
+  }
   return violations
 }
 
