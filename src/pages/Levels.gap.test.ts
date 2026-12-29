@@ -22,8 +22,13 @@ import { LevelsPage } from './Levels'
 //   запрещён всем, кроме декоративной svg-иконки (реальная разметка NamedIcon ставит ей
 //   aria-hidden=true).
 // - Предки контейнера до корня документа: allowlist классов привязан к позиции (номеру от
-//   контейнера вверх) и тегу предка; любой неизвестный токен, вариант, маркер важности или
-//   произвольное значение — нарушение. Атрибуты предков — только из ANCESTOR_ATTRIBUTE_ALLOWLIST
+//   контейнера вверх) и тегу предка, а набор токенов класса каждого предка должен совпадать с
+//   allowlist этой позиции точно — ни одного лишнего, ни одного недостающего, ни одного дубля.
+//   Удаление любого разрешённого токена, любой неизвестный токен, вариант, маркер важности или
+//   произвольное значение — нарушение (сообщение называет позицию, тег и недостающий или лишний
+//   токен). Проверка останавливается на первом предке с нарушением. Поэтому любое изменение
+//   классов предков на странице требует осознанного обновления ANCESTOR_ALLOWLIST вместе с
+//   пересборкой CSS-нейтральности. Атрибуты предков — только из ANCESTOR_ATTRIBUTE_ALLOWLIST
 //   (hidden, inert, aria-hidden и прочие — нарушение). Инлайновый style предков — по тому же
 //   STYLE_ALLOWLIST.
 // - Независимо сохраняются проверки вертикальности (flex и flex-col без вариантных префиксов)
@@ -191,7 +196,10 @@ interface AncestorRule {
 
 /**
  * Allowlist предков: привязан к позиции (0 — родитель контейнера, далее вверх до корня
- * документа) и тегу предка. Токен, разрешённый одному предку, у другого — нарушение.
+ * документа) и тегу предка. Набор токенов класса предка должен совпадать с этим списком
+ * точно (ни лишних, ни недостающих, ни дублей); токен, разрешённый одному предку, у другого —
+ * нарушение. Любое изменение классов предков на странице требует осознанного обновления
+ * этого allowlist.
  * Собран с реальной страницы (одинаков для уровней a1…c1 и обеих локалей):
  * 0 — section карточки списка: clay flex min-w-0 flex-col gap-3 p-5;
  * 1 — div сетки карточек: grid gap-4 md:grid-cols-2;
@@ -579,11 +587,13 @@ function attributeViolationsOf(el: FakeEl): string[] {
 /**
  * Нарушения предков контейнера: обход идёт до корня документа (пока есть parentNode) — включая
  * секцию карточки, сетку, статью, корень страницы, контейнер монтирования, BODY и HTML.
- * Allowlist привязан к позиции и тегу предка: у каждого предка допустимы только его точные
- * токены классов, только разрешённые атрибуты (class; style — по STYLE_ALLOWLIST) и только
- * безопасные свойства инлайнового style. Лишний предок, несовпадение тега, любой неизвестный
- * токен (в том числе вариантный, с маркером важности или в квадратных скобках), любой другой
- * атрибут (hidden, inert, aria-hidden и т.п.) — нарушение.
+ * Allowlist привязан к позиции и тегу предка: у каждого предка набор токенов класса должен
+ * совпадать с allowlist этой позиции точно (ни лишнего, ни недостающего, ни дубля), допустимы
+ * только разрешённые атрибуты (class; style — по STYLE_ALLOWLIST) и только безопасные свойства
+ * инлайнового style. Лишний предок, несовпадение тега, лишний или недостающий токен (в том числе
+ * вариантный, с маркером важности или в квадратных скобках), дубль токена, любой другой атрибут
+ * (hidden, inert, aria-hidden и т.п.) — нарушение. Проверка останавливается на первом предке с
+ * нарушением: при лишней обёртке позиции сдвигаются и остальные строки были бы каскадом.
  */
 function ancestorViolationsOf(container: FakeEl, path: string): string[] {
   const rules = ANCESTOR_ALLOWLIST[path] ?? []
@@ -598,34 +608,57 @@ function ancestorViolationsOf(container: FakeEl, path: string): string[] {
     const el = ancestors[i]
     const rule = rules[i]
     const tag = describeElement(el)
+    const local: string[] = []
     if (!rule) {
-      violations.push('предок #' + i + ' ' + tag + ': лишний предок (в allowlist ' + rules.length + ' предков)')
-      continue
-    }
-    if (el.nodeName !== rule.tag) {
-      violations.push(
-        'предок #' + i + ' ' + tag + ': тег вне allowlist, ожидается <' + rule.tag.toLowerCase() + '> (' + rule.role + ')',
-      )
-    }
-    for (const token of splitClassTokens(attr(el, 'class') ?? '')) {
-      if (!rule.tokens.includes(token)) {
-        violations.push('предок #' + i + ' ' + tag + ': токен класса «' + token + '» вне allowlist (' + rule.role + ')')
+      local.push('предок #' + i + ' ' + tag + ': лишний предок (в allowlist ' + rules.length + ' предков)')
+    } else {
+      if (el.nodeName !== rule.tag) {
+        local.push(
+          'предок #' + i + ' ' + tag + ': тег вне allowlist, ожидается <' + rule.tag.toLowerCase() + '> (' + rule.role + ')',
+        )
+      } else {
+        const actual = splitClassTokens(attr(el, 'class') ?? '')
+        const seen = new Set<string>()
+        const dups: string[] = []
+        for (const token of actual) {
+          if (seen.has(token)) {
+            if (!dups.includes(token)) dups.push(token)
+          } else {
+            seen.add(token)
+          }
+        }
+        const extra = [...seen].filter((token) => !rule.tokens.includes(token))
+        const missing = rule.tokens.filter((token) => !seen.has(token))
+        if (extra.length > 0 || missing.length > 0 || dups.length > 0) {
+          const parts: string[] = []
+          if (missing.length > 0) parts.push('не хватает ' + missing.map((t) => '«' + t + '»').join(', '))
+          if (extra.length > 0) parts.push('лишние ' + extra.map((t) => '«' + t + '»').join(', '))
+          if (dups.length > 0) parts.push('дубли ' + dups.map((t) => '«' + t + '»').join(', '))
+          local.push(
+            'предок #' + i + ' ' + tag + ': токены классов не совпадают с allowlist (' + rule.role + '): ' + parts.join('; '),
+          )
+        }
       }
-    }
-    const attrNames = new Set(attributeNamesOf(el))
-    for (const name of ['hidden', 'inert', 'aria-hidden']) {
-      if (attr(el, name) !== null) attrNames.add(name)
-    }
-    for (const name of attrNames) {
-      if (name === 'style') continue
-      if (!ANCESTOR_ATTRIBUTE_ALLOWLIST.includes(name)) {
-        violations.push('предок #' + i + ' ' + tag + ': атрибут «' + name + '» вне allowlist')
+      const attrNames = new Set(attributeNamesOf(el))
+      for (const name of ['hidden', 'inert', 'aria-hidden']) {
+        if (attr(el, name) !== null) attrNames.add(name)
       }
+      for (const name of attrNames) {
+        if (name === 'style') continue
+        if (!ANCESTOR_ATTRIBUTE_ALLOWLIST.includes(name)) {
+          local.push('предок #' + i + ' ' + tag + ': атрибут «' + name + '» вне allowlist')
+        }
+      }
+      for (const message of styleViolationsOf(el)) local.push('предок #' + i + ' ' + message)
     }
-    for (const message of styleViolationsOf(el)) violations.push('предок #' + i + ' ' + message)
+    if (local.length > 0) {
+      for (const v of local) violations.push(v)
+      return violations
+    }
   }
   for (let i = ancestors.length; i < rules.length; i += 1) {
     violations.push('предок #' + i + ': не найден ожидаемый предок <' + rules[i].tag.toLowerCase() + '> (' + rules[i].role + ')')
+    break
   }
   return violations
 }
@@ -705,7 +738,7 @@ describe('уровни: список тем и правил грамматики
         expect(violations, 'Levels: в списке «' + target.label + '» есть скрывающие атрибуты').toEqual([])
       })
 
-      it('предки до корня документа: allowlist классов по позиции и тегу, атрибутов и style', () => {
+      it('предки до корня документа: точное совпадение токенов класса с allowlist по позиции и тегу, атрибуты и style', () => {
         const violations = ancestorViolationsOf(lists[target.key], target.path)
         expect(violations, 'Levels: у предков списка «' + target.label + '» есть нарушения allowlist').toEqual([])
       })
