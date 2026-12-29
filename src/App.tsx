@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useI18n } from '@/app/i18n'
 import { navigate, useRoute } from '@/app/router'
 import { AchievementsToast } from '@/components/AchievementsToast'
@@ -93,6 +93,12 @@ export default function App() {
 
   const route = useRoute()
   const { t } = useI18n()
+  // Возврат из статьи грамматики к списку прокручивает к карточке сама GrammarPage;
+  // её дочерний эффект выполняется раньше эффекта маршрута и помечает переход обработанным.
+  const routeScrollHandled = useRef(false)
+  const markRouteScrollHandled = useCallback(() => {
+    routeScrollHandled.current = true
+  }, [])
   const first = route.segments[0]
   const session = first === 'lesson' || (first === 'practice' && route.segments.length >= 3)
   // Тест и игра занимают весь экран: шапка с навигацией не нужна.
@@ -137,7 +143,7 @@ export default function App() {
     page = <DictionaryPage />
   } else if (first === 'grammar') {
     title = t('nav.grammar')
-    page = <GrammarPage />
+    page = <GrammarPage onRouteScrollHandled={markRouteScrollHandled} />
   } else if (first === 'settings' || legacySettings) {
     title = t('nav.settings')
     page = <SettingsPage />
@@ -164,6 +170,12 @@ export default function App() {
   }, [legacySettings])
 
   useEffect(() => {
+    // Возврат из статьи к списку уже прокручен к карточке (или к началу, если карточки нет):
+    // не сбрасываем прокрутку в начале списка.
+    if (routeScrollHandled.current) {
+      routeScrollHandled.current = false
+      return
+    }
     scrollToTop()
   }, [route.path])
 

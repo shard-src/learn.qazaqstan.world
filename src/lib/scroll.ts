@@ -4,13 +4,18 @@
 // исключении срабатывает запасной вызов без опций: в старых Safari (15.0–15.3) CSS scroll-behavior ещё не поддержан,
 // поэтому он тоже мгновенный.
 
+/** Мгновенно прокручивает окно к заданной позиции по вертикали. */
+export function scrollToY(top: number): void {
+  try {
+    window.scrollTo({ top, behavior: 'instant' })
+  } catch {
+    window.scrollTo(0, top)
+  }
+}
+
 /** Мгновенно прокручивает окно к началу страницы. */
 export function scrollToTop(): void {
-  try {
-    window.scrollTo({ top: 0, behavior: 'instant' })
-  } catch {
-    window.scrollTo(0, 0)
-  }
+  scrollToY(0)
 }
 
 /** Мгновенно прокручивает элемент в центр окна; запасной путь — выравнивание по верху без опций. */
