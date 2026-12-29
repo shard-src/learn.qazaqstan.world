@@ -110,7 +110,10 @@ self.addEventListener('activate', (event) => {
         await Promise.all(obsolete.map((name) => caches.delete(name)))
       }
       await self.clients.claim()
-      await warmData()
+      // Прогрев данных запускаем после активации и вне waitUntil (S-1): иначе промис activate
+      // не разрешается, пока не докачаются все файлы WARM, и новый клиент (вторая вкладка,
+      // возврат или перезагрузка) ждёт окончания прогрева вместо мгновенного ответа из кэша.
+      void startWarmData()
     })(),
   )
 })
@@ -143,30 +146,84 @@ self.addEventListener('notificationclick', (event) => {
   )
 })
 
-/** Фоновая догрузка data/**: по два файла, только при сети и без экономии трафика; ошибки молча пропускаются. */
+// Состояние фоновой догрузки: один проход на service worker (повторные активации и
+// несколько клиентов не запускают второй), запросы уступают странице (S-1).
+let warmRun = null
+let warmQuietUntil = 0
+const warmControllers = new Set()
+
+/** Пришёл запрос страницы: прерываем текущие фоновые запросы и откладываем прогрев. */
+function yieldWarmToPage() {
+  warmQuietUntil = Date.now() + WARM_YIELD_MS
+  for (const controller of warmControllers) {
+    try {
+      controller.abort()
+    } catch {
+      // запрос уже завершён
+    }
+  }
+  warmControllers.clear()
+}
+
+/** Ждёт тишины после последнего запроса страницы: прогрев не делит с ним полосу. */
+async function waitWarmQuiet() {
+  for (;;) {
+    const wait = warmQuietUntil - Date.now()
+    if (wait <= 0) return
+    await new Promise((resolve) => setTimeout(resolve, wait))
+  }
+}
+
+/** Запускает прогрев данных один раз; повторный вызов возвращает идущий проход. */
+function startWarmData() {
+  if (warmRun) return warmRun
+  warmRun = warmData()
+    .catch(() => {
+      // догрузка фоновая: её сбой не должен всплывать необработанным отказом
+    })
+    .finally(() => {
+      warmRun = null
+    })
+  return warmRun
+}
+
+/** Фоновая догрузка data/**: по WARM_WORKERS файла, только при сети и без экономии трафика; ошибки молча пропускаются. */
 async function warmData() {
   if (!shouldWarmData(self.navigator)) return
   try {
     const cache = await caches.open(DATA_CACHE)
-    const pending = []
+    const queue = []
     for (const path of WARM) {
       const url = scopedUrl(path)
       const cached = await cache.match(url)
-      if (!cached) pending.push(url)
+      if (!cached) queue.push(url)
     }
-    let next = 0
     const worker = async () => {
-      while (next < pending.length) {
-        const url = pending[next++]
+      while (queue.length > 0) {
+        await waitWarmQuiet()
+        const url = queue.shift()
+        if (!url) return
+        const controller = new AbortController()
+        warmControllers.add(controller)
         try {
-          const response = await fetch(url, { cache: 'no-store' })
+          const response = await fetch(url, { cache: 'no-store', signal: controller.signal })
+          if (controller.signal.aborted) {
+            queue.unshift(url)
+            continue
+          }
           if (shouldCacheResponse(responseMeta(response), dataResponseKind(url))) await cache.put(url, response)
         } catch {
-          // догрузка фоновая: ошибку пропускаем, повторим при следующей активации
+          // Прервано запросом страницы — вернём файл в очередь и повторим после тишины;
+          // обычная ошибка сети — пропускаем, повторим при следующей активации.
+          if (controller.signal.aborted) queue.unshift(url)
+        } finally {
+          warmControllers.delete(controller)
         }
       }
     }
-    await Promise.all([worker(), worker()])
+    const workers = []
+    for (let i = 0; i < WARM_WORKERS; i++) workers.push(worker())
+    await Promise.all(workers)
   } catch {
     // кэш не открылся — догрузка не критична
   }
@@ -384,6 +441,8 @@ self.addEventListener('fetch', (event) => {
     precache: PRECACHE,
   })
   if (kind === 'non-get' || kind === 'cross-origin' || kind === 'other') return
+  // Любой запрос страницы важнее прогрева: не ждём его и не делим с ним полосу (S-1).
+  yieldWarmToPage()
   if (kind === 'navigation') {
     event.respondWith(handleNavigation(request))
     return

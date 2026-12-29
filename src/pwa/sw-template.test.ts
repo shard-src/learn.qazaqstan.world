@@ -7,9 +7,11 @@ import {
   AUDIO_CACHE,
   AUDIO_CACHE_LIMIT,
   AUDIO_TIMEOUT_MS,
+  DATA_CACHE,
   OFFLINE_STUB_EN,
   OFFLINE_STUB_RU,
   PAGES_CACHE,
+  WARM_YIELD_MS,
   buildServiceWorkerScript,
   shellCacheName,
 } from './sw-core.js'
@@ -100,7 +102,7 @@ class FakeRequest {
   }
 }
 
-type FetchHandler = (url: string) => Promise<FakeResponse> | FakeResponse
+type FetchHandler = (url: string, init?: { signal?: AbortSignal }) => Promise<FakeResponse> | FakeResponse
 
 interface FakeWindowClient {
   url: string
@@ -149,7 +151,7 @@ function createSw(options: SwHarnessOptions = {}) {
         contentType: contentTypeFor(url),
       }))
   const cacheMap = new Map<string, Map<string, FakeResponse>>()
-  const fetchUrl = async (url: string): Promise<FakeResponse> => fetchHandler(url)
+  const fetchUrl = async (url: string, init?: { signal?: AbortSignal }): Promise<FakeResponse> => fetchHandler(url, init)
   const openCache = (name: string): Map<string, FakeResponse> => {
     let store = cacheMap.get(name)
     if (!store) {
@@ -229,14 +231,14 @@ function createSw(options: SwHarnessOptions = {}) {
   const fetchWithSignal = (input: string | FakeRequest, init?: { signal?: AbortSignal }) => {
     const url = typeof input === 'string' ? input : input.url
     const signal = init && init.signal
-    if (!signal) return fetchUrl(url)
+    if (!signal) return fetchUrl(url, init)
     return new Promise<FakeResponse>((resolve, reject) => {
       if (signal.aborted) {
         reject(new Error('Aborted'))
         return
       }
       signal.addEventListener('abort', () => reject(new Error('Aborted')))
-      fetchUrl(url).then(resolve, reject)
+      fetchUrl(url, init).then(resolve, reject)
     })
   }
   const context = vm.createContext({
@@ -826,5 +828,187 @@ describe('шаблон service worker: клик по уведомлению на
     })
     await sw.clickNotification()
     expect(sw.openWindowCalls).toEqual([SCOPE])
+  })
+})
+describe('service worker: прогрев данных не блокирует активацию (S-1)', () => {
+  /** Ответы data/** держатся в полёте, пока тест не отпустит их; прерывание по AbortSignal фиксируется. */
+  function deferredWarm() {
+    const calls: string[] = []
+    const aborted: string[] = []
+    const resolvers = new Map<string, () => void>()
+    let holdData = true
+    const respond = (url: string): FakeResponse =>
+      new FakeResponse('{"ok":true}', { status: 200, contentType: contentTypeFor(url) })
+    const handler: FetchHandler = (url, init) => {
+      if (url.includes('/data/')) {
+        calls.push(url)
+        if (!holdData) return respond(url)
+        return new Promise<FakeResponse>((resolve, reject) => {
+          const abort = () => {
+            aborted.push(url)
+            reject(new Error('Aborted'))
+          }
+          if (init?.signal?.aborted) {
+            abort()
+            return
+          }
+          init?.signal?.addEventListener('abort', abort, { once: true })
+          resolvers.set(url, () => resolve(respond(url)))
+        })
+      }
+      return new FakeResponse(url.endsWith('/index.html') ? '<html>shell</html>' : 'ok', {
+        status: 200,
+        contentType: contentTypeFor(url),
+      })
+    }
+    return {
+      calls,
+      aborted,
+      handler,
+      release: () => {
+        const pendingResolvers = [...resolvers.values()]
+        resolvers.clear()
+        for (const resolve of pendingResolvers) resolve()
+      },
+      stopHold: () => {
+        holdData = false
+      },
+    }
+  }
+
+  async function waitFor(check: () => boolean, ms: number, label: string): Promise<void> {
+    const t0 = Date.now()
+    while (Date.now() - t0 < ms) {
+      if (check()) return
+      await new Promise((resolve) => realSetTimeout(resolve, 20))
+    }
+    throw new Error(label)
+  }
+
+  it('активация завершается до конца warmData; второй клиент во время прогрева не ждёт и получает оболочку', async () => {
+    const d = deferredWarm()
+    const sw = createSw({
+      precache: ['index.html'],
+      warm: ['data/a.json', 'data/b.json'],
+      navigator: { onLine: true },
+      fetch: d.handler,
+    })
+    await sw.install()
+    // Мутация «await warmData() в activate» не даст activate разрешиться за 2 с: fetch данных висит.
+    await withRealDeadline(sw.activate(), 2000, 'activate ждёт warmData')
+    await waitFor(() => d.calls.length > 0, 1000, 'прогрев не стартовал после активации')
+    // Второй клиент во время прогрева: навигация не ждёт warmData.
+    const nav = await withRealDeadline(sw.navigate(SCOPE), 1000, 'навигация ждёт warmData')
+    expect(nav.status).toBe(200)
+    // Пришедший fetch прервал текущий фоновый запрос (прогрев уступает странице).
+    await waitFor(() => d.aborted.length > 0, 500, 'фоновый запрос не прерван запросом страницы')
+    // После паузы тишины прогрев возобновляется и догружает все файлы WARM в DATA_CACHE.
+    d.stopHold()
+    await waitFor(
+      () => {
+        d.release()
+        const store = sw.cacheMap.get(DATA_CACHE)
+        return Boolean(store?.has(SCOPE + 'data/a.json') && store?.has(SCOPE + 'data/b.json'))
+      },
+      WARM_YIELD_MS + 3000,
+      'WARM не догружен в DATA_CACHE после паузы',
+    )
+    expect([...(sw.cacheMap.get(DATA_CACHE)?.keys() ?? [])].sort()).toEqual([
+      SCOPE + 'data/a.json',
+      SCOPE + 'data/b.json',
+    ])
+  })
+
+  it('повторная активация и второй клиент не запускают прогрев заново', async () => {
+    const d = deferredWarm()
+    const sw = createSw({
+      precache: ['index.html'],
+      warm: ['data/a.json'],
+      navigator: { onLine: true },
+      fetch: d.handler,
+    })
+    await sw.install()
+    await withRealDeadline(sw.activate(), 2000, 'activate ждёт warmData')
+    await waitFor(() => d.calls.length === 1, 1000, 'прогрев не стартовал')
+    // Повторная активация во время идущего прогрева не запускает второй проход: без guard
+    // «if (warmRun) return warmRun» второй warmData дошёл бы до fetch этого же файла за те же
+    // микротики (файла в кэше ещё нет). Даём время и тик таймера и проверяем, что запрос один.
+    await withRealDeadline(sw.activate(), 1000, 'повторная активация ждёт warmData')
+    await withRealDeadline(sw.activate(), 1000, 'третья активация ждёт warmData')
+    await new Promise((resolve) => realSetTimeout(resolve, 300))
+    expect(d.calls).toEqual([SCOPE + 'data/a.json'])
+    // Второй клиент (навигация) тоже не запускает новый проход: прогрев уступает странице —
+    // прерывает текущий фоновый запрос и после паузы тишины повторяет его ровно один раз.
+    const nav = await withRealDeadline(sw.navigate(SCOPE), 1000, 'навигация ждёт warmData')
+    expect(nav.status).toBe(200)
+    await waitFor(() => d.aborted.length === 1, 500, 'фоновый запрос не прерван запросом страницы')
+    d.stopHold()
+    await waitFor(
+      () => {
+        d.release()
+        return Boolean(sw.cacheMap.get(DATA_CACHE)?.has(SCOPE + 'data/a.json'))
+      },
+      WARM_YIELD_MS + 3000,
+      'WARM не догружен',
+    )
+    // Итого ровно 2 запроса файла: первый прерван навигацией, второй — его повтор после паузы.
+    expect(d.calls).toEqual([SCOPE + 'data/a.json', SCOPE + 'data/a.json'])
+    const callsAfterWarm = d.calls.length
+    // Файл уже в кэше: следующая активация не делает новых запросов.
+    await withRealDeadline(sw.activate(), 1000, 'активация после прогрева')
+    await new Promise((resolve) => realSetTimeout(resolve, 80))
+    expect(d.calls.length).toBe(callsAfterWarm)
+  })
+
+  it('после fetch страницы следующий фоновый запрос стартует только после паузы тишины', async () => {
+    const d = deferredWarm()
+    const sw = createSw({
+      precache: ['index.html'],
+      warm: ['data/a.json'],
+      navigator: { onLine: true },
+      fetch: d.handler,
+    })
+    await sw.install()
+    await sw.activate()
+    await waitFor(() => d.calls.length === 1, 1000, 'прогрев не стартовал')
+    const nav = await sw.navigate(SCOPE)
+    expect(nav.status).toBe(200)
+    await waitFor(() => d.aborted.length === 1, 500, 'фоновый запрос не прерван')
+    const quietStart = Date.now()
+    await new Promise((resolve) => realSetTimeout(resolve, Math.max(50, WARM_YIELD_MS - 150)))
+    // За время паузы новый фоновый запрос не ушёл: прогрев не делит полосу с запросом страницы.
+    expect(d.calls.length).toBe(1)
+    d.stopHold()
+    await waitFor(
+      () => {
+        d.release()
+        return Boolean(sw.cacheMap.get(DATA_CACHE)?.has(SCOPE + 'data/a.json'))
+      },
+      WARM_YIELD_MS + 3000,
+      'WARM не догружен после паузы',
+    )
+    expect(Date.now() - quietStart).toBeGreaterThanOrEqual(WARM_YIELD_MS - 100)
+  })
+
+  it('saveData, 2G и офлайн: прогрев не запускается, активация завершается', async () => {
+    const navs = [
+      { onLine: false },
+      { onLine: true, connection: { saveData: true } },
+      { onLine: true, connection: { effectiveType: '2g' } },
+      { onLine: true, connection: { effectiveType: 'slow-2g' } },
+    ]
+    for (const nav of navs) {
+      const d = deferredWarm()
+      const sw = createSw({
+        precache: ['index.html'],
+        warm: ['data/a.json'],
+        navigator: nav,
+        fetch: d.handler,
+      })
+      await sw.install()
+      await withRealDeadline(sw.activate(), 2000, 'activate ждёт warmData')
+      await new Promise((resolve) => realSetTimeout(resolve, 50))
+      expect(d.calls, JSON.stringify(nav)).toEqual([])
+    }
   })
 })

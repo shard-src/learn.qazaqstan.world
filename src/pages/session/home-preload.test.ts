@@ -338,6 +338,53 @@ describe('главная: состояние → цель предзагрузк
     }
   })
 
+  it('B1: объём фоновой загрузки по состоянию — что откроет главная кнопка, то и грузится', async () => {
+    // Серия под угрозой (главная кнопка — «Тренировка дня», /practice/quick/all): быстрая
+    // тренировка берёт слова всех тем уровня (quickWords → byLevelPool → wordsForLevel),
+    // поэтому в простое грузятся слова всех тем A1 (greetings и family), без morph/quiz.
+    // Ограничивать такую загрузку темой следующего урока нельзя — клик станет медленнее базы.
+    const { idle } = setupEnv()
+    const threat = homePreloadTarget(COURSE, {
+      ...QUICK_STATE,
+      primaryAction: 'quick',
+      continueTo: '/lesson/family/1',
+    })
+    expect(threat).not.toBeNull()
+    expect(threat!.path).toBe('/practice/quick/all')
+    expect(threat!.spec.catId).toBe('all')
+    const cancelThreat = scheduleHomePreload(COURSE, threat!, { idle: idle.idle, loadChunk: vi.fn() })
+    idle.runAll()
+    await flush()
+    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    expect(h.calls).not.toContain('morph/intro.json')
+    expect(h.calls).not.toContain('quiz/intro.json')
+    cancelThreat()
+    await flush()
+
+    // Обычное состояние (главная кнопка — урок): в простое только тема этого урока —
+    // один файл слов (words/greetings.json) и словари/викторина темы, без остальных тем уровня.
+    h.resetClient()
+    // Как в beforeEach: course.json приложение загружает до главной, в запросы не считаем.
+    await dataClient.course()
+    h.calls.length = 0
+    const { idle: idleLesson } = setupEnv()
+    const lesson = homePreloadTarget(COURSE, {
+      ...QUICK_STATE,
+      primaryAction: 'lesson',
+      continueTo: '/lesson/greetings/1',
+    })
+    expect(lesson).not.toBeNull()
+    expect(lesson!.path).toBe('/lesson/greetings/1')
+    expect(lesson!.spec.catId).toBe('greetings')
+    const cancelLesson = scheduleHomePreload(COURSE, lesson!, { idle: idleLesson.idle, loadChunk: vi.fn() })
+    idleLesson.runAll()
+    await flush()
+    expect([...h.calls].sort()).toEqual(LESSON_EXPECTED)
+    expect(h.calls).not.toContain('words/family.json')
+    cancelLesson()
+    await flush()
+  })
+
   it('продолжение черновика урока ведёт в тот же урок через specFromRoute', () => {
     const target = homePreloadTarget(COURSE, {
       ...QUICK_STATE,
