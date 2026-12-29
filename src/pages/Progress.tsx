@@ -370,7 +370,7 @@ export function ProgressPage() {
             />
             {/* Плитка серии: рядом статус заморозки (доступна или когда снова будет). */}
             <div className="clay flex h-full min-w-0 flex-col gap-1 px-2.5 py-3 sm:px-4 lg:h-auto lg:grow lg:basis-32">
-              <span className="num flex min-w-0 items-center gap-2 whitespace-nowrap text-heading sm:text-title">{streak}</span>
+              <span className="num flex min-w-0 items-center gap-2 wrap-anywhere text-heading sm:text-title">{streak}</span>
               <span className="text-caption text-muted-foreground">{t('stats.streak')}</span>
               <span
                 className={cn('flex items-start gap-1.5 text-caption', freezeOk ? 'text-foreground' : 'text-muted-foreground')}
