@@ -30,6 +30,14 @@ import { ProgressPage } from './Progress'
 //   с точными id=main, tabindex=-1, id=root; hidden, inert, aria-hidden в любом регистре,
 //   лишний/недостающий предок, чужой тег, неизвестный токен или атрибут — нарушение;
 // - если секция не найдена или структура ролей изменилась, тест падает (fail closed).
+// - W14-02: значение плитки переносится (роль tile-value: wrap-anywhere вместо
+//   whitespace-nowrap), чтобы при 200 % длинное значение оставалось внутри плитки; в
+//   центрированных плитках StatTile значение получает симметричное -mx-1, но на /progress
+//   плитки с выравниванием по краю, поэтому у здешних span его нет. Строгость контракта
+//   сохранена по решению ПМ: эквивалентные md:flex-wrap и lg:flex-wrap с маркером
+//   важности (L-2), flex-1 с маркером важности (L-3), md:grid (L-4) и произвольное
+//   overflow-x-свойство (L-1) остаются красными как токены вне allowlist; сообщение
+//   аудита называет роль и токен.
 // Моки — как в Dictionary.zoom.test.ts: страница рендерится без DOM и сети.
 const mocks = vi.hoisted(() => ({
   course: {
@@ -320,8 +328,8 @@ const ROLES: Record<string, RoleSpec> = {
     required: ['clay', 'flex', 'h-full', 'min-w-0', 'flex-col', 'lg:h-auto', 'lg:grow', 'lg:basis-32'],
   },
   'tile-value': {
-    tokens: ['num', 'flex', 'min-w-0', 'items-center', 'gap-2', 'whitespace-nowrap', 'text-heading', 'sm:text-title'],
-    required: ['num', 'flex', 'min-w-0', 'items-center', 'gap-2', 'whitespace-nowrap', 'text-heading', 'sm:text-title'],
+    tokens: ['num', 'flex', 'min-w-0', 'items-center', 'gap-2', 'wrap-anywhere', 'text-heading', 'sm:text-title'],
+    required: ['num', 'flex', 'min-w-0', 'items-center', 'gap-2', 'wrap-anywhere', 'text-heading', 'sm:text-title'],
   },
   'tile-label': { tokens: ['text-caption', 'text-muted-foreground'], required: ['text-caption', 'text-muted-foreground'] },
   'freeze-status': {
