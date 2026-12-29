@@ -7,10 +7,14 @@ import { ExplainPanel, FeedbackPanel, type Explanation, type Issue } from './Exp
 
 // Страж заголовка панели обратной связи: h2 с классом text-heading, без пропуска уровня h3.
 // Дополнительно (L5) заголовок не должен быть скрыт: ни токенами классов (скрывающие и скрывающие
-// обрезающие утилиты hidden/invisible/sr-only/collapse/opacity-0/h-0/max-h-0/overflow-hidden/
-// overflow-clip/scale-0 и их варианты/важность, произвольные свойства display/visibility/opacity/
-// color/background/height/max-height/width/clip/clip-path/mask/filter/transform/position/
-// content-visibility и произвольные нулевые значения), ни инлайновым style (только безопасные
+// обрезающие утилиты hidden/invisible/sr-only/collapse/opacity-0/h-0/max-h-0/w-0/max-w-0/overflow-hidden/
+// overflow-clip/scale-0/text-transparent/leading-0 и их варианты/важность, opacity-* и opacity-[…]
+// со значением ≤ 5% (Chromium 1255: opacity 0.05 — 13/255 контраста, opacity 0.01 — 4/255),
+// произвольные свойства display/visibility/opacity/color/background/height/max-height/width/max-width/
+// font-size/line-height/clip/clip-path/mask/filter/transform/position/content-visibility и произвольные
+// нулевые значения, произвольные text-[transparent]/text-[<нулевая длина>] и отрицательные
+// произвольные внешние отступы (Chromium 1255: margin-top −9999 px уводит h2 на top −9982 px за
+// экран), а также инлайновым style (только безопасные
 // свойства color, background-color, text-decoration, cursor; без CSS-переменных, динамики,
 // transparent и нулевой альфы; opacity/visibility/display/pointer-events и прочие — нарушение),
 // ни атрибутами hidden / inert / aria-hidden="true".
@@ -137,9 +141,12 @@ const HIDING_UTILITIES = new Set([
   ['sr', '-only'].join(''),
   ['coll', 'apse'].join(''),
   ['opac', 'ity-0'].join(''),
+  ['text', '-transparent'].join(''),
+  ['leading', '-0'].join(''),
   ['h', '-0'].join(''),
   ['max', '-h-0'].join(''),
   ['w', '-0'].join(''),
+  ['max', '-w-0'].join(''),
   ['overflow', '-hidden'].join(''),
   ['overflow', '-clip'].join(''),
   ['scale', '-0'].join(''),
@@ -170,6 +177,35 @@ function isZeroLength(value: string): boolean {
   return /^0+(?:\.0+)?(?:px|rem|em|%|vh|vw)?$/.test(v)
 }
 
+/**
+ * Порог opacity, при котором заголовок фактически не читается: в Chromium 1255 opacity 0.05 даёт
+ * 13/255 разницы каналов (baseline 229/255), opacity 0.01 — 4/255.
+ */
+const HIDING_OPACITY_MAX = 0.05
+
+/** Значение opacity ≤ 5% (в т.ч. проценты и отрицательные, которые CSS ограничивает нулём). */
+function isHidingOpacityValue(raw: string): boolean {
+  const value = raw.replace(/\s+/g, '').toLowerCase()
+  const percent = value.endsWith('%')
+  const num = Number.parseFloat(value)
+  if (!Number.isFinite(num)) return false
+  return (percent ? num / 100 : num) <= HIDING_OPACITY_MAX
+}
+
+/** Произвольный text-токен: невидимый цвет (transparent/нулевая альфа) или нулевой размер шрифта. */
+function isHidingTextArbitrary(raw: string): boolean {
+  const value = raw.replace(/^[a-z-]+:/i, '')
+  return isInvisibleValue(value) || isZeroLength(value.replace(/\s+/g, '').toLowerCase())
+}
+
+/** Отрицательный произвольный внешний отступ уводит заголовок за экран: margin-top −9999 px даёт top −9982 px. */
+function isNegativeArbitraryMargin(utility: string): boolean {
+  const match = /^(-)?m([trblxy])?-\[([\s\S]+)\]$/.exec(utility)
+  if (!match) return false
+  if (match[1] === '-') return true
+  return /^-\s*\d/.test(match[3].replace(/_/g, ' '))
+}
+
 const HIDING_ARBITRARY_PROPERTIES = new Set([
   'clip',
   'clip-path',
@@ -187,6 +223,9 @@ const HIDING_ARBITRARY_PROPERTIES = new Set([
 function isHidingToken(token: string): boolean {
   const utility = utilityOf(token)
   if (HIDING_UTILITIES.has(utility)) return true
+  const namedOpacity = /^opacity-(\d+(?:\.\d+)?)$/.exec(utility)
+  if (namedOpacity && Number(namedOpacity[1]) / 100 <= HIDING_OPACITY_MAX) return true
+  if (isNegativeArbitraryMargin(utility)) return true
   const arbitrary = /^\[([A-Za-z-]+)\s*:\s*([\s\S]+)\]$/.exec(utility)
   if (arbitrary) {
     const property = arbitrary[1].toLowerCase()
@@ -194,28 +233,37 @@ function isHidingToken(token: string): boolean {
     const value = arbitrary[2].replace(/\s+/g, '').toLowerCase()
     if (property === 'display' && value === 'none') return true
     if (property === 'visibility' && (value === 'hidden' || value === 'collapse')) return true
-    if (property === 'opacity') {
-      const num = Number.parseFloat(value)
-      if (Number.isFinite(num) && num <= 0) return true
-    }
+    if (property === 'opacity' && isHidingOpacityValue(arbitrary[2])) return true
     if (property === 'color' || property === 'background' || property === 'background-color') {
       if (isInvisibleValue(arbitrary[2])) return true
     }
-    if (property === 'height' || property === 'max-height' || property === 'width' || property === 'max-width') {
+    if (
+      property === 'height' ||
+      property === 'max-height' ||
+      property === 'width' ||
+      property === 'max-width' ||
+      property === 'font-size' ||
+      property === 'line-height'
+    ) {
       if (isZeroLength(value)) return true
     }
+    if (/^margin(?:-[a-z-]+)?$/.test(property) && value.startsWith('-')) return true
     if (HIDING_ARBITRARY_PROPERTIES.has(property)) return true
     return false
   }
-  const arbitraryValue = /^(opacity|h|max-h|w|max-w|scale)-\[([^\]]+)\]$/.exec(utility)
+  const arbitraryValue = /^(opacity|h|max-h|w|max-w|scale|leading)-\[([^\]]+)\]$/.exec(utility)
   if (arbitraryValue) {
     const kind = arbitraryValue[1]
     const value = arbitraryValue[2].replace(/\s+/g, '').toLowerCase()
-    if (kind === 'opacity' || kind === 'scale') {
+    if (kind === 'opacity') {
+      if (isHidingOpacityValue(arbitraryValue[2])) return true
+    } else if (kind === 'scale') {
       const num = Number.parseFloat(value)
       if (Number.isFinite(num) && num <= 0) return true
     } else if (isZeroLength(value)) return true
   }
+  const textArbitrary = /^text-\[([\s\S]+)\]$/.exec(utility)
+  if (textArbitrary && isHidingTextArbitrary(textArbitrary[1])) return true
   return false
 }
 
