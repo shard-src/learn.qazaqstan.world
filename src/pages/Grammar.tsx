@@ -6,6 +6,7 @@ import { navigate, useRoute } from '@/app/router'
 import { GrammarArticle } from '@/components/grammar/GrammarArticle'
 import { GrammarList } from '@/components/grammar/GrammarList'
 import { categoriesForGrammar, filterGrammar, neighboursOf } from '@/components/grammar/list'
+import { scrollIntoViewInstant, scrollToTop } from '@/lib/scroll'
 import type { LevelId } from '@/lib/types'
 
 const NO_NEIGHBOURS = { prev: null, next: null }
@@ -47,12 +48,12 @@ export function GrammarPage() {
     prevSelected.current = selectedId
     if (selectedId) {
       articleRef.current?.focus({ preventScroll: true })
-      window.scrollTo({ top: 0, behavior: 'instant' })
+      scrollToTop()
     } else if (prev) {
       listRef.current?.focus({ preventScroll: true })
       const card = document.getElementById('grammar-' + prev)
-      if (card) card.scrollIntoView({ block: 'center', behavior: 'instant' })
-      else window.scrollTo({ top: 0, behavior: 'instant' })
+      if (card) scrollIntoViewInstant(card)
+      else scrollToTop()
     }
   }, [selectedId])
 

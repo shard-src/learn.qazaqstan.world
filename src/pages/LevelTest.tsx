@@ -50,6 +50,7 @@ import {
   type TypedQuestion as TypedQuestionModel,
 } from '@/lib/leveltest'
 import { follow, useLoop } from '@/lib/living-ui'
+import { scrollToTop } from '@/lib/scroll'
 import { levelTestShare, siteUrl } from '@/lib/share'
 import { completeLevelTest, currentStreak, gradeWord, TEST_PASS, todayCount } from '@/lib/store'
 import type { LevelId } from '@/lib/types'
@@ -193,7 +194,7 @@ export function LevelTestPage() {
   const next = () => {
     if (!answered || !level) return
     // Прокрутка к «Дальше» могла оставить страницу внизу: следующий вопрос и итог открываем с начала.
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    scrollToTop()
     if (index + 1 < questions.length) {
       setIndex(index + 1)
       setPicked(null)

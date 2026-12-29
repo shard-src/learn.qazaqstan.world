@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { isGameId } from '@/lib/games'
 import { removeBootSplash } from '@/lib/boot-splash'
 import { keepPendingOnReload } from '@/lib/chunk-reload'
+import { scrollToTop } from '@/lib/scroll'
 import { CoursePage } from '@/pages/Course'
 import { SessionPrefetch } from '@/pages/session/SessionPrefetch'
 
@@ -163,7 +164,7 @@ export default function App() {
   }, [legacySettings])
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    scrollToTop()
   }, [route.path])
 
   const content = <Suspense fallback={<PageSkeleton focused={session || focused} />}>{page}</Suspense>

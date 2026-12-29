@@ -112,49 +112,91 @@
          Инлайн намеренно: стили не ждут CSS-бандла, а тема уже стоит на <html> до первой отрисовки.
          Заставка показывается только при включённом JS (класс js на <html>): без JS виден текст noscript. */
       html {
-        background: oklch(0.975 0.004 240);
+        background: #f4f7f9;
       }
       html.dark {
-        background: oklch(0.17 0.016 245);
+        background: #0a1016;
+      }
+      /* Цвета в OKLCH — только для браузеров с поддержкой (Safari 15.4+); старые берут hex выше. */
+      @supports (color: oklch(0% 0 0)) {
+        html {
+          background: oklch(0.975 0.004 240);
+        }
+        html.dark {
+          background: oklch(0.17 0.016 245);
+        }
       }
       #boot-splash {
         display: none;
-        --bs-card: oklch(0.995 0.002 240);
-        --bs-border: oklch(0.855 0.011 240);
-        --bs-primary: oklch(0.495 0.08 205);
-        --bs-primary-fg: oklch(0.995 0.002 240);
-        --bs-muted: oklch(0.95 0.006 240);
-        --bs-muted-fg: oklch(0.45 0.02 240);
-        --bs-accent: oklch(0.97 0.02 205);
-        --bs-highlight: oklch(1 0 0 / 0.7);
-        --bs-shade: oklch(0.5 0.02 240 / 0.05);
-        --bs-shadow: oklch(0.25 0.03 245 / 0.1);
+        --bs-card: #fcfeff;
+        --bs-border: #c9d0d6;
+        --bs-primary: #126f77;
+        --bs-primary-fg: #fcfeff;
+        --bs-muted: #ebeff2;
+        --bs-muted-fg: #4c575f;
+        --bs-accent: #e7f9fc;
+        --bs-highlight: #ffffffb3;
+        --bs-shade: #59656e0d;
+        --bs-shadow: #15232f1a;
         position: fixed;
         inset: 0;
         z-index: 100;
         flex-direction: column;
         overflow: hidden;
-        background: oklch(0.975 0.004 240);
-        color: oklch(0.225 0.02 245);
+        background: #f4f7f9;
+        color: #141d25;
         /* Без Onest: иначе текст заставки запускает загрузку шрифтов и отнимает канал у главного JS.
            Заставка живёт до первой отрисовки приложения; системный стек визуально близок к Onest. */
         font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
         -webkit-font-smoothing: antialiased;
       }
+      @supports (color: oklch(0% 0 0)) {
+        #boot-splash {
+          --bs-card: oklch(0.995 0.002 240);
+          --bs-border: oklch(0.855 0.011 240);
+          --bs-primary: oklch(0.495 0.08 205);
+          --bs-primary-fg: oklch(0.995 0.002 240);
+          --bs-muted: oklch(0.95 0.006 240);
+          --bs-muted-fg: oklch(0.45 0.02 240);
+          --bs-accent: oklch(0.97 0.02 205);
+          --bs-highlight: oklch(1 0 0 / 0.7);
+          --bs-shade: oklch(0.5 0.02 240 / 0.05);
+          --bs-shadow: oklch(0.25 0.03 245 / 0.1);
+          background: oklch(0.975 0.004 240);
+          color: oklch(0.225 0.02 245);
+        }
+      }
       html.dark #boot-splash,
       html[data-theme='dark'] #boot-splash {
-        --bs-card: oklch(0.225 0.02 245);
-        --bs-border: oklch(0.345 0.022 245);
-        --bs-primary: oklch(0.7 0.11 205);
-        --bs-primary-fg: oklch(0.17 0.016 245);
-        --bs-muted: oklch(0.3 0.022 245);
-        --bs-muted-fg: oklch(0.69 0.016 240);
-        --bs-accent: oklch(0.28 0.045 205);
-        --bs-highlight: oklch(1 0 0 / 0.06);
-        --bs-shade: oklch(0 0 0 / 0.25);
-        --bs-shadow: oklch(0 0 0 / 0.4);
-        background: oklch(0.17 0.016 245);
-        color: oklch(0.95 0.006 240);
+        --bs-card: #141d25;
+        --bs-border: #303b44;
+        --bs-primary: #2cb2bf;
+        --bs-primary-fg: #0a1016;
+        --bs-muted: #252f38;
+        --bs-muted-fg: #939da4;
+        --bs-accent: #042f33;
+        --bs-highlight: #ffffff0f;
+        --bs-shade: #00000040;
+        --bs-shadow: #00000066;
+        background: #0a1016;
+        color: #ebeff2;
+      }
+      @supports (color: oklch(0% 0 0)) {
+        html.dark #boot-splash,
+        html[data-theme='dark'] #boot-splash {
+          --bs-card: oklch(0.225 0.02 245);
+          --bs-border: oklch(0.345 0.022 245);
+          --bs-primary: oklch(0.7 0.11 205);
+          --bs-primary-fg: oklch(0.17 0.016 245);
+          --bs-muted: oklch(0.3 0.022 245);
+          --bs-muted-fg: oklch(0.69 0.016 240);
+          --bs-accent: oklch(0.28 0.045 205);
+          --bs-highlight: oklch(1 0 0 / 0.06);
+          --bs-shade: oklch(0 0 0 / 0.25);
+          --bs-shadow: oklch(0 0 0 / 0.4);
+          background: oklch(0.17 0.016 245);
+          color: oklch(0.95 0.006 240);
+        }
       }
       /* Заставка видна только при включённом JS (класс js ставит скрипт темы до отрисовки). */
       html.js #boot-splash {
@@ -399,7 +441,12 @@
         font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif;
         font-size: 1rem;
         line-height: 1.5;
-        color: oklch(0.225 0.02 245);
+        color: #141d25;
+      }
+      @supports (color: oklch(0% 0 0)) {
+        .bs-noscript {
+          color: oklch(0.225 0.02 245);
+        }
       }
       .bs-noscript h1 {
         margin: 0 0 0.5rem;
@@ -421,12 +468,20 @@
         display: flex;
         align-items: center;
         min-height: 2.75rem;
-        color: oklch(0.495 0.08 205);
+        color: #126f77;
         text-underline-offset: 2px;
       }
       .bs-noscript a:focus-visible {
-        outline: 2px solid oklch(0.495 0.08 205);
+        outline: 2px solid #126f77;
         outline-offset: 2px;
+      }
+      @supports (color: oklch(0% 0 0)) {
+        .bs-noscript a {
+          color: oklch(0.495 0.08 205);
+        }
+        .bs-noscript a:focus-visible {
+          outline: 2px solid oklch(0.495 0.08 205);
+        }
       }
       @media (min-width: 40rem) {
         .bs-noscript {
