@@ -48,8 +48,8 @@ const COURSE = {
   grammar: [],
 } as unknown as Course
 
-const A1_TOPICS = ['endings.json', 'stems.json', 'words/family.json', 'words/greetings.json']
-const A2_TOPICS = ['endings.json', 'stems.json', 'words/city.json', 'words/family.json', 'words/greetings.json']
+// S-4: и урок, и «все темы» (Тренировка дня) в простое грузят данные темы следующего урока,
+// а не все темы уровня: один файл слов (words/greetings.json) и словари/викторина темы.
 const LESSON_FILES = ['endings.json', 'morph/intro.json', 'quiz/intro.json', 'stems.json', 'words/greetings.json']
 
 vi.mock('@/pages/Session', () => ({ SessionPage: () => null }))
@@ -334,7 +334,8 @@ describe('главная + онбординг: клик по главной кн
     expect(env.idleRegistered).toBe(2)
     idle.runAll()
     await client.settle(5)
-    expect([...env.calls].sort()).toEqual(A1_TOPICS)
+    // S-4: «Тренировка дня» греет только тему следующего урока (1 файл слов), не все темы уровня.
+    expect([...env.calls].sort()).toEqual(LESSON_FILES)
     expect(env.aborted).toEqual([])
 
     // Ключ предзагрузки меняется (уровень a2) — старая загрузка снимается, запросы отменяются.
@@ -343,17 +344,17 @@ describe('главная + онбординг: клик по главной кн
     })
     await client.settle(5)
     expect((env.state as AppState).level).toBe('a2')
-    expect([...new Set(env.aborted)].sort()).toEqual(A1_TOPICS)
-    expect(env.calls.length).toBe(A1_TOPICS.length)
+    expect([...new Set(env.aborted)].sort()).toEqual(LESSON_FILES)
+    expect(env.calls.length).toBe(LESSON_FILES.length)
     expect(env.idleRegistered).toBe(3)
 
-    // Новая предзагрузка — только по idle и уже с темами уровня A2.
+    // Новая предзагрузка — только по idle: тема следующего урока та же (ключ сменился из-за уровня).
     idle.runAll()
     await client.settle(5)
-    expect([...env.calls.slice(A1_TOPICS.length)].sort()).toEqual(A2_TOPICS)
+    expect([...env.calls.slice(LESSON_FILES.length)].sort()).toEqual(LESSON_FILES)
     env.resolvePending()
     await client.settle(10)
-    expect(env.aborted.length).toBe(A1_TOPICS.length)
+    expect(env.aborted.length).toBe(LESSON_FILES.length)
   })
 
   it('манифест озвучки: при включённом звуке запрашивается один раз после готовности главной и idle, при выключенном — ни разу', async () => {

@@ -162,14 +162,6 @@ import { sessionPreloadKey } from './preload'
 import { SessionPrefetch } from './SessionPrefetch'
 import { specFromRoute } from './spec'
 
-const A1_TOPICS_EXPECTED = ['endings.json', 'stems.json', 'words/family.json', 'words/greetings.json']
-const A2_TOPICS_EXPECTED = [
-  'endings.json',
-  'stems.json',
-  'words/city.json',
-  'words/family.json',
-  'words/greetings.json',
-]
 const LESSON_EXPECTED = [
   'endings.json',
   'quiz/intro.json',
@@ -177,6 +169,9 @@ const LESSON_EXPECTED = [
   'stems.json',
   'words/greetings.json',
 ].sort()
+// «Все темы» (Тренировка дня, повтор): в простое греется только тема следующего урока —
+// один файл слов (words/greetings.json), а не все темы уровня (words/family.json и т. д., S-4).
+const QUICK_PRELOAD_EXPECTED = LESSON_EXPECTED
 
 function routeSpec(kind: 'lesson' | 'practice', segments: string[], query = '') {
   const spec = specFromRoute(kind, segments, COURSE, query)
@@ -335,7 +330,40 @@ describe('главная: состояние → цель предзагрузк
       expect(target!.key).toBe(
         sessionPreloadKey(routeSpec('practice', ['practice', 'quick', 'all']), 'a1'),
       )
+      // S-4: в простое грузится только тема следующего урока (1 файл слов), а не все темы уровня.
+      expect(target!.dataSpec).toEqual(specFromRoute('lesson', ['lesson', 'greetings', '1'], COURSE, ''))
+      expect(target!.dataLevel).toBe('a1')
     }
+  })
+
+  it('S-4: тема фоновой загрузки для «все темы» — следующий урок из continueTo, иначе первая тема курса', () => {
+    // Следующий урок из continueTo (например, family): грузим именно его тему, не все темы уровня.
+    const nextFamily = homePreloadTarget(COURSE, {
+      ...QUICK_STATE,
+      primaryAction: 'quick',
+      continueTo: '/lesson/family/1',
+    })
+    expect(nextFamily).not.toBeNull()
+    expect(nextFamily!.path).toBe('/practice/quick/all')
+    expect(nextFamily!.spec.catId).toBe('all')
+    expect(nextFamily!.dataSpec).toEqual(specFromRoute('lesson', ['lesson', 'family', '1'], COURSE, ''))
+    expect(nextFamily!.dataSpec!.catId).toBe('family')
+
+    // Нет continueTo — первая тема курса (первый урок A1), тоже один файл слов.
+    const fallback = homePreloadTarget(COURSE, { ...QUICK_STATE, continueTo: null })
+    expect(fallback).not.toBeNull()
+    expect(fallback!.spec.catId).toBe('all')
+    expect(fallback!.dataSpec).toEqual(specFromRoute('lesson', ['lesson', 'greetings', '1'], COURSE, ''))
+
+    // Цель с одной темой (урок) не ограничивается: dataSpec не нужен, spec совпадает с маршрутом.
+    const lesson = homePreloadTarget(COURSE, {
+      ...QUICK_STATE,
+      primaryAction: 'lesson',
+      continueTo: '/lesson/greetings/2',
+    })
+    expect(lesson).not.toBeNull()
+    expect(lesson!.dataSpec).toBeUndefined()
+    expect(lesson!.spec.catId).toBe('greetings')
   })
 
   it('продолжение черновика урока ведёт в тот же урок через specFromRoute', () => {
@@ -476,7 +504,7 @@ describe('главная: когда предзагрузка не запуск�
       await flush()
       idle.runAll()
       await flush()
-      expect([...h.calls].sort(), effectiveType).toEqual(A1_TOPICS_EXPECTED)
+      expect([...h.calls].sort(), effectiveType).toEqual(QUICK_PRELOAD_EXPECTED)
       expect(chunkLoads, effectiveType).toHaveBeenCalledTimes(1)
       cancel()
       await flush()
@@ -504,7 +532,7 @@ describe('главная: когда предзагрузка не запуск�
 
     idle.runAll()
     await flush()
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
     expect(chunkLoads).toHaveBeenCalledTimes(1)
     cancel()
     await flush()
@@ -522,7 +550,7 @@ describe('главная: когда предзагрузка не запуск�
     expect(idle.idle).toHaveBeenCalledTimes(1)
     idle.runAll()
     await flush()
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
     cancel()
     await flush()
   })
@@ -544,7 +572,7 @@ describe('главная: когда предзагрузка не запуск�
     expect(requestIdleCallback).toHaveBeenCalledTimes(1)
     expect(requestIdleCallback.mock.calls[0][1]).toEqual({ timeout: 1500 })
     expect(chunkLoads).toHaveBeenCalledTimes(1)
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
     cancel()
     await flush()
   })
@@ -563,14 +591,14 @@ describe('главная: когда предзагрузка не запуск�
     await new Promise((resolve) => setTimeout(resolve, 260))
     await flush()
     expect(chunkLoads).toHaveBeenCalledTimes(1)
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
     cancel()
     await flush()
   })
 })
 
 describe('главная: клик по главной кнопке не дублирует запросы', () => {
-  it('«Тренировка дня»: чанк и каждый файл данных запрошены ровно один раз', async () => {
+  it('«Тренировка дня» (S-4): предзагруженная тема не дублируется, остальные темы догружаются по требованию один раз', async () => {
     const { idle } = setupEnv()
     h.autoResolve = false
     const chunkLoads = vi.fn(() => import('@/pages/Session'))
@@ -582,25 +610,30 @@ describe('главная: клик по главной кнопке не дуб�
     idle.runAll()
     await flush()
     expect(chunkLoads).toHaveBeenCalledTimes(1)
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    // В простое загружена только тема следующего урока, а не все темы уровня.
+    expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
+    expect(h.calls).not.toContain('words/family.json')
 
-    // Клик по главной кнопке: маршрут занятия, SessionPrefetch забирает ту же запись.
+    // Клик по главной кнопке: маршрут /practice/quick/all. Общие с предзагрузкой файлы
+    // (words/greetings, stems, endings) переиспользуются, остальные темы догружаются по требованию.
     h.segments = ['practice', 'quick', 'all']
     h.level = target.level ?? null
     const prefetch = mountPrefetch('practice')
     await flush()
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
-    expect(h.calls.length).toBe(A1_TOPICS_EXPECTED.length)
-    expect(new Set(h.calls).size).toBe(h.calls.length)
+    const afterClick = [...LESSON_EXPECTED, 'words/family.json'].sort()
+    expect([...h.calls].sort()).toEqual(afterClick)
+    expect(h.calls.filter((p) => p === 'words/greetings.json')).toHaveLength(1)
 
-    // Главная размонтировалась после клика: release() не рвёт запрос, который ждёт SessionPrefetch.
+    // Главная размонтировалась после клика: общие с SessionPrefetch запросы не рвутся,
+    // ненужные практике morph/quiz отменяются.
     cancel()
     await flush()
-    expect(h.aborted).toEqual([])
+    expect(h.aborted).not.toContain('words/greetings.json')
+    expect([...new Set(h.aborted)].sort()).toEqual(['morph/intro.json', 'quiz/intro.json'])
 
     h.resolvePending()
     await flush()
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    expect([...h.calls].sort()).toEqual(afterClick)
     expect(new Set(h.calls).size).toBe(h.calls.length)
     prefetch.unmount()
     await flush()
@@ -655,15 +688,15 @@ describe('главная: уход с главной не в предзагру�
       const cancel = scheduleHomePreload(COURSE, quickTarget(), { idle: idle.idle, loadChunk: chunkLoads })
       idle.runAll()
       await flush()
-      expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
-      expect(h.calls.length).toBe(A1_TOPICS_EXPECTED.length)
+      expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
+      expect(h.calls.length).toBe(QUICK_PRELOAD_EXPECTED.length)
 
       cancel()
       await flush()
       await new Promise((resolve) => setTimeout(resolve, 0))
-      expect([...new Set(h.aborted)].sort()).toEqual(A1_TOPICS_EXPECTED)
+      expect([...new Set(h.aborted)].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
       expect(unhandled).toEqual([])
-      expect(h.calls.length).toBe(A1_TOPICS_EXPECTED.length)
+      expect(h.calls.length).toBe(QUICK_PRELOAD_EXPECTED.length)
 
       // Отменённые записи ушли из кэша: повторный вход снова идёт в сеть.
       h.calls.length = 0
@@ -672,7 +705,7 @@ describe('главная: уход с главной не в предзагру�
       const again = scheduleHomePreload(COURSE, quickTarget(), { idle: idle.idle, loadChunk: chunkLoads })
       idle.runAll()
       await flush()
-      expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+      expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
       again()
       await flush()
       expect(unhandled).toEqual([])
@@ -912,14 +945,14 @@ describe('главная: StrictMode и смена уровня', () => {
 
     idle.runAll()
     await flush()
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
-    expect(h.calls.length).toBe(A1_TOPICS_EXPECTED.length)
+    expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
+    expect(h.calls.length).toBe(QUICK_PRELOAD_EXPECTED.length)
     expect(chunkLoads).toHaveBeenCalledTimes(1)
     expect(h.aborted).toEqual([])
 
     h.resolvePending()
     await flush()
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
     second()
     await flush()
   })
@@ -938,7 +971,7 @@ describe('главная: StrictMode и смена уровня', () => {
     expect(chunkLoads).not.toHaveBeenCalled()
     idle.runAll()
     await flush()
-    expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+    expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
     expect(chunkLoads).toHaveBeenCalledTimes(1)
     c3()
     await flush()
@@ -960,12 +993,12 @@ describe('главная: StrictMode и смена уровня', () => {
       const old = scheduleHomePreload(COURSE, a1, { idle: idle.idle, loadChunk: chunkLoads })
       idle.runAll()
       await flush()
-      expect([...h.calls].sort()).toEqual(A1_TOPICS_EXPECTED)
+      expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
 
       old()
       await flush()
       await new Promise((resolve) => setTimeout(resolve, 0))
-      expect([...new Set(h.aborted)].sort()).toEqual(A1_TOPICS_EXPECTED)
+      expect([...new Set(h.aborted)].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
       expect(unhandled).toEqual([])
 
       h.calls.length = 0
@@ -976,7 +1009,7 @@ describe('главная: StrictMode и смена уровня', () => {
       expect(chunkLoads).toHaveBeenCalledTimes(1)
       idle.runAll()
       await flush()
-      expect([...h.calls].sort()).toEqual(A2_TOPICS_EXPECTED)
+      expect([...h.calls].sort()).toEqual(QUICK_PRELOAD_EXPECTED)
       expect(chunkLoads).toHaveBeenCalledTimes(2)
       next()
       await flush()

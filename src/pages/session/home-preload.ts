@@ -31,6 +31,14 @@ export interface HomePreloadTarget {
   level: LevelId | null | undefined
   /** Ключ ранней загрузки: обязан совпасть с sessionPreloadKey в SessionPrefetch. */
   key: string
+  /**
+   * Spec данных для фоновой загрузки в простое. Обычно совпадает с spec; для целей
+   * «все темы» (тренировка дня, повтор/практика по всем темам) ограничен темой
+   * следующего урока — один файл слов вместо всех тем уровня (S-4).
+   */
+  dataSpec?: Spec
+  /** Уровень для dataSpec: тот же, что у цели, с которым откроется занятие. */
+  dataLevel?: LevelId | null | undefined
 }
 
 const FIRST_LEVEL: LevelId = 'a1'
@@ -103,6 +111,21 @@ export function homePreloadLevel(
   return onboardingOpen && !level ? FIRST_LEVEL : level
 }
 
+/**
+ * Путь темы для фоновой загрузки данных, когда кнопка ведёт на «все темы»: тема
+ * следующего урока (или практики по одной теме), а без него — первая тема курса.
+ * Так главная в простое грузит один файл слов вместо всех тем уровня (S-4).
+ */
+function nextTopicPath(course: Pick<Course, 'categories'>, state: HomePreloadState): string | null {
+  const continuePath = state.continueTo
+  if (continuePath) {
+    const { segments } = parsePath(continuePath)
+    if (segments[0] === 'lesson') return continuePath
+    if (segments[0] === 'practice' && segments.length >= 3 && segments[2] !== 'all') return continuePath
+  }
+  return firstLessonPath(course)
+}
+
 /** Цель предзагрузки главной: состояние главной → путь кнопки → Spec и ключ. */
 export function homePreloadTarget(
   course: Pick<Course, 'categories' | 'lessonsPerCategory'>,
@@ -110,7 +133,20 @@ export function homePreloadTarget(
 ): HomePreloadTarget | null {
   const path = homePrimaryPath(state, course)
   if (!path) return null
-  return pathPreloadTarget(course, path, homePreloadLevel(state.level, state.onboardingOpen))
+  const level = homePreloadLevel(state.level, state.onboardingOpen)
+  const target = pathPreloadTarget(course, path, level)
+  if (!target) return null
+  // Цели «все темы» (тренировка дня, повтор, практика без темы) в простое греют только
+  // тему следующего урока: один файл слов вместо всех тем уровня (S-4). Spec, путь и ключ
+  // самой кнопки не меняются — SessionPrefetch после клика возьмёт остальные темы по требованию.
+  if (target.spec.catId !== 'all') return target
+  const topicPath = nextTopicPath(course, state)
+  let topic = topicPath ? pathPreloadTarget(course, topicPath, level) : null
+  if (!topic) {
+    const first = firstLessonPath(course)
+    topic = first ? pathPreloadTarget(course, first, level) : null
+  }
+  return topic ? { ...target, dataSpec: topic.spec, dataLevel: topic.level } : target
 }
 
 /**
@@ -269,7 +305,9 @@ export function scheduleHomePreload(
   const idle = deps.idle ?? defaultIdle
   const loadChunk = deps.loadChunk ?? loadSessionChunk
   const startData =
-    deps.startData ?? ((c: Course, t: HomePreloadTarget) => startSessionPreload(c, t.spec, t.level))
+    deps.startData ??
+    ((c: Course, t: HomePreloadTarget) =>
+      startSessionPreload(c, t.dataSpec ?? t.spec, t.dataSpec ? (t.dataLevel ?? t.level) : t.level))
 
   let cancelled = false
   let started = false
