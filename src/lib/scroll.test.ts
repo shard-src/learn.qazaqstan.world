@@ -111,7 +111,7 @@ describe('стража прокрутки: сырой behavior: instant оста
 
   const sites = [
     { file: 'App.tsx', top: 1, into: 0 },
-    { file: 'pages/Grammar.tsx', top: 2, into: 1 },
+    { file: 'pages/Grammar.tsx', top: 2, into: 0 },
     { file: 'pages/LevelTest.tsx', top: 1, into: 0 },
   ]
   for (const site of sites) {

@@ -6,13 +6,13 @@ import { navigate, useRoute } from '@/app/router'
 import { GrammarArticle } from '@/components/grammar/GrammarArticle'
 import { GrammarList } from '@/components/grammar/GrammarList'
 import { categoriesForGrammar, filterGrammar, neighboursOf } from '@/components/grammar/list'
-import { scrollIntoViewInstant, scrollToTop } from '@/lib/scroll'
+import { scrollToTop, scrollToY } from '@/lib/scroll'
 import type { LevelId } from '@/lib/types'
 
 const NO_NEIGHBOURS = { prev: null, next: null }
 
 /** Страница «Грамматика»: список разделов или текст выбранного раздела. */
-export function GrammarPage() {
+export function GrammarPage({ onRouteScrollHandled }: { onRouteScrollHandled?: () => void }) {
   const course = useCourse()
   const route = useRoute()
   const { lang, t, plural } = useI18n()
@@ -52,10 +52,18 @@ export function GrammarPage() {
     } else if (prev) {
       listRef.current?.focus({ preventScroll: true })
       const card = document.getElementById('grammar-' + prev)
-      if (card) scrollIntoViewInstant(card)
-      else scrollToTop()
+      if (card) {
+        const rect = card.getBoundingClientRect()
+        // Центр карточки — в центр вьюпорта (block: 'center' смещается на scroll-padding-top шапки).
+        const top = window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2
+        scrollToY(Math.max(0, top))
+      } else {
+        scrollToTop()
+      }
+      // Возврат к списку уже прокручен: родительский эффект маршрута не должен сбрасывать прокрутку.
+      onRouteScrollHandled?.()
     }
-  }, [selectedId])
+  }, [selectedId, onRouteScrollHandled])
 
   // Заменяем запись «раздел» на список, чтобы кнопка «Назад» в браузере не возвращала в статью.
   const backToList = () => navigate('/grammar', true)
