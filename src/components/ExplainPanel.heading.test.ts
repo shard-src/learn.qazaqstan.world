@@ -76,8 +76,15 @@ function walk(root: El, visit: (el: El) => void): void {
   }
 }
 
+/**
+ * HTML делит атрибут class только по ASCII whitespace (U+0020, U+0009, U+000A, U+000C, U+000D).
+ * JS \s дополнительно режет U+000B, U+00A0, U+FEFF, U+2028, U+2029, U+2009, U+3000 и т.п.: для
+ * браузера это один класс (утилиты не применены), поэтому токены — только по ASCII whitespace.
+ */
+const ASCII_WS = /[ \t\n\f\r]+/
+
 function classTokens(el: El): string[] {
-  return (el.attrs['class'] ?? '').split(/\s+/).filter(Boolean)
+  return (el.attrs['class'] ?? '').split(ASCII_WS).filter(Boolean)
 }
 
 interface Heading {
@@ -93,7 +100,7 @@ function headings(html: string): Heading[] {
     const cls = /\bclass="([^"]*)"/.exec(m[2])
     return {
       tag: m[1].toLowerCase(),
-      classes: cls ? decodeEntities(cls[1]).split(/\s+/).filter(Boolean) : [],
+      classes: cls ? decodeEntities(cls[1]).split(ASCII_WS).filter(Boolean) : [],
       attrs: attrMap(m[2]),
       text: m[3].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(),
     }

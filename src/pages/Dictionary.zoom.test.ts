@@ -175,8 +175,15 @@ function walk(root: El, visit: (el: El) => void): void {
   }
 }
 
+/**
+ * HTML делит атрибут class только по ASCII whitespace (U+0020, U+0009, U+000A, U+000C, U+000D).
+ * JS \s дополнительно режет U+000B, U+00A0, U+FEFF, U+2028, U+2029, U+2009, U+3000 и т.п.: для
+ * браузера это один класс (утилиты не применены), поэтому токены — только по ASCII whitespace.
+ */
+const ASCII_WS = /[ \t\n\f\r]+/
+
 function classTokens(el: El): string[] {
-  return (el.attrs['class'] ?? '').split(/\s+/).filter(Boolean)
+  return (el.attrs['class'] ?? '').split(ASCII_WS).filter(Boolean)
 }
 
 function contains(el: El, predicate: (node: El) => boolean): boolean {

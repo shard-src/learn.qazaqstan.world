@@ -25,8 +25,15 @@ const src = readFileSync(fileURLToPath(new URL('./LevelTest.tsx', import.meta.ur
 /** Текст без привязки к форматированию: переводы строк и повторные пробелы схлопываются. */
 const flat = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
 
+/**
+ * HTML делит атрибут class только по ASCII whitespace (U+0020, U+0009, U+000A, U+000C, U+000D).
+ * JS \s дополнительно режет U+000B, U+00A0, U+FEFF, U+2028, U+2029, U+2009, U+3000 и т.п.: для
+ * браузера это один класс (утилиты не применены), поэтому токены — только по ASCII whitespace.
+ */
+const ASCII_WS = /[ \t\n\f\r]+/
+
 function classTokens(value: string): string[] {
-  return value.split(/\s+/).filter(Boolean)
+  return value.split(ASCII_WS).filter(Boolean)
 }
 
 /** Классы из атрибута className тега (или пустой список). */
