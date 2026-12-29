@@ -6,8 +6,10 @@
     <meta name="robots" content="noindex" />
     <title>Страница не найдена — Қазақ тілі</title>
     <script>
-      // GitHub Pages отдаёт 404.html для несуществующих путей: возвращаем на корень сайта, сохраняя хэш-маршрут.
-      location.replace('/' + location.hash);
+      // GitHub Pages отдаёт 404.html для несуществующих путей. Старые ссылки с путём и
+      // хэш-маршрутом (#/dict и т. п.) возвращаем на корень сайта, сохраняя маршрут;
+      // без хэш-маршрута остаётся эта статичная страница 404 (noindex, без приложения).
+      if (location.hash.indexOf('#/') === 0) location.replace('/' + location.hash);
     </script>
     <style>
       /* Значения ролей — из DESIGN.md / src/index.css (светлая и тёмная темы). */
@@ -39,18 +41,68 @@
           }
         }
       }
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
         min-height: 100vh;
+        min-height: 100dvh;
         display: grid;
         place-items: center;
         background: var(--background);
         color: var(--foreground);
         font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+        font-size: 1rem;
+        line-height: 1.5;
         text-align: center;
         padding: 24px;
       }
-      a { color: var(--primary); }
+      main {
+        width: 100%;
+        max-width: 32rem;
+      }
+      h1 {
+        margin: 0 0 0.75rem;
+        font-size: 1.5rem;
+        line-height: 1.2;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
+      }
+      p {
+        margin: 0 0 0.75rem;
+        text-wrap: pretty;
+      }
+      a {
+        color: var(--primary);
+        text-underline-offset: 2px;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+      nav {
+        margin-top: 1.5rem;
+      }
+      nav ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 0.5rem;
+      }
+      nav a {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2.75rem;
+        padding: 0.5rem 1rem;
+        border: 1px solid var(--primary);
+        border-radius: 0.75rem;
+        font-weight: 500;
+        text-decoration: none;
+      }
     </style>
   </head>
   <body>
@@ -58,6 +110,13 @@
       <h1>Страница не найдена</h1>
       <p>Такой страницы на сайте нет. <a href="/">Перейти на главную</a>.</p>
       <p lang="en">Page not found. <a href="/">Go to the home page</a>.</p>
+      <nav aria-label="Разделы сайта / Site sections">
+        <ul>
+          <li><a href="/topics/">Темы и слова / Topics and words</a></li>
+          <li><a href="/grammar/">Грамматика / Grammar</a></li>
+          <li><a href="/">На главную / Home</a></li>
+        </ul>
+      </nav>
     </main>
   </body>
 </html>
