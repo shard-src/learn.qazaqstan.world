@@ -17,14 +17,3 @@ export function scrollToY(top: number): void {
 export function scrollToTop(): void {
   scrollToY(0)
 }
-
-/** Мгновенно прокручивает элемент в центр окна; запасной путь — выравнивание по верху без опций. */
-export function scrollIntoViewInstant(target: {
-  scrollIntoView: (arg?: boolean | ScrollIntoViewOptions) => void
-}): void {
-  try {
-    target.scrollIntoView({ block: 'center', behavior: 'instant' })
-  } catch {
-    target.scrollIntoView(true)
-  }
-}

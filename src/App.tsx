@@ -84,6 +84,24 @@ function PageSkeleton({ focused = false }: { focused?: boolean }) {
   )
 }
 
+/** Флаг обработанного перехода: путь, для которого дочерняя страница уже прокрутила экран. */
+export interface RouteScrollHandled {
+  current: string | null
+}
+
+/**
+ * Эффект смены маршрута: прокручивает к началу страницы, кроме перехода, который уже
+ * прокручен дочерней страницей (флаг хранит путь этого перехода). Флаг сбрасывается всегда,
+ * поэтому протухший флаг не пропустит следующий переход.
+ */
+export function useRouteScroll(routePath: string, routeScrollHandled: RouteScrollHandled): void {
+  useEffect(() => {
+    const handled = routeScrollHandled.current === routePath
+    routeScrollHandled.current = null
+    if (!handled) scrollToTop()
+  }, [routePath, routeScrollHandled])
+}
+
 export default function App() {
   // Заставка из index.html снимается в том же кадре (до отрисовки), где React впервые показал приложение:
   // без вспышки пустого экрана и без сдвига макета.
@@ -94,10 +112,11 @@ export default function App() {
   const route = useRoute()
   const { t } = useI18n()
   // Возврат из статьи грамматики к списку прокручивает к карточке сама GrammarPage;
-  // её дочерний эффект выполняется раньше эффекта маршрута и помечает переход обработанным.
-  const routeScrollHandled = useRef(false)
-  const markRouteScrollHandled = useCallback(() => {
-    routeScrollHandled.current = true
+  // её дочерний эффект выполняется раньше эффекта маршрута и помечает переход обработанным
+  // для текущего пути. Флаг всегда сбрасывается: протухший флаг не пропустит переход.
+  const routeScrollHandled = useRef<string | null>(null)
+  const markRouteScrollHandled = useCallback((path: string) => {
+    routeScrollHandled.current = path
   }, [])
   const first = route.segments[0]
   const session = first === 'lesson' || (first === 'practice' && route.segments.length >= 3)
@@ -169,15 +188,7 @@ export default function App() {
     if (legacySettings) navigate('/settings', true)
   }, [legacySettings])
 
-  useEffect(() => {
-    // Возврат из статьи к списку уже прокручен к карточке (или к началу, если карточки нет):
-    // не сбрасываем прокрутку в начале списка.
-    if (routeScrollHandled.current) {
-      routeScrollHandled.current = false
-      return
-    }
-    scrollToTop()
-  }, [route.path])
+  useRouteScroll(route.path, routeScrollHandled)
 
   const content = <Suspense fallback={<PageSkeleton focused={session || focused} />}>{page}</Suspense>
   return (

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { scrollIntoViewInstant, scrollToTop } from './scroll'
+import { scrollToTop } from './scroll'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -49,30 +49,6 @@ describe('scrollToTop: мгновенная прокрутка окна', () => 
   })
 })
 
-describe('scrollIntoViewInstant: мгновенная прокрутка к элементу', () => {
-  it('штатный режим: ровно один вызов с block: center и behavior: instant', () => {
-    const scrollIntoView = vi.fn()
-    scrollIntoViewInstant({ scrollIntoView })
-    expect(scrollIntoView).toHaveBeenCalledTimes(1)
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' })
-  })
-
-  it('Safari 15.0–15.3 (TypeError на instant): ошибка не вылетает, запасной вызов scrollIntoView(true)', () => {
-    const calls: unknown[][] = []
-    const scrollIntoView = vi.fn((...args: unknown[]) => {
-      calls.push(args)
-      const first = args[0]
-      if (first && typeof first === 'object' && (first as { behavior?: string }).behavior === 'instant') {
-        throw new TypeError("The provided value 'instant' is not a valid enum value of type ScrollBehavior.")
-      }
-    })
-    expect(() => scrollIntoViewInstant({ scrollIntoView })).not.toThrow()
-    expect(scrollIntoView).toHaveBeenCalledTimes(2)
-    expect(calls[0]).toEqual([{ block: 'center', behavior: 'instant' }])
-    expect(calls[1]).toEqual([true])
-  })
-})
-
 const SRC_DIR = fileURLToPath(new URL('..', import.meta.url))
 const ALLOWED_HELPER = 'lib/scroll.ts'
 
@@ -104,22 +80,24 @@ describe('стража прокрутки: сырой behavior: instant оста
     expect(offenders).toEqual([])
   })
 
-  it('помощник содержит оба мгновенных вызова (scrollTo и scrollIntoView)', () => {
+  it('помощник содержит один мгновенный вызов (scrollTo)', () => {
     const code = stripComments(readFileSync(join(SRC_DIR, ALLOWED_HELPER), 'utf8'))
-    expect(code.match(new RegExp(RAW_INSTANT.source, 'g'))?.length).toBe(2)
+    expect(code.match(new RegExp(RAW_INSTANT.source, 'g'))?.length).toBe(1)
   })
 
+  // Места вызова прокрутки: новые вызовы scrollToTop/scrollToY в этих файлах ловятся по счётчику.
   const sites = [
-    { file: 'App.tsx', top: 1, into: 0 },
-    { file: 'pages/Grammar.tsx', top: 2, into: 0 },
-    { file: 'pages/LevelTest.tsx', top: 1, into: 0 },
+    { file: 'App.tsx', top: 1, y: 0 },
+    { file: 'pages/Grammar.tsx', top: 1, y: 1 },
+    { file: 'pages/LevelTest.tsx', top: 1, y: 0 },
   ]
   for (const site of sites) {
     it(site.file + ': прокрутка только через @/lib/scroll, без window.scrollTo и сырого instant', () => {
       const code = stripComments(readFileSync(join(SRC_DIR, site.file), 'utf8'))
-      expect(code).toMatch(/import\s*\{[^}]*\b(scrollToTop|scrollIntoViewInstant)\b[^}]*\}\s*from\s*'@\/lib\/scroll'/)
+      expect(code).toMatch(/import\s*\{[^}]*\b(scrollToTop|scrollToY)\b[^}]*\}\s*from\s*'@\/lib\/scroll'/)
       expect(code.match(/\bscrollToTop\s*\(/g)?.length ?? 0).toBe(site.top)
-      expect(code.match(/\bscrollIntoViewInstant\s*\(/g)?.length ?? 0).toBe(site.into)
+      expect(code.match(/\bscrollToY\s*\(/g)?.length ?? 0).toBe(site.y)
+      expect(code).not.toMatch(/\bscrollIntoViewInstant\s*\(/)
       expect(code).not.toMatch(/\bwindow\.scrollTo\s*\(/)
       expect(RAW_INSTANT.test(code)).toBe(false)
     })
