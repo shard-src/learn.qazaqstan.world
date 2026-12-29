@@ -930,10 +930,18 @@ describe('service worker: прогрев данных не блокирует а
     await sw.install()
     await withRealDeadline(sw.activate(), 2000, 'activate ждёт warmData')
     await waitFor(() => d.calls.length === 1, 1000, 'прогрев не стартовал')
-    // Повторная активация и ещё один клиент во время идущего прогрева не дают дублей.
+    // Повторная активация во время идущего прогрева не запускает второй проход: без guard
+    // «if (warmRun) return warmRun» второй warmData дошёл бы до fetch этого же файла за те же
+    // микротики (файла в кэше ещё нет). Даём время и тик таймера и проверяем, что запрос один.
     await withRealDeadline(sw.activate(), 1000, 'повторная активация ждёт warmData')
-    await withRealDeadline(sw.navigate(SCOPE), 1000, 'навигация ждёт warmData')
+    await withRealDeadline(sw.activate(), 1000, 'третья активация ждёт warmData')
+    await new Promise((resolve) => realSetTimeout(resolve, 300))
     expect(d.calls).toEqual([SCOPE + 'data/a.json'])
+    // Второй клиент (навигация) тоже не запускает новый проход: прогрев уступает странице —
+    // прерывает текущий фоновый запрос и после паузы тишины повторяет его ровно один раз.
+    const nav = await withRealDeadline(sw.navigate(SCOPE), 1000, 'навигация ждёт warmData')
+    expect(nav.status).toBe(200)
+    await waitFor(() => d.aborted.length === 1, 500, 'фоновый запрос не прерван запросом страницы')
     d.stopHold()
     await waitFor(
       () => {
@@ -943,6 +951,8 @@ describe('service worker: прогрев данных не блокирует а
       WARM_YIELD_MS + 3000,
       'WARM не догружен',
     )
+    // Итого ровно 2 запроса файла: первый прерван навигацией, второй — его повтор после паузы.
+    expect(d.calls).toEqual([SCOPE + 'data/a.json', SCOPE + 'data/a.json'])
     const callsAfterWarm = d.calls.length
     // Файл уже в кэше: следующая активация не делает новых запросов.
     await withRealDeadline(sw.activate(), 1000, 'активация после прогрева')
