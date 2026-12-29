@@ -144,6 +144,62 @@ function asyncCss(): Plugin {
   }
 }
 
+/** Сабсеты Onest первого экрана (ru/en): cyrillic, cyrillic-ext и latin. */
+export const PRELOAD_FONT_SUBSETS = ['cyrillic', 'cyrillic-ext', 'latin'] as const
+
+/** Ссылки предзагрузки шрифтов по файлам сборки: ровно одна на сабсет, с CORS-режимом. */
+export function fontPreloadLinks(assetFiles: Iterable<string>): string[] {
+  const files = [...assetFiles]
+  const links: string[] = []
+  for (const subset of PRELOAD_FONT_SUBSETS) {
+    const pattern = new RegExp(`^assets/onest-${subset}-wght-normal-[A-Za-z0-9_-]+\.woff2$`)
+    const matches = files.filter((file) => pattern.test(file))
+    if (matches.length !== 1) {
+      throw new Error(
+        `preload-fonts: ожидается ровно один файл шрифта «${subset}» в сборке, найдено ${matches.length}`,
+      )
+    }
+    links.push(
+      `<link rel="preload" href="./${matches[0]}" as="font" type="font/woff2" crossorigin />`,
+    )
+  }
+  return links
+}
+
+/** Вставляет ссылки предзагрузки шрифтов в конец <body> собранного index.html. */
+export function injectFontPreloads(html: string, assetFiles: Iterable<string>): string {
+  const links = fontPreloadLinks(assetFiles)
+  const match = /([ \t]*)<\/body>/.exec(html)
+  if (!match) throw new Error('preload-fonts: в index.html нет </body>')
+  const indent = match[1] as string
+  const block = links.map((link) => `${indent}  ${link}`).join('\n')
+  return html.slice(0, match.index) + `${block}\n${indent}</body>` + html.slice(match.index + match[0].length)
+}
+
+/**
+ * Предзагружает шрифты первого экрана одновременно с CSS, чтобы текст приложения не
+ * показывался системным шрифтом и не давал CLS при подмене. Только три сабсета главной
+ * (ru/en); math, symbols, vietnamese и latin-ext докачиваются по unicode-range, когда в них
+ * есть глифы. crossorigin обязателен: шрифты запрашиваются в CORS-режиме, без него браузер
+ * скачал бы файл дважды (preload и @font-face с разными режимами).
+ * Ссылки ставятся в конец <body>: preload as="font" в <head> в Chromium откладывает первую
+ * отрисовку (FCP) примерно на 100 мс, а из конца <body> preload-сканер всё равно стартует
+ * запросы шрифтов одновременно с CSS. Имена файлов хэшированные — берём их из бандла сборки
+ * на этапе transformIndexHtml.
+ */
+function preloadFonts(): Plugin {
+  return {
+    name: 'preload-fonts',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        return injectFontPreloads(html, Object.keys(ctx.bundle ?? {}))
+      },
+    },
+  }
+}
+
 /**
  * Генерирует dist/sw.js из src/pwa/sw-template.js и src/pwa/sw-core.js: подставляет
  * версию, precache оболочки и список фоновой догрузки данных. Должен идти последним:
@@ -172,7 +228,7 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   // Относительные пути: сборка работает в любой подпапке, в том числе на GitHub Pages.
   base: './',
-  plugins: [react(), tailwindcss(), copyData(), socialImages(), serviceWorker(), asyncCss()],
+  plugins: [react(), tailwindcss(), copyData(), socialImages(), serviceWorker(), preloadFonts(), asyncCss()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
